@@ -9,7 +9,7 @@ import { getState, rpcMac, useEngine } from "../engine";
 import { keptRead, keptWrite } from "../kept.ts";
 import * as os from "../os";
 import { Unfold } from "../ui";
-import { BOTS_WARN, boxOf, botsWhy, lateLine, sleeps, warnBots } from "./instabox-words.ts";
+import { BOTS_WARN, boxOf, botsWhy, endsBots, lateLine, sleeps, warnBots } from "./instabox-words.ts";
 import "./instabox.css";
 
 /** The Instabox computer that a server or a computer in the list is, or undefined for any other. */
@@ -53,6 +53,17 @@ export function InstaboxLate() {
     }
   }, [late]);
   return null;
+}
+
+/** Said wherever a bot would come to live on a computer that Instabox deletes by itself: when, and that its bots go with it. Nothing for any other. */
+export function BotsEnd({ serverId }: { serverId: string | undefined }) {
+  const box = useBox(serverId);
+  if (box?.endsAt === undefined) return null;
+  return (
+    <div className="lc-ibx-warn">
+      <p role="status">{endsBots(box.name, box.endsAt)}</p>
+    </div>
+  );
 }
 
 /** The warning in one line, Why? right after it, and the reasons in place under it. `onOwn` opens Add over SSH; `quiet`: said of a bot that lives there already. */

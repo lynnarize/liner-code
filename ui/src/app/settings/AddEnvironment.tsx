@@ -301,7 +301,7 @@ function OverSsh({ live, target: first, onReady, onOpenEnv, onDone, onCancel }: 
 }
 
 /** A command in the mono box, with Copy at its end. */
-function CommandBox({ text, copies, said }: { text: string; copies?: string; said?: string }) {
+export function CommandBox({ text, copies, said }: { text: string; copies?: string; said?: string }) {
   return (
     <span className="lc-env-cmd">
       <code title={text}>{text}</code>

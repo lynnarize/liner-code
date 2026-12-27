@@ -17,6 +17,9 @@
 
   A change that costs money is made once: its Idempotency-Key is on the disk before it is sent, and a second try carries the same one. A
   run that fails never deletes what it made.
+
+  The account's other computers (InstaboxState.others), made on Instabox's own page, are only listed, which wakes none. One is taken in by the
+  person's press on it (takeIn): from then on it is as one made here, with nothing made, nothing of its own changed and no size taken for one of ours.
 */
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -24,13 +27,13 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { ChildProcess } from "node:child_process";
 import type { EngineEvent, Language } from "../../../contracts/src/index.ts";
-import { INSTABOX_HOME, INSTABOX_IDLE_SEC, INSTABOX_KEY, INSTABOX_SIZES, INSTABOX_STEPS, type InstaboxAccount, type InstaboxBox, type InstaboxProblem, type InstaboxRun, type InstaboxSize, type InstaboxStands, type InstaboxState, type InstaboxStepKey, type InstaboxTier } from "../../../contracts/src/instabox.ts";
+import { INSTABOX_HOME, INSTABOX_IDLE_SEC, INSTABOX_KEY, INSTABOX_SIZES, INSTABOX_STEPS, type InstaboxAccount, type InstaboxBox, type InstaboxOther, type InstaboxProblem, type InstaboxRun, type InstaboxSize, type InstaboxSpec, type InstaboxStands, type InstaboxState, type InstaboxStepKey, type InstaboxTier } from "../../../contracts/src/instabox.ts";
 import type { Computers } from "../computers.ts";
 import type { Servers } from "../servers.ts";
 import type { SshEnv, SshRoute } from "../ssh-env.ts";
 import { writePrivate } from "../telegram/private-file.ts";
 import { bridge } from "./bridge.ts";
-import { asRecord, BoxError, Client, errorOf, line, timeOf, type Opens } from "./client.ts";
+import { asRecord, BoxError, Client, errorOf, HELD, line, SWITCHED, timeOf, type Opens } from "./client.ts";
 import { Last } from "./last.ts";
 import { SignIn, type Keeps } from "./oauth.ts";
 import { okId, Ssh } from "./ssh.ts";
@@ -54,9 +57,11 @@ export type InstaboxOptions = {
   keeps?: () => Keeps | undefined;
   language?: () => Language | undefined;
   emit: (e: EngineEvent) => void;
-  servers: () => Pick<Servers, "add" | "run" | "cancel" | "has" | "list" | "bots" | "link" | "unlink" | "untilUp" | "connected" | "ask" | "revive" | "moving" | "halfMoved" | "forget" | "gone" | "rpcVia" | "proxy" | "trips">;
-  environments: () => Pick<SshEnv, "add" | "run" | "cancel" | "link" | "unlink" | "heardFrom" | "revive">;
-  computers: () => Pick<Computers, "list" | "pending" | "forget">;
+  servers: () => Pick<Servers, "rename" | "add" | "run" | "cancel" | "has" | "list" | "bots" | "link" | "unlink" | "untilUp" | "connected" | "ask" | "revive" | "moving" | "halfMoved" | "forget" | "gone" | "rpcVia" | "proxy" | "trips">;
+  environments: () => Pick<SshEnv, "add" | "run" | "cancel" | "link" | "unlink" | "heardFrom" | "revive" | "pairing" | "isTaken" | "letGo">;
+  computers: () => Pick<Computers, "list" | "pending" | "forget" | "update">;
+  /** The person's keys that a computer was given, by the names they are shown under. */
+  given?: (computerId: string) => string[];
   /** Whether a session of a computer's works, as its mirror here says; and whether one isn't done, which one that waits for an answer isn't either. */
   working: (computerId: string) => boolean;
   unfinished?: (computerId: string) => boolean;
@@ -94,6 +99,7 @@ const ROUTINE_TRIES_MS = 15 * 60_000;
 /** A try to wake one that failed isn't made again by itself before this has passed, or before Instabox says, where that is later. */
 const AGAIN_MS = 60_000;
 const ELSEWHERE = "It belongs to another Instabox account. Connect that one again to use it.";
+const AWAY_FROM = "That computer isn't in your Instabox account any more.";
 /** What a page asks that may make a bot there: until the list is read again, this Mac doesn't know that one lives there. */
 const BEARS = new Set(["bots.create", "bots.hello", "bots.importMake", "bots.pickModel", "bots.answerProposal"]);
 
@@ -103,8 +109,15 @@ type MachineState = (typeof STATES)[number] | "elsewhere";
 type Stored = {
   id: string;
   name: string;
-  size: InstaboxSize;
+  /** Kept beside `spec`, which says all there is to know, for a Liner Code from before it: that one drops what has no size it knows. */
+  size?: InstaboxSize;
+  spec: InstaboxSpec;
   staysOn: boolean;
+  /** InstaboxBox.idle, InstaboxBox.yours, InstaboxBox.endsAt and InstaboxBox.apart. */
+  idle?: number;
+  yours?: true;
+  endsAt?: number;
+  apart?: "taken" | "lost";
   createdAt: number;
   computerId?: string;
   serverId?: string;
@@ -114,6 +127,8 @@ type Stored = {
   /** Until when it can't be woken, and whether a check of Instabox's own is why. */
   until?: number;
   locked?: true;
+  /** Instabox paused it for its own maintenance, and says when it is over by itself. */
+  held?: true;
   /** The person paused it: no routine wakes it. */
   byHand?: true;
   /** Something of the person's waits for it, and the last try to wake it couldn't. */
@@ -131,8 +146,14 @@ type Stored = {
 };
 /** One being made, on the disk before anything is asked: the same key goes with every try. */
 type Making = { key: string; name: string; size: InstaboxSize; staysOn: boolean; at: number; org?: string };
-/** `org`: the workspace the account read is of. `making`: those asked for whose answer isn't known. */
-type File = { v: 1; account?: InstaboxAccount; org?: string; boxes: Stored[]; making: Making[] };
+/** One of the account's that isn't in the list, as it was last read. */
+type Other = Pick<Stored, "id" | "name" | "spec" | "staysOn" | "state" | "until" | "locked" | "held" | "endsAt"> & { private?: true; /** The mark of a run of ours that made it (Making.key). */ run?: string };
+/** What one still has of this Mac's that was forgotten while nothing could be taken off it: the computer it was here, by which it still calls itself, and the keys it was given. */
+type Left = { id: string; computerId: string; keys: string[] };
+/** `org`: the workspace the account read is of. `others`: its computers that aren't in the list. `making`: those asked for whose answer isn't known. */
+type File = { v: 1; account?: InstaboxAccount; org?: string; boxes: Stored[]; others: Other[]; making: Making[]; left: Left[] };
+/** An account as it was just read, with the workspace it is of and that one's computers, where they could be read. */
+type Read = { account: InstaboxAccount; org?: string; others?: Other[] };
 /** One whose answer never came is looked for this long: made at all, it is in the account's list at once. */
 const MAKING_MS = 3_600_000;
 
@@ -176,7 +197,40 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 300);
 const okOrg = (x: unknown): x is string => typeof x === "string" && /^org_[A-Za-z0-9_-]{1,80}$/.test(x);
 const okName = (n: string) => /^[a-z0-9][a-z0-9-]{0,62}$/.test(n);
-const sizeOf = (spec: unknown): InstaboxSize | undefined => ((s) => INSTABOX_SIZES.find((x) => x.vcpus === s?.vcpus && x.memMiB === s?.memMiB)?.id)(asRecord(spec));
+const sizeOf = (spec: unknown): InstaboxSize | undefined => ((s) => (s?.gpus ? undefined : INSTABOX_SIZES.find((x) => x.vcpus === s?.vcpus && x.memMiB === s?.memMiB)?.id))(asRecord(spec));
+/** What one has, whatever it is: its own page makes sizes that aren't offered here. */
+const specOf = (x: unknown): InstaboxSpec | undefined => {
+  const { vcpus, memMiB, gpus, gpuType } = asRecord(x) ?? {};
+  const some = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0 && n < 1e8;
+  if (!some(vcpus) || !some(memMiB)) return undefined;
+  const type = typeof gpuType === "string" && /^[a-z0-9][a-z0-9-]{0,30}$/i.test(gpuType) ? gpuType : undefined;
+  // One that says either has one: a machine that costs dollars an hour is never read as a plain one.
+  return { vcpus, memMiB, ...(some(gpus) || type ? { gpus: some(gpus) ? gpus : 1 } : {}), ...(type ? { gpuType: type } : {}) };
+};
+/** Both as one is kept. */
+const sized = (spec: InstaboxSpec): Pick<Stored, "size" | "spec"> => ((size) => ({ ...(size ? { size } : {}), spec }))(sizeOf(spec));
+const FAULT = "Instabox says something is wrong with it. Look at its page.";
+const standsOf = (s: MachineState): InstaboxStands => (s === "creating" ? "making" : s === "starting" || s === "resuming" ? "waking" : s === "running" ? "awake" : s === "suspending" || s === "stopping" ? "sleeping" : s === "suspended" ? "asleep" : s === "stopped" ? "off" : s === "error" ? "error" : s === "elsewhere" ? "elsewhere" : "gone");
+const stays = (m: Record<string, unknown>) => m.autoSuspendAfterSeconds === null || m.autoSuspendAfterSeconds === 0;
+/** Why Instabox itself holds one down: its maintenance, which is nobody's fault, or a check of what ran there. */
+const stopped = (m: Record<string, unknown>): Pick<Stored, "locked" | "held"> => (m.cooldownReason === "admin_hold" ? { held: true } : typeof m.cooldownReason === "string" ? { locked: true } : {});
+/** What runs on it: a job of GitHub's, which goes with it as it is done, or a system that isn't Linux, on which nothing of ours runs. */
+const jobOf = (m: Record<string, unknown>) => asRecord(m.ciJob) !== undefined;
+const linux = (m: Record<string, unknown>) => !/^(macos|windows)/i.test(String(asRecord(m.template)?.id ?? "")) && !asRecord(m.lease) && asRecord(m.queue)?.pool === undefined;
+/** The most pages of the account's computers that are read, and how many come on one. */
+const PAGES = 10;
+const PAGE = 100;
+/** One of the account's list as it is kept, each part checked, or nothing for one that can't be used here (InstaboxOther). */
+export function otherOf(raw: unknown, org?: string): Other | undefined {
+  const m = asRecord(raw);
+  const spec = specOf(m?.spec);
+  if (!m || !spec || !okId(m.id) || !(STATES as readonly unknown[]).includes(m.state) || m.state === "deleting" || m.state === "deleted") return undefined;
+  if ((org && m.orgId !== org) || jobOf(m) || !linux(m)) return undefined;
+  const until = timeOf(m.cooldownUntil);
+  const endsAt = timeOf(m.deleteAt);
+  const run = asRecord(m.metadata)?.["liner-run"];
+  return { id: m.id, name: typeof m.name === "string" && okName(m.name) ? m.name : m.id, spec, staysOn: stays(m), state: m.state as MachineState, ...(until === undefined ? {} : { until }), ...stopped(m), ...(endsAt === undefined ? {} : { endsAt }), ...(m.private === true ? { private: true as const } : {}), ...(typeof run === "string" ? { run: run.slice(0, 80) } : {}) };
+}
 const TIERS: InstaboxTier[] = ["free", "pro", "builder", "team", "enterprise"];
 
 /** The account as Instabox says it (GET /v1/me and /v1/usage), each part checked: what it doesn't say is left out rather than guessed. */
@@ -203,6 +257,7 @@ export function accountOf(by: "key" | "signin", me: unknown, usage: unknown, now
     ...(count(u.machines) ? { have: u.machines } : {}),
     ...(tier !== "free" && typeof cost === "number" && Number.isFinite(cost) && cost >= 0 ? { month: cost } : {}),
     ...(m.cardRequired === true ? { needsCard: true } : {}),
+    ...(org?.kind === "workspace" ? { shared: true as const } : {}),
     at: now,
   };
 }
@@ -218,7 +273,7 @@ export class Instabox {
   private lives = new Map<string, Live>();
   private run?: InstaboxRun;
   /** The run going now: what is stopped with it. */
-  private going?: { run: InstaboxRun; stopped: boolean; /** One is asked for, and no answer came yet. */ asked?: boolean; sub?: () => void };
+  private going?: { run: InstaboxRun; stopped: boolean; /** The person said that it may end another computer's sessions there. */ take: boolean; /** One is asked for, and no answer came yet. */ asked?: boolean; sub?: () => void };
   private waits: Waits;
   private now: () => number;
   private timer?: NodeJS.Timeout;
@@ -230,8 +285,10 @@ export class Instabox {
   private told = "";
   private quitting = false;
   private signInError?: string;
-  /** How often the account was asked for (refreshAccount). */
+  /** How often the account was asked for (refreshAccount), or another one connected: only the latest word on it is kept. */
   private asks = 0;
+  /** How often it was signed in to: each time may be another account. */
+  private signIns = 0;
 
   constructor(o: InstaboxOptions) {
     this.o = o;
@@ -242,7 +299,7 @@ export class Instabox {
     this.last = new Last(o.home);
     this.data = this.read();
     this.signIn = new SignIn({ env: o.env, keeps: () => o.keeps?.(), now: this.now, language: o.language, ended: (r) => void this.signedIn(r) });
-    this.client = new Client({ env: o.env, opens: () => this.opens, paid: () => (this.data.account?.tier ?? "free") !== "free", now: this.now });
+    this.client = new Client({ env: o.env, opens: () => this.opens, paid: () => (this.data.account?.tier ?? "free") !== "free", who: () => this.who(), now: this.now });
   }
 
   private log(l: string) {
@@ -254,10 +311,14 @@ export class Instabox {
   private read(): File {
     try {
       const j = JSON.parse(readFileSync(this.file, "utf8")) as Partial<File>;
-      const boxes = (Array.isArray(j.boxes) ? j.boxes : []).filter((b) => b && okId(b.id) && typeof b.name === "string" && INSTABOX_SIZES.some((s) => s.id === b.size) && [...STATES, "elsewhere"].includes(b.state));
-      return { v: 1, ...(j.account && TIERS.includes(j.account.tier) && Array.isArray(j.account.sizes) ? { account: j.account } : {}), boxes, ...(typeof j.org === "string" ? { org: j.org } : {}), making: (Array.isArray(j.making) ? j.making : []).filter((m) => m && typeof m.key === "string") };
+      const known = (b: Stored | Other) => b && okId(b.id) && typeof b.name === "string" && [...STATES, "elsewhere"].includes(b.state);
+      // One kept before every size was has only the name of one of ours.
+      const boxes = (Array.isArray(j.boxes) ? j.boxes : []).filter(known).flatMap(({ size, ...b }) => ((spec) => (spec ? [{ ...b, ...sized(spec) }] : []))(specOf(b.spec) ?? specOf(INSTABOX_SIZES.find((s) => s.id === size))));
+      const others = (Array.isArray(j.others) ? j.others : []).filter((o) => known(o) && specOf(o.spec));
+      const left = (Array.isArray(j.left) ? j.left : []).filter((l) => l && okId(l.id) && typeof l.computerId === "string" && Array.isArray(l.keys));
+      return { v: 1, ...(j.account && TIERS.includes(j.account.tier) && Array.isArray(j.account.sizes) ? { account: j.account } : {}), boxes, others, ...(typeof j.org === "string" ? { org: j.org } : {}), making: (Array.isArray(j.making) ? j.making : []).filter((m) => m && typeof m.key === "string"), left };
     } catch {
-      return { v: 1, boxes: [], making: [] };
+      return { v: 1, boxes: [], others: [], making: [], left: [] };
     }
   }
   private save() {
@@ -307,20 +368,27 @@ export class Instabox {
   state(): InstaboxState {
     const { account } = this.data;
     const on = this.opens !== undefined;
-    return { ...(on ? { account: structuredClone(account ?? { by: this.signIn.kept ? "signin" : "key", tier: "free", staysOn: false, sizes: ["medium"], at: 0 }) } : {}), boxes: this.data.boxes.map((b) => this.view(b)), ...(this.run ? { run: structuredClone(this.run) } : {}), signIn: this.signIn.can, ...(this.signInError && !on ? { signInError: this.signInError } : {}) };
+    return { ...(on ? { account: structuredClone(account ?? { by: this.signIn.kept ? "signin" : "key", tier: "free", staysOn: false, sizes: ["medium"], at: 0 }) } : {}), boxes: this.data.boxes.map((b) => this.view(b)), others: on ? this.data.others.map((o) => this.viewOther(o)) : [], ...(this.run ? { run: structuredClone(this.run) } : {}), signIn: this.signIn.can, ...(this.signInError && !on ? { signInError: this.signInError } : {}) };
   }
   private view(b: Stored): InstaboxBox {
     const l = this.live(b.id);
     const now = this.now();
     const rests = b.until !== undefined && b.until > now;
-    const stands: InstaboxStands = l.doing ?? (b.state === "creating" ? "making" : b.state === "starting" || b.state === "resuming" ? "waking" : b.state === "running" ? "awake" : b.state === "suspending" || b.state === "stopping" ? "sleeping" : b.state === "suspended" ? "asleep" : b.state === "stopped" ? "off" : b.state === "error" ? "error" : b.state === "elsewhere" ? "elsewhere" : "gone");
-    const why = stands === "elsewhere" ? ELSEWHERE : stands === "gone" ? "It isn't in your Instabox account any more." : rests && b.state !== "running" ? this.restWhy(b) : (b.why ?? (stands === "error" ? "Instabox says something is wrong with it. Look at its page." : undefined));
+    const stands: InstaboxStands = l.doing ?? standsOf(b.state);
+    const why = stands === "elsewhere" ? ELSEWHERE : stands === "gone" ? "It isn't in your Instabox account any more." : (rests || b.held) && b.state !== "running" ? this.restWhy(b) : (b.why ?? (stands === "error" ? FAULT : undefined));
     const server = this.server(b);
     const computer = this.computer(b);
-    return { id: b.id, name: b.name, size: b.size, staysOn: b.staysOn, stands, ...(why ? { why } : {}), ...(rests && b.state !== "running" ? { until: b.until } : {}), ...(computer ? { computerId: computer } : {}), ...(server ? { serverId: server } : {}), ...(server && computer ? { setUp: true as const } : {}), ...(b.state === "running" && this.works(b) ? { working: true as const } : {}), ...(b.late ? { late: true as const } : {}), createdAt: b.createdAt };
+    const apart = computer && b.state !== "deleted" && b.state !== "elsewhere" ? b.apart : undefined;
+    return { id: b.id, name: b.name, ...(b.size ? { size: b.size } : {}), spec: { ...b.spec }, staysOn: b.staysOn, ...(b.idle ? { idle: b.idle } : {}), ...(b.endsAt === undefined ? {} : { endsAt: b.endsAt }), ...(apart ? { apart } : {}), ...(b.yours ? { yours: true as const } : {}), stands, ...(why ? { why } : {}), ...(rests && b.state !== "running" ? { until: b.until } : {}), ...(computer ? { computerId: computer } : {}), ...(server ? { serverId: server } : {}), ...(server && computer ? { setUp: true as const } : {}), ...(b.state === "running" && this.works(b) ? { working: true as const } : {}), ...(b.late ? { late: true as const } : {}), createdAt: b.createdAt };
   }
-  private restWhy(b: Stored) {
-    return b.locked ? "Instabox has locked this computer after a check of its own. Look at its page." : "It ran as long as the free plan lets it, so it rests for a while.";
+  private viewOther(o: Other): InstaboxOther {
+    const rests = o.until !== undefined && o.until > this.now() && o.state !== "running";
+    const why = rests || (o.held && o.state !== "running") ? this.restWhy(o) : o.state === "error" ? FAULT : undefined;
+    const keys = this.data.left.find((l) => l.id === o.id)?.keys ?? [];
+    return { id: o.id, name: o.name, spec: { ...o.spec }, stands: standsOf(o.state), staysOn: o.staysOn === true, ...(o.private ? { private: true as const } : {}), ...(o.endsAt === undefined ? {} : { endsAt: o.endsAt }), ...(keys.length ? { keys: [...keys] } : {}), ...(why ? { why } : {}), ...(rests ? { until: o.until } : {}) };
+  }
+  private restWhy(b: Pick<Stored, "locked" | "held">) {
+    return b.held ? HELD : b.locked ? "Instabox has locked this computer after a check of its own. Look at its page." : "It ran as long as the free plan lets it, so it rests for a while.";
   }
 
   /* ---------------------------------------------------------------- the account */
@@ -331,25 +399,61 @@ export class Instabox {
     return key ? { signIn: false, header: async () => ({ "x-api-key": key }), refused: async () => false } : undefined;
   }
 
+  /**
+    Which account is connected, as a word that is another one for another. Every answer is weighed against it as it comes (client.ts): what was
+    asked with the account before says nothing of the computers of this one, and nothing here may read one of them as deleted by its word.
+  */
+  private who() {
+    return this.signIn.kept ? `sign-in ${this.signIns}` : (this.o.keys.get(INSTABOX_KEY) ?? "");
+  }
+  /** One was connected: what stopped a run before there was a computer is put away, as the way on from it was this. */
+  private connected() {
+    if (!this.going && this.run?.problem && !this.run.problem.boxId) this.run = undefined;
+  }
+
   /** The account read again. What went wrong stands beside what was known before. */
-  private async readAccount(opens: Opens): Promise<{ account: InstaboxAccount; org?: string }> {
+  private async readAccount(opens: Opens): Promise<Read> {
     const by = opens.signIn ? "signin" : "key";
     const me = await this.client.get("/v1/me", { opens });
     if (typeof asRecord(me)?.login !== "string") throw new BoxError("other", "Instabox answered in a way Liner Code can't read. Try again in a few minutes.");
     // The one workspace all of this is about, where Instabox names it: its plan, its use, and where one is made.
     const org = asRecord(asRecord(me)?.org)?.id;
     const at = okOrg(org) ? org : undefined;
-    const usage = await this.client.get(`/v1/usage${at ? `?org=${at}` : ""}`, { opens }).catch((e: unknown) => {
+    // What it doesn't let this key read is an error; what only didn't come is left as it was known.
+    const or = (e: unknown) => {
       if (e instanceof BoxError && e.kind === "account" && e.status !== 401) throw e;
       return undefined;
-    });
+    };
+    const [usage, others] = await Promise.all([this.client.get(`/v1/usage${at ? `?org=${at}` : ""}`, { opens }).catch(or), this.readOthers(opens, at).catch(or)]);
     const said = at ?? asRecord(asRecord(usage)?.org)?.id;
-    return { account: accountOf(by, me, usage, this.now()), ...(okOrg(said) ? { org: said } : {}) };
+    return { account: accountOf(by, me, usage, this.now()), ...(okOrg(said) ? { org: said } : {}), ...(others ? { others } : {}) };
   }
-  private kept(a: { account: InstaboxAccount; org?: string }) {
+  /** Every computer of the account that could be used here, newest first: a list, which wakes none. */
+  private async readOthers(opens: Opens, org?: string): Promise<Other[]> {
+    const got: { at: number; one: Other }[] = [];
+    let cursor = "";
+    for (let page = 0; page < PAGES; page++) {
+      const r = asRecord(await this.client.get(`/v1/machines?limit=${PAGE}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { opens, ms: 15_000 }));
+      if (!Array.isArray(r?.machines)) throw new BoxError("other", "Instabox answered in a way Liner Code can't read. Try again in a few minutes.");
+      for (const m of r.machines) {
+        const one = otherOf(m, org);
+        if (one) got.push({ at: timeOf(asRecord(m)?.createdAt) ?? 0, one });
+      }
+      const next = r.nextCursor;
+      if (typeof next !== "string" || !next || next === cursor || next.length > 2000) break;
+      cursor = next;
+    }
+    return got.sort((a, b) => b.at - a.at).map((x) => x.one);
+  }
+  private kept(a: Read) {
+    if (a.others || a.org !== this.data.org) this.noteOthers(a.others ?? []);
     this.data.account = a.account;
     if (a.org) this.data.org = a.org;
     else delete this.data.org;
+  }
+  /** Those of them that aren't in the list by now, nor on their way to it from a run whose answer never came. */
+  private noteOthers(all: Other[]) {
+    this.data.others = all.filter((o) => !this.data.boxes.some((b) => b.id === o.id) && !this.data.making.some((m) => m.key === o.run));
   }
   private async refreshAccount() {
     const opens = this.opens;
@@ -377,12 +481,15 @@ export class Instabox {
   }
 
   async key(p: { key: string | null }): Promise<InstaboxState> {
+    const before = this.who();
     if (p?.key === null) {
       await this.letAllGo();
+      this.asks++;
       this.signIn.forget();
       this.o.keys.delete(INSTABOX_KEY);
       delete this.data.account;
       delete this.data.org;
+      this.data.others = [];
     } else {
       const key = typeof p?.key === "string" ? p.key.trim() : "";
       if (!/^ibk_[\x21-\x7e]{8,500}$/.test(key)) throw new Error("That isn't an Instabox key. Copy it whole from your Instabox page: it starts with ibk_.");
@@ -390,9 +497,14 @@ export class Instabox {
       const account = await this.readAccount({ signIn: false, header: async () => ({ "x-api-key": key }), refused: async () => false });
       // Another workspace's: what the one before holds up is let go of while its key is still here.
       if (this.opens && account.org !== this.data.org) await this.letAllGo();
+      // Disconnected, or signed in, while this one was tried: that was the later press.
+      if (this.who() !== before) throw new BoxError("account", SWITCHED);
+      // An answer to an older question about the account is on its way maybe: from here on it is of another one.
+      this.asks++;
       this.signIn.forget();
       this.o.keys.set(INSTABOX_KEY, key);
       this.kept(account);
+      this.connected();
       for (const l of this.lives.values()) l.readAt = 0;
     }
     this.changed();
@@ -414,6 +526,13 @@ export class Instabox {
   private async signedIn(r: { ok: true } | { error?: string }) {
     if ("ok" in r) {
       this.signInError = undefined;
+      this.signIns++;
+      this.asks++;
+      // Until it is read, nothing is known of its workspace: a computer it doesn't have reads as another account's, not as deleted.
+      delete this.data.org;
+      this.data.others = [];
+      for (const l of this.lives.values()) l.readAt = 0;
+      this.connected();
       this.o.keys.delete(INSTABOX_KEY);
       this.o.keysChanged?.();
       await this.refreshAccount();
@@ -433,29 +552,50 @@ export class Instabox {
     if (!m || m.id !== b.id || !(STATES as readonly unknown[]).includes(m.state)) throw new BoxError("other", "Instabox answered in a way Liner Code can't read. Try again in a few minutes.");
     const was = b.state;
     b.state = m.state as MachineState;
+    const called = b.name;
     if (typeof m.name === "string" && okName(m.name)) b.name = m.name;
     if (okOrg(m.orgId)) b.org = m.orgId;
-    b.size = sizeOf(m.spec) ?? b.size;
-    b.staysOn = m.autoSuspendAfterSeconds === null || m.autoSuspendAfterSeconds === 0;
+    const spec = specOf(m.spec);
+    if (spec) {
+      delete b.size;
+      Object.assign(b, sized(spec));
+    }
+    b.staysOn = stays(m);
+    // What it waited before it was set to stay on is kept: It sleeps goes back to that.
+    if (typeof m.autoSuspendAfterSeconds === "number" && m.autoSuspendAfterSeconds > 0) b.idle = m.autoSuspendAfterSeconds;
     b.until = timeOf(m.cooldownUntil);
-    if (typeof m.cooldownReason === "string") b.locked = true;
-    else delete b.locked;
+    b.endsAt = timeOf(m.deleteAt);
+    delete b.locked;
+    delete b.held;
+    Object.assign(b, stopped(m));
     if (b.state === "running") {
       delete b.byHand;
       delete b.until;
+      delete b.held;
       if (was !== "running") delete b.why;
     } else this.downed(b);
     this.live(b.id).readAt = this.now();
     this.live(b.id).ready = asRecord(m.runtime)?.ready !== false;
+    this.follow(b, called);
+  }
+  /** Renamed at Instabox: what it is here is called so too, unless the person gave it another name here. */
+  private follow(b: Stored, was: string) {
+    if (b.name === was) return;
+    const server = this.server(b);
+    const computer = this.computer(b);
+    if (server && this.o.servers().list().servers.find((x) => x.id === server)?.name === was) this.o.servers().rename(server, b.name);
+    if (computer && this.o.computers().list().find((x) => x.id === computer)?.name === was) this.o.computers().update(computer, { name: b.name });
   }
   /**
     Asked now, which counts as no use of it. One the account has no more reads as gone, but only by the word of the workspace it is in: to any
     other it isn't there either, and bots that live on would get a second copy here if it were taken for deleted.
   */
-  private async look(b: Stored): Promise<void> {
+  private async look(b: Stored, again = false): Promise<void> {
     try {
       this.take(b, await this.client.get(`/v1/machines/${b.id}`));
     } catch (e) {
+      // The account changed as this was asked: the one connected now has the word.
+      if (e instanceof BoxError && e.code === "account_switched" && !again) return this.look(b, true);
       if (!(e instanceof BoxError) || e.status !== 404) throw e;
       b.state = b.org !== undefined && b.org === this.data.org ? "deleted" : "elsewhere";
       this.live(b.id).readAt = this.now();
@@ -491,6 +631,7 @@ export class Instabox {
   /** The progress of a change there, waited for: a long poll that comes back as it moves. */
   private async settle(raw: unknown, mostMs: number, stopped?: () => boolean): Promise<void> {
     const end = Date.now() + mostMs;
+    const who = this.who();
     let op = asRecord(raw);
     let lost = 0;
     const id = op?.id;
@@ -499,6 +640,8 @@ export class Instabox {
       if (op?.state === "succeeded") return;
       if (op?.state === "failed") throw errorOf(0, { error: op.error }, { now: this.now() });
       if (stopped?.()) throw new BoxError("other", "Stopped.");
+      // Another account knows nothing of a change that was asked of this one.
+      if (this.who() !== who) throw new BoxError("account", SWITCHED, { code: "account_switched" });
       if (Date.now() > end) throw new BoxError("busy", "Instabox is taking longer than usual. Look again in a few minutes.");
       const began = Date.now();
       try {
@@ -553,9 +696,10 @@ export class Instabox {
     }
     const end = Date.now() + 3 * 60_000;
     for (;;) {
-      this.take(b, await this.client.get(`/v1/machines/${b.id}`));
+      await this.look(b);
       const at = b.state as MachineState;
       if (at === "running" && l.ready) break;
+      if (at === "elsewhere") throw this.foreign(b);
       if (at === "error" || at === "stopped" || at === "suspended" || at === "deleted") throw new BoxError("other", `${b.name} didn't wake. Try again in a moment.`);
       if (Date.now() > end) throw new BoxError("busy", `${b.name} is taking long to wake. Try again in a few minutes.`);
       await wait(Math.min(this.waits.againMs, 1000));
@@ -623,10 +767,17 @@ export class Instabox {
         await servers.untilUp(server, this.waits.upMs * 2, runs);
       })(),
       (async () => {
-        if (!computer || environments.heardFrom(computer)) return;
+        // One that is another computer's by now has no line of ours: made in the place of theirs, it would end both (ssh-env.ts prepareFor).
+        if (!computer || b.apart || environments.heardFrom(computer)) return;
         await environments.link(computer);
-        if (await until(() => environments.heardFrom(computer), this.waits.upMs)) return;
-        if (await this.runs(b)) await environments.revive(computer);
+        if ((await until(() => environments.heardFrom(computer) || environments.isTaken(computer), this.waits.upMs)) && !environments.isTaken(computer)) return;
+        if (!(await this.runs(b))) return;
+        const at = await environments.pairing(`${TARGET}${b.id}`).catch(() => undefined);
+        const whose = at && this.whose(b, at);
+        if (!whose || whose === "mine") return environments.revive(computer);
+        b.apart = whose === "other" ? "taken" : "lost";
+        environments.unlink(computer);
+        this.changed();
       })(),
     ]);
     if (server && servers.connected(server)) {
@@ -636,6 +787,13 @@ export class Instabox {
       await this.remember(server);
       this.wakePages(l);
     }
+  }
+  /** Whose sessions one runs, by what the Liner there says it is paired with: this Mac's, another computer's, or nobody's, one this Mac let go of among them. */
+  private whose(b: Stored, at: { id?: string; away: boolean }): "mine" | "other" | "nobody" {
+    if (!at.id || at.away) return "nobody";
+    if (at.id === this.computer(b)) return "mine";
+    // Another of this Mac's own: one is a copy of the other, made at Instabox with all that was on it.
+    return this.o.computers().list().some((c) => c.id === at.id) || this.data.left.some((l) => l.computerId === at.id) ? "nobody" : "other";
   }
   private async remember(server: string) {
     // Who lives there too: once it sleeps, nothing can be asked before it is deleted or forgotten.
@@ -783,7 +941,7 @@ export class Instabox {
   private up(b: Stored) {
     const s = this.server(b);
     const c = this.computer(b);
-    return (!s || this.o.servers().connected(s)) && (!c || this.o.environments().heardFrom(c));
+    return (!s || this.o.servers().connected(s)) && (!c || b.apart !== undefined || this.o.environments().heardFrom(c));
   }
   /** Whether a bot or a session works there, as it was heard over its line just now. */
   private works(b: Stored): boolean {
@@ -867,6 +1025,8 @@ export class Instabox {
       this.live(b.id).leaseUntil = 0;
       throw e;
     });
+    // Forgotten while this was asked: nobody would let go of it again.
+    if (!this.data.boxes.includes(b)) await this.release(b);
   }
   /** Letting go of a lease wakes nothing. */
   private async release(b: Stored) {
@@ -927,7 +1087,8 @@ export class Instabox {
   /** Something of the person's waits for a computer of theirs (computers.ts): it is woken for it, if it is one of these. */
   waitsFor(computerId: string) {
     const b = this.data.boxes.find((x) => x.computerId === computerId);
-    if (b) void this.use(b).catch((e) => this.log(`${b.name}: ${words(e)}`));
+    // Nothing there would hear it: it waits until the person links that computer again.
+    if (b && !b.apart) void this.use(b).catch((e) => this.log(`${b.name}: ${words(e)}`));
   }
 
   /** Every line and lease let go of: the account goes. */
@@ -1038,16 +1199,73 @@ export class Instabox {
     return this.begin(name, undefined, async (going) => this.create(want, going));
   }
   /** instabox.finish. */
-  async finish(p: { id: string }): Promise<InstaboxRun> {
+  async finish(p: { id: string; take?: true }): Promise<InstaboxRun> {
     const b = this.box(p?.id);
     if (this.going) {
       if (this.settingUp(b)) return structuredClone(this.going.run);
       throw new Error("Another one is being made now. Wait until it is done, or stop it.");
     }
-    return this.begin(b.name, b.id, async () => {
+    const work = async () => {
       await this.wakeUp(b, "person");
       return b;
-    });
+    };
+    return this.begin(b.name, b.id, work, p.take === true);
+  }
+  /**
+    instabox.use: one of the account's own that isn't in the list, taken in and set up. It is looked at first, and one that can't be used, now or
+    ever, is refused with why, before anything here or there changes. Nothing is made, so nothing is asked of the plan.
+  */
+  async takeIn(p: { id: string }): Promise<InstaboxRun> {
+    const id = p?.id;
+    if (!okId(id)) throw new Error(AWAY_FROM);
+    const free = () => {
+      if (this.going) throw new Error("Another one is being made now. Wait until it is done, or stop it.");
+      if (!this.opens) throw new Error("Connect Instabox first.");
+    };
+    // Pressed twice, or in the list by now: it is the one run, or goes on with it.
+    const had = () => this.data.boxes.some((b) => b.id === id);
+    if (had()) return this.finish({ id });
+    free();
+    if (this.o.packs && !(await this.o.packs())) throw new Error("This Liner Code carries no package to put on a computer, so it can't be used from here.");
+    let raw: unknown;
+    try {
+      raw = await this.client.get(`/v1/machines/${id}`);
+    } catch (e) {
+      if (!(e instanceof BoxError)) throw e;
+      // The account isn't let in any more: said as a run that stopped at once, which has the way to connect it again.
+      if (e.kind === "account" && e.code !== "account_switched" && !this.going && !had()) {
+        this.run = { ...this.fresh(this.data.others.find((o) => o.id === id)?.name ?? id), there: true, problem: { kind: "account", message: e.message } };
+        this.run.steps[0].state = "failed";
+        this.tell();
+        return structuredClone(this.run);
+      }
+      if (e.status !== 404) throw e;
+      this.noteOthers(this.data.others.filter((o) => o.id !== id));
+      this.changed();
+      throw new Error(AWAY_FROM);
+    }
+    if (had()) return this.finish({ id });
+    free();
+    const m = asRecord(raw) ?? {};
+    const one = otherOf(raw);
+    const name = one?.name ?? id;
+    if (m.state === "deleting" || m.state === "deleted") throw new Error(AWAY_FROM);
+    if (this.data.org && okOrg(m.orgId) && m.orgId !== this.data.org) throw new Error(`${name} is in another Instabox workspace. Connect with a key of that one to use it.`);
+    if (jobOf(m)) throw new Error("That computer runs a job for GitHub and goes when it is done, so nothing else can use it.");
+    if (!linux(m)) throw new Error("That computer doesn't run Linux, so Liner Code can't work on it.");
+    if (!one || one.id !== id) throw new Error("Instabox answered in a way Liner Code can't read. Try again in a few minutes.");
+    const { why } = this.viewOther(one);
+    if (why) {
+      this.noteOthers(this.data.others.map((o) => (o.id === id ? one : o)));
+      this.changed();
+      throw new Error(why);
+    }
+    const b: Stored = { id, name, ...sized(one.spec), staysOn: false, yours: true, createdAt: timeOf(m.createdAt) ?? this.now(), state: one.state };
+    this.take(b, raw);
+    this.data.boxes.push(b);
+    this.noteOthers(this.data.others);
+    this.changed();
+    return this.finish({ id });
   }
   /** Stops the run. What was made stays in the list. */
   stopRun(): null {
@@ -1070,9 +1288,12 @@ export class Instabox {
     return null;
   }
 
-  private begin(name: string, boxId: string | undefined, first: (g: NonNullable<Instabox["going"]>) => Promise<Stored>): InstaboxRun {
-    const run: InstaboxRun = { id: `ib_${randomBytes(6).toString("hex")}`, name, steps: INSTABOX_STEPS.map((key) => ({ key, state: "waiting" as const })), ...(boxId ? { boxId } : {}) };
-    const g = { run, stopped: false } as NonNullable<Instabox["going"]>;
+  private fresh(name: string): InstaboxRun {
+    return { id: `ib_${randomBytes(6).toString("hex")}`, name, steps: INSTABOX_STEPS.map((key) => ({ key, state: "waiting" as const })) };
+  }
+  private begin(name: string, boxId: string | undefined, first: (g: NonNullable<Instabox["going"]>) => Promise<Stored>, take = false): InstaboxRun {
+    const run: InstaboxRun = { ...this.fresh(name), ...(boxId ? { boxId, there: true as const } : {}) };
+    const g = { run, stopped: false, take } as NonNullable<Instabox["going"]>;
     this.run = run;
     this.going = g;
     if (boxId) delete this.box(boxId).late;
@@ -1105,26 +1326,40 @@ export class Instabox {
       if (g.stopped) throw new BoxError("other", "Stopped.");
     };
     let box: Stored | undefined;
+    let leased = false;
     try {
       step("make", "working");
       box = await first(g);
       const b = box;
       go();
-      const size = INSTABOX_SIZES.find((s) => s.id === b.size)!;
-      step("make", "done", `${size.vcpus} cores · ${size.memMiB / 1024} GB`);
+      step("make", "done", `${b.spec.vcpus} ${b.spec.vcpus === 1 ? "core" : "cores"} · ${Math.round(b.spec.memMiB / 102.4) / 10} GB`);
       // A long install passes little over its line: it isn't idle.
-      if (!b.staysOn) await this.lease(b, 1800).catch(() => {});
+      if (!b.staysOn) {
+        leased = true;
+        await this.lease(b, 1800).catch(() => {});
+      }
       step("install", "working");
       const servers = this.o.servers();
       const environments = this.o.environments();
       const target = `${TARGET}${b.id}`;
+      // The way in, asked for first: a key that may only read is told of here as what it is, not as a computer that can't be reached.
+      await this.args(target);
+      go();
+      // Whose sessions it runs, before anything is put on it: another computer's end there as it is linked to this one, and only the person's own press says that they may.
+      const was = this.computer(b);
+      const whose = g.run.there ? this.whose(b, await environments.pairing(target)) : was ? "mine" : "nobody";
+      go();
+      if (whose === "other" && !g.take) {
+        if (was) b.apart = "taken";
+        throw new BoxError("taken", "Another computer uses it for sessions.");
+      }
       if (!this.server(b)) {
         const { runId } = servers.add({ target, fetchNode: true });
         g.sub = () => void servers.cancel({ runId });
         for (;;) {
           go();
           const r = servers.run({ runId });
-          if (r.problem) throw new BoxError(r.problem.kind === "package" ? "package" : "other", r.problem.message);
+          if (r.problem) throw new BoxError(r.problem.kind === "package" ? "package" : "other", r.problem.message, { command: r.problem.command });
           if (r.serverId) {
             b.serverId = r.serverId;
             this.changed();
@@ -1133,25 +1368,28 @@ export class Instabox {
           await wait(200);
         }
       }
-      if (!this.computer(b)) {
-        const { runId } = environments.add(target, true);
+      if (!was || whose !== "mine") {
+        const { runId } = environments.add(target, true, was);
         g.sub = () => void environments.cancel(runId);
         for (;;) {
           go();
           const r = environments.run(runId);
-          if (r.problem) throw new BoxError(r.problem.kind === "package" ? "package" : "other", r.problem.message);
+          if (r.problem) throw new BoxError(r.problem.kind === "package" ? "package" : "other", r.problem.message, { command: r.problem.command });
           if (r.steps.some((s) => s.key === "start" && s.state !== "waiting") && g.run.steps[2].state === "waiting") {
             step("install", "done");
             step("link", "working");
           }
           if (r.computerId) {
             b.computerId = r.computerId;
-            this.changed();
             break;
           }
           await wait(200);
         }
       }
+      // What it had of an earlier time here went as it was linked anew.
+      this.data.left = this.data.left.filter((l) => l.id !== b.id);
+      delete b.apart;
+      this.changed();
       g.sub = undefined;
       step("install", "done");
       step("link", "working");
@@ -1166,15 +1404,33 @@ export class Instabox {
       go();
       const there = (facts?.tools ?? []).filter((t) => t.installed).map((t) => t.label);
       step("tools", "done", there.join(", ") || "None there yet");
-      if (b.leased) await this.release(b).catch(() => {});
+      if (leased) await this.release(b).catch(() => {});
+      leased = false;
+      // Renamed there while it was set up, it was called by its old name here.
+      this.follow(b, g.run.name);
+      g.run.name = b.name;
       this.ends(g);
       await this.remember(server);
     } catch (e) {
-      const p = { ...(e instanceof BoxError ? { kind: e.kind, message: e.message } : { kind: "other" as const, message: words(e) }), ...(g.asked ? { maybe: true as const } : {}) };
-      this.ends(g, p);
+      this.ends(g, { ...(await this.whyOf(g, e)), ...(g.asked ? { maybe: true as const } : {}) });
     } finally {
-      if (box?.leased && this.data.boxes.includes(box)) await this.release(box).catch(() => {});
+      // Whether it is still in the list or not: forgotten meanwhile, it would be kept awake for half an hour by nobody.
+      if (box && leased) await this.release(box).catch(() => {});
     }
+  }
+  /**
+    Why a run stopped. A line that broke says little of it: the account may be another one by now, or none, and the computer deleted. So it is looked at
+    once, and that word comes before the one the run ended with.
+  */
+  private async whyOf(g: NonNullable<Instabox["going"]>, e: unknown): Promise<InstaboxProblem> {
+    const b = this.data.boxes.find((x) => x.id === g.run.boxId);
+    if (b && this.opens && this.going === g) await this.look(b).catch(() => {});
+    if (!this.opens) return { kind: "account", message: "Connect Instabox again to use it." };
+    if (b?.state === "elsewhere") return { kind: "account", message: this.foreign(b).message };
+    if (b?.state === "deleted" || b?.state === "deleting") return { kind: "gone", message: `${b.name} isn't in your Instabox account any more.` };
+    // Another key of the same account: it is connected, and the set-up only has to go on.
+    if (e instanceof BoxError && e.code === "account_switched") return { kind: "busy", message: e.message };
+    return e instanceof BoxError ? { kind: e.kind, message: e.message, ...(e.command ? { command: e.command } : {}) } : { kind: "other", message: words(e) };
   }
 
   /** One made at Instabox, once: its key is on the disk before the first try, and every try, also a later press for the same one, carries it. */
@@ -1209,12 +1465,16 @@ export class Instabox {
     const size = INSTABOX_SIZES.find((s) => s.id === want.size)!;
     const body = { name: want.name, templateId: TEMPLATE, vcpus: size.vcpus, memMiB: size.memMiB, autoSuspendAfterSeconds: want.staysOn ? 0 : INSTABOX_IDLE_SEC, metadata: { app: "liner-code", "liner-run": want.key }, ...(want.org ? { orgId: want.org } : {}) };
     let op: Record<string, unknown> | undefined;
+    const who = this.who();
     g.asked = true;
     for (let i = 0; ; i++) {
       try {
+        // Asked of this account alone: another one is never sent it, and this one is looked at for it once it is connected again (found).
+        if (this.who() !== who) throw new BoxError("account", SWITCHED, { code: "account_switched", unclear: true });
         op = asRecord(await this.client.ask("POST", "/v1/machines", { body, key: want.key, ms: 60_000 }));
         break;
       } catch (e) {
+        if (e instanceof BoxError && e.code === "account_switched") throw e;
         if (!(e instanceof BoxError) || !e.unclear) {
           // A no to a second try says nothing of the first, which may have been done (its name is taken now): only a look tells.
           if (i > 0 || again) {
@@ -1261,9 +1521,10 @@ export class Instabox {
   }
   private adopt(id: string, m: Making): Stored {
     const had = this.data.boxes.find((b) => b.id === id);
-    const b: Stored = had ?? { id, name: m.name, size: m.size, staysOn: m.staysOn, createdAt: this.now(), state: "creating", ...(m.org ? { org: m.org } : {}) };
+    const b: Stored = had ?? { id, name: m.name, ...sized(specOf(INSTABOX_SIZES.find((s) => s.id === m.size))!), staysOn: m.staysOn, createdAt: this.now(), state: "creating", ...(m.org ? { org: m.org } : {}) };
     if (!had) this.data.boxes.push(b);
     this.data.making = this.data.making.filter((x) => x.key !== m.key);
+    this.noteOthers(this.data.others);
     return b;
   }
   /** Asked for in the workspace that is connected now: another's isn't seen from here, so nothing is said of it. */
@@ -1364,6 +1625,7 @@ export class Instabox {
       if (b.size === size.id) return b;
       const a = this.data.account;
       if (b.state === "elsewhere") throw this.foreign(b);
+      if (b.spec.gpus) throw new Error("Its size goes with its GPU. Change it on its page at Instabox.");
       if (a && !a.sizes.includes(size.id)) throw new Error("Your Instabox plan doesn't have that size.");
       await this.look(b);
       if ((b.state as MachineState) === "elsewhere") throw this.foreign(b);
@@ -1403,7 +1665,7 @@ export class Instabox {
     return this.press(p?.id, undefined, async (b) => {
       if (b.state === "elsewhere") throw this.foreign(b);
       if (p.on === true && this.data.account && !this.data.account.staysOn) throw new Error("Your Instabox plan doesn't let a computer stay on.");
-      this.take(b, await this.client.ask("PATCH", `/v1/machines/${b.id}`, { body: { autoSuspendAfterSeconds: p.on === true ? 0 : INSTABOX_IDLE_SEC }, key: newKey() }));
+      this.take(b, await this.client.ask("PATCH", `/v1/machines/${b.id}`, { body: { autoSuspendAfterSeconds: p.on === true ? 0 : (b.idle ?? INSTABOX_IDLE_SEC) }, key: newKey() }));
       return b;
     }).then((b) => this.view(b));
   }
@@ -1441,14 +1703,14 @@ export class Instabox {
   private async empty(b: Stored) {
     const s = this.server(b);
     if (!s) return;
-    // Its bots can neither be moved off it nor be settled here while nobody can say whether they run there.
-    if (b.state === "elsewhere" && Math.max(this.o.livesOn(s), this.o.servers().list().servers.find((x) => x.id === s)?.bots?.length ?? 0) > 0) throw this.foreign(b);
     if (await this.runs(b).catch(() => false)) {
       this.live(b.id).usedUntil = this.now() + this.waits.lingerMs;
       await this.lift(b).catch(() => {});
       await this.listed(s);
     }
     const n = Math.max(this.o.livesOn(s), this.o.servers().list().servers.find((x) => x.id === s)?.bots?.length ?? 0);
+    // Its bots can neither be moved off it nor be settled here while nobody can say whether they run there.
+    if (n > 0 && b.state === "elsewhere") throw this.foreign(b);
     if (n > 0) throw new Error(n === 1 ? `A bot lives on ${b.name}. Move it to this Mac first.` : `${n} bots live on ${b.name}. Move them to this Mac first.`);
     if (b.born) throw new Error(`A bot may have been made on ${b.name} since Liner Code last saw its list. Wake it, then try again.`);
   }
@@ -1467,16 +1729,27 @@ export class Instabox {
     if (this.run?.boxId === b.id && !this.going) this.run = undefined;
     this.changed();
   }
-  async forget(p: { id: string; bots?: Record<string, "here" | "delete"> }): Promise<null> {
+  async forget(p: { id: string; bots?: Record<string, "here" | "delete">; wake?: true }): Promise<null> {
     await this.press(p?.id, undefined, async (b) => {
       const s = this.server(b);
+      const c = this.computer(b);
       // Read as deleted a while ago, with another account since: only that one's word now settles its bots here.
       if (b.state === "deleted") await this.look(b);
+      // To take off it what it was given: only this press wakes it, and one that doesn't wake is still in the list.
+      if (p.wake === true && b.state !== "deleted") await this.wakeUp(b, "person");
       if (b.state !== "deleted") await this.empty(b);
       // servers.ts says why not, where bots or a session of theirs are there.
       // Gone there, nothing can be moved off it any more: the person says what becomes of each bot that went, and servers.ts settles it here.
       if (s) await this.o.servers().forget({ id: s, ...(b.state === "deleted" ? { anyway: true, bots: p.bots } : {}) });
+      if (c && b.apart !== "taken" && b.state !== "deleted") {
+        // What Liner Code runs there for sessions, and the keys it was given, while there is a way to it: they would stay on a computer nobody here looks after.
+        const keys = this.o.given?.(c) ?? [];
+        const off = (await this.runs(b).catch(() => false)) && (await this.o.environments().letGo(c, `${TARGET}${b.id}`).catch(() => false));
+        if (!off) this.data.left = [...this.data.left.filter((l) => l.id !== b.id), { id: b.id, computerId: c, keys }].slice(-50);
+      }
       if (b.leased) await this.release(b).catch(() => {});
+      // It goes on in the account, so it is one that can be added, at once: but for one on its way out, or one of another account's.
+      if (this.opens && (!this.data.org || b.org === this.data.org) && !["deleted", "deleting", "elsewhere"].includes(b.state)) this.data.others.unshift({ id: b.id, name: b.name, spec: b.spec, staysOn: b.staysOn, state: b.state, ...(b.until === undefined ? {} : { until: b.until }), ...(b.locked ? { locked: true as const } : {}), ...(b.held ? { held: true as const } : {}), ...(b.endsAt === undefined ? {} : { endsAt: b.endsAt }) });
       this.leave(b);
     });
     return null;
@@ -1505,10 +1778,11 @@ export class Instabox {
         } catch (e) {
           // Whether it was done isn't known: looked at, never asked for a second time by itself.
           if (!(e instanceof BoxError) || (!e.unclear && e.status !== 404)) throw e;
-          if (!(await gone().catch(() => false))) throw new BoxError("busy", `Instabox didn't say whether ${b.name} was deleted, and it is still there. Look again in a moment.`);
+          if (!(await gone().catch(() => false))) throw (b.state as MachineState) === "elsewhere" ? this.foreign(b) : new BoxError("busy", `Instabox didn't say whether ${b.name} was deleted, and it is still there. Look again in a moment.`);
         }
       }
       if (s) this.o.servers().gone(s);
+      this.data.left = this.data.left.filter((l) => l.id !== b.id);
       this.leave(b);
       void this.refreshAccount();
     });

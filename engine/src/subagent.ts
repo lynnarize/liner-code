@@ -47,11 +47,14 @@ export const subagentTitle = (title: unknown, prompt?: unknown) => {
   return task ? `Subagent: ${task}` : "Subagent";
 };
 
-/** What a session offered Liner Code's `subagent` tool is told beside toolsNote. */
-export function subagentLeadNote(n: (tool: string) => string = (t) => t, max = SUBAGENT_MAX_CONCURRENT) {
+/**
+  What a session offered Liner Code's `subagent` tool is told beside toolsNote. `handsEdits`: it leads a pair whose sidekick writes
+  every change (contracts' tuning.ts), so it isn't told of subagents that write, which would be a second place for the same edits.
+*/
+export function subagentLeadNote(n: (tool: string) => string = (t) => t, max = SUBAGENT_MAX_CONCURRENT, handsEdits = false) {
   return [
     `${n("subagent")} spawns a focused subagent in this folder with a fresh context and waits for its report.`,
-    `Use mode: "read" (the default) for research, codebase mapping, audits or planning: up to ${max} read-only subagents run in parallel when you call ${n("subagent")} multiple times in one turn, and they cannot edit files. Use mode: "write" for bounded implementation tasks (write subagents run one at a time in this folder and return the files they changed, measured by Liner Code).`,
+    `Use mode: "read" (the default) for research, codebase mapping, audits or planning: up to ${max} read-only subagents run in parallel when you call ${n("subagent")} multiple times in one turn, and they cannot edit files.${handsEdits ? "" : ` Use mode: "write" for bounded implementation tasks (write subagents run one at a time in this folder and return the files they changed, measured by Liner Code).`}`,
     "Give each subagent a self-contained prompt with the exact goal, scope and what to report; it sees nothing of this conversation and cannot ask the person questions.",
   ].join(" ");
 }

@@ -17,7 +17,7 @@ import { Dialog } from "../system";
 import { SecretsStay } from "./SecretsStay";
 import { BotFace } from "./Face";
 import { useMove } from "./MoveCard";
-import { BotsFree, useBox, useWarnBots, wakeServer } from "../settings/InstaboxParts";
+import { BotsEnd, BotsFree, useBox, useWarnBots, wakeServer } from "../settings/InstaboxParts";
 import { sleeps } from "../settings/instabox-words.ts";
 import { openBotPlaces } from "./places-nav";
 import { moveGoes, moveLines } from "./server-words";
@@ -122,6 +122,7 @@ function MoveBot({ bot, serverId, dir, onClose }: MoveAsk & { onClose: () => voi
             {lines.sessions && <p className="lc-mv-l">{lines.sessions}</p>}
             {dir === "to" && <SecretsStay bots={plan.bots} server={server} />}
             {warn && <BotsFree onOwn={() => openBotPlaces({ add: true })} />}
+            {dir === "to" && <BotsEnd serverId={serverId} />}
             {lines.why && (
               <p className="lc-mv-l" data-k="warn" role="alert">
                 {lines.why}

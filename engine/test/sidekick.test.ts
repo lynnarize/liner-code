@@ -12,8 +12,8 @@ import { createServer } from "node:http";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Item, PairShare, ProviderInfo, Thread } from "../../contracts/src/index.ts";
-import { emptyUsage, waysOf } from "../../contracts/src/index.ts";
+import type { Item, PairShare, ProviderId, ProviderInfo, Thread } from "../../contracts/src/index.ts";
+import { emptyUsage, HAND_OVERS, handsEdits, waysOf } from "../../contracts/src/index.ts";
 import { AgentTools } from "../src/agent-tools.ts";
 import { createApi } from "../src/api.ts";
 import { PAIR_ENV, toolsFor } from "../src/liner-tools.ts";
@@ -44,7 +44,7 @@ const nap = (ms: number, signal: AbortSignal) =>
 
 type Script = (o: OpenOptions, text: string, sink: TurnSink, signal: AbortSignal) => Promise<void>;
 /** A fake tool in `id`'s place: each session it opens runs `script`, and what it was opened with is kept. */
-function fake(id: "claude" | "codex", script: Script) {
+function fake(id: ProviderId, script: Script) {
   const opened: OpenOptions[] = [];
   const seen = { now: 0, most: 0, stopped: 0 };
   const p: Provider = {
@@ -956,6 +956,101 @@ test("sidekick: a session's own ways reach the lead's next turn, its session ope
     store.patchThread("t", { tuning: undefined });
     await runtime.send("t", "five");
     assert.match(lead.opened.at(-1)!.soul, /listen when it pushes back/);
+  } finally {
+    side.restore();
+    lead.restore();
+  }
+});
+
+test("sidekick: each new hand-over reaches the lead's next turn, its session opened again resuming", async () => {
+  const side = fake("codex", writer);
+  const lead = fake("claude", async () => {});
+  const { store, runtime } = pair({ providerSession: "claude:lead-1" });
+  const said: string[] = [];
+  try {
+    await runtime.send("t", "start");
+    for (const handOver of HAND_OVERS) {
+      const before = lead.opened.length;
+      store.patchThread("t", { tuning: { handOver } });
+      await runtime.send("t", `now ${handOver}`);
+      assert.equal(lead.opened.length, before + 1, `${handOver} left the lead on its last words`);
+      assert.equal(lead.opened.at(-1)!.resume, "lead-1");
+      said.push(lead.opened.at(-1)!.soul);
+      await runtime.send("t", "and on");
+      assert.equal(lead.opened.length, before + 1, "nothing changed: the same session");
+    }
+    assert.equal(new Set(said).size, HAND_OVERS.length, "two hand-overs are told in the same words");
+    assert.match(said[HAND_OVERS.indexOf("all")], /writes every change in this pair, a one-line one too/);
+    // Settings' word reaches it too.
+    store.patchThread("t", { tuning: undefined });
+    store.setSettings({ handOver: "all" });
+    await runtime.send("t", "last");
+    assert.match(lead.opened.at(-1)!.soul, /writes every change in this pair/);
+  } finally {
+    side.restore();
+    lead.restore();
+  }
+});
+
+test("sidekick: where it writes every change, nothing else its lead is told offers the lead an edit, and any other hand-over keeps its words", async () => {
+  assert.deepEqual(HAND_OVERS.filter(handsEdits), ["all", "edits"]);
+  const side = fake("codex", writer);
+  // A lead with Liner Code's subagents, which may write, and one with a team, which it may spare for a one-line fix.
+  for (const [tool, extra, offer] of [["cursor", {}, /Use mode: "write" for bounded implementation tasks/], ["grok", {}, /Use mode: "write" for bounded implementation tasks/], ["claude", { swarm: { enabled: true, mode: "teamwork" } }, /\(a short question, a follow-up, a one-line fix\)/], ["claude", { swarm: { enabled: true, mode: "swarm" } }, /\(a short question, a follow-up, a one-line fix\)/]] as [ProviderId, Partial<Thread>, RegExp][]) {
+    const heard: string[] = [];
+    const lead = fake(tool, async (_o, text) => void heard.push(text));
+    const { store, runtime } = pair({ agent: `@${tool}:x`, ...extra });
+    runtime.providerInfo = [info(tool, ["x"]), info("codex", ["gpt-6-luna"])];
+    try {
+      for (const handOver of [undefined, ...HAND_OVERS]) {
+        store.patchThread("t", { tuning: handOver && { handOver } });
+        await runtime.send("t", "go on");
+        const whole = Boolean(handOver && handsEdits(handOver));
+        const soul = lead.opened.at(-1)!.soul;
+        assert.equal(offer.test(soul), !whole, `${tool} ${JSON.stringify(extra)} ${handOver}`);
+        assert.equal(/writes every change in this pair/.test(soul), whole);
+        // The rest of each note stays: read-only subagents, and a question answered without a team.
+        assert.match(soul, extra.swarm ? /Answer a message that needs no team \(a short question, a follow-up/ : /Use mode: "read" \(the default\)/);
+        // A team's note on the turn itself says the same.
+        if (extra.swarm) assert.equal(/needs no team \(a short question, a follow-up, a one-line fix\)/.test(heard.at(-1)!), !whole, `the turn's note, ${handOver}`);
+      }
+    } finally {
+      lead.restore();
+      await runtime.shutdown();
+    }
+  }
+  side.restore();
+});
+
+test("sidekick: the level picked for it is sent to it alone, as near as its model has one, and none picked is none sent", async () => {
+  const side = fake("codex", writer);
+  const lead = fake("claude", async (o, _t, sink) => void (o.mcp?.env[PAIR_ENV] === "1" && (await hand(tools, o, sink, "k1", { brief: "Write b.txt." }))));
+  const { store, runtime, tools } = pair({ effort: "max" });
+  const levels = (ids: string[]) => ids.map((id) => ({ id, label: id }));
+  runtime.providerInfo[0].models[0].efforts = levels(["high", "max"]);
+  runtime.providerInfo[1].models[0].efforts = levels(["low", "high", "xhigh"]);
+  const last = () => [lead.opened.at(-1)!.effort, side.opened.at(-1)!.effort];
+  try {
+    await runtime.send("t", "one");
+    assert.deepEqual(last(), ["max", ""], "with none picked its tool runs it at its own");
+    store.patchThread("t", { sidekickEffort: "low" });
+    await runtime.send("t", "two");
+    assert.deepEqual(last(), ["max", "low"]);
+    assert.deepEqual([lead.opened.length, side.opened.length], [1, 2], "the sidekick's session opened again, the lead's didn't");
+    // A level its model has none of runs as the nearest it has.
+    store.patchThread("t", { sidekickEffort: "max" });
+    await runtime.send("t", "three");
+    assert.deepEqual(last(), ["max", "xhigh"]);
+    // Ultracode lets a model send agents of its own, which a sidekick may not.
+    runtime.providerInfo[1].models[0].efforts = levels(["high", "xhigh", "ultracode"]);
+    store.patchThread("t", { sidekickEffort: "ultracode" });
+    await runtime.send("t", "four");
+    assert.deepEqual(last(), ["max", "xhigh"]);
+    // Nobody else reads it: the lead alone again, and the same model leading, run as if it was never picked.
+    store.patchThread("t", { sidekickEffort: "low" });
+    assert.equal(runtime.resolve(store.thread("t")).effort, "max");
+    assert.equal(runtime.resolve({ ...store.thread("t"), agent: `@${SIDE}`, effort: undefined }).effort, "");
+    assert.equal(runtime.resolve(store.thread("t"), `@${SIDE}`).effort, "", "a Reviewer or a worker on the sidekick's model gets its level");
   } finally {
     side.restore();
     lead.restore();

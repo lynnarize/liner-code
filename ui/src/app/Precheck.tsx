@@ -175,7 +175,7 @@ export function usePrecheck(env: Env) {
   const split = async (text: string) => {
     let r: { made: Thread[]; left: string[]; why?: string };
     try {
-      r = await rpc("precheck.split", { projectId: project.id, threadId: variant === "session" ? thread?.id : undefined, text, agent: settings.agent, sidekick: settings.sidekick, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, mode: env.mode ?? thread?.mode, ...(settings.sidekick && settings.tuning ? { tuning: settings.tuning } : {}), review: settings.review });
+      r = await rpc("precheck.split", { projectId: project.id, threadId: variant === "session" ? thread?.id : undefined, text, agent: settings.agent, sidekick: settings.sidekick, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, mode: env.mode ?? thread?.mode, ...(settings.sidekick && settings.tuning ? { tuning: settings.tuning } : {}), sidekickEffort: settings.sidekickEffort, review: settings.review });
     } catch (e) {
       return told(e);
     }

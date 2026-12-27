@@ -1,7 +1,7 @@
 /*
   Picking a model: one card, the same wherever a model is picked (the composer's who panel, Settings, a new agent, a scan), at one
-  size in every state (picker.ts PICKER): nothing in it grows or moves as a tool, a list or Fusion comes and goes, only its list
-  scrolls. A rail of your tools, your agents and Add a tool at its foot; beside it Find with its sources' chip, the rows a caller
+  size in every state (picker.ts PICKER): nothing in it grows or moves as a tool or a list comes and goes, only its list
+  scrolls. Fusion's own rows are the one thing it may stand taller for, so that none of them has to be scrolled to. A rail of your tools, your agents and Add a tool at its foot; beside it Find with its sources' chip, the rows a caller
   pins (Automatic), the tool's models (the starred first), then what goes with the model picked: where it runs from, its effort
   exactly as its tool reports the levels, and a switch for what its tool alone has (Ultracode, Fast). Older versions and Fusion are
   last. A list opened from it stands in the models' place with a way back on top. Its rows are the menus' own (ui.tsx Row's shape).
@@ -13,11 +13,11 @@ import type { EffortInfo, FastInfo, ProviderInfo, Settings as EngineSettings } f
 import { castOf, ENDPOINT_TOOL, familyOf, hostedBy, pairLevel, splitModel, VOUCHER } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { getState, rpc, useEngine } from "./engine";
-import { BLACK_WHITE, paintOf } from "./brands";
+import { BLACK_WHITE, inkOn, paintOf } from "./brands";
 import { I, ModelMark, type MarkKind } from "./icons";
 import { allModels, effortsFor, everyModel, isGoModel, makerName, markOf, modelLabel, pairReady, shortName, sourceMarkOf, toolMarkOf, type ModelChoice } from "./model";
 import { OTHER_TOOL } from "./once";
-import { ADD_TOOL_PLACE, clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortShown, effortTrack, fastLine, fastSaid, fastTip, fillOf, footOf, LEVEL_SAID, levelName, mergeOffers, noLevels, olderInList, PICKER, pickCloses, pickSends, pressPicks, releaseStop, sliderNow, sourceChip, sourceWriter, stopAt, stopKey, switchExtra, toggleStars, toolList, ultracodeOf, ultraOff, type EffortShown, type Offered, type PickHow } from "./picker";
+import { ADD_TOOL_PLACE, clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortShown, effortTrack, fastLine, fastSaid, fastTip, fillOf, footOf, LEVEL_SAID, levelName, mergeOffers, noLevels, olderInList, pairTall, PICKER, pickCloses, pickSends, pressPicks, releaseStop, sliderNow, sourceChip, sourceWriter, stopAt, stopKey, switchExtra, toggleStars, toolList, ultracodeOf, type EffortShown, type Offered, type PickHow } from "./picker";
 import { BackRow, ModelName, ModelTag, Pop, saidWhole, Sep } from "./ui";
 import { freshen } from "./arrive";
 import { ColourMark } from "./colour-logos";
@@ -386,7 +386,7 @@ export function openAddTool(close?: () => void) {
   never resolved to the tool's default), whether a model holds it (`held`: the session's own model; another model's card
   shows the level carried over, which a press picks rather than takes back), and what a press on a level does.
 */
-export type EffortHook = { label?: string; /** What a screen reader hears it as, where that is more than the label ("The lead's effort"). */ say?: string; of: (ref: string) => string | undefined; held?: (ref: string) => boolean; pick: (ref: string, id: string) => void; /** Levels the place can't run (a scan denies workflows, so no Ultracode there). */ leave?: string[]; /** It leads a pair, where Ultracode is off (picker.ts ultraOff). */ pair?: boolean };
+export type EffortHook = { label?: string; /** What a screen reader hears it as, where that is more than the label ("The lead's effort"). */ say?: string; of: (ref: string) => string | undefined; held?: (ref: string) => boolean; pick: (ref: string, id: string) => void; /** Levels the place can't run (a scan denies workflows, so no Ultracode there). */ leave?: string[]; /** It leads a pair, where Ultracode is off (contracts' pairLevel) and so isn't offered. */ pair?: boolean };
 /**
   Fast, for a place whose session can have it: whether it is on for the model that runs (`on`, contracts' runsFast), and what turning
   it on or off does. The switch is there only for a model whose tool lists a fast way of running it (ModelInfo.fast). `held`: why it can't be
@@ -424,16 +424,18 @@ export function SwitchRow({ icon, title, note, on, tip, disabled, onFlip, ...res
   tool lists for the model in its tool's order (picker.ts effortTrack), then Claude Code's Ultracode as a switch where the model
   offers it (Ultrathink is never offered). On, the effort is "ultracode" (the knob stands on Extra high, which it runs at); off, the
   level picked before it (picker.ts switchExtra), else the tool's own default. A level picked on the track while it is on turns it
-  off, the engine holding one effort. In a pair (`pair`) it is off and grey. Whose levels they are and what this one does are the
+  off, the engine holding one effort. The lead of a pair (`pair`) isn't offered it: two models at work are what it would add, and it is back
+  as it was once the pair ends (throughPair). Whose levels they are and what this one does are the
   row's tooltip. A model whose tool lists no levels has none of this. `brief`: another switch follows, so Ultracode's line goes
-  to its tooltip and the list keeps the room.
+  to its tooltip and the list keeps the room. `waits`: the row says Default till a level is picked, also where the tool names which
+  level that is (a pair's sidekick). `lighter`: the track in the lighter shade of its maker's colour (brands.ts alike).
 */
-export function EffortPart({ list, fallback, value, held = true, label = "Effort", say = label, tool, of, pair, brief, onPick }: { /** The model they are for: its maker's colour fills the track. */ of?: string; list: EffortInfo[]; fallback?: string; value?: string; held?: boolean; label?: string; say?: string; tool?: string; pair?: boolean; brief?: boolean; onPick: (id: string) => void }) {
+export function EffortPart({ list, fallback, value, held = true, label = "Effort", say = label, tool, of, pair, brief, waits, lighter, onPick }: { /** The model they are for: its maker's colour fills the track. */ of?: string; list: EffortInfo[]; fallback?: string; value?: string; held?: boolean; label?: string; say?: string; tool?: string; pair?: boolean; brief?: boolean; waits?: boolean; lighter?: boolean; onPick: (id: string) => void }) {
   const track = effortTrack(list);
   const shown = effortShown(list, pair && value ? pairLevel(value) : value, fallback, held);
   const before = useLevelBefore(track, shown);
   const ultra = ultracodeOf(list);
-  const level = track[shown.at];
+  const level = waits && !value ? undefined : track[shown.at];
   // The level pointed at or dragged to: its name stands in the row meanwhile, so no dot has to be guessed.
   const [peek, setPeek] = useState<number | null>(null);
   const peeked = peek === null ? undefined : track[peek];
@@ -444,9 +446,6 @@ export function EffortPart({ list, fallback, value, held = true, label = "Effort
       {track.length > 0 && (
         <>
           <div className="lc-row" data-still title={[does, tool && `The levels as ${tool} lists them`].filter(Boolean).join(". ")}>
-            <span className="lc-row-tick">
-              <I.effort size={16} />
-            </span>
             <span className="lc-row-t">
               <b>{label}</b>
             </span>
@@ -454,10 +453,10 @@ export function EffortPart({ list, fallback, value, held = true, label = "Effort
               <span className="lc-row-v">{peeked ? levelName(peeked.label) : level ? name : "Default"}</span>
             </span>
           </div>
-          <EffortSlider levels={track} shown={shown} fallback={fallback} label={say} name={name} paint={of ? paintOf(markOf(of)) : undefined} onPeek={setPeek} onPick={onPick} />
+          <EffortSlider levels={track} shown={shown} fallback={fallback} label={say} name={name} paint={of ? paintOf(markOf(of), lighter) : undefined} dark={Boolean(of) && inkOn(markOf(of!), lighter) === "dark"} onPeek={setPeek} onPick={onPick} />
         </>
       )}
-      {ultra && <SwitchRow data-kind="ultracode" icon={<I.bolt size={16} />} title={levelName(ultra.label)} note={pair ? ultraOff : brief ? undefined : "May run workflows"} on={!pair && shown.extra === ultra.id} disabled={pair} tip={pair ? "The sidekick already works beside the lead. It comes back as it was when Fusion is off" : (EXTRA_SAID[ultra.id] ?? ultra.description)} onFlip={(on) => onPick(switchExtra(ultra.id, on, before.current.level))} />}
+      {ultra && !pair && <SwitchRow data-kind="ultracode" icon={<I.bolt size={16} />} title={levelName(ultra.label)} note={brief ? undefined : "May run workflows"} on={shown.extra === ultra.id} tip={EXTRA_SAID[ultra.id] ?? ultra.description} onFlip={(on) => onPick(switchExtra(ultra.id, on, before.current.level))} />}
     </>
   );
 }
@@ -471,7 +470,7 @@ export function EffortPart({ list, fallback, value, held = true, label = "Effort
   outside it. A dot stands at every level (the owner, 2026-12-25: nobody should have to guess the steps), white on the fill and
   grey past it, and pointing at one names it in the row above (`onPeek`). The fill and the knob are one element, always there, moved by transform alone (models.css), so the motion never jitters.
 */
-function EffortSlider({ levels, shown, fallback, label, name, paint, onPeek, onPick }: { levels: EffortInfo[]; shown: EffortShown; fallback?: string; label: string; name: string; paint?: string; onPeek: (i: number | null) => void; onPick: (id: string) => void }) {
+function EffortSlider({ levels, shown, fallback, label, name, paint, dark, onPeek, onPick }: { levels: EffortInfo[]; shown: EffortShown; fallback?: string; label: string; name: string; paint?: string; /** The fill is a light colour, which a white dot is lost on. */ dark?: boolean; onPeek: (i: number | null) => void; onPick: (id: string) => void }) {
   const n = levels.length;
   // Where a press or drag is, drawn while the pointer is down (`moved` once it left the stop it began in); the pick waits for the release.
   const [drag, setDrag] = useState<{ at: number; moved: boolean } | null>(null);
@@ -508,6 +507,7 @@ function EffortSlider({ levels, shown, fallback, label, name, paint, onPeek, onP
       data-drag={drag?.moved || undefined}
       data-empty={at < 0 || undefined}
       data-bw={paint === BLACK_WHITE || undefined}
+      data-dark={dark || undefined}
       aria-label={label}
       aria-valuemin={0}
       aria-valuemax={n - 1}
@@ -623,8 +623,10 @@ type Props = {
   onPick: (ref: string, how: PickHow) => void;
   /** Which tools to offer; all that are ready by default. */
   only?: (p: ProviderInfo) => boolean;
-  /** Its height where it fills a place of another's (a dialog, a menu's side); as a card of its own (`side`) it is always picker.ts PICKER's. */
+  /** Its height where it fills a place of another's (a dialog, a menu's side); as a card of its own (`side`) it is picker.ts PICKER's. */
   height?: number;
+  /** The card's height while Fusion is on, and how the card says what its rows need: the caller's, so every list the pair opens stands as tall and nothing jumps on the way. */
+  tall?: { px: number; set: (px: number) => void };
   autoFocus?: boolean;
   /** A line under the picker, like why some models aren't in it. */
   foot?: ReactNode;
@@ -684,7 +686,7 @@ type Props = {
   pickSends. Keys: Up and Down walk the rows, Left goes to the rail, Right to what goes with the pick (Left or Escape there comes back
   to the row it left), Enter picks, a letter goes to Find, Escape steps back out of a list opened in place.
 */
-export function ModelPicker({ value, also = [], onPick, only, height, autoFocus, foot, first, places = [], open, railExtras = [], startTool, hint, note, side = false, effort, fast, onSource, details, inList, back, footEnd, detEnd, refuse, runs, head, under, hide, endOf, onClose, box }: Props) {
+export function ModelPicker({ value, also = [], onPick, only, height, tall, autoFocus, foot, first, places = [], open, railExtras = [], startTool, hint, note, side = false, effort, fast, onSource, details, inList, back, footEnd, detEnd, refuse, runs, head, under, hide, endOf, onClose, box }: Props) {
   const providers = useEngine((s) => s.providers);
   const showDemo = useEngine((s) => s.settings.showDemo === true);
   const { favs, star } = useStars();
@@ -833,6 +835,17 @@ export function ModelPicker({ value, also = [], onPick, only, height, autoFocus,
     if (scroll.current) scroll.current.scrollTop = 0;
   }, [shownList]);
   useLayoutEffect(measure);
+  // Fusion's rows are all in sight: the card is as tall as they need (a lead with Fast, or from several sources, has a row or two more), and
+  // never lower than it always is. What stands round the scrolling part never changes with the height, so one look says it. A list of
+  // the pair's own that needs more keeps it till the pair's rows are back; the lists of models only scroll.
+  useLayoutEffect(() => {
+    const el = scroll.current;
+    const rows = el?.firstElementChild;
+    const card = el?.closest<HTMLElement>(".lc-pk");
+    if (!tall || !el || !card || !(rows instanceof HTMLElement) || !(form || (paired && inList))) return;
+    const px = pairTall(card.offsetHeight - el.offsetHeight + rows.offsetHeight, form ? undefined : tall.px);
+    if (px !== tall.px) tall.set(px);
+  });
   // A row that comes under the list (Just this once, as a pick makes it mean something) never hides the model just picked.
   const extraRow = Boolean(detEnd);
   useLayoutEffect(() => {
@@ -944,7 +957,7 @@ export function ModelPicker({ value, also = [], onPick, only, height, autoFocus,
   const olderIn = olderInList(stepped, rows.length - older.length);
   let body: ReactNode;
   if (opened) body = opened.body;
-  else if (form) body = <div role="group" aria-label="Fusion">{details!(toLead, level)}</div>;
+  else if (form) body = <div className="lc-fc-pair" role="group" aria-label="Fusion">{details!(toLead, level)}</div>;
   // A place on the rail (your agents) is its own short list: the rail is its way back, so it draws none of its own.
   else if (placeOpen) body = placeOpen.body;
   else if (query.trim()) body = <ModelSearch query={query} keysFrom={find} value={value} also={also} only={only} hint={hint} refuse={refuse} hide={hide} onPick={(ref, how) => (onPick(ref, how), paired && toPair())} />;
@@ -977,7 +990,7 @@ export function ModelPicker({ value, also = [], onPick, only, height, autoFocus,
   const olderFoot = plain && !extra && !olderIn;
   const counted = head ? { models: offered(models, tabOf).length, tools: tools.length } : undefined;
   return (
-    <div ref={box} className="lc-pk" data-side={side || undefined} data-least={side ? "all" : undefined} style={{ "--lc-pk-h": `${side ? PICKER.height : (height ?? PICKER.height - 10)}px` } as CSSProperties} onKeyDown={keys}>
+    <div ref={box} className="lc-pk" data-side={side || undefined} data-least={side ? "all" : undefined} style={{ "--lc-pk-h": `${side ? (tall?.px ?? PICKER.height) : (height ?? PICKER.height - 10)}px` } as CSSProperties} onKeyDown={keys}>
       {/* While a place's list or the pair's rows are open no tool is pressed: the rail says what the list shows. */}
       <ToolRail tools={tools} extras={railExtras} places={places} on={placeOpen || form || inList ? "" : extra ? extra.id : (tool?.id ?? "")} open={view} rail={rail} onPick={pickTool} onPlace={(id) => (leaveCallerList(inList), view === id ? leave() : enter(id))} onClose={onClose} />
       <section ref={mid} className="lc-pk-mid" aria-label="Models">

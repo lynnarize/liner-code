@@ -191,7 +191,7 @@ export class Trips {
   /** Whether a session is on a trip, or something of one isn't settled: its changes wait beside, or that same server still holds it. */
   private busy = (threadId: string, serverId?: string) => this.store.trips.some((x) => x.threadId === threadId && (x.step === "packing" || tripOpen(x) || (x.step === "aside" && !x.settled) || ((x.owes === "done" || x.owes === "disown") && (serverId === undefined || x.serverId === serverId))));
   /** Another session at work in the same folder. */
-  private beside = (t: Thread, cwd: string) => this.store.threads.find((x) => x.id !== t.id && x.bot === undefined && !(x.sideOf && x.access === "read") && !x.lives && this.runtime.isRunning(x.id) && realOf(this.cwdOf(x)) === realOf(cwd));
+  private beside = (t: Thread, cwd: string) => this.store.threads.find((x) => x.id !== t.id && x.bot === undefined && !(x.sideOf && x.access === "read") && !x.lives && this.runtime.inFolder(x.id) && realOf(this.cwdOf(x)) === realOf(cwd));
   /** Notes that something about a trip failed: the next try by itself comes later each time. */
   private put(id: string) {
     const n = (this.later.get(id)?.n ?? 0) + 1;

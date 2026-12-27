@@ -29,7 +29,9 @@ export class BoxError extends Error {
   readonly until?: number;
   /** The change that is under way there already. */
   readonly operationId?: string;
-  constructor(kind: InstaboxProblem["kind"], message: string, o: { code?: string; status?: number; unclear?: boolean; until?: number; operationId?: string } = {}) {
+  /** One line for the person to run on the computer itself, where the message asks for it. */
+  readonly command?: string;
+  constructor(kind: InstaboxProblem["kind"], message: string, o: { code?: string; status?: number; unclear?: boolean; until?: number; operationId?: string; command?: string } = {}) {
     super(message);
     this.kind = kind;
     this.code = o.code ?? "";
@@ -37,6 +39,7 @@ export class BoxError extends Error {
     this.unclear = o.unclear === true;
     this.until = o.until;
     this.operationId = o.operationId;
+    this.command = o.command;
   }
 }
 
@@ -44,6 +47,10 @@ export const AWAY = "Instabox can't be reached now. Look at your internet connec
 const ODD = "Instabox answered in a way Liner Code can't read. Try again in a few minutes.";
 export const BAD_KEY = "Instabox doesn't take this key. Make a new one there, then connect again.";
 export const SIGN_AGAIN = "Instabox takes this sign-in no more. Sign in again.";
+/** Not the person's doing and not a check of what they did: the host under it is being worked on. */
+export const HELD = "Instabox paused this computer for maintenance of its own. Try again later.";
+/** An answer to a question asked with another account than the one connected by now: nothing of it is taken in. */
+export const SWITCHED = "The Instabox account changed meanwhile. Try again.";
 const SCOPE = "This key isn't allowed to do that. Make one that can read, write and delete machines, then connect again.";
 
 /** How long a call may take, how long one that waits for a change there (a long poll) may, and the most that is read of an answer. */
@@ -88,6 +95,7 @@ export function errorOf(status: number, body: unknown, o: { now?: number; retryA
   if (code === "account_disabled") return new BoxError("account", "Instabox has closed this account. Look at its page.", more);
   if (code === "invite_required") return new BoxError("account", "Instabox hasn't let this account in yet: it asks for an invite code. Look at its page.", more);
   if (code === "card_required" || code === "payment_method_required") return new BoxError("card", "Instabox wants a card on your account first. Add one on its page, then try again.", more);
+  if (code === "machine_cooldown" && reason === "admin_hold") return new BoxError("other", HELD, more);
   if (code === "machine_cooldown") return new BoxError("other", reason ? "Instabox has locked this computer after a check of its own. Look at its page." : "It ran as long as the free plan lets it, so it rests for a while.", more);
   if (Object.hasOwn(LIMITS, code)) return new BoxError("limit", LIMITS[code], more);
   if (code === "rate_limited" || status === 429) return new BoxError("limit", reason === "creates_per_day" || reason === "starts_per_day" ? "Your Instabox account has started as many computers as it may today." : "That was too many starts in a short time. Wait a few minutes, then try again.", more);
@@ -122,12 +130,15 @@ export class Client {
   private base: () => string | undefined;
   private opens: () => Opens | undefined;
   private paid: () => boolean;
+  private who: () => string;
   now: () => number;
 
-  constructor(o: { env: NodeJS.ProcessEnv; opens: () => Opens | undefined; paid?: () => boolean; now?: () => number }) {
+  /** `who`: a word for the account connected now, another one for another. */
+  constructor(o: { env: NodeJS.ProcessEnv; opens: () => Opens | undefined; paid?: () => boolean; who?: () => string; now?: () => number }) {
     this.base = () => instaboxUrl(o.env);
     this.opens = o.opens;
     this.paid = o.paid ?? (() => false);
+    this.who = o.who ?? (() => "");
     this.now = o.now ?? Date.now;
   }
 
@@ -141,6 +152,8 @@ export class Client {
     if (!base) throw new BoxError("other", "LINER_INSTABOX_URL has to be an address on this computer, like http://127.0.0.1:7802.");
     const opens = o.opens ?? this.opens();
     if (!opens) throw new BoxError("account", "Connect Instabox again to use it.");
+    // One that brings its own way in is weighed by whoever asked (an account that is being tried).
+    const who = o.opens ? undefined : this.who();
     for (let again = false; ; again = true) {
       const auth = await opens.header();
       let r: Response;
@@ -158,6 +171,7 @@ export class Client {
         // The error itself may name the address or a header: only that nothing came is said.
         throw new BoxError("busy", AWAY, { unclear: true });
       }
+      if (who !== undefined && who !== this.who()) throw new BoxError("account", SWITCHED, { code: "account_switched", unclear: method !== "GET" });
       // A redirect is none of its answers: what opens the account goes nowhere else.
       if (r.status >= 300 && r.status < 400) throw new BoxError("other", ODD, { status: r.status, unclear: method !== "GET" });
       if (r.status === 401 && !again && (await opens.refused(auth))) continue;

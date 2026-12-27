@@ -50,7 +50,7 @@
   padding: 4px 20px 20px;
   background: none;
 }
-.lc-ibx-connect .lc-dlg-foot {
+.lc-ibx-footless .lc-dlg-foot {
   display: none;
 }
 .lc-ibx-dlg .lc-dlg-sum {
@@ -159,6 +159,49 @@
 .lc-ibx-key > .lc-btn {
   height: 36px;
   padding: 0 14px;
+}
+
+/* The computers the account has already: a row each in one ringed card, with its press at the right. Many of them scroll in place. */
+.lc-ibx-have {
+  max-height: min(320px, 50vh);
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
+  border-radius: var(--lc-r-card);
+  box-shadow: inset 0 0 0 1px var(--lc-line2);
+  list-style: none;
+}
+.lc-ibx-have > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px 11px 14px;
+}
+.lc-ibx-have > li + li {
+  border-top: 1px solid var(--lc-line2);
+}
+.lc-ibx-have > li > span {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+.lc-ibx-have b {
+  overflow: hidden;
+  font-size: var(--lc-t-read);
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--l-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-ibx-have small {
+  font-size: var(--lc-t-ui);
+  line-height: 17px;
+  color: var(--l-ink-3);
+}
+.lc-ibx-have small[data-tone="warn"] {
+  color: var(--l-warn-text);
 }
 
 /* A new computer: each question's name over its answer. */

@@ -2092,72 +2092,6 @@
   white-space: nowrap;
 }
 
-/* Usage: the month against a budget. */
-.lc-budget {
-  display: grid;
-  gap: 8px;
-  margin-top: 14px;
-}
-.lc-budget-bar {
-  position: relative;
-  height: 8px;
-  border-radius: 4px;
-  background: var(--l-wash-3);
-}
-.lc-budget-bar i {
-  display: block;
-  height: 100%;
-  border-radius: 4px;
-  background: var(--l-accent);
-  transition: width 700ms var(--l-spring-smooth);
-}
-.lc-budget-bar[data-over] i {
-  background: var(--l-warn);
-}
-.lc-budget-bar b {
-  position: absolute;
-  top: -3px;
-  width: 2px;
-  height: 14px;
-  translate: -1px 0;
-  border-radius: 1px;
-  background: var(--l-ink-3);
-}
-.lc-budget-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  margin: 0;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-.lc-budget-line .lc-link {
-  margin-left: auto;
-  padding: 0;
-  font-size: 13px;
-}
-.lc-budget-over {
-  font-weight: 500;
-  color: var(--l-warn-text);
-}
-.lc-budget-set {
-  margin-top: 12px;
-  padding: 0;
-  font-size: 13px;
-}
-.lc-budget-edit {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-  font-size: 13px;
-}
-.lc-budget-edit .lc-input {
-  width: 96px;
-  height: 30px;
-}
 .lc-st-budget {
   display: inline-flex;
   align-items: center;
@@ -2324,73 +2258,6 @@ html[data-motion="full"] .lc-blk[data-spot] {
 }
 .lc-limit:not([data-current]) {
   opacity: 0.7;
-}
-
-/* Usage → Limits */
-.lc-limits-none {
-  margin: 8px 0 2px;
-  font-size: 13px;
-}
-.lc-limits-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 10px;
-  margin-top: 10px;
-}
-.lc-limits-tool {
-  display: grid;
-  align-content: start;
-  gap: 10px;
-  padding: 12px;
-  border-radius: var(--lc-r-card);
-  background: var(--lc-card);
-  box-shadow: var(--lc-card-ring);
-}
-.lc-limits-h {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-}
-.lc-limits-w {
-  display: grid;
-  gap: 5px;
-}
-.lc-limits-l {
-  display: flex;
-  justify-content: space-between;
-  font-size: 13px;
-  color: var(--l-ink-2);
-}
-.lc-limits-bar {
-  position: relative;
-  height: 6px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: var(--l-wash-3);
-}
-.lc-limits-bar i {
-  display: block;
-  height: 100%;
-  border-radius: 3px;
-  background: var(--l-ink-4);
-  transition: width 700ms var(--l-spring-smooth);
-}
-.lc-limits-w[data-high] .lc-limits-bar i {
-  background: var(--l-warn);
-}
-/* Where an even pace through the window would be. */
-.lc-limits-bar b {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  translate: -1px 0;
-  background: var(--l-ink-2);
-  opacity: 0.45;
-}
-.lc-limits-w small {
-  font-size: 12px;
 }
 
 /* A goal the agent works toward across turns. */
@@ -4411,9 +4278,6 @@ html:not([data-bg]) .lc-br-stage:is([data-width="tablet"], [data-width="phone"])
 html:not([data-bg]) .lc-thread[data-below="up"] .lc-stage::after {
   height: 52px;
   background: linear-gradient(transparent, var(--lc-paper) 14px);
-}
-html[data-bg] .lc-thread[data-below="up"] .lc-scroll {
-  mask-image: linear-gradient(transparent, #000 18px, #000 calc(100% - 52px), transparent calc(100% - 38px));
 }
 .lc-below {
   position: relative;

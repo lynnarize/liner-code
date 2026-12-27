@@ -76,11 +76,30 @@
   color: var(--l-ink-3);
 }
 /* The Reviewer's word at its row's end on the session's list, in the colour the turn's last line gives it. */
+.lc-rvw-word {
+  font-style: normal;
+}
 .lc-rvw-word[data-state="blocked"] {
   color: var(--l-danger-text);
 }
 .lc-rvw-word[data-state="verified"] {
   color: var(--l-ok-text);
+}
+/* The model that will read is a name: it gives way before "Reviewer" does, in the list and in the page's menu, and says its short name before it is cut (OnSession.tsx ReviewerWord). */
+.lc-rvw-word[data-name] {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:is(.lc-on-r, .lc-row):has(.lc-rvw-word[data-name]) > :is(.lc-on-n, .lc-row-t) {
+  flex: 1 0 auto;
+}
+.lc-row-end:has(> .lc-rvw-word[data-name]) {
+  flex: 0 1 auto;
+  gap: 5px;
+  min-width: 0;
+  font-size: var(--lc-t-meta);
 }
 
 /* ---------- On this session ---------- */
@@ -153,6 +172,65 @@
   background: none;
   color: var(--l-ink-3);
   cursor: pointer;
+}
+/* While its team works the rows are aside and the title opens them: its words stand where the label's did, with the wash round them. */
+.lc-on[data-aside] > .lc-on-h {
+  position: relative;
+  padding-left: 4px;
+}
+.lc-on-t {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.lc-on-t[aria-expanded="true"] {
+  background: var(--l-wash-2);
+}
+/* How many files are changed, quietly, with Changes' own sign so the figure isn't taken for the rows'. */
+.lc-on-q {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 3px;
+}
+/* The rows as a card over the list, a pop-up like any other: nothing under it moves. */
+.lc-on-card {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% - 1px);
+  right: 0;
+  left: 0;
+  box-sizing: border-box;
+  padding: 5px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  border-radius: var(--lc-r-menu);
+  background: var(--lc-float);
+  box-shadow: var(--lc-float-shadow);
+  transition: opacity var(--lc-fold-hide) var(--lc-ease-out);
+}
+/* 5 in from its edges as in every pop-up, with the icons and the words still in the list's own columns. */
+.lc-on .lc-on-card :is(.lc-on-r, .lc-squad-row) {
+  padding-inline: 5px;
+}
+@starting-style {
+  .lc-on-card {
+    opacity: 0;
+  }
+}
+.lc-on-card[data-closing] {
+  opacity: 0;
+  transition: opacity var(--lc-menu-out) var(--lc-ease-in);
 }
 /* A long team scrolls here, under the label, which stays. */
 .lc-on-in {
@@ -227,6 +305,9 @@
 .lc-on-team:not(:empty) {
   margin-top: 12px;
 }
+.lc-on[data-aside] .lc-on-team {
+  margin-top: 8px;
+}
 /* Laid over the page, where there is no room beside the chat: a pop-up like any other, which ends over the message box. */
 .lc-on-over {
   position: absolute;
@@ -296,6 +377,7 @@
 }
 @media (hover: hover) {
   .lc-on .lc-on-r:hover,
+  .lc-on-t:hover,
   .lc-on-fd:hover,
   .lc-on-rail .lc-on-b:hover {
     background: var(--l-wash-2);
@@ -312,6 +394,10 @@
   .lc-on,
   .lc-on-rail,
   :is(.lc-on, .lc-on-rail)[data-closing] {
+    transition: none;
+  }
+  .lc-on-card,
+  .lc-on-card[data-closing] {
     transition: none;
   }
 }
@@ -562,18 +648,77 @@
 }
 
 /* ---------- The context pop-up ---------- */
-/* What fills it, a colour a part, and the same colour as a small square before its name under it. */
+/* The whole window: a piece for each part of what fills it, the rest its empty track, and the same colour as a small square before the
+   part's name under it. A colour is a kind's, on every tool; those of one look were picked together, each apart from the ones beside it for
+   the colour-blind too. The two that are left over by nature, other tools and what was summed up, are greys. */
+:is(.lc-ctxpop, .lc-ctxpop-row) {
+  --lc-ctx-system: #257de0;
+  --lc-ctx-setup: #f47230;
+  --lc-ctx-project: #00b894;
+  --lc-ctx-you: #f2a600;
+  --lc-ctx-answers: #ee7fac;
+  --lc-ctx-files: #008a17;
+  --lc-ctx-runs: #6a4ce2;
+  --lc-ctx-web: #ec4647;
+  --lc-ctx-tools: #8b8b94;
+  --lc-ctx-summary: #4f4f58;
+}
+[data-theme="dark"] :is(.lc-ctxpop, .lc-ctxpop-row) {
+  --lc-ctx-system: #338ced;
+  --lc-ctx-setup: #e76624;
+  --lc-ctx-project: #00a888;
+  --lc-ctx-you: #d28e05;
+  --lc-ctx-answers: #e24d8b;
+  --lc-ctx-files: #0aac23;
+  --lc-ctx-runs: #9887ef;
+  --lc-ctx-web: #eb6263;
+  --lc-ctx-tools: #85858d;
+  --lc-ctx-summary: #c4c4ca;
+}
+.lc-ctxpop {
+  position: relative;
+  margin: 3px 9px 8px;
+}
 .lc-ctxpop-bar {
   display: flex;
-  gap: 2px;
-  height: 6px;
-  margin: 0 9px 8px;
+  gap: 1px;
+  height: 8px;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: 4px;
   background: var(--lc-pop-well);
 }
 .lc-ctxpop-bar > i {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 2px;
+  background: var(--l-ink-3);
+  transition: opacity 140ms ease;
+}
+.lc-ctxpop-bar[data-lit] > i:not([data-lit]) {
+  opacity: 0.22;
+}
+/* Where it compacts by itself: an upright line a little taller than the bar, which can be pointed at from beside it. */
+.lc-ctxpop-at {
+  position: absolute;
+  top: -2px;
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
+  background: var(--l-ink);
+  transition: left 240ms ease;
+}
+.lc-ctxpop-at::before {
+  content: "";
+  position: absolute;
+  inset: -3px -5px;
+}
+.lc-ctxpop-row > .lc-pop-fact {
+  border-radius: var(--lc-r-menu-row);
+  transition: background 140ms ease;
+}
+@media (hover: hover) {
+  .lc-ctxpop-row > .lc-pop-fact:hover {
+    background: var(--lc-menu-hl);
+  }
 }
 .lc-ctxpop-k {
   flex: none;
@@ -581,20 +726,78 @@
   height: 8px;
   border-radius: 2.5px;
 }
-:is(.lc-ctxpop-bar > i, .lc-ctxpop-k):is([data-k="talk"], [data-k="used"]) {
-  background: var(--l-accent);
-}
-:is(.lc-ctxpop-bar > i, .lc-ctxpop-k)[data-k="results"] {
-  background: var(--l-ok);
+:is(.lc-ctxpop-bar > i, .lc-ctxpop-k):is([data-k="prompt"], [data-k="system"]) {
+  background: var(--lc-ctx-system);
 }
 :is(.lc-ctxpop-bar > i, .lc-ctxpop-k)[data-k="setup"] {
-  background: var(--lc-progress);
+  background: var(--lc-ctx-setup);
 }
 :is(.lc-ctxpop-bar > i, .lc-ctxpop-k)[data-k="project"] {
-  background: var(--lc-merged);
+  background: var(--lc-ctx-project);
 }
-:is(.lc-ctxpop-bar > i, .lc-ctxpop-k)[data-k="free"] {
-  background: var(--lc-pop-well);
+:is(.lc-ctxpop-bar > i, .lc-ctxpop-k)[data-k="you"] {
+  background: var(--lc-ctx-you);
+}
+:is(.lc-ctxpop-bar > i, .lc-ctxpop-k):is([data-k="answers"], [data-k="talk"]) {
+  background: var(--lc-ctx-answers);
+}
+:is(.lc-ctxpop-bar > i, .lc-ctxpop-k)[data-k="files"] {
+  background: var(--lc-ctx-files);
+}
+:is(.lc-ctxpop-bar > i, .lc-ctxpop-k)[data-k="runs"] {
+  background: var(--lc-ctx-runs);
+}
+:is(.lc-ctxpop-bar > i, .lc-ctxpop-k)[data-k="web"] {
+  background: var(--lc-ctx-web);
+}
+:is(.lc-ctxpop-bar > i, .lc-ctxpop-k)[data-k="tools"] {
+  background: var(--lc-ctx-tools);
+}
+:is(.lc-ctxpop-bar > i, .lc-ctxpop-k)[data-k="summary"] {
+  background: var(--lc-ctx-summary);
+}
+/* "Auto-compact at": words on a row's own edge, and its pick as a small button at the end, or as plain words where the tool can't be told. */
+.lc-ctxat {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  padding: 0 5px 0 9px;
+}
+.lc-ctxat > span {
+  flex: 1;
+  min-width: 0;
+}
+.lc-ctxat > b {
+  flex: none;
+  padding-right: 4px;
+  color: var(--l-ink-3);
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.lc-pick.lc-ctxat-b {
+  gap: 5px;
+  height: 24px;
+  padding: 0 7px 0 8px;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash-2);
+  color: var(--l-ink);
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.lc-pick.lc-ctxat-b > svg {
+  color: var(--l-ink-3);
+}
+/* A size it is past already is to be read, not only seen to be off: that is why it can't be picked. */
+.lc-ctxat-l > .lc-row:disabled {
+  color: var(--l-ink-3);
+  opacity: 1;
+}
+.lc-ctxat-l .lc-row-say > .lc-row-v {
+  color: var(--l-ink-3);
+  font-size: 12px;
 }
 
 /* ---------- The chat ---------- */

@@ -4,6 +4,8 @@
   own swarm. Pure types and helpers shared by the engine and the app.
 */
 import type { FileChange } from "./index.ts";
+import { SWARM_AUTO_MAX } from "./swarm-room.ts";
+export * from "./swarm-room.ts";
 
 /** Live lifecycle of a swarm member. Hibernated and queued members hold zero CLI processes in RAM. */
 export type SwarmMemberState = "queued" | "working" | "waiting" | "hibernated" | "skipped" | "stopped" | "killed";
@@ -14,6 +16,9 @@ export type SwarmWorkspace = "inherit" | "share";
 /** Built-in team layouts offered when starting Teamwork. */
 export type SwarmPreset = "squad" | "audit" | "custom";
 
+/** How many workers run at once: a number of the person's, or "auto", as many as the job needs and this computer's memory holds (swarm-room.ts). */
+export type SwarmMax = number | "auto";
+
 /** Stored on a thread when Teamwork / Swarm is enabled for that session. */
 export type SwarmConfig = {
   enabled: boolean;
@@ -21,8 +26,8 @@ export type SwarmConfig = {
   mode?: SwarmMode;
   preset?: SwarmPreset;
   title?: string;
-  /** Maximum active CLI worker processes at once (1..4, overrides Settings.swarmMaxActive). */
-  maxActive?: number;
+  /** Maximum active CLI worker processes at once (1..4 or "auto"), where one was picked for this session; without one it goes by Settings.swarmMaxActive. */
+  maxActive?: SwarmMax;
   /** Seconds a parked worker stays warm before its process closes to 0 MB RAM (overrides Settings.swarmHibernateSec). */
   hibernateSec?: number;
   /** Deterministic engine stall monitor (0 RAM, 0 tokens). Defaults to Settings.swarmStallMonitor (true). */
@@ -83,6 +88,8 @@ export type SwarmMember = {
   ready?: true;
   /** The team is paused, and this one was cut off by it or waits for its turn until the person carries on: it is not finished. */
   held?: true;
+  /** On Auto: it waits for its turn because no more fit the free memory now, and for nothing else. */
+  short?: true;
   /** The auditor: a reader by mode that runs on the session's own model and effort whatever the reader settings say. */
   audit?: boolean;
   /** For the auditor: the worker whose work it checks, named in add or taken when the team had only one unlanded worktree. It runs in that worker's worktree while it is on disk and not landed. */
@@ -113,7 +120,12 @@ export type SwarmSnapshot = {
   mode: SwarmMode;
   title?: string;
   active: boolean;
+  /** How many may run at once; on Auto, how many may run right now. */
   maxActive: number;
+  /** It runs on Auto: `maxActive` follows the free memory and is nobody's choice. */
+  auto?: true;
+  /** On Auto: some wait because no more fit the free memory now. */
+  short?: true;
   hibernateSec: number;
   stallMonitor: boolean;
   plan?: SwarmPlan;
@@ -156,8 +168,14 @@ export type SwarmPause = { reason: "limit" | "restart" | "stopped"; at: number; 
 
 /** Turns a swarm may start by itself (worker turns and coordinator wakes) before it pauses for the person; anything the person does starts the count again. */
 export const SWARM_SELF_TURNS_MAX = 40;
-/** Live workers one swarm may hold at once (the coordinator, killed and skipped members don't count). */
+/** On Auto the count grows with the team, by this many turns for each worker: a brief, a fix and a check with one to spare. It stays a brake, since a team has at most SWARM_AUTO_MAX of them. */
+export const SWARM_TURNS_EACH = 4;
+/** How many turns a team on Auto may start by itself with `workers` of them at it since the person last did something. */
+export const swarmSelfTurns = (workers: number, least = SWARM_SELF_TURNS_MAX) => Math.max(least, SWARM_TURNS_EACH * Math.min(SWARM_AUTO_MAX, workers));
+/** Live workers one swarm may hold at once (the coordinator, killed and skipped members don't count); on Auto SWARM_AUTO_MAX. */
 export const SWARM_ROSTER_MAX = 12;
+/** The most workers one add makes (`n` or `tasks`); on Auto as many as the team may still hold. */
+export const SWARM_BATCH_MAX = 8;
 /** A parked worker whose last turn ended longer ago than this (10 minutes) has a cold prompt cache, so a long session of it starts fresh. */
 export const SWARM_FRESH_AFTER_MS = 10 * 60_000;
 /** The context size its tool last reported (100,000 tokens) at or above which a cold wake starts a worker fresh from its notes. */
@@ -167,7 +185,10 @@ export const SWARM_FRESH_ABOVE_CONTEXT = 100_000;
 export const SWARM_MAX_DEFAULT = 2;
 export const SWARM_MAX_MIN = 1;
 export const SWARM_MAX_LIMIT = 4;
-export const clampSwarmMax = (n?: number) => (typeof n === "number" && Number.isFinite(n) ? Math.max(SWARM_MAX_MIN, Math.min(SWARM_MAX_LIMIT, Math.round(n))) : SWARM_MAX_DEFAULT);
+/** As a number, for whoever knows no other: "auto" falls to the default, as it does in a Liner Code from before it. */
+export const clampSwarmMax = (n?: SwarmMax) => (typeof n === "number" && Number.isFinite(n) ? Math.max(SWARM_MAX_MIN, Math.min(SWARM_MAX_LIMIT, Math.round(n))) : SWARM_MAX_DEFAULT);
+/** What was picked: "auto", or a number within its bounds. */
+export const swarmMaxOf = (n?: SwarmMax): SwarmMax => (n === "auto" ? n : clampSwarmMax(n));
 
 /** Bounds for parked worker hibernation delay in seconds (0 = immediate, default 30s, max 300s). */
 export const SWARM_HIBERNATE_DEFAULT = 30;

@@ -4,7 +4,7 @@
   Claude Code, Codex, Hermes and OpenCode. A provider that can't do something (approvals in
   Codex exec, say) simply never calls that part of the sink.
 */
-import type { Access, AgentRun, ApprovalWhy, CommandInfo, ContextUse, Effort, ErrorWhy, LimitWindow, ModelInfo, SkillInfo, PlanEntry, ProviderInfo, Question, Risk, ToolKind, ToolLimits, Usage } from "../../../contracts/src/index.ts";
+import type { Access, AgentRun, ApprovalWhy, CallSize, CommandInfo, CompactNote, ContextUse, Effort, ErrorWhy, LimitWindow, ModelHolds, ModelInfo, SkillInfo, PlanEntry, ProviderInfo, Question, Risk, ToolKind, ToolLimits, Usage } from "../../../contracts/src/index.ts";
 import { homedir } from "node:os";
 import type { Connection } from "../addons.ts";
 
@@ -57,6 +57,8 @@ export type ToolUpdate = {
   /** stopped: ended by Stop, or with its turn, before it finished. */
   status: "running" | "done" | "failed" | "stopped";
   path?: string;
+  /** How long what the model wrote and got back really are, where `input` and `output` hold less of them (contracts CallSize). */
+  size?: CallSize;
   /**
     The agent a "task" call sent off, as it stands now (the whole of it each time). `parentKey`: the
     call of the agent that sent it, when an agent did; the runtime makes it that row's id. One in the
@@ -146,7 +148,7 @@ export type TurnSink = {
     A line on the timeline. A later notice with the same `key` replaces it (a retry's count, a compaction that finished).
     `once`: it describes a setting (a thinking level the model hasn't), so it's said once a session, not every turn.
   */
-  notice(text: string, key?: string, o?: { stop?: boolean; once?: boolean }): void;
+  notice(text: string, key?: string, o?: { stop?: boolean; once?: boolean; /** The notice tells a compaction (contracts CompactNote). */ compact?: CompactNote }): void;
   /** The thinking level the tool really runs the model at, when it isn't the one set; undefined when it is (Thread.effortNow). */
   effortNow?(level: string | undefined): void;
   /** `why`: the provider refused the request, or is overloaded or down (ErrorWhy), so another tool may get round it. `status`: what its API answered with, where the tool says. */
@@ -157,6 +159,8 @@ export type TurnSink = {
   window?(w: LimitWindow): void;
   /** The tool is at work where nothing shows (a subagent's step, a retry): the watchdog starts counting again. */
   heard?(): void;
+  /** Its request failed and it asks again by itself, for as long as it takes: for work that is only worth doing in time (Runtime.compact, `before`). */
+  retries?(): void;
   /**
     A message the tool suggests you send next (Thread.suggestion), shown in the empty message box once the turn ends. The
     latest wins; an empty text takes it back.
@@ -221,6 +225,10 @@ export type OpenOptions = {
     given, or has one set in its own settings, takes it off then (codex-server.ts).
   */
   fast?: string;
+  /** Where its tool is to compact a long conversation by itself, in tokens (Settings.compactAt), for a tool that can be told (contracts CompactTool). Unset: the tool's own, and the person's own settings for it. */
+  compactAt?: number;
+  /** How much its model holds, where that is known before it opens (contracts ModelHolds). */
+  holds?: ModelHolds;
   access: Access;
   soul: string;
   /** `resume` was last told other words than `soul`, or nobody knows which: a tool that keeps a conversation's first instructions (Codex) has to be told. */
@@ -326,7 +334,7 @@ export type OpenOptions = {
   /** Saves updated Hermes cumulative session counters on the thread record. */
   onHermesCounted?: (c: { input: number; output: number; reads: number }) => void;
   /** The session's context as the tool says it with no turn open (an ACP agent's usage_update after its prompt answered): the thread's meter only, no turn's state. */
-  onUsage?: (u: Pick<Usage, "contextTokens" | "contextWindow">) => void;
+  onUsage?: (u: Pick<Usage, "contextTokens" | "contextWindow" | "compactAt" | "modelWindow">) => void;
   /**
     A suggested next message said with no turn open (it arrives after the turn's answer): as TurnSink.suggest. Dropped while a
     later turn runs, since it answered the turn before.
@@ -359,7 +367,11 @@ export interface ProviderSession {
   /** A word for one agent it sent off, read at that agent's next step. False if it couldn't take it. */
   steerAgent?(taskId: string, text: string): boolean | Promise<boolean>;
   /** Settings changed between turns. Return false to be reopened instead. */
-  update?(o: Pick<OpenOptions, "model" | "effort" | "access" | "fast">): Promise<boolean>;
+  update?(o: Pick<OpenOptions, "model" | "effort" | "access" | "fast" | "compactAt" | "holds">): Promise<boolean>;
+  /** Where it is to compact by itself changed (OpenOptions.compactAt), a turn perhaps under way: taken at once by a tool that can. The next turn's update() says it again either way, for one without this. */
+  compactsAt?(at: number | undefined): Promise<boolean>;
+  /** Whether another place to compact, which its last turn was told, still waits: to take it, the session would end what it left running in the background. */
+  compactWaits?(): boolean;
   /** You switched Fast off: the tool is told now, not at the next turn, so nothing it does before that is at it. The turn's own update() stands either way. */
   fastOff?(): Promise<void>;
   /** Something update() took and couldn't apply yet: the runtime calls it again next turn, rather than counting it as done. */

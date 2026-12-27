@@ -831,6 +831,8 @@ export const CHAT_DENIED = [...SIDE_DENIED, "Bash", "Task", "Agent", "Workflow",
 */
 export const BOT_DENIED = ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger", "ReportFindings", "EnterWorktree", "ExitWorktree"];
 export const BOT_SKILLS_OFF = ["schedule", "loop"];
+/** Claude Code's variable for the size of context it is to keep to, which stands over its setting of the same name. */
+const WINDOW_VAR = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
 export const BOT_ENV_OFF = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", CLAUDE_CODE_SILENT_TURN_REMINDER: "0", CLAUDE_CODE_TODO_REMINDER_MODE: "off" };
 /**
   What a sidekick and a team's worker don't get of Claude Code's own. Agents and workflows: the lead waits on it, and nobody would see
@@ -950,7 +952,7 @@ const TOOL_SOURCES: [RegExp, string, ContextSource["group"]][] = [
   [/^TodoWrite$/, "Plan", "tools"],
   [/^ToolSearch$/, "Tool search", "tools"],
 ];
-const GROUPS: ContextSource["group"][] = ["setup", "project", "talk", "files", "runs", "web", "tools"];
+const GROUPS: ContextSource["group"][] = ["prompt", "setup", "project", "you", "answers", "talk", "files", "runs", "web", "tools"];
 
 /**
   What fills a Claude Code session's context, source by source: its own prompt and tools, the
@@ -964,7 +966,7 @@ export function contextSources(u: SDKControlGetContextUsageResponse): ContextSou
   const home = (p: string) => p.replace(/^\/Users\/[^/]+/, "~");
   const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n));
 
-  add({ name: "System prompt", tokens: cat("system_prompt"), group: "setup" });
+  add({ name: "System prompt", tokens: cat("system_prompt"), group: "prompt" });
   add({ name: "Built-in tools", tokens: cat("system_tools"), group: "setup", detail: u.systemTools?.length ? `${u.systemTools.length} tools Claude Code always has` : undefined });
   // MCP tools in the window, server by server: all of them, or only those loaded when the rest wait outside it.
   const waiting = u.categories.some((c) => c.id === "mcp_tools_deferred" && c.tokens > 0);
@@ -1001,17 +1003,22 @@ export function contextSources(u: SDKControlGetContextUsageResponse): ContextSou
     }
     const said = b.userMessageTokens + b.assistantMessageTokens + [...steps.values()].reduce((n, s) => n + s.tokens, 0);
     const fit = said > talk && said > 0 ? talk / said : 1;
-    add({ name: "Your messages", tokens: Math.round(b.userMessageTokens * fit), group: "talk" });
-    add({ name: "Answers", tokens: Math.round(b.assistantMessageTokens * fit), group: "talk" });
+    add({ name: "Your messages", tokens: Math.round(b.userMessageTokens * fit), group: "you" });
+    add({ name: "Answers", tokens: Math.round(b.assistantMessageTokens * fit), group: "answers" });
     for (const s of steps.values()) add({ name: s.name, tokens: Math.round(s.tokens * fit), group: s.group, detail: `${k(s.results)} in results, ${k(s.calls)} in calls` });
     const kinds = [...b.attachmentsByType].sort((x, y) => y.tokens - x.tokens).slice(0, 4).map((a) => a.name.replace(/_/g, " "));
-    add({ name: "Added context", tokens: Math.max(0, talk - Math.round(said * fit)), group: "talk", detail: `What Claude Code adds to the conversation${kinds.length ? `: ${kinds.join(", ")}` : ""}` });
+    add({ name: "Added context", tokens: Math.max(0, talk - Math.round(said * fit)), group: "project", detail: `What Claude Code adds to the conversation${kinds.length ? `: ${kinds.join(", ")}` : ""}` });
   }
   return out.sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || b.tokens - a.tokens);
 }
 
 /** What one request sent: its prompt, the cached part included. */
 const promptTokens = (u: { input_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null }) => (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
+/** How long an answer says its provider keeps what was sent, in ms: by which of the two most of it was put away for. Undefined for one served whole from what was kept already, which puts nothing away. */
+const keptFor = (u: { cache_creation?: { ephemeral_1h_input_tokens?: number; ephemeral_5m_input_tokens?: number } | null }) => {
+  const [hour, short] = [u.cache_creation?.ephemeral_1h_input_tokens ?? 0, u.cache_creation?.ephemeral_5m_input_tokens ?? 0];
+  return hour || short ? (hour > short ? 60 : 5) * 60_000 : undefined;
+};
 type Pass = { input_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null; output_tokens?: number | null };
 /**
   The usage of a response's last main-model pass. After an advisor call one response holds several passes, and its totals
@@ -1273,7 +1280,7 @@ class ClaudeSession implements ProviderSession {
   /** The model the main thread's answers come from: its context window is the conversation's, not a subagent's. */
   private mainModel: string | null = null;
   /** The context Claude Code works to on a model, as its own /context says, and the model it was last asked for (sizeUp). */
-  private window: { model: string; max: number } | null = null;
+  private window: { model: string; max: number; at?: number } | null = null;
   private sized: string | null = null;
   /**
     Work Claude Code runs as a task (a subagent, a command), by task id, from its task_started until
@@ -1330,6 +1337,8 @@ class ClaudeSession implements ProviderSession {
   /** The notice an API retry or a compaction updates in place while it lasts. */
   private retryKey: string | null = null;
   private compactKey: string | null = null;
+  /** The turn is a /compact of the person's, so a compaction in it is the one they asked for. */
+  private compactAsked = false;
   /** Claude Code is compacting the conversation mid-turn (its status "compacting", till its next status other than "requesting"). */
   private compacting = false;
   /**
@@ -1575,7 +1584,7 @@ class ClaudeSession implements ProviderSession {
     const closer = this.without ? closerOf(o.cwd) : { deny: [], ask: [], autoOff: false };
     this.heldAsks = closer.ask;
     // Its shell in the flag settings too, which stand over the variables your own settings set.
-    const vars = { ...(botLike ? BOT_ENV_OFF : {}), ...(wall ? { CLAUDE_CODE_SHELL: wall.shell } : {}) };
+    const vars = this.ownVars();
     const bots: Settings = botLike ? { skillOverrides: Object.fromEntries(BOT_SKILLS_OFF.map((s) => [s, "off" as const])) } : {};
     this.readers = this.access === "read" && planless(o);
     const options: Options = {
@@ -1941,10 +1950,46 @@ class ClaudeSession implements ProviderSession {
   async secrets(vars: Record<string, string>) {
     if (Object.keys(this.o.secrets ?? {}).some((n) => !(n in vars))) return false;
     this.o.secrets = vars;
-    if (!this.q) return true;
-    const own = { ...(this.o.chat || this.o.botWork ? BOT_ENV_OFF : {}), ...(this.wall ? { CLAUDE_CODE_SHELL: this.wall.shell } : {}) };
+    return this.giveVars();
+  }
+
+  /** The variables of Liner Code's own in its flag settings, which stand over those of the person's settings and environment. */
+  private ownVars(): Record<string, string> {
+    return { ...(this.o.chat || this.o.botWork ? BOT_ENV_OFF : {}), ...(this.wall ? { CLAUDE_CODE_SHELL: this.wall.shell } : {}), ...(this.o.compactAt ? { [WINDOW_VAR]: String(this.o.compactAt) } : {}) };
+  }
+  /** Hands its running process its variables again, all of them: what is given replaces what was there. False when it didn't take them in time. */
+  private giveVars(more: Record<string, string> = {}) {
+    if (!this.q) return Promise.resolve(true);
     const late = new Promise<boolean>((done) => setTimeout(() => done(false), 5000).unref());
-    return Promise.race([this.q.applyFlagSettings({ env: { ...own, ...vars } }).then(() => true, () => false), late]);
+    return Promise.race([this.q.applyFlagSettings({ env: { ...this.ownVars(), ...this.o.secrets, ...more } }).then(() => true, () => false), late]);
+  }
+
+  /**
+    Where it compacts by itself, changed as it runs, mid-turn too. Only the variable moves a running Claude Code: its setting
+    (autoCompactWindow) is read once, as it starts, and the variable stands over it (2.1.358, seen), so that alone is given. Back
+    on Auto it can't be taken away again, only emptied, which reads as none; the person's own goes in its place where they have one.
+  */
+  async compactsAt(at: number | undefined) {
+    const was = this.o.compactAt;
+    if (at === was) return true;
+    this.o.compactAt = at;
+    if (!this.q) return true;
+    if (!(await this.giveVars(at ? {} : { [WINDOW_VAR]: this.theirWindow() }))) {
+      // Not taken, or not said in time: asked again as the next turn begins (update), unless another was picked meanwhile.
+      if (this.o.compactAt === at) this.o.compactAt = was;
+      return false;
+    }
+    // How big a context it works to is another now. Its own size, in a process that started with a pick, it finds as it next asks
+    // the model, and says all of the model's window till then (2.1.358, seen): asked for with that answer, not now.
+    this.sized = this.window = null;
+    if (at && this.mainModel) void this.sizeUp(this.mainModel);
+    return true;
+  }
+  /** The person's own word for the variable: their settings files' (the project's too, where those are read), else their environment's. */
+  private theirWindow() {
+    const files = [...(this.without || this.o.sealed || this.o.plain ? [] : [join(this.o.cwd, ".claude", "settings.local.json"), join(this.o.cwd, ".claude", "settings.json")]), ...(this.o.sealed || this.o.plain ? [] : [join(configDir(this.o.env, this.o.cwd), "settings.json")])];
+    const said = files.map((f) => field(field(readJson(f), "env"), WINDOW_VAR)).find((v) => typeof v === "string" || typeof v === "number");
+    return String(said ?? this.o.env[WINDOW_VAR] ?? "");
   }
 
   async connect(connections: Connection[]) {
@@ -2218,7 +2263,8 @@ class ClaudeSession implements ProviderSession {
         const u = ev.message.usage && lastPass(ev.message.usage);
         if (u) {
           this.ctx = { id: ev.message.id, input: promptTokens(u), output: u.output_tokens ?? 0 };
-          if (this.ctx.input > 0) sink.usage({ contextTokens: this.ctx.input + this.ctx.output });
+          const ms = keptFor(ev.message.usage);
+          if (this.ctx.input > 0) sink.usage({ contextTokens: this.ctx.input + this.ctx.output, contextSent: this.ctx.input, cache: { at: Date.now(), ...(ms ? { ms } : {}) } });
         }
       } else if (ev.type === "message_delta" && this.ctx && this.ctx.id !== this.stale) {
         // Each delta carries the message's running count; fields it leaves out keep their start values.
@@ -2341,7 +2387,7 @@ class ClaudeSession implements ProviderSession {
         const { title, path } = titleOf(call.name, call.input, this.o.cwd);
         // An agent's call says what the agent sent back, or that it went on in the background.
         if (!this.returned(b.tool_use_id, results.length === 1 ? m.tool_use_result : undefined, out, Boolean(b.is_error)))
-          sink.tool({ key: b.tool_use_id, tool: call.name, toolKind: kindOf(call.name), title, path, output: this.shown(out).slice(0, 20000), status: b.is_error ? "failed" : "done" });
+          sink.tool({ key: b.tool_use_id, tool: call.name, toolKind: kindOf(call.name), title, path, output: this.shown(out).slice(0, 20000), status: b.is_error ? "failed" : "done", ...(out.length > 20000 ? { size: { out: out.length } } : {}) });
         // The task list changed: the plan shows it as it is now. A lone result carries its structured form.
         if (TASK_TOOLS.has(call.name) && !b.is_error) {
           const said = (results.length === 1 ? m.tool_use_result : undefined) ?? out;
@@ -2367,7 +2413,8 @@ class ClaudeSession implements ProviderSession {
       // (Synara: claudeTokenUsage.ts takes the largest of all, which a subagent can be).
       const main = this.mainModel ? m.modelUsage?.[this.mainModel] : undefined;
       // What fills up is the size Claude Code itself works to (its /context), which can be well under the model's own.
-      const window = (this.window && this.window.model === this.mainModel ? this.window.max : 0) || main?.contextWindow || models.reduce((w, u) => Math.max(w, u.contextWindow ?? 0), 0);
+      const sized = this.window && this.window.model === this.mainModel ? this.window : null;
+      const window = sized?.max || main?.contextWindow || models.reduce((w, u) => Math.max(w, u.contextWindow ?? 0), 0);
       // The query's totals (subagents included) less what its last result said is this turn's. A resumed
       // query's first totals also hold the transcript's earlier turns, and a /clear starts them over: then
       // the main thread's own use this turn is what there is to go on, without a cost.
@@ -2397,6 +2444,9 @@ class ClaudeSession implements ProviderSession {
           : { inputTokens: m.usage.input_tokens + (m.usage.cache_creation_input_tokens ?? 0), outputTokens: m.usage.output_tokens, cacheReadTokens: m.usage.cache_read_input_tokens ?? 0 }),
         contextTokens: this.ctx ? this.ctx.input + this.ctx.output : undefined,
         contextWindow: window || undefined,
+        // Where it compacts by itself, and all its model holds where that is more.
+        ...(window && sized?.at ? { compactAt: sized.at } : {}),
+        ...(window && main?.contextWindow && main.contextWindow > window ? { modelWindow: main.contextWindow } : {}),
       });
       // Which messages this result answers. One that answers none of this turn's is a late one (from a turn that
       // was stopped and let go of before Claude Code said it had ended), or the end of a turn Claude Code began by
@@ -2495,22 +2545,26 @@ class ClaudeSession implements ProviderSession {
         this.retryKey ??= randomUUID();
         sink.notice(retryText(m.error, m.attempt, m.max_retries), this.retryKey);
         sink.heard?.();
+        sink.retries?.();
         return;
       case "status":
         // Read as Claude Code reads it for a message sent now: "requesting" says nothing of a compaction, any other status ends one.
         if (m.status !== "requesting") this.compacting = m.status === "compacting";
         if (m.status === "compacting") {
           this.compactKey ??= randomUUID();
-          sink.notice("Compacting the conversation…", this.compactKey);
+          sink.notice("Compacting the conversation…", this.compactKey, { compact: { state: "working", by: this.compactAsked ? "person" : "auto" } });
           sink.heard?.();
         } else if (m.compact_result === "failed" && this.compactKey) {
-          sink.notice(`Compacting didn't work${m.compact_error ? `: ${m.compact_error}` : "."}`, this.compactKey);
+          // One a Stop ended is "aborted" in its words.
+          const why = this.signal?.aborted ? "it was stopped" : m.compact_error;
+          sink.notice(`Compacting didn't work${why ? `: ${why}` : "."}`, this.compactKey, { compact: { state: "failed", by: this.compactAsked ? "person" : "auto", ...(why ? { why } : {}) } });
           this.compactKey = null;
         }
         return;
       case "compact_boundary": {
-        const { pre_tokens: pre, post_tokens: post } = m.compact_metadata;
-        sink.notice(`Compacted the conversation${pre && post ? `, from ${k(pre)} to ${k(post)} tokens` : pre ? ` (${k(pre)} tokens before)` : ""}.`, this.compactKey ?? undefined);
+        const { pre_tokens: pre, post_tokens: post, trigger } = m.compact_metadata;
+        // A summary it had ready beforehand goes in with no status first, so this may be the first said of it.
+        sink.notice(`Compacted the conversation${pre && post ? `, from ${k(pre)} to ${k(post)} tokens` : pre ? ` (${k(pre)} tokens before)` : ""}.`, this.compactKey ?? randomUUID(), { compact: { state: "done", by: trigger === "manual" ? "person" : "auto", ...(pre ? { before: pre } : {}), ...(post ? { after: post } : {}) } });
         this.compactKey = null;
         // The request before it says nothing of the size now, and what's still reported of it is from before.
         this.stale = this.ctx?.id ?? this.streamId ?? "";
@@ -2526,6 +2580,11 @@ class ClaudeSession implements ProviderSession {
         return;
       case "informational":
         if (NO_AUTO.test(m.content) && this.autoGone(sink, m.content)) return;
+        // On Auto it may move the point itself for a conversation that starts out large ("Raised this conversation's auto-compact window from 400k to 581.6k tokens"): asked again.
+        if ((m as { tag?: unknown }).tag === "auto_compact_window" && this.mainModel) {
+          this.sized = null;
+          void this.sizeUp(this.mainModel);
+        }
         if (m.level !== "info") sink.notice(m.content);
         return;
       // Claude Code retried on a fallback model of its own: the turn goes on, and only says so.
@@ -2746,6 +2805,7 @@ class ClaudeSession implements ProviderSession {
     // Your own words in it, but for a command, which nothing goes in front of and which is no word to keep.
     const own = said.own !== undefined && !/^\s*\//.test(text) ? said.own : undefined;
     this.unsent = besides(this.unsent, own);
+    this.compactAsked = /^\s*\/compact\b/.test(text);
     let went = false;
     try {
       await this.send(sink, signal, files, () => {
@@ -2760,6 +2820,7 @@ class ClaudeSession implements ProviderSession {
       throw e;
     } finally {
       if (!went && signal.aborted && own !== undefined) this.unsent = moreUnsent(this.unsent, own);
+      this.compactAsked = false;
     }
   }
 
@@ -2957,6 +3018,9 @@ class ClaudeSession implements ProviderSession {
       const named = new Set([...this.runs.keys(), ...[...this.tasks.values(), ...this.ended.values()].flatMap((t) => (t.toolUseId ? [t.toolUseId] : []))]);
       for (const [id, call] of this.tools) if (!named.has(id)) call.input = {};
       if (this.tools.size > 500) for (const id of [...this.tools.keys()].slice(0, this.tools.size - 500)) if (!named.has(id)) this.tools.delete(id);
+      // A compaction the turn's end cut short (a Stop) says no more of itself: its line is this turn's to end, not the next one's.
+      if (this.compactKey) sink.notice(`Compacting didn't work${signal.aborted ? ": it was stopped" : "."}`, this.compactKey, { compact: { state: "failed", by: this.compactAsked ? "person" : "auto", ...(signal.aborted ? { why: "it was stopped" } : {}) } });
+      this.compactKey = null;
       this.streamed.clear();
       this.streamId = null;
       this.held = this.thought = null;
@@ -3382,7 +3446,7 @@ class ClaudeSession implements ProviderSession {
     return (this.slowing = Promise.resolve(q?.applyFlagSettings({ fastMode: false })).then(() => void (this.q === q && (this.o.fast = undefined))));
   }
 
-  async update(o: Pick<OpenOptions, "model" | "effort" | "access" | "fast">) {
+  async update(o: Pick<OpenOptions, "model" | "effort" | "access" | "fast" | "compactAt">) {
     await this.slowing?.catch(() => {});
     // A resume begun ahead of your message (warm) still opening: changed in place only once it's up, and not waited on for long;
     // one that isn't up in time, or failed, is reopened by the runtime with the new settings instead.
@@ -3440,6 +3504,7 @@ class ClaudeSession implements ProviderSession {
       if (this.o.fast && !o.fast) await q.applyFlagSettings({ fastMode: false });
       if (o.model !== this.o.model) await q.setModel(o.model || undefined);
       if (o.fast && !this.o.fast) await q.applyFlagSettings({ fastMode: true });
+      if ("compactAt" in o && !(await this.compactsAt(o.compactAt))) return false;
       // Held closer before the level goes down, and let go only once it is up.
       if (this.skillsStill(o.access) && !this.skillsStill(this.access)) await q.applyFlagSettings({ disableSkillShellExecution: true });
       // Messages from other sessions wait before the level is Full, and until it is no more.
@@ -3462,7 +3527,7 @@ class ClaudeSession implements ProviderSession {
     if (this.sized === model) return;
     this.sized = model;
     const u = await Promise.resolve(this.q?.getContextUsage?.({ detail: "summary" })).catch(() => undefined);
-    if (u && u.maxTokens > 0) this.window = { model, max: u.maxTokens };
+    if (u && u.maxTokens > 0) this.window = { model, max: u.maxTokens, ...(u.isAutoCompactEnabled && u.autoCompactThreshold ? { at: u.autoCompactThreshold } : {}) };
   }
 
   /** Claude Code's own /context, from the last answer's usage and its estimates (no token-count calls), source by source. */

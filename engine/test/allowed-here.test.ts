@@ -17,7 +17,7 @@ const part = (s: string, from: string, to = "\n}\n") => {
 
 test("What a session no longer asks about is on its list, in its row's menu in the sidebar, and in a design's title and row, and the permissions menu hasn't it", () => {
   // Off the page's ··· menu since 2026-12-26: the list beside the chat has it, there only while there is something.
-  assert.match(part(src("OnSession.tsx"), "export function OnSession("), /\{allowed\.yeses\.length > 0 && \(\s*<Pop[\s\S]*?\{\(\) => <AllowedRows \{\.\.\.allowed\} \/>\}/);
+  assert.match(part(src("OnSession.tsx"), "function Rows("), /const n = allowed\.yeses\.length;[\s\S]*<MenuRow\s*there=\{n > 0\}[\s\S]*?\{\(\) => \(n > 0 \? <AllowedRows \{\.\.\.allowed\} \/> : <MenuNone>/);
   assert.match(part(src("Sidebar.tsx"), "function SessionMenu("), /<AllowedHere thread=\{t\} close=\{close\} \/>/);
   assert.match(part(src("design/DesignFace.tsx"), "function useMore("), /\{thread && <AllowedHere thread=\{thread\} close=\{close\} \/>\}/);
   assert.match(src("design/Drawer.tsx"), /\{sessions\.has\(mk\) && <AllowedHere key=\{mk\} thread=\{sessions\.get\(mk\)!\} close=\{close\} \/>\}/);

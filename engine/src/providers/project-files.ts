@@ -159,6 +159,13 @@ export function codexProjects(cwd: string, held: boolean, env: NodeJS.ProcessEnv
   return no ? {} : Object.fromEntries(dirs.map((d) => [d, { trust_level: "trusted" }]));
 }
 
+/** What the project's own Codex settings say, the nearest to `cwd` last, as Codex reads them for a thread it is told is in a trusted folder (codexProjects). None while they are held, or where the person's own config.toml calls the folder untrusted. */
+export function codexConfigs(cwd: string, held: boolean, env: NodeJS.ProcessEnv): string[] {
+  if (held || !Object.keys(codexProjects(cwd, held, env)).length) return [];
+  // The person's home has their own settings in it, which are read as theirs.
+  return foldersOf(cwd).reverse().filter((dir) => dir !== resolve(homedir())).flatMap((dir) => readText(join(dir, ".codex", "config.toml")) ?? []);
+}
+
 /** What keeps OpenCode from reading a project's settings, plugins, tools, commands and skills. */
 export const OPENCODE_HELD = { OPENCODE_CONFIG_PROJECT_DISABLE: "1", OPENCODE_DISABLE_PROJECT_CONFIG: "1" };
 /**

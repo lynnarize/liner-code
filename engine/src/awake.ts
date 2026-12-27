@@ -8,8 +8,8 @@ import type { Thread } from "../../contracts/src/index.ts";
 import { stillGoes } from "../../contracts/src/index.ts";
 import type { Store } from "./store.ts";
 
-/** Whether any session of this computer's is at work: in a turn, or with agents or a team of its going on outside one. Another computer's is that one's to keep awake for. */
-export const worksHere = (threads: readonly Pick<Thread, "status" | "remote" | "agentsAtWork" | "teamGoes">[]) => threads.some((t) => !t.remote && (t.status === "running" || stillGoes(t)));
+/** Whether any session of this computer's is at work: in a turn, compacting beside its chat, or with agents or a team of its going on outside one. Another computer's is that one's to keep awake for. */
+export const worksHere = (threads: readonly Pick<Thread, "status" | "remote" | "agentsAtWork" | "teamGoes" | "compacting">[]) => threads.some((t) => !t.remote && (t.status === "running" || Boolean(t.compacting) || stillGoes(t)));
 
 export class Awake {
   private child: ChildProcess | null = null;

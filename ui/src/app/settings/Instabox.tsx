@@ -1,13 +1,13 @@
 /*
-  Instabox in Settings › Computers and devices (contracts/src/instabox.ts): the pop-up that connects an account, makes a computer and shows
-  it being set up until its tools can be signed in to; the account's own menu; and the parts of a computer's page that only one made there
+  Instabox in Settings › Computers and devices (contracts/src/instabox.ts): the pop-up that connects an account, adds a computer the person has there
+  already or makes one, and shows it being set up until its tools can be signed in to; the account's own menu; and the parts of a computer's page that only one made there
   has (Computers.tsx MachinePage draws them among the parts every computer has).
 
   The engine does the work and keeps the run, so the pop-up can be closed while a computer is made and opened again on it. Making one costs
   the person money at Instabox: only their press on Make it does it, once for each. Words and rules: instabox-words.ts.
 */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { BotServer, InstaboxAccount, InstaboxBox, InstaboxRpc, InstaboxRun, InstaboxSize } from "@contracts";
+import type { BotServer, Computer, InstaboxAccount, InstaboxBox, InstaboxOther, InstaboxRpc, InstaboxRun, InstaboxSize } from "@contracts";
 import { INSTABOX_HOME, INSTABOX_KEY, INSTABOX_KEYS, INSTABOX_SIZES, INSTABOX_STEPS } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { ServerTools, useServerSaid } from "../bots/ServerTools";
@@ -16,14 +16,17 @@ import { askMove, type MoveAsk } from "../bots/MoveBot";
 import { BotFace } from "../bots/Face";
 import { useSheetGrow } from "../bots/leaving";
 import { bridge } from "../bridge";
+import { confirmPress } from "../confirm";
 import { InstaboxMark } from "../colour-logos";
 import { getState, readInstabox, rpcMac, takeInstabox, useEngine } from "../engine";
 import { I, StepMark } from "../icons";
+import { tr } from "../lang.ts";
 import { clockAt } from "../mirror";
 import * as os from "../os";
 import { Dialog, type Done } from "../system";
 import { ConfirmRow, Pop, Row as MenuRow, Sep, StillRow, useConfirm } from "../ui";
-import { boxLine, boxName, boxState, canSize, deleteLine, elsewhere, ELSEWHERE_FORGET, firstForm, fixFor, freshName, fullLine, idleLine, isSetUp, lateLine, makeWords, money, priceLine, rests, runMode, sizeWords, sleeps, TIERS, withStays } from "./instabox-words.ts";
+import { apartWords, boxLine, boxName, boxState, canSize, deleteLine, elsewhere, ELSEWHERE_FORGET, endsLine, firstForm, fixFor, forgetKeys, freshName, fullLine, halfWay, idleHint, idleLine, isSetUp, keysGiven, lateLine, makeWords, money, otherLine, priceLine, rests, runMode, SHARED_OPEN, sizeWords, sleeps, specWords, TIERS, withStays, yoursLine } from "./instabox-words.ts";
+import { CommandBox } from "./AddEnvironment";
 import { BotsFree, useWarnBots } from "./InstaboxParts";
 import { ActionRow, ChoiceRow, FactRow, Row, Section, SmallButton } from "./parts";
 import { fail } from "./shared";
@@ -34,12 +37,12 @@ const openHome = () => bridge.openExternal(INSTABOX_HOME);
 
 /* ---------- The pop-up ---------- */
 
-type Mode = "connect" | "new" | "making" | "stopped" | "ready";
-/** What it opens on: the run under way (or one that ended and wasn't put away), else the form, else connecting. */
+type Mode = "connect" | "yours" | "new" | "making" | "stopped" | "ready";
+/** What it opens on: the run under way (or one that ended and wasn't put away), else the computers the account has that can be added, else the form, else connecting. */
 function opensOn(): Mode {
   const s = getState().instabox;
   const run = runMode(s?.run);
-  return run !== "none" ? run : s?.account ? "new" : "connect";
+  return run !== "none" ? run : !s?.account ? "connect" : s.others.length ? "yours" : "new";
 }
 
 /** `onOwn` opens Add over SSH in its place; `onOpenBox` the page of a computer, by its id here. */
@@ -68,7 +71,7 @@ export function InstaboxDialog({ onClose, onOwn, onOpenBox }: { onClose: () => v
   const known = Boolean(account);
   useEffect(() => {
     if (known && mode === "connect") connected();
-    if (!known && mode === "new") setMode("connect");
+    if (!known && (mode === "new" || mode === "yours")) setMode("connect");
   }, [known]);
   // Back from Instabox's page, where a card was added or a plan changed: it is asked again.
   useEffect(() => {
@@ -87,7 +90,7 @@ export function InstaboxDialog({ onClose, onOwn, onOpenBox }: { onClose: () => v
   useEffect(() => {
     if (account && (!canSize(account, form.size) || (form.staysOn && !account.staysOn))) setForm((f) => ({ ...f, ...firstForm(account) }));
   }, [account?.sizes.join(), account?.staysOn]);
-  const taken = () => [...(getState().instabox?.boxes ?? []), ...getState().computers, ...getState().servers].map((x) => x.name);
+  const taken = () => [...(getState().instabox?.boxes ?? []), ...(getState().instabox?.others ?? []), ...getState().computers, ...getState().servers].map((x) => x.name);
   useEffect(() => {
     if (mode === "new" && !form.name) setForm((f) => ({ ...f, name: freshName(taken()) }));
   }, [mode]);
@@ -98,6 +101,18 @@ export function InstaboxDialog({ onClose, onOwn, onOpenBox }: { onClose: () => v
     setBegun(undefined);
     setMode("new");
   };
+  // The computers there are come first: a person who has one means that one, and a full plan makes no other.
+  const toStart = () => (getState().instabox?.others.length ? (setWrong(undefined), setBegun(undefined), setMode("yours")) : toForm());
+  // The last of them went while they are shown (deleted there, or added in another window): there is one to make.
+  const others = state?.others ?? [];
+  const none = mode === "yours" && known && !others.length && !busy;
+  useEffect(() => {
+    if (!none) return;
+    // Why the last press on it came to nothing stays to be read.
+    const why = wrong;
+    toForm();
+    setWrong(why);
+  }, [none]);
   const leave = (then?: () => void) => out.current?.(then);
   // Ready was read, so the run has nothing more to say. One still going, or stopped by a problem, is found here again.
   const closed = () => {
@@ -126,20 +141,22 @@ export function InstaboxDialog({ onClose, onOwn, onOpenBox }: { onClose: () => v
       const { run: ended } = await rpcMac("instabox.state", {});
       const put = rpcMac("instabox.putAway", {}).catch(() => {});
       if (ended?.problem?.maybe) return (setLeft(name), setBegun(undefined), setMode("stopped"));
-      if (ended?.problem?.boxId) toast(`${name} was made, and is in your list`, { description: "Finish setting it up there, or delete it." });
+      if (ended?.problem?.boxId) toast(ended.there ? `${name} is in your list` : `${name} was made, and is in your list`, { description: ended.there ? "Finish setting it up there, or forget it." : "Finish setting it up there, or delete it." });
       // Done just before the press: it is ready, and says so.
       else if (ended?.done) return (setBegun(ended), setMode("ready"));
       await put;
       leave();
     })().catch(fail);
   };
-  // Back to the form as it was filled in (another name for one that is taken); opened anew since, or with one made, to a new one.
+  // Back to the form as it was filled in (another name for one that is taken); opened anew since, or with one made, to a new one; and from one that was there already to where it was picked.
   const back = () => {
     const kept = begun && !problem?.boxId;
-    void rpcMac("instabox.putAway", {}).then(() => (kept ? (setWrong(undefined), setBegun(undefined), setMode("new")) : toForm()), fail);
+    void rpcMac("instabox.putAway", {}).then(() => (run?.there ? toStart() : kept ? (setWrong(undefined), setBegun(undefined), setMode("new")) : toForm()), fail);
   };
-  const finish = (id: string) => start(() => rpcMac("instabox.finish", { id }));
-  // Connected (again): one that waits for the rest of its set-up goes on with it, else there is one to make. Heard twice, from the call and
+  const finish = (id: string, take = false) => start(() => rpcMac("instabox.finish", { id, ...(take ? { take: true as const } : {}) }));
+  const [using, setUsing] = useState<string>();
+  const use = (id: string) => (setUsing(id), start(() => rpcMac("instabox.use", { id })));
+  // Connected (again): one that waits for the rest of its set-up goes on with it, else the account's own are shown, or there is one to make. Heard twice, from the call and
   // from the engine's event, and done once: the second would empty a form already being filled in.
   const onward = useRef(false);
   if (mode !== "connect") onward.current = false;
@@ -148,29 +165,40 @@ export function InstaboxDialog({ onClose, onOwn, onOpenBox }: { onClose: () => v
     onward.current = true;
     const box = getState().instabox?.run?.problem?.boxId;
     if (box) finish(box);
-    else toForm();
+    else toStart();
   };
 
-  const fix = problem && fixFor(problem, run!.name);
+  const fix = problem && fixFor(problem, run!.name, run!.there);
   const act = () => {
     if (!fix || !problem) return;
     if (fix.do === "card" || fix.do === "open") openHome();
     else if (fix.do === "key") setMode("connect");
-    else if (fix.do === "finish") finish(problem.boxId!);
+    else if (fix.do === "finish" || fix.do === "take") finish(problem.boxId!, fix.do === "take");
     else if (fix.do === "none") leave();
     // Nothing was made: the same form again, or, opened anew since, the form to fill in.
-    else if (begun) make();
+    else if (begun && !begun.there) make();
     else back();
   };
+  // A plan that is full is no dead end while there is a computer to use: one that can be added, or one whose set-up stopped.
+  const half = full ? halfWay(state?.boxes ?? []) : undefined;
   const box = state?.boxes.find((b) => b.id === run?.boxId);
 
-  const titles: Record<Mode, string> = { connect: "Connect Instabox", new: "New computer", making: !run ? "New computer" : problem ? `${run.name} isn’t ready` : `Making ${run.name}`, stopped: "Stopped", ready: run ? `${run.name} is ready` : "Ready" };
+  const titles: Record<Mode, string> = { connect: "Connect Instabox", yours: "Your computers", new: "New computer", making: !run ? "New computer" : problem ? `${run.name} isn’t ready` : run.there ? `Adding ${run.name}` : `Making ${run.name}`, stopped: "Stopped", ready: run ? `${run.name} is ready` : "Ready" };
   const foot: Record<Mode, { summary?: ReactNode; aside?: ReactNode; actions: ReactNode }> = {
     connect: { actions: null },
+    yours: { actions: full ? null : <SmallButton onClick={toForm}>Make a new one</SmallButton> },
     new: {
       summary: account && !full && !account.needsCard ? priceLine(account.tier, form.size, form.staysOn) : undefined,
       aside: full ? <span className="lc-ibx-say">{full}</span> : account?.needsCard ? <span className="lc-ibx-say">Instabox asks for a card first. That costs nothing.</span> : undefined,
-      actions: full ? (
+      actions: full && others.length ? (
+        <SmallButton main onClick={toStart}>
+          Use yours
+        </SmallButton>
+      ) : full && half ? (
+        <SmallButton main busy={busy} disabled={busy} onClick={() => finish(half.id)}>
+          Finish setting up
+        </SmallButton>
+      ) : full ? (
         <SmallButton onClick={openHome}>Open Instabox</SmallButton>
       ) : account?.needsCard ? (
         <SmallButton main onClick={openHome}>
@@ -209,7 +237,7 @@ export function InstaboxDialog({ onClose, onOwn, onOpenBox }: { onClose: () => v
     <Dialog
       onClose={closed}
       width={mode === "new" ? 500 : mode === "ready" ? 480 : 420}
-      className={`lc-ibx-dlg lc-ibx-${mode}`}
+      className={`lc-ibx-dlg lc-ibx-${mode}${foot[mode].actions ? "" : " lc-ibx-footless"}`}
       title={
         <span className="lc-ibx-t">
           <InstaboxMark size={26} />
@@ -224,6 +252,8 @@ export function InstaboxDialog({ onClose, onOwn, onOpenBox }: { onClose: () => v
           <div ref={inside} className="lc-ibx-in">
             {mode === "connect" ? (
               <Connect signIn={state?.signIn === true} again={account !== undefined} onIn={connected} />
+            ) : mode === "yours" && account ? (
+              <Yours account={account} others={others} busy={busy ? using : undefined} onUse={use} onOwn={() => leave(onOwn)} />
             ) : mode === "new" && account ? (
               <NewComputer account={account} form={form} setForm={setForm} onMake={make} onOwn={() => leave(onOwn)} />
             ) : mode === "making" ? (
@@ -246,6 +276,7 @@ export function InstaboxDialog({ onClose, onOwn, onOpenBox }: { onClose: () => v
                 {fix.made && <small>{fix.made}</small>}
               </p>
             )}
+            {problem?.command && <CommandBox text={problem.command} />}
           </div>
         );
       }}
@@ -270,7 +301,7 @@ function Connect({ signIn, again, onIn }: { signIn: boolean; again: boolean; onI
   const came = useEngine((s) => s.instabox?.account?.by === "signin" && !s.instabox.account.error);
   const error = useEngine((s) => s.instabox?.account?.error);
   // Its page answered no, or took too long: said here, with the button back.
-  const refused = useEngine((s) => s.instabox?.signInError);
+  const refused = tr(useEngine((s) => s.instabox?.signInError));
   useEffect(() => {
     if (refused && waits.current) ((waits.current = false), setBusy(undefined), setWrong(refused));
   }, [refused]);
@@ -361,6 +392,34 @@ function Connect({ signIn, again, onIn }: { signIn: boolean; again: boolean; onI
   );
 }
 
+/** The account's computers that aren't in the list here: each what it has and how it stands, and one press that wakes it and sets it up. */
+function Yours({ account: a, others, busy, onUse, onOwn }: { account: InstaboxAccount; others: InstaboxOther[]; /** The one that was just pressed. */ busy?: string; onUse: (id: string) => void; onOwn: () => void }) {
+  return (
+    <>
+      <p className="lc-ibx-p">{yoursLine(others.length, a.shared)}</p>
+      <ul className="lc-ibx-have">
+        {others.map((o) => (
+          <li key={o.id}>
+            <span>
+              <b title={o.name}>{o.name}</b>
+              <small>{otherLine(o, a.shared)}</small>
+              {a.tier !== "free" && <small>{priceLine(a.tier, o.spec, o.staysOn)}</small>}
+              {o.endsAt !== undefined && <small data-tone="warn">{endsLine(o.endsAt)}</small>}
+              {o.keys && <small data-tone="warn">Your keys are still on it: {o.keys.join(", ")}</small>}
+              {o.why && <small data-tone="warn">{o.until ? `${o.why} It can wake at ${clockAt(o.until)}.` : o.why}</small>}
+            </span>
+            <SmallButton label={`Use it: ${o.name}`} main={others.length === 1 && !o.why} busy={busy === o.id} disabled={Boolean(busy) || Boolean(o.why)} onClick={() => onUse(o.id)}>
+              Use it
+            </SmallButton>
+          </li>
+        ))}
+      </ul>
+      {a.shared && others.some((o) => !o.private) && <p className="lc-ibx-p">{SHARED_OPEN}</p>}
+      {a.tier === "free" && <BotsFree onOwn={onOwn} />}
+    </>
+  );
+}
+
 type NewForm = { name: string } & ReturnType<typeof firstForm>;
 /** Its name, its size and what it does when nothing runs. What the plan hasn't got says Pro and can't be picked. */
 function NewComputer({ account: a, form, setForm, onMake, onOwn }: { account: InstaboxAccount; form: NewForm; setForm: (f: NewForm) => void; onMake: () => void; onOwn: () => void }) {
@@ -388,6 +447,7 @@ function NewComputer({ account: a, form, setForm, onMake, onOwn }: { account: In
         <Tile name="lc-ibx-idle" title="It sleeps" note={`After 30 minutes. Bots’ routines need ${os.here} awake to wake it.`} on={!form.staysOn} onPick={() => setForm({ ...form, ...withStays(form, false, a) })} />
         <Tile name="lc-ibx-idle" title="It stays on" note="Bots’ routines run day and night." on={form.staysOn} off={!a.staysOn} onPick={() => setForm({ ...form, ...withStays(form, true, a) })} />
       </Tiles>
+      {a.shared && <p className="lc-ibx-p">{SHARED_OPEN}</p>}
       {a.tier === "free" && <BotsFree onOwn={onOwn} />}
       {/* Enter in the name makes it, as the button does. */}
       <button type="submit" hidden />
@@ -418,8 +478,8 @@ function Steps({ run }: { run?: InstaboxRun }) {
         return (
           <li key={key} data-state={s.state} aria-current={s.state === "working" ? "step" : undefined}>
             <span className="lc-ibx-sm">{s.state === "waiting" ? <i role="img" aria-label="Not started" /> : <StepMark state={s.state} size={16} live={s.state === "working"} tone={s.state === "done" ? "ok" : undefined} />}</span>
-            {makeWords(key, os.here)}
-            {/* Its size was just picked: that fact would only say it back. */}
+            {makeWords(key, os.here, run?.there)}
+            {/* Its size was just picked, or read in the list: that fact would only say it back. */}
             {s.fact && key !== "make" && <small>{s.fact}</small>}
           </li>
         );
@@ -431,9 +491,11 @@ function Steps({ run }: { run?: InstaboxRun }) {
 /** Ready: the keys your sessions there may use, and the tools its bots work with, signed in to as any server's are. Neither goes by the other's. */
 function Ready({ box, onKeys }: { box?: InstaboxBox; onKeys?: () => void }) {
   const server = useEngine((s) => s.servers.find((x) => x.id === box?.serverId));
+  // One made here starts with them. One of the person's own has what they put on it.
+  const bare = box?.yours && server?.facts && !server.facts.tools.some((t) => t.installed);
   return (
     <>
-      <p className="lc-ibx-p">Its agent tools are there already.</p>
+      <p className="lc-ibx-p">{bare ? "It has no agent tools yet. Install one below." : "Its agent tools are there already."}</p>
       {box?.computerId && (
         <div className="lc-ibx-part">
           <h3>Your sessions there</h3>
@@ -536,6 +598,8 @@ export function BoxNow({ box: b, working, onFinish }: { box: InstaboxBox; workin
           </SmallButton>
         ))}
       </Row>
+      {b.apart && !still && <ActionRow title={apartWords(b.apart, os.here).line} note={apartWords(b.apart, os.here).note} action={apartWords(b.apart, os.here).action} disabled={held || Boolean(doing)} onAct={onFinish} />}
+      {b.endsAt !== undefined && !still && <FactRow title={endsLine(b.endsAt)} note="It was set so when it was made." />}
       {!isSetUp(b) && !still && <ActionRow title="Not set up yet" note="Its set-up stopped before the end." action="Finish setting up" onAct={onFinish} />}
       {!still && <ActionRow title="See its screen" note={asleep ? "Opening it wakes it." : "Watch the agent’s browser, or take over."} words="instabox screen browser watch" action="Open" busy={doing === "instabox.screen"} disabled={held || Boolean(doing)} onAct={() => run("instabox.screen", () => rpcMac("instabox.screen", { id: b.id }).then(({ url }) => bridge.openExternal(url)))} />}
       {/* The cost is the connected account's, which isn't the one that pays for this computer when it stands elsewhere. */}
@@ -551,8 +615,9 @@ export function BoxRows({ box: b }: { box: InstaboxBox }) {
   const can = Boolean(a) && b.stands !== "gone" && b.stands !== "making" && !elsewhere(b) && !doing;
   return (
     <>
-      <ChoiceRow<InstaboxSize> title="Size" note={doing === "instabox.size" ? "Restarting it." : "It restarts to change."} words="instabox cores memory" value={b.size} disabled={!can} options={INSTABOX_SIZES.map(({ id }) => ({ value: id, label: sizeWords(id).short, disabled: id !== b.size && !(a && canSize(a, id)), ...(a && !canSize(a, id) ? { end: "Pro" } : {}) }))} onPick={(size) => size !== b.size && box("instabox.size", { size })} />
-      <ChoiceRow title="When nothing runs" note={idleLine(b.staysOn, os.here)} words="instabox sleep stays on" value={b.staysOn ? "on" : "sleeps"} disabled={!can} options={[{ value: "sleeps", label: "It sleeps", hint: "After 30 minutes" }, { value: "on", label: "It stays on", disabled: !b.staysOn && !a?.staysOn, ...(a?.staysOn ? {} : { end: "Pro" }) }]} onPick={(v) => (v === "on") !== b.staysOn && box("instabox.staysOn", { on: v === "on" })} />
+      {/* A size of the person's own, made at Instabox's page, is said as it is, over those there are here. */}
+      <ChoiceRow<InstaboxSize | "own"> title="Size" note={doing === "instabox.size" ? "Restarting it." : b.spec.gpus ? "It goes with its GPU." : "It restarts to change."} words="instabox cores memory" value={b.size ?? "own"} disabled={!can || Boolean(b.spec.gpus)} options={[...(b.size ? [] : [{ value: "own" as const, label: specWords(b.spec).short }]), ...INSTABOX_SIZES.map(({ id }) => ({ value: id, label: sizeWords(id).short, disabled: id !== b.size && !(a && canSize(a, id)), ...(a && !canSize(a, id) ? { end: "Pro" } : {}) }))]} onPick={(size) => size !== "own" && size !== b.size && box("instabox.size", { size })} />
+      <ChoiceRow title="When nothing runs" note={idleLine(b.staysOn, os.here)} words="instabox sleep stays on" value={b.staysOn ? "on" : "sleeps"} disabled={!can} options={[{ value: "sleeps", label: "It sleeps", hint: idleHint(b.idle) }, { value: "on", label: "It stays on", disabled: !b.staysOn && !a?.staysOn, ...(a?.staysOn ? {} : { end: "Pro" }) }]} onPick={(v) => (v === "on") !== b.staysOn && box("instabox.staysOn", { on: v === "on" })} />
     </>
   );
 }
@@ -605,13 +670,28 @@ export function BoxBots({ box, server, lives, onOwn }: { box: InstaboxBox; serve
 /**
   Forget it here, which leaves it running up a bill, and Delete, which ends it. Each asks before it acts, and neither goes while bots live
   there. One that was deleted at Instabox has only Forget, which asks what becomes here of each bot that lived there, as for any server
-  that is gone (ForgetServer.tsx).
+  that is gone (ForgetServer.tsx). Forget takes the person's keys off one that is awake. One that sleeps keeps them, so it says which, and offers to wake it for that.
 */
-export function BoxLeaving({ box: b, server, lives }: { box: InstaboxBox; server?: BotServer; lives: string[] }) {
+export function BoxLeaving({ box: b, computer, server, lives }: { box: InstaboxBox; computer?: Computer; server?: BotServer; lives: string[] }) {
   const [asking, setAsking] = useState(false);
   const forget = useConfirm();
+  const [sure, setSure] = useState<number | null>(null);
   const del = useConfirm();
   const { doing, run } = useDoing(b);
+  const endpoints = useEngine((s) => s.settings.endpoints) ?? [];
+  const keys = computer && b.apart !== "taken" && b.stands !== "gone" ? keysGiven(computer, endpoints) : [];
+  // Still on it once it is forgotten here: nothing reaches one that isn't awake, and only a press may wake it.
+  const kept = keys.length > 0 && b.stands !== "awake";
+  const wakes = kept && sleeps(b) && !rests(b);
+  const drop = (wake?: true) =>
+    run("instabox.forget", () =>
+      rpcMac("instabox.forget", { id: b.id, ...(wake ? { wake } : {}) }).then(() => {
+        const where = b.stands === "gone" ? "" : elsewhere(b) ? "It is still in the account it belongs to." : "It is still in your Instabox account.";
+        // Nor where it was awake and couldn't be reached: the engine says what is still on it.
+        const has = (kept && !wake) || getState().instabox?.others.some((o) => o.id === b.id && o.keys) ? forgetKeys(keys, true, false) : "";
+        toast(`${b.name} is forgotten`, where ? { description: [where, has].filter(Boolean).join(" "), ...(has ? { duration: 12_000 } : {}) } : undefined);
+      }),
+    );
   if (b.stands === "gone" && server)
     return (
       <Section title="Leaving">
@@ -619,10 +699,26 @@ export function BoxLeaving({ box: b, server, lives }: { box: InstaboxBox; server
         {asking && <ForgetServer server={server} box={b} onClose={() => setAsking(false)} />}
       </Section>
     );
+  // With keys to say, it waits for as long as they take to read, as the Forget of any other computer does.
+  const sured = (act: () => void) => () => confirmPress(sure, performance.now(), undefined, Infinity) === "do" && (setSure(null), act());
   return (
     <Section title="Leaving">
-      <ActionRow title="Forget it here" note={<span className="lc-st-whole">{b.stands === "gone" ? "Nothing is left of it there." : elsewhere(b) && lives.length ? ELSEWHERE_FORGET : elsewhere(b) ? "It stays in that account, and is still billed." : "It stays in your Instabox account, and is still billed."}</span>} action={forget.asked ? "Forget it" : "Forget"} danger={forget.asked} disabled={lives.length > 0 || Boolean(doing)} busy={doing === "instabox.forget"} onBlur={forget.reset} onAct={() => forget.press(() => run("instabox.forget", () => rpcMac("instabox.forget", { id: b.id }).then(() => toast(`${b.name} is forgotten`, b.stands === "gone" ? undefined : { description: elsewhere(b) ? "It is still in the account it belongs to." : "It is still in your Instabox account." }))))} />
-      {b.stands !== "gone" && !elsewhere(b) && <ActionRow title="Delete the computer" note={<span className="lc-st-whole">{deleteLine(lives)}</span>} words="instabox remove" action={del.asked ? "Delete it for good" : "Delete"} danger disabled={lives.length > 0 || Boolean(doing)} busy={doing === "instabox.delete"} onBlur={del.reset} onAct={() => del.press(() => run("instabox.delete", () => rpcMac("instabox.delete", { id: b.id, name: b.name }).then(() => toast(`${b.name} is deleted`))))} />}
+      {sure !== null && keys.length > 0 ? (
+        <Row title="Forget it here" note={<span className="lc-st-whole" role="alert">{forgetKeys(keys, kept, wakes)}</span>}>
+          {!wakes && <SmallButton onClick={() => setSure(null)}>Keep it</SmallButton>}
+          <SmallButton danger={!wakes} disabled={Boolean(doing)} onClick={sured(() => drop())}>
+            Forget it
+          </SmallButton>
+          {wakes && (
+            <SmallButton main asked disabled={Boolean(doing)} onClick={sured(() => drop(true))}>
+              Wake it and remove them
+            </SmallButton>
+          )}
+        </Row>
+      ) : (
+        <ActionRow title="Forget it here" note={<span className="lc-st-whole">{b.stands === "gone" ? "Nothing is left of it there." : elsewhere(b) && lives.length ? ELSEWHERE_FORGET : elsewhere(b) ? "It stays in that account, and is still billed." : "It stays in your Instabox account, and is still billed."}</span>} action={forget.asked ? "Forget it" : "Forget"} danger={forget.asked} disabled={lives.length > 0 || Boolean(doing)} busy={doing === "instabox.forget"} onBlur={forget.reset} onAct={() => (keys.length ? setSure(performance.now()) : forget.press(() => drop()))} />
+      )}
+      {b.stands !== "gone" && !elsewhere(b) && <ActionRow title="Delete the computer" note={<span className="lc-st-whole">{deleteLine(lives, b.yours)}</span>} words="instabox remove" action={del.asked ? "Delete it for good" : "Delete"} danger disabled={lives.length > 0 || Boolean(doing)} busy={doing === "instabox.delete"} onBlur={del.reset} onAct={() => del.press(() => run("instabox.delete", () => rpcMac("instabox.delete", { id: b.id, name: b.name }).then(() => toast(`${b.name} is deleted`))))} />}
     </Section>
   );
 }

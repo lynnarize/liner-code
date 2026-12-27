@@ -29,6 +29,9 @@
    "b42b25f effortsFor(q.once.model, providers).list.find((e) => e.id === q.once!.effort)?.label 1",
    "c3b141d effortRow.label 1"
   ],
+  "ui/src/app/ContextPop.tsx": [
+   "09e6fdc s.name 1\tContextSource.name"
+  ],
   "ui/src/app/Crew.tsx": [
    "6fdff21 g.text 2",
    "7fdec24 l.why 1"
@@ -36,14 +39,18 @@
   "ui/src/app/DeleteSession.tsx": [
    "e7004d8 r.kept 1"
   ],
+  "ui/src/app/Home.tsx": [
+   "cce8e8b box.why 1",
+   "cce8e8b box.why 2"
+  ],
   "ui/src/app/InboxWaits.tsx": [
    "65539f3 landing.why 2"
   ],
   "ui/src/app/Models.tsx": [
    "09c7c6f e.label 1",
+   "43424d4 ultra.description 1",
+   "43424d4 ultra.label 1",
    "58aefe4 level.label 1",
-   "8956d04 ultra.description 1",
-   "8956d04 ultra.label 1",
    "aa258c8 peeked.label 1",
    "d7b94f9 level.label 1",
    "db8d16a e.description 1",
@@ -78,6 +85,7 @@
   "ui/src/app/Timeline.tsx": [
    "10e40e1 effortsFor(h.to, providers).list.find((e) => e.id === h.effort)?.label 1",
    "3b33c00 it.text 2\tItem.text<\"notice\">",
+   "3b4b183 it.text 1\tItem.text<\"notice\">",
    "3ddb16d f.label 1",
    "3f3ea42 it.message 1",
    "3f3ea42 it.text 1\tItem.text<\"notice\">",
@@ -100,9 +108,11 @@
    "e16a028 a.error 1"
   ],
   "ui/src/app/Usage.tsx": [
-   "0add2c4 t.detail 1",
-   "af372bf t.label 1",
-   "c846789 t.label 1"
+   "1557080 t.label 1",
+   "1557080 t.label 2",
+   "8fe98d8 t.label 1",
+   "c167fe2 t.label 1",
+   "e4d3a70 t.detail 1"
   ],
   "ui/src/app/UsageRing.tsx": [
    "3f51950 w.label 1",
@@ -116,7 +126,8 @@
    "7f8c9fd r.title 1\tAwayView.rows.title"
   ],
   "ui/src/app/bots/BotChat.tsx": [
-   "39a8c6a it.message 1"
+   "39a8c6a it.message 1",
+   "62b4d3b box.why 1"
   ],
   "ui/src/app/bots/BotPlaces.tsx": [
    "890bb7b s.fact 1",
@@ -159,6 +170,7 @@
    "fbcefc6 it.title 1"
   ],
   "ui/src/app/bots/ServerPage.tsx": [
+   "1e25072 box.why 1",
    "2d5e514 link.error 1"
   ],
   "ui/src/app/bots/ThinksWith.tsx": [
@@ -388,6 +400,18 @@
   "ui/src/app/settings/Archive.tsx": [
    "9b2a144 d.value.kept 1"
   ],
+  "ui/src/app/settings/Computers.tsx": [
+   "ac1f23f m.box.why 1"
+  ],
+  "ui/src/app/settings/Instabox.tsx": [
+   "23dc760 s.instabox?.account?.error 1",
+   "3d26902 s.instabox?.signInError 1",
+   "464b7c1 o.why 1",
+   "464b7c1 o.why 2",
+   "464b7c1 o.why 3",
+   "c1de91d s.fact 1\tInstaboxStep.fact",
+   "c1de91d s.fact 2\tInstaboxStep.fact"
+  ],
   "ui/src/app/settings/LinerMcp.tsx": [
    "00bb2d4 s.tunnel.note 2",
    "0527b5b c.fix 1",
@@ -439,6 +463,11 @@
    "bb0d1fe link.error 1",
    "f2e0d48 p.message 1"
   ],
+  "ui/src/app/settings/instabox-words.ts": [
+   "3562d8b b.why 2",
+   "c833e5f p.message 1",
+   "d44f049 b.why 2"
+  ],
   "ui/src/app/settings/upkeep.ts": [
    "1576e49 it.name 1",
    "1576e49 it.why 1\tCleanupItem.why"
@@ -446,9 +475,9 @@
   "ui/src/app/team-list.ts": [
    "c7eca02 g.text 1"
   ],
-  "ui/src/app/ui.tsx": [
-   "17618e4 w.label 1",
-   "76c4758 w.label 1"
+  "ui/src/app/usage-page.ts": [
+   "9cc9e00 w.label 1",
+   "c85ed30 top.tool.label 1"
   ],
   "ui/src/app/vault-catch.ts": [
    "df15faa found[0]?.what 1"
@@ -489,7 +518,7 @@
    "d108906 review.summary 1"
   ],
   "ui/src/app/Session.tsx": [
-   "5ac49c7 v.note 1\tThread.verdict.note"
+   "f27a14a v?.note 1\tThread.verdict.note"
   ],
   "ui/src/app/Timeline.tsx": [
    "306debb o.label 1\tQuestion.options.label",
@@ -792,11 +821,11 @@
    "fd7f7e3 {0}px 3"
   ],
   "ui/src/app/Crew.tsx": [
+   "1b315b3 Reviewer 1",
    "2e32779 planning 1",
    "2e32779 working 1",
    "435b701 agents 1",
    "6089a4d all 1",
-   "648f1ac Reviewer 1",
    "7b8e451 changed 1",
    "7b8e451 drew 1",
    "7c5984f verified 1",
@@ -884,7 +913,11 @@
    "c835acb all 2"
   ],
   "ui/src/app/TeamList.tsx": [
-   "c0f5910 paused 1"
+   "d94f182 paused 1"
+  ],
+  "ui/src/app/TeamLoad.tsx": [
+   "4a06dbc CPU 1",
+   "9a89358 RAM 1"
   ],
   "ui/src/app/Timeline.tsx": [
    "1824be7 building 1",
@@ -912,7 +945,6 @@
    "bfcb737 {0} MB 1"
   ],
   "ui/src/app/Usage.tsx": [
-   "324b13c USD 1",
    "e3eee5a b 1"
   ],
   "ui/src/app/bots/BotList.tsx": [
@@ -1546,7 +1578,7 @@
    "ecac0b9 now 1"
   ],
   "ui/src/app/settings/Instabox.tsx": [
-   "8784feb Delete 1"
+   "2b4de38 Delete 1"
   ],
   "ui/src/app/settings/LinerMcp.tsx": [
    "916a395 {0} s 1",
@@ -1694,10 +1726,6 @@
    "1290763 h 1",
    "1290763 l 1",
    "1290763 m 1"
-  ],
-  "ui/src/liner/components/chart/chart.tsx": [
-   "2b6fe72 row 1",
-   "3ed8a28 col 1"
   ],
   "ui/src/liner/components/code-block/tokenize.ts": [
    "1568db9 comment 1",

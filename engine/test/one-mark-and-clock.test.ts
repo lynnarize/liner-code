@@ -134,7 +134,7 @@ test("Every working mark on screen moves in step: its pixels count from the page
 
 test("An agent beside the session never has the moving mark: the Reviewer reading and Opus asked for a plan show their model's logo in its colour", () => {
   const tl = src("Timeline.tsx");
-  assert.match(tl, /\{review\.status === "running" \? <ModelMark kind=\{markOf\(review\.reviewer\)\} size=\{12\} \/> : <I\.shield size=\{12\} \/>\}/);
+  assert.match(tl, /\{review\.status === "running" \? <ModelMark kind=\{markOf\(review\.reviewer\)\} size=\{12\} \/> : <I\.reviewer size=\{12\} \/>\}/);
   assert.match(tl, /\{state === "working" \? <ModelMark kind=\{markOf\(`claude:[^\n]*size=\{14\} \/> : <StateMark state=\{state\} label=/);
   assert.match(src("surfaces.css"), /:is\(\.lc-foot-chip, \.lc-esc-h\) > \.lc-mark\[data-brand\] \{\s*fill: var\(--lc-tint, currentColor\);/);
   assert.doesNotMatch(src("security/ScanSession.tsx"), /<StateMark state="working" label=\{MARK_WORD\.working\} \/>\s*<span>Reading what the scan found/, "the double-check moves beside the scan's own mark");

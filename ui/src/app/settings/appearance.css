@@ -253,9 +253,11 @@
   color: var(--l-ink-3);
 }
 /* The message box over a few lines of the thread, and how much of them shows through it. */
+/* The box over a picture, which is what its glass shows: the chat ends above it, whatever it is made of (app.css .lc-thread-foot). */
 .lc-lkm-glass {
   position: absolute;
   inset: 0;
+  background: linear-gradient(150deg, color-mix(in oklab, var(--lc-blue) 26%, transparent), color-mix(in oklab, var(--l-warn) 26%, transparent));
 }
 .lc-lkm-glass::before {
   content: "";
@@ -265,7 +267,7 @@
   left: 12%;
   height: 3px;
   background: var(--lc-line2);
-  box-shadow: 0 9px 0 var(--lc-line2), 0 18px 0 var(--lc-line2), 0 27px 0 var(--lc-line2), 0 36px 0 var(--lc-line2);
+  box-shadow: 0 9px 0 var(--lc-line2);
 }
 .lc-lkm-glass > i {
   position: absolute;

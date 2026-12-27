@@ -4,6 +4,8 @@
   (engine/test/reviewed-faults.test.ts, engine/test/composer-keys.test.ts).
 */
 
+import { COLD_TOKENS } from "../../../contracts/src/index.ts";
+
 /** Where the focus is as a box sees it: in its own box, in another message box, or in neither. */
 export type BoxFocus = "mine" | "other" | "none";
 
@@ -67,14 +69,21 @@ export const compactButton = (o: { provider: string; contextTokens?: number; run
 export const CONTEXT_WARN = 75;
 export const contextWarns = (pct: number | undefined) => pct !== undefined && pct >= CONTEXT_WARN;
 
-/** A long thread past its cache: the next message is read again at full price, so the box offers to compact. */
-export const COLD_TOKENS = 200_000;
+/** A long thread past its cache: the next message is read again at full price, so the box offers to compact. How long is one word for the app and the engine, which may compact one ahead of time (engine/src/compact-ahead.ts). */
+export { COLD_TOKENS };
 /**
   Whether the box offers "Compact now" because the cache has run out on a long thread: past the cache's end, a thread over
-  COLD_TOKENS, on any tool that compacts, and not once you dismissed it for this cache.
+  COLD_TOKENS, on any tool that compacts, and not once you dismissed it for this cache. Nor where the session was moved to another
+  tool since (`saved`, the session it would go on with, is another's): the next message hands that one a note, and nothing long is read again.
 */
-export const coldCompact = (o: { provider: string; cacheUntil?: number; seen?: number; now: number; contextTokens?: number }) =>
-  compactsOn(o.provider) && o.cacheUntil !== undefined && o.seen !== o.cacheUntil && o.now > o.cacheUntil && (o.contextTokens ?? 0) > COLD_TOKENS;
+export const coldCompact = (o: { provider: string; saved?: string; cacheUntil?: number; seen?: number; now: number; contextTokens?: number }) =>
+  compactsOn(o.provider) && (!o.saved || o.saved.startsWith(`${o.provider}:`)) && o.cacheUntil !== undefined && o.seen !== o.cacheUntil && o.now > o.cacheUntil && (o.contextTokens ?? 0) > COLD_TOKENS;
+
+/**
+  Whether the box may offer it at all: not in a paused bot's chat, which runs nothing, nor while a turn is open and waits on the person
+  (its newest mark still says running), where nothing can be compacted under it. A question left with no turn open is no hindrance.
+*/
+export const coldHere = (o: { paused?: boolean; status?: string; mark?: string }) => !o.paused && o.status !== "running" && !(o.status === "waiting" && o.mark === "running");
 
 /** The list a word in the box opens: `/` commands, `@` files, `$` skills, `#` pull requests. */
 export type MentionKind = "@" | "/" | "$" | "#";

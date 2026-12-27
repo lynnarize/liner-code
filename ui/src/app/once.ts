@@ -62,9 +62,9 @@ export function turnOnce(was: Runs & { runs: string }, now: Runs & { runs: strin
   the session's (one of your agents, Fusion), which ends it. `rest`: what of it is the session's own. `refused`: a model of another tool.
 */
 export function pickOnce<P extends Partial<Runs> & Record<string, unknown>>(once: Once, patch: P): { once: Once | null; rest?: Partial<P>; refused?: true } {
-  const pair = patch.sidekick !== undefined || patch.tuning !== undefined;
+  const pair = patch.sidekick !== undefined || patch.tuning !== undefined || patch.sidekickEffort !== undefined;
   if (pair || (patch.agent !== undefined && !patch.agent.startsWith("@"))) return { once: null, rest: patch };
-  const { agent, model: _model, sidekick: _side, effort, tuning: _tuning, ...rest } = patch;
+  const { agent, model: _model, sidekick: _side, effort, tuning: _tuning, sidekickEffort: _level, ...rest } = patch;
   const ref = agent?.slice(1);
   if (ref && !same(ref, once.ref)) return { once, refused: true };
   return { once: { ref: ref ?? once.ref, effort: effort ?? once.effort }, ...(Object.keys(rest).length ? { rest: rest as Partial<P> } : {}) };

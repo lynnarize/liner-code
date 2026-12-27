@@ -60,7 +60,7 @@ test("Codex never writes a session's secrets into its shell snapshots: they are 
     assert.ok(!JSON.stringify([start.argv, sent]).includes("value-1"), "and a value is on no command line and in no message to it");
   }
   assert.deepEqual([codexNoSnapshot({}), codexNoSnapshot(undefined)], [{}, {}]);
-  assert.match(readFileSync(new URL("../src/providers/codex.ts", import.meta.url), "utf8"), /\{ \.\.\.o\.config, \.\.\.codexNoSnapshot\(o\.secrets\) \}/, "the older way through codex exec too");
+  assert.match(readFileSync(new URL("../src/providers/codex.ts", import.meta.url), "utf8"), /\{ \.\.\.o\.config, (?:\.\.\.\w+\(o\), )*\.\.\.codexNoSnapshot\(o\.secrets\) \}/, "the older way through codex exec too, after all else it is told, so nothing stands over it");
 });
 
 test("Codex's shell snapshots are a key place, for every tool and for Codex's own sandbox", () => {

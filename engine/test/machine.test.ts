@@ -5,7 +5,7 @@
 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentProcesses, agentRows, loadWarn, machineLoad, macFree, marksIn, parsePs, toolOfCommand } from "../src/machine.ts";
+import { agentProcesses, agentRows, cpuBetween, cpuTimes, cpuWatch, loadWarn, machineLoad, machineLoadNow, macFree, marksIn, parsePs, toolOfCommand } from "../src/machine.ts";
 
 const GB = 1024 ** 3;
 const calm = { memFreeBytes: 6 * GB, memTotalBytes: 16 * GB, diskFreeBytes: 100 * GB, diskTotalBytes: 500 * GB, load1: 2, cpus: 10 };
@@ -53,6 +53,62 @@ test("The load read on this machine has every figure and warns only by the rules
   assert.ok(l.memTotalBytes > 0 && l.memFreeBytes >= 0 && l.memFreeBytes <= l.memTotalBytes);
   assert.ok(l.cpus >= 1);
   assert.equal(l.warn, loadWarn(l));
+});
+
+test("How much of the processors is in use is what they worked between two looks, over all of them, in whole percent", () => {
+  const core = (user: number, sys: number, idle: number) => ({ times: { user, nice: 0, sys, idle, irq: 0 } });
+  const before = cpuTimes([core(100, 50, 850), core(0, 0, 1000)]);
+  assert.deepEqual(before, { busy: 150, all: 2000 });
+  assert.equal(cpuBetween(before, cpuTimes([core(180, 70, 850), core(20, 0, 1080)])), 60);
+  assert.equal(cpuBetween(before, cpuTimes([core(100, 50, 950), core(0, 0, 1100)])), 0);
+  assert.equal(cpuBetween(before, before), undefined, "clocks that didn't move say it is idle");
+  // A processor taken away between the two looks leaves less time than there was: nothing can be said of it.
+  assert.equal(cpuBetween(before, cpuTimes([core(200, 50, 950)])), undefined);
+});
+
+/** The processors' watch over a made-up clock and count: `use` is how busy they are from now on, in percent. */
+function processors(use = 50) {
+  const at = { ms: 0, busy: 0, all: 0, use, waits: 0, reads: 0 };
+  const go = (ms: number) => ((at.ms += ms), (at.all += ms), (at.busy += (ms * at.use) / 100));
+  const look = cpuWatch(() => (at.reads++, { busy: at.busy, all: at.all }), () => at.ms, async (ms) => void (at.waits++, go(ms)));
+  return { at, go, look };
+}
+
+test("The first look at the processors counts over a short moment, and the next ones since the last, without waiting", async () => {
+  const { at, go, look } = processors(40);
+  go(60_000);
+  at.use = 80;
+  assert.equal(await look(), 80, "the first look says how busy they were since the computer started");
+  assert.equal(at.waits, 1);
+  at.use = 25;
+  go(4000);
+  assert.equal(await look(), 25);
+  assert.equal(at.waits, 1, "a look a few seconds after the last waits all the same");
+});
+
+test("A look long after the last counts anew, so it says how it is now and not how the last hour was", async () => {
+  const { at, go, look } = processors(10);
+  await look();
+  go(3_600_000);
+  at.use = 90;
+  assert.equal(await look(), 90);
+  assert.equal(at.waits, 2);
+});
+
+test("Two windows that ask at once get one look, and one that asks right after it the same answer", async () => {
+  const { at, go, look } = processors(30);
+  assert.deepEqual(await Promise.all([look(), look()]), [30, 30]);
+  assert.equal(at.waits, 1);
+  const reads = at.reads;
+  go(100);
+  assert.equal(await look(), 30, "a tenth of a second is counted as if it said something");
+  assert.equal(at.reads, reads);
+});
+
+test("The load the app asks for has the processors' use in percent, and the load a team or an agent asks for never waits for it", async () => {
+  const l = await machineLoadNow();
+  assert.ok(Number.isInteger(l.cpuUse) && l.cpuUse! >= 0 && l.cpuUse! <= 100, `${l.cpuUse}`);
+  assert.equal("cpuUse" in (await machineLoad()), false);
 });
 
 test("ps lines are read with rss in KB, a comma for a decimal point, and ended processes left out", () => {

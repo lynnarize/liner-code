@@ -55,6 +55,7 @@ export class DraftMemory {
 export const likeSession = (t: Thread) => ({
   agent: t.agent, sidekick: t.sidekick, model: t.model, effort: t.effort, fast: t.fast, access: t.access, review: t.review, mode: t.mode,
   ...(t.sidekick && t.tuning ? { tuning: t.tuning } : {}), ...(t.sidekick && t.effortAlone !== undefined ? { effortAlone: t.effortAlone } : {}),
+  ...(t.sidekick && t.sidekickEffort ? { sidekickEffort: t.sidekickEffort } : {}),
 });
 
 /**

@@ -47,6 +47,34 @@ test("After an advisor call, the streamed context reads the last main-model pass
   }
 });
 
+test("An answer says how long its provider keeps what was sent, by how the tool is signed in, and one served whole from that says nothing of it", async () => {
+  const { made, restore } = standIn();
+  try {
+    const s = claude.open(opts());
+    const { r, sink } = recorder();
+    let asksAgain = 0;
+    const turn = s.turn("Continue.", { ...sink, retries: () => void asksAgain++ }, new AbortController().signal);
+    await until(() => made[0]?.sent.length === 1, "the message went");
+    const from = Date.now();
+    const answer = (id: string, hour: number, short: number) => made[0].emit(ev(`u${id}`, { type: "message_start", message: { id, model: "claude-opus-5-5", usage: { ...zero, input_tokens: 10, cache_creation: { ephemeral_1h_input_tokens: hour, ephemeral_5m_input_tokens: short } } } }));
+    answer("plan", 2000, 0);
+    answer("key", 0, 2000);
+    answer("served", 0, 0);
+    // The conversation is by far the most of it.
+    answer("both", 90_000, 300);
+    made[0].emit({ type: "system", subtype: "api_retry", attempt: 1, max_retries: 10, retry_delay_ms: 500, error_status: 529, error: "overloaded", uuid: "x", session_id: "s" });
+    made[0].emit(result({ user_message_uuids: [made[0].sent[0].uuid] }));
+    await turn;
+    s.close();
+    const said = r.used.flatMap((u) => (u.cache ? [u.cache] : []));
+    assert.deepEqual(said.map((c) => c.ms), [3_600_000, 300_000, undefined, 3_600_000]);
+    assert.ok(said.every((c) => c.at >= from && c.at <= Date.now()), "it isn't counted from when the answer began");
+    assert.equal(asksAgain, 1, "that it asks again by itself is not told");
+  } finally {
+    restore();
+  }
+});
+
 test("A snapshot whose last pass is an advisor's reads the main-model pass before it for the context", async () => {
   const { made, restore } = standIn();
   try {

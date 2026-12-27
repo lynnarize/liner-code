@@ -147,7 +147,7 @@ export class Computers {
   private data: File;
   private saving: NodeJS.Timeout | undefined;
   /** Pairing codes made here and not used yet: in memory only, so a restart ends them. */
-  private codes = new Map<string, { expiresAt: number; name?: string }>();
+  private codes = new Map<string, { expiresAt: number; name?: string; /** The computer it pairs again, rather than a new one. */ as?: string }>();
   /** The computer each code made lately paired, so an SSH run stopped mid-pairing can take back what it made. In memory only. */
   private madeBy = new Map<string, string>();
   /** The one long-poll each computer holds, answered as soon as a command comes. */
@@ -302,15 +302,16 @@ export class Computers {
   /**
     A one-time code, shown as XXXX-XXXX, in the same code book as pair's: ten minutes, used once. Without the Liner MCP door:
     an environment added over SSH pairs through a door of its own (ssh-env.ts), so the person's Liner MCP stays as it is.
-    The name, when given, is what the computer is called once it pairs.
+    The name, when given, is what the computer is called once it pairs. `as`: one in the list already, paired again: it stays the computer it was,
+    with its sessions here and what it may use, and only its key is new.
   */
-  pairCode(name?: string): string {
+  pairCode(name?: string, as?: string): string {
     const now = this.now();
     for (const [k, v] of this.codes) if (v.expiresAt <= now) this.codes.delete(k);
     let code = "";
     for (let i = 0; i < 8; i++) code += PAIR_ALPHABET[randomInt(PAIR_ALPHABET.length)];
     const wanted = cleanName(name, "");
-    this.codes.set(code, { expiresAt: now + PAIR_CODE_MS, ...(wanted ? { name: wanted } : {}) });
+    this.codes.set(code, { expiresAt: now + PAIR_CODE_MS, ...(wanted ? { name: wanted } : {}), ...(as ? { as } : {}) });
     return `${code.slice(0, 4)}-${code.slice(4)}`;
   }
   /** A code that wasn't used, ended at once (an SSH run cancelled before it paired). */
@@ -680,7 +681,7 @@ export class Computers {
       status,
       access: ACCESSES.has(t.access) ? t.access : "ask",
       turns: Math.max(0, Math.floor(num(t.turns) ?? 0)),
-      usage: t.usage && typeof t.usage === "object" ? { inputTokens: num(t.usage.inputTokens) ?? 0, outputTokens: num(t.usage.outputTokens) ?? 0, cacheReadTokens: num(t.usage.cacheReadTokens) ?? 0, costUsd: num(t.usage.costUsd) ?? 0, ...(num(t.usage.contextTokens) !== undefined ? { contextTokens: num(t.usage.contextTokens) } : {}), ...(num(t.usage.contextWindow) !== undefined ? { contextWindow: num(t.usage.contextWindow) } : {}) } : { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: 0 },
+      usage: t.usage && typeof t.usage === "object" ? { inputTokens: num(t.usage.inputTokens) ?? 0, outputTokens: num(t.usage.outputTokens) ?? 0, cacheReadTokens: num(t.usage.cacheReadTokens) ?? 0, costUsd: num(t.usage.costUsd) ?? 0, ...(num(t.usage.contextTokens) !== undefined ? { contextTokens: num(t.usage.contextTokens) } : {}), ...(num(t.usage.contextWindow) !== undefined ? { contextWindow: num(t.usage.contextWindow) } : {}), ...(num(t.usage.compactAt) !== undefined ? { compactAt: num(t.usage.compactAt) } : {}) } : { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: 0 },
       ...(str(t.model) ? { model: str(t.model) } : {}),
       ...(str(t.effort, 40) ? { effort: str(t.effort, 40) } : {}),
       ...(str(t.effortNow, 40) ? { effortNow: str(t.effortNow, 40) } : {}),
@@ -859,10 +860,20 @@ export class Computers {
     }
     // Used once, whatever comes of it.
     this.codes.delete(code);
-    const id = `c${randomBytes(5).toString("hex")}`;
+    const again = held.as ? this.data.computers.find((c) => c.id === held.as) : undefined;
+    const id = again?.id ?? `c${randomBytes(5).toString("hex")}`;
     this.madeBy.set(code, id);
     for (const k of [...this.madeBy.keys()].slice(0, Math.max(0, this.madeBy.size - 50))) this.madeBy.delete(k);
     const key = `lcc_${randomBytes(32).toString("base64url")}`;
+    if (again) {
+      // What it kept of the pairing before is gone there, its numbering too: it starts from the first one again.
+      Object.assign(again, { keyHash: sha256(key), seq: 0, seenAt: now, ...(factsOf(body.facts) ? { facts: factsOf(body.facts) } : {}) });
+      for (const k of ["epoch", "prevEpoch", "twoCopiesAt", "gotRelease"] as const) delete again[k];
+      this.save();
+      this.emit();
+      this.o.log?.(`[computers] paired ${again.name} again`);
+      return answer(res, 200, { computerId: id, key });
+    }
     const name = held.name || this.freeName(cleanName(body.name, "Another computer"));
     const projectId = `pc_${id}`;
     const folder = this.folderOf(id);

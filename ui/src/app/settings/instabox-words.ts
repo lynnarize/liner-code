@@ -4,25 +4,30 @@
   why, how a computer stands, what each step of making one says, and the one thing to do when making one stops. The contract is
   contracts/src/instabox.ts. Prices are Instabox's own list prices, said as "about": what a month really cost is asked of it.
 */
-import { botsSuit, INSTABOX_SIZES, instaboxHour, type InstaboxAccount, type InstaboxBox, type InstaboxProblem, type InstaboxSize, type InstaboxState, type InstaboxStepKey, type InstaboxTier } from "../../../../contracts/src/instabox.ts";
-import { point } from "../lang.ts";
+import type { Computer, Endpoint } from "../../../../contracts/src/index.ts";
+import { botsSuit, INSTABOX_IDLE_SEC, INSTABOX_SIZES, instaboxHour, type InstaboxAccount, type InstaboxBox, type InstaboxOther, type InstaboxProblem, type InstaboxSize, type InstaboxSpec, type InstaboxState, type InstaboxStepKey, type InstaboxTier } from "../../../../contracts/src/instabox.ts";
+import { LOCALE, point } from "../lang.ts";
 import { andList } from "../list-words.ts";
-import type { EnvState } from "./environments.ts";
+import { REVOKE, type EnvState } from "./environments.ts";
 
 export const TIERS: Record<InstaboxTier, string> = { free: "Free plan", pro: "Pro plan", builder: "Builder plan", team: "Team plan", enterprise: "Enterprise plan" };
 
-/** A size's name and its memory, as the pop-up's tiles say them. */
-export function sizeWords(id: InstaboxSize): { cores: string; memory: string; short: string } {
-  const s = INSTABOX_SIZES.find((x) => x.id === id)!;
-  const gb = s.memMiB / 1024;
-  return { cores: `${s.vcpus} cores`, memory: `${gb} GB memory`, short: `${s.vcpus} cores, ${gb} GB` };
+/** What one has, whatever its size, as the pop-up's tiles and its page say it. */
+export function specWords(s: InstaboxSpec): { cores: string; memory: string; short: string } {
+  const gb = point(String(Math.round((s.memMiB / 1024) * 10) / 10));
+  const cores = s.vcpus === 1 ? "1 core" : `${s.vcpus} cores`;
+  const type = (s.gpuType ?? "").toUpperCase();
+  const gpu = !s.gpus ? "" : s.gpus === 1 ? (type ? `${type} GPU` : "1 GPU") : type ? `${s.gpus} ${type} GPUs` : `${s.gpus} GPUs`;
+  return { cores, memory: `${gb} GB memory`, short: gpu ? `${cores}, ${gb} GB, ${gpu}` : `${cores}, ${gb} GB` };
 }
+export const sizeWords = (id: InstaboxSize) => specWords(INSTABOX_SIZES.find((x) => x.id === id)!);
 
 /** A month in hours, as a cloud's price list counts one. */
 const MONTH_H = 730;
-/** What the computer in the form costs, in the pop-up's foot. The free plan pays nothing, and rests after a while at work: how long grows with use, so no number is given here. */
-export function priceLine(tier: InstaboxTier, size: InstaboxSize, staysOn: boolean): string {
+/** What a computer costs, in the pop-up's foot and beside one that can be added. The free plan pays nothing, and rests after a while at work: how long grows with use, so no number is given here. Nor for a GPU, whose price is Instabox's to say. */
+export function priceLine(tier: InstaboxTier, size: InstaboxSize | InstaboxSpec, staysOn: boolean): string {
   if (tier === "free") return "Free on your plan. It rests after a few hours at work.";
+  if (typeof size !== "string" && size.gpus) return staysOn ? "Billed by Instabox day and night. A GPU costs more." : "Billed by Instabox while awake. A GPU costs more.";
   if (staysOn) return `About $${Math.round(instaboxHour(size) * MONTH_H)} a month, on Instabox’s bill.`;
   return `About ${point(String(Math.round(instaboxHour(size) * 1000) / 10))}¢ an hour while awake.`;
 }
@@ -98,7 +103,7 @@ export function boxLine(b: InstaboxBox, working: number): string {
   One that turned up by itself after the person pressed Stop (InstaboxBox.late): what it costs as it is, since they never saw it made. The
   price is said only while the account is known.
 */
-export const lateLine = (b: Pick<InstaboxBox, "size" | "staysOn">, a: Pick<InstaboxAccount, "tier"> | undefined): string => `Instabox made it after you pressed Stop.${a ? ` ${priceLine(a.tier, b.size, b.staysOn)}` : ""}`;
+export const lateLine = (b: Pick<InstaboxBox, "spec" | "staysOn">, a: Pick<InstaboxAccount, "tier"> | undefined): string => `Instabox made it after you pressed Stop.${a ? ` ${priceLine(a.tier, b.spec, b.staysOn)}` : ""}`;
 /** The foot of its card on the map. */
 export function boxFoot(b: InstaboxBox, working: number): string {
   if (sleeps(b)) return rests(b) ? "Can’t wake yet" : "Wakes when you use it";
@@ -114,31 +119,73 @@ export const takesBots = (b: InstaboxBox) => isSetUp(b) && b.stands !== "gone" &
 export const homeNote = (b: InstaboxBox) => (rests(b) && b.why ? b.why : sleeps(b) ? "Asleep. A new bot wakes it." : b.staysOn ? "Always awake" : "Sleeps when nothing runs");
 /** What When nothing runs means for a bot there. */
 export const idleLine = (staysOn: boolean, here: string) => (staysOn ? "Bots’ routines run day and night." : `Bots’ routines need ${here} awake.`);
-/** Under Delete: what goes, or who has to leave first. */
-export function deleteLine(names: string[]): string {
+const timeOf = (at: number) => new Date(at).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
+/** The day of it, or nothing where that is today. */
+const dayOf = (at: number, now: number) => (new Date(at).toDateString() === new Date(now).toDateString() ? undefined : new Date(at).toLocaleDateString(LOCALE, { day: "numeric", month: "short" }));
+/** When Instabox deletes one by itself: whoever made it set it so. */
+export function endsLine(at: number, now = Date.now()): string {
+  const day = dayOf(at, now);
+  return day ? `Deletes itself on ${day} at ${timeOf(at)}` : `Deletes itself at ${timeOf(at)}`;
+}
+/** Said wherever a bot would come to live on such a one. */
+export function endsBots(name: string, at: number, now = Date.now()): string {
+  const day = dayOf(at, now);
+  return day ? `${name} deletes itself on ${day} at ${timeOf(at)}, with every bot there.` : `${name} deletes itself at ${timeOf(at)}, with every bot there.`;
+}
+/** Its sessions can't run there though it is set up (InstaboxBox.apart): in a word on the map, and on its page and in the place picker as a sentence, with the way back. */
+export function apartWords(apart: "taken" | "lost", here: string): { short: string; line: string; note: string; action: string } {
+  if (apart === "taken") return { short: "Used by another computer", line: "Another computer uses it for sessions.", note: "Use it here, and that one can’t any more.", action: "Use it here" };
+  return { short: "Not linked any more", line: `It isn’t linked to ${here} any more.`, note: "Your sessions can’t run there until it is.", action: "Link it again" };
+}
+/** The person's keys a computer was given, as a sentence names them. */
+export const keysGiven = (c: Pick<Computer, "endpoints" | "opencodeGo">, endpoints: readonly Pick<Endpoint, "id" | "label">[]): string[] => [...c.endpoints.map((id) => endpoints.find((e) => e.id === id)?.label ?? id), ...(c.opencodeGo ? ["your OpenCode Go key"] : [])];
+/** Under Forget once it is pressed: what becomes of the keys it was given. An awake one gives them up. One that sleeps, or another account's, keeps them. */
+export const forgetKeys = (keys: string[], kept: boolean, asleep: boolean): string => (!kept ? `Forget also removes what it was given: ${andList(keys)}.` : asleep ? `It sleeps, so what it was given stays on it: ${andList(keys)}.` : `What it was given stays on it: ${andList(keys)}. ${REVOKE}`);
+/** Under It sleeps on its page: after how long. One of the person's own waits as long as they set it to. */
+export function idleHint(idle: number | undefined): string {
+  const n = Math.max(1, Math.round((idle ?? INSTABOX_IDLE_SEC) / 60));
+  return n === 1 ? "After 1 minute" : `After ${n} minutes`;
+}
+/** Under Delete: what goes, or who has to leave first. One the person made themselves had their own things on it before Liner Code came. */
+export function deleteLine(names: string[], yours?: boolean): string {
   if (names.length) return names.length === 1 ? `${names[0]} lives there. Move it home first.` : `${andList(names)} live there. Move them home first.`;
-  return "Its files go too. This can’t be undone.";
+  return yours ? "The whole computer goes, with all you have on it. This can’t be undone." : "Its files go too. This can’t be undone.";
 }
 /** A cost of this month in dollars. */
 export const money = (usd: number) => `About $${point(usd.toFixed(2))}`;
 
+/* ---------- One you have there already ---------- */
+
+/** Over the list of the account's own computers: what a press on one does. In a workspace with others theirs are in it too, and Instabox doesn't say which. */
+/** In a workspace with others, before one is used or made there: what is put on it is theirs to open too, but for one that Instabox says is private. */
+export const SHARED_OPEN = "People in your workspace may be able to open it, with the files and keys you put there.";
+export function yoursLine(n: number, shared: boolean | undefined): string {
+  if (shared) return "Your workspace’s computers, other people’s too. Pick one that is yours. What is on it stays as it is.";
+  return n === 1 ? "You have this one at Instabox already. Liner Code sets itself up on it, and what is on it stays as it is." : "You have these at Instabox already. Liner Code sets itself up on the one you pick, and what is on it stays as it is.";
+}
+/** Under its name: what it has, how it stands, and in a shared workspace that it is the person's alone. Why it can't be used now goes under that. */
+export const otherLine = (o: InstaboxOther, shared?: boolean) => [specWords(o.spec).short, STANDS[o.stands].word, shared && o.private ? "Only you can open it" : ""].filter(Boolean).join(" · ");
+/** One that is in the list here and was left half way, which can be gone on with. */
+export const halfWay = (boxes: readonly InstaboxBox[]) => boxes.find((b) => !isSetUp(b) && !["making", "gone", "elsewhere", "error"].includes(b.stands));
+
 /* ---------- Making one ---------- */
 
-/** Each step in the pop-up. A step that is done keeps its name: its tick says so. */
-export function makeWords(key: InstaboxStepKey, here: string): string {
+/** Each step in the pop-up. A step that is done keeps its name: its tick says so. `there`: the computer was there already, so the first one only wakes it. */
+export function makeWords(key: InstaboxStepKey, here: string, there?: boolean): string {
   const words: Record<InstaboxStepKey, string> = {
-    make: "Making the computer",
-    install: "Putting Liner Code on it",
+    make: there ? "Waking the computer" : "Making the computer",    install: "Putting Liner Code on it",
     link: `Linking it to ${here}`,
     tools: "Looking at its agent tools",
   };
   return words[key];
 }
-export type Fix = "card" | "again" | "finish" | "key" | "open" | "none";
-/** Why making one stopped, the one thing to do about it, and, where a computer was made all the same, that it is there. */
-export function fixFor(p: InstaboxProblem, name: string): { line: string; made?: string; label: string; do: Fix } {
+export type Fix = "card" | "again" | "finish" | "take" | "key" | "open" | "none";
+/** Why making one stopped, the one thing to do about it, and, where a computer was made all the same or was there before, that it is in the list. */
+export function fixFor(p: InstaboxProblem, name: string, there?: boolean): { line: string; made?: string; label: string; do: Fix } {
   const line = p.message;
-  const made = p.boxId ? { made: `${name} was made, and is in your list. Finish it later or delete it there.` } : {};
+  const made = p.boxId ? { made: there ? `${name} is in your list. Finish it later, or forget it there.` : `${name} was made, and is in your list. Finish it later or delete it there.` } : {};
+  if (p.kind === "taken") return { line, made: "Use it here, and that one can’t any more. What is on it stays.", label: "Use it here", do: "take" };
+  if (p.kind === "gone") return { line, made: "Forget it in your list.", label: "Close", do: "none" };
   if (p.kind === "card") return { line, ...made, label: "Add a card", do: "card" };
   if (p.kind === "account") return { line, ...made, label: "Connect again", do: "key" };
   if (p.kind === "package") return { line, ...made, label: "Close", do: "none" };

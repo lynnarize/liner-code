@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Item } from "../../contracts/src/index.ts";
 import type { SwarmMember, SwarmSnapshot } from "../../contracts/src/swarm.ts";
-import { atOnce, barOf, cameIn, canPause, cardShows, foldedSays, folderInTheWay, groupsOf, jobOf, kindOf, listed, noFiles, onePress, postText, postTo, putAway, readyOf, restWords, sentTeam, SHOWN_MAX, stepWords, teamOf, teamSays, timeSaid, toldOthers, whoLine, writtenSoFar, type Sent } from "../../ui/src/app/team-list.ts";
+import { atOnce, barOf, barParts, cameIn, canPause, cardShows, doneSays, doneShare, foldedSays, folderInTheWay, groupsOf, isCrowd, jobOf, kindOf, lineEnd, lineTip, listed, noFiles, onePress, postText, postTo, putAway, readyOf, restWords, sentTeam, SHOWN_MAX, standing, stepWords, takesList, teamOf, teamSays, timeSaid, toldOthers, whoLine, writtenSoFar, type Sent } from "../../ui/src/app/team-list.ts";
 import { agentClock, nextChange } from "../../ui/src/app/agent-clock.ts";
 
 /** The line under a job, as a row draws its two pieces. */
@@ -37,9 +37,9 @@ test("A Swarm in the list says how far it is, who works with the job first, and 
   assert.deepEqual(rest.map((r) => said(r, NOW)), ["@copy · waits", "@scout · finished", "@data · finished"]);
 });
 
-test("In the panel a Swarm stands under Working, Waits and Finished, and a Teamwork under who leads, builds and checks", () => {
+test("In the panel a Swarm stands under Working, Waiting and Finished, and a Teamwork under who leads, builds and checks", () => {
   const swarm = groupsOf(teamOf(snap(five()), [row("scout", 130), row("data", 190)]));
-  assert.deepEqual(swarm.map((g) => g.name), ["Working", "Waits", "Finished"]);
+  assert.deepEqual(swarm.map((g) => g.name), ["Working", "Waiting", "Finished"]);
   assert.deepEqual(swarm.flatMap((g) => g.rows.map((r) => said(r, NOW, { role: true, bare: true }))), ["@chart · Writer · 4m", "@tests · Writer · 1m", "@copy · Writer", "@scout · Explorer · 2m", "@data · Writer · 3m"]);
   const team = groupsOf(teamOf(snap([at("orch", 6, { role: "Project Orchestrator", canDelegate: true }), over("style"), at("tiles", 3), at("reader", 1, { role: "Explorer" }), m("auditor", { role: "Victory Auditor", audit: true, state: "queued" })], { mode: "teamwork" }), []));
   assert.deepEqual(team.map((g) => [g.name, g.rows.map((r) => said(r, NOW))]), [["Leads", ["Orchestrator · 6m"]], ["Builds", ["Writer · finished", "Writer · 3m", "Explorer · 1m"]], ["Checks", ["Auditor · waits"]]]);
@@ -102,6 +102,85 @@ test("Twelve agents fit: the ones at work in sight, the rest in one line, and a 
   const many = listed(sentTeam(crowd, false));
   assert.equal(many.rows.length, SHOWN_MAX);
   assert.equal(restWords(many.rest), "6 more");
+});
+
+/** A team of a hundred: 2 ask, 10 work, 60 wait, 28 are done. */
+const hundred = () => teamOf(snap([at("a0", 3), at("a1", 2), ...Array.from({ length: 10 }, (_, i) => at(`w${i}`, 1 + i)), ...Array.from({ length: 60 }, (_, i) => m(`q${i}`, { state: "queued" })), ...Array.from({ length: 28 }, (_, i) => over(`d${i}`))]), [ask("@a0: Run npm install"), { ...ask("@a1: Which plan is the default?"), id: "b" } as Item]);
+
+test("In the session's list a hundred agents are who asks and three headings: Working open with six and the rest counted, Waiting and Finished folded", () => {
+  const { asks, groups } = standing(hundred());
+  assert.deepEqual(asks.map((r) => r.job), ["Run npm install", "Which plan is the default?"]);
+  assert.deepEqual(groups.map((g) => [g.name, g.n, g.open]), [["Working", 10, true], ["Waiting", 60, false], ["Finished", 28, false]]);
+  assert.equal(groups[0].most, SHOWN_MAX);
+  assert.equal(asks.length + groups.reduce((n, g) => n + g.n, 0), 100, "somebody is counted twice or left out");
+  const list = app("TeamList.tsx");
+  // Who asks stands before every heading, in two lines as anywhere; the rest of a group is one press away.
+  assert.ok(list.indexOf("{asks.map(whole)}") > 0 && list.indexOf("{asks.map(whole)}") < list.indexOf("{groups.map((g) => {"));
+  assert.match(list, /\{`\$\{g\.rows\.length - rows\.length\} more`\}/);
+  assert.match(list, /aria-expanded=\{isOpen\(g\)\}/);
+});
+
+test("One that is paused, that failed or that was stopped has a heading of its own in the list, never a place under Finished", () => {
+  const paused = teamOf(snap([at("cut", 4, { state: "stopped", held: true }), over("done"), m("next", { state: "queued", held: true })], { paused: { reason: "stopped", at: NOW } }), []);
+  assert.deepEqual(standing(paused).groups.map((g) => [g.name, g.n, g.open]), [["Paused", 1, true], ["Waiting", 1, false], ["Finished", 1, false]]);
+  const mixed = teamOf(snap([at("on", 1), at("bad", 3, { state: "stopped", now: "Could not start: no key" }), at("off", 3, { state: "stopped", now: "Stopped" }), over("done"), m("none", { state: "skipped" })]), []);
+  assert.deepEqual(standing(mixed).groups.map((g) => [g.name, g.n]), [["Working", 1], ["Failed", 1], ["Stopped", 1], ["Finished", 1], ["Not needed", 1]]);
+  assert.equal(standing(mixed).groups.find((g) => g.name === "Failed")!.open, true, "a failure is folded away");
+  // It says in what way, in red, and so does its heading's count.
+  assert.match(app("TeamList.tsx"), /r\.kind === "fail" \? whole\(r\) :/);
+  assert.match(app("team-list.css"), /\.lc-squad-stand\[data-k="fail"\] > em \{\s*color: var\(--l-danger-text\);/);
+});
+
+test("The lead stands first under Working while it works on something itself, and is never one of those counted", () => {
+  const all = teamOf(snap([at("a", 2), over("b")], { mode: "teamwork", members: [{ ...lead, state: "working", startedAt: NOW - min }, at("a", 2), over("b")] }), []);
+  const working = standing(all).groups[0];
+  assert.deepEqual([working.name, working.n, working.rows.map((r) => r.who)], ["Working", 1, ["Lead", "Writer"]]);
+  const rests = teamOf(snap([at("a", 2), over("b")], { mode: "teamwork" }), []);
+  assert.equal(standing(rests).groups.flatMap((g) => g.rows).some((r) => r.extra), false, "a lead that waits is one of the agents that wait");
+});
+
+test("Over the groups the team's row says how far it is though someone asks, whose rows stand right under it, and the rail and the card still say the ask first", () => {
+  assert.equal(doneSays(hundred()), "28 of 100 done");
+  assert.deepEqual(teamSays(hundred()), { words: "2 ask you", asks: true });
+  assert.match(app("TeamList.tsx"), /\{grouped \? <em>\{doneSays\(team\)\}<\/em> : <em data-asks=\{says\.asks\}>\{says\.words\}<\/em>\}/);
+  // The button's name says both, for one who hears it.
+  assert.match(app("TeamList.tsx"), /aria-label=\{`\$\{teamName\(team\.kind\)\}, \$\{says\.words\}`\}/);
+});
+
+test("A one-line agent says its job and its time, and its tooltip who does it, on which model, and what it does now", () => {
+  const [r] = teamOf(snap([at("chart", 4, { job: "Year view", now: "Edit src/year.tsx" })]), []).rows;
+  assert.equal(lineEnd(r, NOW), "4m");
+  assert.equal(lineTip(r, "Opus 5.5"), "Year view\n@chart \u00b7 Writer \u00b7 Opus 5.5\nNow: Edit src/year.tsx");
+  const [waits, done] = teamOf(snap([m("a", { state: "queued" }), over("b")]), [row("a", 60), row("b", 130)]).rows;
+  assert.equal(lineEnd(waits, NOW), "", "one that waits says how long its last turn took");
+  assert.equal(lineEnd(done, NOW), "2m");
+  assert.equal(lineTip(done), "Do b\n@b \u00b7 Writer");
+});
+
+test("A hundred agents are not drawn again as time goes by or one of them moves on: each line is given words alone, and only the times in sight are watched", () => {
+  assert.match(app("TeamRow.tsx"), /export const AgentLine = memo\(function AgentLine\(/);
+  const list = app("TeamList.tsx");
+  assert.match(list, /const now = useMinute\(\[\.\.\.asks, \.\.\.groups\.flatMap\(shown\)\]\);/, "agents behind a folded heading keep the clock going");
+  assert.match(list, /const open = useCallback\(\(item: string\) => showAgent\(id, item\), \[id\]\);/);
+  const line = /<AgentLine [^\n]*\/>/.exec(list)![0];
+  assert.doesNotMatch(line, /row=\{|=\{\(\)|=> |style=/, "it is given something new every time the team is read");
+});
+
+test("How you left the groups is kept while the app is open, and a group that is folded and opened again is its first rows once more", () => {
+  const list = app("TeamList.tsx");
+  assert.match(list, /const folds = new Map</);
+  assert.match(list, /useState\(\(\) => folds\.get\(id\) \?\? \{\}\)/);
+  assert.match(list, /leave\(g\.key, \{ open: !isOpen\(g\) \}\)/);
+});
+
+test("From 20 agents a team is a crowd, those that wait counted and its lead not, and the small rail says how much of it is done in percent", () => {
+  const of = (n: number, done = 0) => teamOf(snap([at("on", 1), ...Array.from({ length: done }, (_, i) => over(`d${i}`)), ...Array.from({ length: n - 1 - done }, (_, i) => m(`q${i}`, { state: "queued" }))]), []);
+  assert.deepEqual([19, 20].map((n) => isCrowd(of(n))), [false, true]);
+  assert.equal(doneShare(hundred()), 28);
+  assert.equal(doneShare(of(200, 199)), 99, "it says all is done while one works");
+  const rail = app("TeamList.tsx");
+  assert.match(rail, /const far = !asks && isCrowd\(team\) && canPause\(team\) \? `\$\{doneShare\(team\)\}%` : undefined;/, "a hand that asks, a pause or a team at rest has a percentage");
+  assert.match(rail, /\{\(far \|\| n > 0\) && <b>\{far \?\? n\}<\/b>\}/);
 });
 
 test("The agents a model sent by itself read as the same rows under Agents, and the one at work is the one that asks", () => {
@@ -238,6 +317,32 @@ test("An agent's row has its model's logo and words, never a mark that moves: th
   assert.match(app("team-list.css"), /\.lc-squad-job:not\(\[data-k="run"\], \[data-k="ask"\]\) > \.lc-squad-sign \{\s*opacity: 0\.4;/, "one that waits or has finished keeps its logo in full");
 });
 
+test("A crowd's bar is a few long pieces, never a row of dots, and up to twelve have a piece each", () => {
+  const twelve = [...Array.from({ length: 5 }, (_, i) => over(`d${i}`)), ...Array.from({ length: 7 }, (_, i) => at(`w${i}`, 1))];
+  assert.deepEqual(barParts(teamOf(snap(twelve), [])).map((p) => p.n), Array(12).fill(1));
+  const forty = [...Array.from({ length: 9 }, (_, i) => over(`d${i}`)), ...Array.from({ length: 20 }, (_, i) => at(`w${i}`, 1)), m("off", { state: "stopped" }), ...Array.from({ length: 10 }, (_, i) => m(`q${i}`, { state: "queued" }))];
+  const t = teamOf(snap(forty), []);
+  assert.deepEqual(barParts(t).map((p) => [p.kind === "stop" ? "ring" : p.kind, p.n]), [["tick", 9], ["run", 20], ["ring", 11]], "those drawn alike aren't one piece");
+  assert.equal(teamSays(t).words, "9 of 40 done");
+  assert.match(app("TeamRow.tsx"), /flexGrow: p\.n/);
+});
+
+test("On Auto the panel says as many as the job needs, or that the rest wait for memory, and Auto stands first where it is changed", () => {
+  assert.equal(atOnce("auto"), "As many as the job needs");
+  assert.equal(atOnce(3), "Three work at once");
+  const crew = app("Crew.tsx");
+  assert.match(crew, /swarm\.auto \? "auto" : swarm\.maxActive/);
+  assert.match(crew, /\["auto", 1, 2, 3, 4\]/);
+  assert.match(crew, /swarm\.short \? "The rest wait for free memory" : atOnce\(most\)/);
+  const settings = app("Agentic.tsx");
+  assert.match(settings, /<Heads name="Workers at once" most=\{4\} value=\{workers\.value\} onPick=\{workers\.set\} onAuto=/);
+  // The most it holds is not what starts with other apps open: the figure for now stands beside it where it is clearly less, and is read once.
+  assert.match(settings, /room\.now < room\.most \* 0\.75 \? `The lead adds as many as the job needs\. This \$\{machine\} can run up to about \$\{room\.most\}, now about \$\{room\.now\}\.` : /);
+  assert.equal(settings.match(/rpc\("machine\.load"/g)?.length, 1);
+  assert.doesNotMatch(settings, /setInterval|In a Swarm/);
+  assert.match(settings, /<Heads name="Readers at once" most=\{8\} value=\{readers\.value\} onPick=\{readers\.set\} \/>/, "Readers at once stays as it was");
+});
+
 test("Nobody lands an agent's work by hand, and no memory, slots or hibernation are on screen", () => {
   const crew = app("Crew.tsx");
   for (const f of ["Crew.tsx", "TeamList.tsx", "TeamRow.tsx", "team-list.ts", "CardLines.tsx"]) assert.doesNotMatch(app(f), /swarm\.land|>\s*Land\b|RAM|[Hh]ibernated|\bslots?\b|rssMb|\bMB\b/, `${f} still says it`);
@@ -256,7 +361,7 @@ test("Everything the team's panel could do before is still there: the model, sle
 
 test("A session worked on from another computer has no team in its list, as it had no card of one", () => {
   const list = app("TeamList.tsx");
-  assert.match(list, /return team && !thread\.remote \? <TeamPart/);
+  assert.match(list, /return team && !thread\.remote \? \(\s*<>\s*\{works && [^\n]*\}\s*<TeamPart/);
   assert.match(list, /if \(!team \|\| thread\.remote\) return null;/);
   assert.match(list, /const on = isSwarm\(thread\) && !thread\.remote;/);
 });
@@ -328,6 +433,36 @@ test("Pause is offered while someone has a turn to stop, not for a team that is 
   assert.equal(canPause(teamOf(snap([over("a"), m("b", { state: "queued" })]), [])), true);
   assert.equal(canPause(teamOf(snap([at("a", 1)], { paused: { reason: "limit", at: NOW } }), [])), false, "Pause stands beside Carry on");
   assert.equal((app("Crew.tsx") + app("TeamList.tsx")).match(/canPause\(team\) && \(/g)?.length, 3, "the list, the panel or the card goes by another rule");
+});
+
+test("One whose turn never comes keeps nothing going: a team its lead closed before it began is done without it, and one put to sleep by hand leaves nothing to pause", () => {
+  const parked = m("b", { state: "hibernated", now: "The coordinator closed the team" });
+  const closed = teamOf(snap([over("a"), parked], { active: false }), []);
+  assert.deepEqual([canPause(closed), takesList(closed), cardShows(closed, false)], [false, false, false], "the rows are aside for good, with a Pause that pauses nobody and a card of a team that is done");
+  assert.deepEqual([teamSays(closed).words, standing(closed).groups.map((g) => [g.name, g.n])], ["All done", [["Finished", 1], ["Not needed", 1]]]);
+  // One of them still at it when the lead closed the team is somebody to wait for, and to stop.
+  assert.deepEqual([canPause, takesList].map((f) => f(teamOf(snap([at("a", 1), parked], { active: false }), []))), [true, true]);
+  // Asleep by the person's hand it is still to be done, and starts when somebody wakes it.
+  const asleep = teamOf(snap([over("a"), m("b", { state: "hibernated", now: "Hibernated (0 MB RAM)" })]), []);
+  assert.deepEqual([canPause(asleep), takesList(asleep), cardShows(asleep, false)], [false, false, false]);
+  assert.deepEqual([teamSays(asleep).words, standing(asleep).groups.map((g) => g.name)], ["1 of 2 done", ["Waiting", "Finished"]]);
+  // Next in line it keeps all three, though nobody works this moment.
+  const next = teamOf(snap([over("a"), m("b", { state: "queued" })]), []);
+  assert.deepEqual([canPause(next), takesList(next), cardShows(next, false)], [true, true, true]);
+});
+
+test("The list makes room for a team, and for two agents or more a model has at work at once, not for one alone or a sidekick's brief", () => {
+  const one = (id: string, o: Partial<Sent> = {}): Sent => ({ id, name: "Explore", task: `Look at ${id}`, state: "running", at: NOW, stops: true, ...o });
+  const takes = (...sent: Sent[]) => takesList(sentTeam(sent, false));
+  assert.equal(takes(one("a")), false);
+  assert.equal(takes(one("a"), one("b")), true);
+  assert.equal(takes(one("a"), one("b", { state: "done" }), one("c", { state: "failed" })), false, "those that ended are counted with the one at work");
+  assert.equal(takes(one("s", { name: "Sidekick", side: true })), false, "the rows go and come back at every hand-over");
+  assert.equal(takes(one("s", { name: "Sidekick", side: true }), one("a")), false);
+  assert.equal(takes(one("s", { name: "Sidekick", side: true }), one("a"), one("b")), true);
+  assert.equal(takesList(teamOf(snap([at("a", 1)]), [])), true, "one agent of a Swarm is a team at work");
+  assert.equal(takesList(teamOf(snap([at("a", 1)], { mode: "teamwork", paused: { reason: "stopped", at: NOW } }), [])), false);
+  assert.match(app("Crew.tsx"), /side: isSidekick\(t\),/, "nobody says which of them is the sidekick");
 });
 
 test("A part that is ready never says it changed no files, though nothing counted them", () => {

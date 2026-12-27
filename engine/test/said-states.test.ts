@@ -53,7 +53,7 @@ test("Usage says a failed read instead of a confident zero", () => {
   assert.ok(/const \[failed, setFailed\] = useState<string \| null>\(null\)/.test(usage), "Usage keeps no failed state");
   assert.ok(/role="alert"/.test(usage), "the failure is not said");
   assert.ok(!/\.catch\(\(\) => live && setData\(null\)\)/.test(usage), "a failed usage.summary still reads as no turns");
-  assert.ok(/l-shimmer/.test(span(usage, "export function Usage(", "const Tile")), "the first read shows $0 instead of a shimmer");
+  assert.ok(/l-shimmer/.test(span(usage, "export function Usage(", "function Page(")), "the first read shows $0 instead of a shimmer");
 });
 
 test("Projects' Mac scan keeps its error, as the GitHub tab does", () => {

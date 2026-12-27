@@ -35,7 +35,7 @@ import { useEvery } from "./mirror";
 import { InstaboxMark } from "./colour-logos";
 import { useLinks } from "./settings/env-links";
 import { useBox } from "./settings/InstaboxParts";
-import { elsewhere, rests, sleeps } from "./settings/instabox-words.ts";
+import { apartWords, elsewhere, rests, sleeps } from "./settings/instabox-words.ts";
 import { ADD_ENV_KEY, envAgentLabel, envFact, envStart, envWho, homeRefusal, workingOn, oneEach } from "./settings/environments.ts";
 import "./settings/environments.css";
 import { canName } from "./at-bots.ts";
@@ -189,7 +189,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   const begun = useRef(false);
   const sentFor = useRef("");
   const plainHere = Boolean(project) && !env && !(worktree && project?.git) && !inWorktree && !(compare.length && mode_ === "standard");
-  const choices = { projectId: project?.id ?? "", mode: mode_, agent: settings.agent, sidekick: settings.sidekick, tuning: settings.tuning, review: settings.review, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, worktree: Boolean(worktree && project?.git && !inWorktree), base: worktree ? base : undefined, inWorktree: inWorktree?.path, compare: Boolean(compare.length && mode_ === "standard") };
+  const choices = { projectId: project?.id ?? "", mode: mode_, agent: settings.agent, sidekick: settings.sidekick, tuning: settings.tuning, sidekickEffort: settings.sidekickEffort, review: settings.review, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, worktree: Boolean(worktree && project?.git && !inWorktree), base: worktree ? base : undefined, inWorktree: inWorktree?.path, compare: Boolean(compare.length && mode_ === "standard") };
   const choicesKey = JSON.stringify(choices);
   const warmNew = () => {
     if (!project || !begun.current || sentFor.current === choicesKey) return;
@@ -283,7 +283,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
       const tw = asMode === "standard" ? /^\/(teamwork|swarm)(?:\s+([\s\S]*))?$/i.exec(m.text.trim()) : null;
       const twMode = tw ? (tw[1].toLowerCase() === "swarm" ? "swarm" : "teamwork") : undefined;
       const sendText = tw ? (tw[2] ?? "").trim() : m.text;
-      const t = again ?? await rpc("thread.create", { ...(id ? { id } : {}), projectId: project.id, mode: asMode, agent: settings.agent, sidekick: settings.sidekick, ...(tw ? { swarm: { enabled: true, mode: twMode } } : {}), ...(settings.sidekick && settings.tuning ? { tuning: settings.tuning } : {}), review: settings.review, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, worktree: worktree && project.git && !inWorktree, base: worktree ? base : undefined, inWorktree: inWorktree?.path });
+      const t = again ?? await rpc("thread.create", { ...(id ? { id } : {}), projectId: project.id, mode: asMode, agent: settings.agent, sidekick: settings.sidekick, ...(tw ? { swarm: { enabled: true, mode: twMode } } : {}), ...(settings.sidekick && settings.tuning ? { tuning: settings.tuning } : {}), sidekickEffort: settings.sidekickEffort, review: settings.review, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, worktree: worktree && project.git && !inWorktree, base: worktree ? base : undefined, inWorktree: inWorktree?.path });
       if (tw && again && (!again.swarm?.enabled || (again.swarm.mode ?? "teamwork") !== twMode)) await rpc("swarm.enable", { threadId: t.id, enabled: true, mode: twMode });
       if (sendText || m.files.length) {
         try {
@@ -682,7 +682,7 @@ function EnvRow({ c, link, threads, now, on, onPick }: { c: Computer; link?: Ssh
   if (box)
     return (
       <span className="lc-home-env">
-        <Row title={c.name} disabled={elsewhere(box)} note={elsewhere(box) ? box.why : sleeps(box) ? ((rests(box) && box.why) || "Asleep. Sending wakes it.") : `Instabox · keeps going with the ${os.machine} closed`} keepNote={sleeps(box) || elsewhere(box)} icon={<InstaboxMark size={16} />} end={working ? `${working} working` : undefined} on={on} onPick={onPick} />
+        <Row title={c.name} disabled={elsewhere(box) || Boolean(box.apart)} note={elsewhere(box) ? box.why : box.apart ? apartWords(box.apart, os.here).line : sleeps(box) ? ((rests(box) && box.why) || "Asleep. Sending wakes it.") : `Instabox · keeps going with the ${os.machine} closed`} keepNote={sleeps(box) || elsewhere(box) || Boolean(box.apart)} icon={<InstaboxMark size={16} />} end={working ? `${working} working` : undefined} on={on} onPick={onPick} />
       </span>
     );
   const { fact, dim } = envFact(c, link, working, now);

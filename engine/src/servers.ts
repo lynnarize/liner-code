@@ -1082,6 +1082,15 @@ export class Servers {
     if (r.code !== 0 || !said.kind) this.log(`${s.name}: Liner Code didn't start there again (${r.why ?? folderWhy(s.name, said.fail) ?? (lastLine(r.stderr) || `exit ${r.code}`)}).`);
     return r.code === 0 && Boolean(said.kind);
   }
+  /** Called otherwise from now on: a name it was given where it was made. */
+  rename(id: string, name: string) {
+    const s = this.find(id);
+    const n = cleanName(name, "");
+    if (!s || !n || s.name === n) return;
+    s.name = n;
+    this.save();
+    this.changed(true);
+  }
   /** The computer itself was deleted, or is nobody's any more: nothing there is left to tell, so its entry goes whatever it owed. The caller has made sure that no bot lives there. */
   gone(id: string) {
     const s = this.find(id);
@@ -1643,7 +1652,8 @@ export class Servers {
       }),
     );
     // The same server under another address, told by the key only it and this Mac have: its entry takes the new address, so the bots that went there are still on it.
-    const same = this.saved.servers.find((x) => x.id !== live.id && this.sameKey(x.id, live.id));
+    // Two that are reached another way are two computers, by what they are called there: one is a copy of the other, key and all.
+    const same = this.saved.servers.find((x) => x.id !== live.id && !(this.route(x.target) && this.route(live.run.target)) && this.sameKey(x.id, live.id));
     if (same && !this.find(live.id)) return this.newAddress(live, same, facts);
     const had = this.find(live.id);
     const s: BotServer = { id: live.id, name, target: live.run.target, home: live.probe!.home, ...(facts?.version ? { version: facts.version } : live.pack ? { version: live.pack.version } : {}), addedAt: had?.addedAt ?? this.now(), ...(facts ? { facts, factsAt: this.now() } : {}) };

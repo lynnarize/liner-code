@@ -3,7 +3,7 @@
   tokens Liner counted in that window for each bot (its chats and its work) and for the person's own sessions. The plan only says how
   full it is, so each part is Liner's estimate; what the tool was used for outside Liner is in the person's part.
 */
-import type { Bot, LimitWindow, PlanShares, ToolLimits, UsageRecord } from "../../contracts/src/index.ts";
+import type { Bot, LimitWindow, PlanShares, Thread, ToolLimits, UsageRecord } from "../../contracts/src/index.ts";
 import { planWord, wakeTokens, windowsOf } from "../../contracts/src/index.ts";
 import { agentNow } from "./bot-backup.ts";
 import type { Store } from "./store.ts";
@@ -27,12 +27,15 @@ export function sharesOf(w: LimitWindow, records: readonly UsageRecord[], botOf:
   return { label: w.label, plan, percent, ...(w.resetsAt ? { resetsAt: w.resetsAt } : {}), bots, you: Math.max(0, percent - bots.reduce((n, x) => n + x.percent, 0)) };
 }
 
+/** Whose each session is, of the bots': its own chat's, and its work's. A helper's session is no bot's (Thread.work): it has no bot's name or memory, and `botId` there is only who leads it. */
+export const threadBots = (threads: readonly Pick<Thread, "id" | "bot" | "work">[]) => new Map(threads.flatMap((t) => (t.bot !== undefined ? [[t.id, t.bot] as const] : t.work && !t.work.helper ? [[t.id, t.work.botId] as const] : [])));
+
 export function planShares(store: Store, b: Bot, limits: ToolLimits | undefined, now = Date.now()): PlanShares | null {
   const w = longWindow(windowsOf(limits, agentNow(b)));
   if (!w) return null;
   const from = (w.resetsAt && w.resetsAt > now ? w.resetsAt : now) - lengthOf(w) * 60_000;
   const provider = /^@([\w.-]+):/.exec(agentNow(b))?.[1] ?? "";
-  const owner = new Map(store.threads.flatMap((t) => (t.bot !== undefined ? [[t.id, t.bot] as const] : t.work && !t.work.helper ? [[t.id, t.work.botId] as const] : [])));
+  const owner = threadBots(store.threads);
   const shown = w.resetsAt !== undefined && w.resetsAt <= now ? { ...w, usedPercent: 0, resetsAt: undefined } : w;
   return sharesOf(shown, store.usage(from).filter((r) => r.provider === provider && r.at >= from && (!limits?.models || r.model.startsWith(`${limits.models}/`))), (id) => owner.get(id), planWord(agentNow(b), limits?.plan) ?? "plan");
 }

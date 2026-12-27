@@ -12,8 +12,8 @@ import { createServer } from "node:http";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DesignFile, EngineEvent, Item, ProviderInfo } from "../../contracts/src/index.ts";
-import { emptyUsage } from "../../contracts/src/index.ts";
+import type { DesignFile, EngineEvent, HandOver, Item, ProviderInfo } from "../../contracts/src/index.ts";
+import { emptyUsage, HAND_OVERS } from "../../contracts/src/index.ts";
 import { AgentTools } from "../src/agent-tools.ts";
 import * as canvas from "../src/canvas.ts";
 import { designNote, sidekickPart } from "../src/lean.ts";
@@ -278,4 +278,21 @@ test("the Demo pair in Design: the lead draws the first frames, hands the night 
     server.close();
     runtime.shutdown();
   }
+});
+
+test("the canvas tells the lead no other than its pair's hand-over does: every frame, only the small changes, or none of it", () => {
+  const part = (handOver?: HandOver) => sidekickPart("Haiku", ".liner/designs/x/", undefined, handOver);
+  assert.equal(part("default"), part(), "what a pair hands over of itself is said as before");
+  assert.match(part("big"), HAND);
+  for (const all of ["all", "edits"] as const) {
+    assert.match(part(all), /The look is yours to decide, and Haiku draws it: every frame, each screen's first one too, and every change to one, however small\. Don't draw or change a frame yourself/);
+    assert.doesNotMatch(part(all), /yourself\. Once a frame|draw each screen's first frame/, all);
+    assert.match(part(all), /the frame to copy where there is one,/, "a first frame has none to copy");
+  }
+  for (const small of ["small", "runs-small"] as const) assert.match(part(small), /draw the frames yourself\. Hand Haiku any small change to one element\./);
+  assert.match(part("runs"), /draw and change the frames yourself\. It sees none/);
+  assert.match(part("asked"), /draw and change the frames yourself, unless the person asks you to use Haiku\./);
+  for (const h of ["runs", "asked", "small", "runs-small"] as const) assert.doesNotMatch(part(h), HAND, h);
+  // Short all the same: it comes on top of the note's own limit.
+  for (const h of HAND_OVERS) assert.ok(part(h).length < 560, `${h}: ${part(h).length}`);
 });

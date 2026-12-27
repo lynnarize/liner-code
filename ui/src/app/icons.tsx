@@ -20,7 +20,7 @@ import {
   CheckCircleIcon, CheckIcon, CircleHalfIcon, ClockCounterClockwiseIcon, ClockIcon, CloudIcon, CodeIcon, CopyIcon, CornersOutIcon, CpuIcon, CrosshairIcon, CubeIcon, CursorIcon, DeviceMobileIcon, DeviceTabletIcon, DotsSixVerticalIcon, DotsThreeIcon,
   DownloadSimpleIcon, EyeIcon, FileIcon, FlaskIcon, FlowArrowIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, FunnelSimpleIcon, GaugeIcon, GearIcon, GitBranchIcon, GitCommitIcon, GitForkIcon, GitMergeIcon, GitPullRequestIcon, GhostIcon, GlobeIcon, GridFourIcon,
   HandPalmIcon, HardDrivesIcon, HouseIcon, InfoIcon, KeyboardIcon, KeyIcon, LaptopIcon, LeafIcon, LightningIcon, LinkIcon, ListBulletsIcon, ListMagnifyingGlassIcon, LockIcon, MagnifyingGlassIcon, MinusIcon, MonitorIcon, MoonIcon,
-  NotePencilIcon, NotepadIcon, NumberSquareOneIcon, PaperclipIcon, PasswordIcon, ParagraphIcon, PauseIcon, PenNibIcon, PencilSimpleIcon, PlanetIcon, PlayIcon, PlugIcon, PlusIcon, PowerIcon, PushPinIcon, PuzzlePieceIcon, QuestionIcon, RadioButtonIcon, RobotIcon, SealCheckIcon, ShapesIcon,
+  NotePencilIcon, NotepadIcon, NumberSquareOneIcon, PaperclipIcon, PasswordIcon, ParagraphIcon, PauseIcon, PencilSimpleIcon, PlanetIcon, PlayIcon, PlugIcon, PlusIcon, PowerIcon, PushPinIcon, PuzzlePieceIcon, QuestionIcon, RadioButtonIcon, RobotIcon, SealCheckIcon, ShapesIcon,
   ShieldCheckIcon, ShieldIcon, ShieldPlusIcon, ShieldSlashIcon, SidebarSimpleIcon, SkipForwardIcon, FastForwardIcon, SlidersHorizontalIcon, SparkleIcon, SquareSplitHorizontalIcon, SquareSplitVerticalIcon, SquaresFourIcon, StackIcon, StarIcon, StopIcon, TabsIcon, TagIcon,
   TerminalIcon, TerminalWindowIcon, TextAlignLeftIcon, ToggleRightIcon, TrashIcon, TrayIcon, TreeStructureIcon, UploadSimpleIcon, UserIcon, UsersIcon, UsersThreeIcon, VaultIcon, WarningIcon, WifiSlashIcon, WrenchIcon, XCircleIcon, XIcon,
   type Icon as PhosphorIcon, type IconWeight,
@@ -32,6 +32,7 @@ import { BookOpenIcon, BrainIcon, FilesIcon, IdentificationCardIcon, LightbulbIc
 import { BugIcon, ChartLineIcon, ClipboardIcon, HeartIcon, LifebuoyIcon, MapTrifoldIcon, PaletteIcon, RocketIcon, WavesIcon } from "@phosphor-icons/react";
 import { PlusMinusIcon } from "@phosphor-icons/react";
 import { ArrowUpRightIcon, CaretDoubleLeftIcon, CoffeeIcon, FileTextIcon } from "@phosphor-icons/react";
+import { EyeglassesIcon, PaintBrushIcon } from "@phosphor-icons/react";
 import type { AgentGlyph, SessionIconName } from "@contracts";
 import { BRANDS, TINTS, type Brand } from "./brands";
 import type { MarkState } from "./session-state";
@@ -247,6 +248,8 @@ export const I = {
   bell: ph(BellIcon),
   keyboard: ph(KeyboardIcon),
   chip: ph(CpuIcon),
+  /** The Reviewer, wherever it is meant: another model that reads. The shield is what may happen without asking (Permissions) and what is safe (Security, add-ons). */
+  reviewer: ph(EyeglassesIcon),
   shield: ph(ShieldCheckIcon),
   shieldOff: ph(ShieldSlashIcon),
   box: ph(ArchiveIcon),
@@ -258,8 +261,8 @@ export const I = {
   device: ph(DeviceMobileIcon),
   camera: ph(CameraIcon),
   target: ph(CursorIcon),
-  /** A pen nib, as design tools draw their pen. */
-  design: ph(PenNibIcon),
+  /** Design, the surface and Liner Design: a brush, so it is never taken for a pen that edits words. */
+  design: ph(PaintBrushIcon),
   play: ph(PlayIcon),
   /** Stop all work in a group chat (Go on carries it on): a pause, not the turn's square Stop. */
   pause: ph(PauseIcon),
@@ -408,7 +411,7 @@ export const N = {
   folder: n(FolderIcon),
   globe: n(GlobeIcon),
   terminal: n(TerminalIcon),
-  design: n(PenNibIcon),
+  design: n(PaintBrushIcon),
   agents: n(UsersIcon),
   app: n(AppWindowIcon),
   /** Liner Security's Overview: a shield, as the face's own mark. */
@@ -430,7 +433,7 @@ export const N = {
   homeOn: n(HouseIcon, { weight: "fill" }),
   bots: n(GhostIcon),
   botsOn: n(GhostIcon, { weight: "fill" }),
-  designOn: n(PenNibIcon, { weight: "fill" }),
+  designOn: n(PaintBrushIcon, { weight: "fill" }),
   security: n(ShieldCheckIcon),
   securityOn: n(ShieldCheckIcon, { weight: "fill" }),
   shelf: n(StackIcon),
@@ -439,7 +442,7 @@ export const N = {
   /** What New makes in each place (Sidebar.tsx): a note to write on, and the place's own glyph with a plus. Security's is `shieldPlus`, which Phosphor draws itself. */
   newSession: n(NotePencilIcon),
   newBot: withPlus(GhostIcon),
-  newDesign: withPlus(PenNibIcon),
+  newDesign: withPlus(PaintBrushIcon),
   /** You, where the system gave no name to take an initial from. */
   you: n(UserIcon),
   caretL: n(CaretLeftIcon),

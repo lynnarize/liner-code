@@ -37,6 +37,8 @@ How many ticks a long session's prompts share (`ui/src/app/prompt-at.ts`) and ho
 zone (`ui/src/app/when.ts`) are adapted from its `apps/web/src/components/chat/MessagesTimeline.logic.ts` and `apps/web/src/timestampFormat.ts`.
 The list of characters that show as nothing (`engine/src/plain-words.ts`, `ui/src/app/bots/telegram/customer-words.ts`) follows its
 `packages/shared/src/promptLinks.ts`.
+How Claude Code is told where to compact and how late Codex starts the summary it writes beside a turn (`engine/src/providers/claude.ts`,
+`engine/src/providers/codex-server.ts`) follow its `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts` and `CodexAdapter.ts`.
 
 ## Names of other products
 

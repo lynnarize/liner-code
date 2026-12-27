@@ -369,11 +369,21 @@ export const PREPARE = [
 ].join("\n");
 
 /**
+  PREPARE for the kept line of computer `id`: a server paired since with another computer is left as it is, before its socket is touched. The
+  Liner there calls in through that one socket, so a line of this Mac's in its place would turn the other one's key away, and end it for both.
+*/
+export function prepareFor(id: string) {
+  if (!/^[\w-]{1,64}$/.test(id)) throw new Error("That computer can't be named safely.");
+  const theirs = `[ -f "$L/pairing.json" ] && ! grep -q '"unpaired"' "$L/pairing.json" && grep -q '"computerId": *"' "$L/pairing.json" && ! grep -q ${shq(`"computerId": *"${id}"`)} "$L/pairing.json"`;
+  return PREPARE.replace('rm -f "$L/mac.sock"', `if ${theirs}; then echo "LINER fail=other"; exit 3; fi\nrm -f "$L/mac.sock"`);
+}
+
+/**
   What an SSH environment that is let go leaves there, when the pairing there is still computer `id`'s (one paired since with
   another Mac is left alone): no service to start it again, no pairing (a daemon a `liner start` still in flight starts
-  ends at once, not paired), no daemon, no socket. A `liner start` that hasn't written its pairing yet is given 15 seconds.
+  ends at once, not paired), no key it was given, no daemon, no socket. A `liner start` that hasn't written its pairing yet is given `wait` seconds.
 */
-export function cleanupScript(id: string) {
+export function cleanupScript(id: string, wait = 15) {
   if (!/^[\w-]{1,64}$/.test(id)) throw new Error("That computer can't be named safely.");
   return [
     HOME_L,
@@ -381,11 +391,12 @@ export function cleanupScript(id: string) {
     'B="$L/app/node_modules/.bin/liner"',
     `mine() { [ -f "$L/pairing.json" ] && grep -q ${shq(`"computerId": *"${id}"`)} "$L/pairing.json"; }`,
     "i=0",
-    'until mine; do i=$((i + 1)); if [ "$i" -ge 15 ]; then echo "LINER cleanup=none"; exit 0; fi; sleep 1; done',
+    `until mine; do i=$((i + 1)); if [ "$i" -ge ${Math.max(0, Math.floor(wait))} ]; then echo "LINER cleanup=none"; exit 0; fi; sleep 1; done`,
     'if [ -x "$B" ]; then "$B" service remove --json; fi',
     'rm -f "$L/pairing.json" "$L/keys.json"',
     'if [ -x "$B" ]; then "$B" quit --json; sleep 2; "$B" quit --json; fi',
-    'rm -f "$L/mac.sock"',
+    // Again once it ended: it may have written a key it had just been given. The Go key is in OpenCode's own folder there (headless/home.ts goAuth).
+    'rm -f "$L/pairing.json" "$L/keys.json" "$L/runners/opencode-home/data/opencode/auth.json" "$L/mac.sock"',
     'echo "LINER cleanup=1"',
     "",
   ].join("\n");
@@ -434,6 +445,8 @@ type Live = {
   started?: boolean;
   /** The computer there was found paired with this Mac already: nothing of it is undone when the run fails. */
   already?: boolean;
+  /** The computer in the list here that it is paired as again: its sessions and settings here stay, also when the run fails. */
+  as?: string;
 };
 
 /** What a script's FOLDER check said, in the person's words; undefined when it said nothing against the folder. */
@@ -490,9 +503,12 @@ class Link {
   keep: boolean;
   /** The run checked the folder itself just now (as a step, with its own words): the first start skips that. */
   prepared: boolean;
+  /** Whose line it is, once it is a computer's in the list (prepareFor). */
+  id?: string;
 
-  constructor(envs: SshEnv, via: SshVia, keep: boolean, prepared = false) {
+  constructor(envs: SshEnv, via: SshVia, keep: boolean, prepared = false, id?: string) {
     this.envs = envs;
+    this.id = id;
     this.target = via.target;
     this.socket = via.socket;
     this.keep = keep;
@@ -512,7 +528,7 @@ class Link {
     this.startedAt = this.envs.now();
     const skip = this.prepared;
     this.prepared = false;
-    void (skip ? Promise.resolve(undefined) : this.envs.prepare(this.target)).then((why) => {
+    void (skip ? Promise.resolve(undefined) : this.envs.prepare(this.target, undefined, this.id)).then((why) => {
       if (this.stopped || round !== this.round) return;
       if (why) {
         this.error = why;
@@ -603,6 +619,8 @@ export class SshEnv {
   private door?: { server: Server; port: number };
   private opening?: Promise<number>;
   private holds = new Set<NodeJS.Timeout>();
+  /** Computers in the list here that were found paired with another computer as their line was last made. */
+  private taken = new Set<string>();
   private quitting = false;
 
   constructor(o: SshEnvOptions) {
@@ -705,11 +723,13 @@ export class SshEnv {
     PREPARE there, before a tunnel: undefined when it is ready, else why not, in the person's words. A failure of ssh itself
     is its problem's message.
   */
-  async prepare(target: string, live?: Live): Promise<string | undefined> {
-    const r = await this.exec(live, ["sh", "-s"], { input: PREPARE, ms: 30_000, target });
+  async prepare(target: string, live?: Live, id?: string): Promise<string | undefined> {
+    const r = await this.exec(live, ["sh", "-s"], { input: id ? prepareFor(id) : PREPARE, ms: 30_000, target });
     if (r.missing || r.code === 255 || r.code < 0) return this.why(target, r).message;
     const said = saidOf(r.stdout);
     const name = this.called(target);
+    if (id) this.taken.delete(id);
+    if (id && said.fail === "other") return this.taken.add(id), `Another computer uses ${name} for sessions.`;
     return folderWhy(name, said.fail) ?? (r.code !== 0 || !said.ready ? folderWhy(name, "folder") : undefined);
   }
 
@@ -717,7 +737,7 @@ export class SshEnv {
     const had = this.links.get(id);
     if (had && !had.stopped && had.target === via.target && had.socket === via.socket) return had;
     had?.stop();
-    const l = new Link(this, via, true, prepared);
+    const l = new Link(this, via, true, prepared, id);
     this.links.set(id, l);
     l.start();
     return l;
@@ -742,6 +762,28 @@ export class SshEnv {
     const l = this.links.get(id);
     const seen = this.o.computers.list().find((c) => c.id === id)?.seenAt;
     return Boolean(l && !l.stopped && l.alive && seen !== undefined && seen >= l.startedAt && this.now() - seen < AWAKE_MS);
+  }
+  /** Whether another computer was found to have it, as its line here was last made. */
+  isTaken(id: string) {
+    return this.taken.has(id);
+  }
+  /** Whom the Liner headless there says it is paired with, by the id it was given, and whether that one turned its key away since. Only looked at: nothing there changes. */
+  async pairing(target: string): Promise<{ id?: string; away: boolean }> {
+    const r = await this.exec(undefined, ["sh", "-s"], { input: PROBE, ms: 30_000, target });
+    const p = saidOf(r.stdout);
+    if (r.missing || r.code === 255 || r.code < 0) throw new Error(this.why(target, r).message);
+    if (r.code !== 0 || !p.done) throw new Error(`The check on ${this.called(target)} didn't finish${lastLine(r.stderr) ? `: ${lastLine(r.stderr)}` : "."}`);
+    return { ...(p.pairedid ? { id: p.pairedid } : {}), away: Boolean(p.unpaired) };
+  }
+  /**
+    What Liner Code started there for a computer, and the keys it was given, taken off it now, over a way that is still there: for one whose way
+    goes as it is forgotten. False when that couldn't be done, so the keys are still there.
+  */
+  async letGo(id: string, target: string): Promise<boolean> {
+    const r = await this.exec(undefined, ["sh", "-s"], { input: cleanupScript(id, 0), ms: 60_000, target });
+    const done = r.code === 0 && Boolean(saidOf(r.stdout).cleanup);
+    if (!done) this.log(`${this.called(target)}: what Liner Code started there may still be there (${r.why ?? (r.missing ? "no ssh" : lastLine(r.stderr) || `exit ${r.code}`)}).`);
+    return done;
   }
   /** Liner headless started there again on the pairing it has, where the computer started afresh without it. */
   async revive(id: string) {
@@ -825,9 +867,9 @@ export class SshEnv {
 
   /**
     A run for `target`. One still going for it is answered with its id. With fetchNode, one that stopped for want of Node
-    carries on from the node step, fetching Node there.
+    carries on from the node step, fetching Node there. `as`: a computer in the list here that it is paired as again, whatever it is paired with now.
   */
-  add(target: unknown, fetchNode = false): { runId: string } {
+  add(target: unknown, fetchNode = false, as?: string): { runId: string } {
     if (!okTarget(target)) throw new Error("That isn't a server name Liner Code can give ssh: pick a Host from your SSH config, or write user@host.");
     this.sweep();
     const going = [...this.runs.values()].find((l) => l.run.target === target && l.endedAt === undefined);
@@ -844,7 +886,7 @@ export class SshEnv {
       }
     }
     const id = `sr_${randomBytes(6).toString("hex")}`;
-    const live: Live = { run: { id, target, steps: SSH_STEPS.map((key) => ({ key, state: "waiting" as const })) }, kids: new Set(), fetchNode };
+    const live: Live = { run: { id, target, steps: SSH_STEPS.map((key) => ({ key, state: "waiting" as const })) }, kids: new Set(), fetchNode, ...(as ? { as } : {}) };
     this.runs.set(id, live);
     void this.go(live, "reach");
     return { runId: id };
@@ -882,6 +924,8 @@ export class SshEnv {
     const id = l.paired ?? (l.code ? this.o.computers.pairedWith(l.code) : undefined);
     if (l.code) this.o.computers.dropCode(l.code);
     l.code = undefined;
+    // It was in the list before this run, and has sessions there.
+    if (l.as) return void (l.paired = undefined);
     if (id && !l.run.computerId && this.o.computers.list().some((c) => c.id === id)) this.o.computers.forget(id);
     l.paired = undefined;
     if (id && l.started && !l.already) void this.cleanup(l.run.target, id);
@@ -960,7 +1004,8 @@ export class SshEnv {
       const p = live.probe!;
       const socket = socketOf(p.home)!;
       const ssh = this.o.computers.list().find((c) => c.id === p.pairedid && c.ssh);
-      if (ssh && !p.unpaired && ssh.ssh!.socket === socket && p.pairedto === `unix:${socket}`) already = ssh;
+      // One reached another way is itself alone: a copy of it (Instabox makes them) has its pairing too, and is another computer.
+      if (ssh && !live.as && (!this.route(target) || ssh.ssh!.target === target) && !p.unpaired && ssh.ssh!.socket === socket && p.pairedto === `unix:${socket}`) already = ssh;
       live.already = Boolean(already);
       if (at("node")) await this.step(live, "node", () => this.node(live));
       if (at("copy")) await this.step(live, "copy", () => this.copy(live));
@@ -981,7 +1026,7 @@ export class SshEnv {
           link = new Link(this, { target, socket }, false, true);
           live.tunnel = link;
           link.start();
-          live.code = this.o.computers.pairCode(name);
+          live.code = this.o.computers.pairCode(name, live.as);
         }
         const paired = await this.pair(live, link, live.code);
         if (!already) live.paired = paired;
@@ -998,12 +1043,14 @@ export class SshEnv {
           // Their own server, added by hand: every API endpoint they have, OpenCode Go off, asks first, keys kept there.
           const all = (this.o.store.settings.endpoints ?? []).map((e) => e.id);
           this.o.computers.setSsh(id, { target, socket });
-          this.o.computers.update(id, { endpoints: all, opencodeGo: false, access: "ask", keepKeys: true });
+          if (!live.as) this.o.computers.update(id, { endpoints: all, opencodeGo: false, access: "ask", keepKeys: true });
           // The run's tunnel is the environment's from now on, kept open as any.
           const l = live.tunnel;
           live.tunnel = undefined;
           if (l) {
             l.keep = true;
+            l.id = id;
+            this.taken.delete(id);
             this.links.get(id)?.stop();
             this.links.set(id, l);
             if (!l.alive) l.start();

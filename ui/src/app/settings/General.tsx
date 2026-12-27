@@ -53,6 +53,8 @@ export function General({ open, onOpen, sound }: { open: string | null; onOpen: 
       <Section title="Limits" anchor="limits">
         <SettingChoice title="When a plan runs out" note="Wait, or go on with another model." words="usage limit carry on" keys="onLimit" read={(s) => s.onLimit ?? "wait"} options={[{ value: "wait", label: "Wait" }, { value: "carry", label: "Use another model" }]} />
         <SettingSwitch title="Go on after the reset" note="Waiting sessions start again." words="carry on limit resets" keys="resumeAtReset" read={(s) => s.resumeAtReset === true} />
+        {/* Off unless turned on (engine/src/compact-ahead.ts): it uses the plan with nobody there, and the line says so. Only Claude Code tells when its cache runs out. */}
+        <SettingSwitch title="Compact before the cache expires" note={<span className="lc-st-whole">Long, quiet Claude sessions only. A summary loses some detail, and it uses your plan even if you never come back.</span>} words="compact summary context long session tokens idle cache expired" keys="compactAhead" read={(s) => s.compactAhead === true} />
         <AmountRow title="Monthly budget" note="Shows what is left. Nothing stops." words="spend spending dollars" amounts={[20, 50, 100]} whole value={budget.value} onPick={budget.set} back={budget.back} />
         {/* Only a tool that reports its cost can be held to it, and only Claude Code does. */}
         <AmountRow title="Session limit" note={ROUTINES_ON ? "Stops a session or a routine at this cost." : "Stops a session at this cost. Claude Code only."} words="spend limit spending dollars cap" amounts={[5, 10, 25]} value={cap.value} onPick={cap.set} back={cap.back} />

@@ -5,7 +5,7 @@
   no second column. Who works is said by its model's logo and by words, never by a mark that moves: that is the session's own.
 */
 import { agentState, type AgentStep, type FileChange, type Item } from "../../../contracts/src/index.ts";
-import { isSwarm, type SwarmGather, type SwarmMember, type SwarmPost, type SwarmSnapshot } from "../../../contracts/src/swarm.ts";
+import { isSwarm, type SwarmGather, type SwarmMax, type SwarmMember, type SwarmPost, type SwarmSnapshot } from "../../../contracts/src/swarm.ts";
 import { roleJob, roleSaid } from "./agent-rows.ts";
 import { LANG, tr } from "./lang.ts";
 
@@ -40,6 +40,10 @@ export type JobRow = {
   extra?: true;
   /** It can be stopped on its own. */
   stops?: true;
+  /** Its turn comes by itself. One that never began in a team that is closed, or that was put to sleep, waits too, and for nothing that will happen. */
+  next?: true;
+  /** A Fusion's sidekick with a brief of its lead's, which is one pair at work and not agents sent. */
+  side?: true;
 };
 export type Team = {
   kind: "swarm" | "teamwork" | "agents";
@@ -73,7 +77,7 @@ export function asksOf(items: readonly Item[]): Map<string, string> {
   return out;
 }
 
-type Members = Pick<SwarmSnapshot, "members">;
+type Members = Pick<SwarmSnapshot, "members"> & { active?: boolean };
 const atWork = (m: SwarmMember) => m.state === "working" || m.state === "queued";
 /** Its last turn ended with a report on the board: what tells one that had finished before a Stop from one that a Stop on its own row cut off. */
 const reported = (m: SwarmMember) => m.startedAt !== undefined && (m.lastPostAt ?? 0) >= m.startedAt;
@@ -92,7 +96,9 @@ export function kindOf(m: SwarmMember, team: Members, asks: ReadonlyMap<string, 
   if (m.state === "stopped" && m.now?.startsWith("Could not start")) return "fail";
   if (team.members.some((k) => k.parent === m.name && atWork(k))) return "ring";
   if (m.state === "stopped") return reported(m) ? "tick" : "stop";
-  return m.startedAt === undefined ? "ring" : "tick";
+  if (m.startedAt !== undefined) return "tick";
+  // The lead closed the team before this one's turn came: it was not needed, and waits for nothing.
+  return team.active === false ? "skip" : "ring";
 }
 
 const groupOf = (m: SwarmMember): JobGroup => (m.name === "coordinator" || m.canDelegate ? "leads" : m.audit || /audit|verif|review|check|test|\bqa\b/i.test(m.role.split(":")[0]) ? "checks" : "builds");
@@ -109,8 +115,18 @@ const sentencesOf = (text: string): string[] => text.split(/(?<=[.!?])\s+|\n+/).
 export function memberJob(m: SwarmMember, swarm: Pick<SwarmSnapshot, "plan" | "members">): string {
   const named = namedJob(m, swarm);
   if (named) return named;
-  const others = new Set(swarm.members.flatMap((o) => (o.name === m.name || o.name === "coordinator" ? [] : sentencesOf(o.brief))));
-  return sentencesOf(m.brief).find((s) => !others.has(s)) || roleSaid(m);
+  const said = saidBy(swarm.members);
+  return sentencesOf(m.brief).find((s) => said.get(s) === 1) || roleSaid(m);
+}
+/** In how many members' briefs each sentence stands. Counted once for a snapshot: asked anew for each of a hundred members, it read every brief a hundred times. */
+const counts = new WeakMap<readonly SwarmMember[], Map<string, number>>();
+function saidBy(members: readonly SwarmMember[]): Map<string, number> {
+  let n = counts.get(members);
+  if (n) return n;
+  n = new Map();
+  for (const m of members) if (m.name !== "coordinator") for (const s of new Set(sentencesOf(m.brief))) n.set(s, (n.get(s) ?? 0) + 1);
+  counts.set(members, n);
+  return n;
 }
 /** "@chart" in a Swarm, where they go by name; its role in a Teamwork. */
 export const memberName = (m: Pick<SwarmMember, "name" | "role">, swarmMode: boolean) => (m.name === "coordinator" ? LEAD : swarmMode ? `@${m.name}` : roleSaid(m) || `@${m.name}`);
@@ -152,6 +168,7 @@ export function teamOf(swarm: SwarmSnapshot, items: readonly Item[]): Team {
         now: kind === "run" ? m.now : undefined,
         group: lead ? "leads" : groupOf(m),
         ...(lead ? { extra: true as const } : {}),
+        ...(m.state === "queued" && swarm.active ? { next: true as const } : {}),
       };
     });
   const c = live.find((m) => m.name === "coordinator");
@@ -164,7 +181,7 @@ export function teamOf(swarm: SwarmSnapshot, items: readonly Item[]): Team {
 }
 
 /** An agent a model sent off by itself, as Crew.tsx reads it from its row. */
-export type Sent = { id: string; name: string; task: string; state: "running" | "done" | "failed" | "stopped"; at: number; seconds?: number; model?: string; now?: string; stops: boolean };
+export type Sent = { id: string; name: string; task: string; state: "running" | "done" | "failed" | "stopped"; at: number; seconds?: number; model?: string; now?: string; stops: boolean; /** It is a Fusion's sidekick. */ side?: boolean };
 /** The agents a session with no mode sent, as the same rows. `asking`: the session waits on an answer, which is the one agent's at work where there is one. */
 export function sentTeam(sent: readonly Sent[], asking: boolean): Team {
   const one = sent.filter((s) => s.state === "running").length === 1;
@@ -181,6 +198,7 @@ export function sentTeam(sent: readonly Sent[], asking: boolean): Team {
       now: s.state === "running" ? s.now : undefined,
       group: "builds",
       ...(s.state === "running" && s.stops ? { stops: true as const } : {}),
+      ...(s.side ? { side: true as const } : {}),
     })),
   };
 }
@@ -193,8 +211,13 @@ const counted = (t: Team) => t.rows.filter((r) => !r.extra && r.kind !== "skip")
 /** How many work now. The lead is the session itself, so it is never one of them, in the list, the rail or the chat. */
 export const worksIn = (t: Team): number => t.rows.filter((r) => r.key !== "coordinator" && (r.kind === "run" || r.kind === "ask")).length;
 
-/** Whether there is anything to pause: someone of the team works, asks or waits for a turn. One whose turn is over has nothing to stop, however warm its tool. */
-export const canPause = (t: Team): boolean => !t.paused && t.rows.some((r) => r.kind === "run" || r.kind === "ask" || (r.kind === "ring" && !r.extra));
+/** Whether there is anything to pause: someone of the team works, asks or is next in line. One whose turn is over has nothing to stop, however warm its tool, and nor has one whose turn never comes. */
+export const canPause = (t: Team): boolean => !t.paused && t.rows.some((r) => r.kind === "run" || r.kind === "ask" || r.next);
+/**
+  Whether the session's list makes room for these agents (session-list.ts asideIn): a team while it goes on, or two agents and more that a
+  model has at work at once. For one alone, or a sidekick's brief, the rows would go and come back at every hand-over.
+*/
+export const takesList = (t: Team): boolean => (t.kind === "agents" ? t.rows.filter((r) => !r.side && (r.kind === "run" || r.kind === "ask")).length > 1 : canPause(t));
 
 /** A folded card's count, where no rows stand under it (Liner Design's small chat): that it is held comes before how far it is, but not before an ask. */
 export const foldedSays = (t: Team): string => (t.paused && !teamSays(t).asks ? kindWords("held") : teamSays(t).words);
@@ -223,6 +246,14 @@ export function teamSays(t: Team): { words: string; asks?: true } {
   const done = all.filter((r) => r.kind === "tick").length;
   return { words: done === all.length ? "All done" : `${done} of ${all.length} done` };
 }
+/** The same where those who ask have rows of their own right under it (the session's list): only how many are done, so an ask never hides how far a big team is. */
+export const doneSays = (t: Team): string => teamSays({ ...t, rows: t.rows.map((r) => (r.kind === "ask" ? { ...r, kind: "run" as const } : r)) }).words;
+
+/** From this many agents a team is a crowd, those that wait for their turn too: the list says what it takes of the computer, and the small rail how much is done in percent. */
+export const CROWD = 20;
+export const isCrowd = (t: Team): boolean => counted(t).length >= CROWD;
+/** How much of a team is done, in whole percent, and never 100 before all of it is. */
+export const doneShare = (t: Team): number => Math.floor((100 * counted(t).filter((r) => r.kind === "tick").length) / Math.max(1, counted(t).length));
 
 /** The bar's pieces, one for each agent: the finished first, then who asks, then who works, then the rest. */
 const PIECE: Record<JobKind, number> = { tick: 0, ask: 1, run: 2, held: 3, fail: 3, ring: 3, stop: 3, skip: 3 };
@@ -230,6 +261,20 @@ export const barOf = (t: Team): JobKind[] =>
   counted(t)
     .map((r) => r.kind)
     .sort((a, b) => PIECE[a] - PIECE[b]);
+/** The most agents that have a piece of the bar each. Past it the pieces are as wide as the gaps between them, and the bar a row of dots. */
+const PIECES_MAX = 12;
+/** The bar as it is drawn: a piece for each agent, and in a crowd one for all that stand alike, as wide as they are many. */
+export function barParts(t: Team): { kind: JobKind; n: number }[] {
+  const all = barOf(t);
+  if (all.length <= PIECES_MAX) return all.map((kind) => ({ kind, n: 1 }));
+  const parts: { kind: JobKind; n: number }[] = [];
+  for (const kind of all) {
+    const last = parts.at(-1);
+    if (last && PIECE[last.kind] === PIECE[kind]) last.n++;
+    else parts.push({ kind, n: 1 });
+  }
+  return parts;
+}
 
 /** The most rows of agents at work the list shows: past it the rest are counted in the folded line, so a crowd never fills the page. */
 export const SHOWN_MAX = 6;
@@ -265,11 +310,45 @@ export function groupsOf(t: Team): { key: string; name: string; rows: JobRow[] }
         ]
       : [
           { key: "run", name: "Working", keep: (r) => r.kind === "ask" || r.kind === "run" || r.kind === "held" || r.kind === "fail" },
-          { key: "ring", name: "Waits", keep: (r) => r.kind === "ring" },
+          { key: "ring", name: "Waiting", keep: (r) => r.kind === "ring" },
           { key: "tick", name: "Finished", keep: (r) => r.kind === "tick" || r.kind === "stop" || r.kind === "skip" },
         ];
   return all.map(({ keep, ...g }) => ({ ...g, rows: t.rows.filter(keep) })).filter((g) => g.rows.length);
 }
+
+/** A group of the session's list: `n` counts its agents, `rows` has the lead first where it works on something itself. `open`: it stands open until you fold it. */
+export type Stand = { key: JobKind; name: string; rows: JobRow[]; n: number; open: boolean; most: number };
+/**
+  The groups of the session's list, for a Swarm, a Teamwork and the agents a model sent alike, in the panel's order. Those that are paused,
+  that failed and that were stopped have a name of their own here: folded under Finished, nobody would see that they aren't.
+*/
+const STANDS: { key: JobKind; name: string; open: boolean }[] = [
+  { key: "run", name: "Working", open: true },
+  { key: "held", name: "Paused", open: true },
+  { key: "fail", name: "Failed", open: true },
+  { key: "ring", name: "Waiting", open: false },
+  { key: "stop", name: "Stopped", open: false },
+  { key: "tick", name: "Finished", open: false },
+  { key: "skip", name: "Not needed", open: false },
+];
+/** The most rows a group shows before "N more", of those it opens by itself and of those you open. */
+const FOLDED_MAX = 8;
+/** Who asks, always in sight, and everyone else by how they stand. The lead is in sight while it works and counts as nobody's agent. */
+export function standing(t: Team): { asks: JobRow[]; groups: Stand[] } {
+  const groups = STANDS.map(({ key, name, open }): Stand => {
+    const all = t.rows.filter((r) => r.kind === key);
+    const agents = all.filter((r) => !r.extra);
+    return { key, name, open, rows: FIRST[key] === undefined ? agents : [...all.filter((r) => r.extra), ...agents], n: agents.length, most: open ? SHOWN_MAX : FOLDED_MAX };
+  });
+  return { asks: t.rows.filter((r) => r.kind === "ask"), groups: groups.filter((g) => g.rows.length) };
+}
+/** The end of a one-line row, whose heading says how it stands: how long it works, has worked or took. One that waits for its turn has none to say. */
+export const lineEnd = (r: JobRow, now: number): string => (r.kind === "ring" || r.kind === "skip" ? "" : timeSaid(r.since !== undefined ? (now - r.since) / 1000 : r.secs));
+/** What a one-line row leaves to its tooltip: the whole job, who does it on which model, and what it does now. */
+export const lineTip = (r: JobRow, model?: string): string => {
+  const said = `${r.job}\n${[r.who, r.role, model].filter(Boolean).join(" · ")}`;
+  return r.now ? `${said}\nNow: ${r.now}` : said;
+};
 
 /** An agent's time: "48s" under a minute, then "4m", then "1h 5m". When it moves on is agent-clock.ts's; only the chat's live line counts seconds. */
 export function timeSaid(seconds?: number): string {
@@ -311,8 +390,8 @@ export function whoLine(r: JobRow, now: number, o: { role?: boolean; bare?: bool
   return { who: [r.who, o.role ? r.role : ""].filter(Boolean).join(" · "), how };
 }
 
-/** "Two work at once", at the panel's foot. */
-export const atOnce = (n: number): string => ["One works at once", "Two work at once", "Three work at once", "Four work at once"][Math.max(1, Math.min(4, n)) - 1];
+/** "Two work at once", at the panel's foot; on Auto the lead finds how many. */
+export const atOnce = (n: SwarmMax): string => n === "auto" ? "As many as the job needs" : ["One works at once", "Two work at once", "Three work at once", "Four work at once"][Math.max(1, Math.min(4, n)) - 1];
 
 /* ---------- What is ready, right under Changes ---------- */
 
@@ -402,14 +481,14 @@ export const folderInTheWay = (swarm: Pick<SwarmSnapshot, "gather" | "members">)
 };
 
 /**
-  Whether the chat's card shows, on the faces that have it: a team while anyone works or waits, while it is paused, or while
+  Whether the chat's card shows, on the faces that have it: a team while anyone works or is next in line, while it is paused, or while
   the lead's turn runs; agents a model sent while two or more work, or one goes on past its turn (one alone is the live line's
   to say).
 */
 export function cardShows(t: Team, running: boolean): boolean {
   const works = t.rows.filter((r) => r.kind === "run" || r.kind === "ask").length;
   if (t.kind === "agents") return works > 1 || (works === 1 && !running);
-  return t.rows.some((r) => !r.extra) && (works > 0 || Boolean(t.paused) || running || t.rows.some((r) => r.kind === "ring" && !r.extra));
+  return t.rows.some((r) => !r.extra) && (works > 0 || Boolean(t.paused) || running || t.rows.some((r) => r.next));
 }
 
 /** A step that spoke to the team, in plain words: the engine names the tool it used ("Post to the swarm board", engine/src/agent-tools.ts). */

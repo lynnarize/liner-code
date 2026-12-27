@@ -19,10 +19,10 @@ import { homedir } from "node:os";
 import { join, parse, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import type { Access, AgentStep, ApprovalWhy, ModelInfo, Question, ToolKind } from "../../../contracts/src/index.ts";
-import { ACCESS_NAMES, isEndpoint } from "../../../contracts/src/index.ts";
+import type { Access, AgentStep, ApprovalWhy, CallSize, ModelInfo, Question, ToolKind, Usage } from "../../../contracts/src/index.ts";
+import { ACCESS_NAMES, compactChoices, isEndpoint, opencodeAt, opencodeFree } from "../../../contracts/src/index.ts";
 import { linerTitle } from "../agent-tools.ts";
-import { below, endAll, killTree, marked, markFile, marking, processes, RUN_ENV, spawn, stillGit, tailLines, THREAD_ENV, which, type Mark, type Proc } from "../exec.ts";
+import { below, endAll, killTree, marked, markedPids, markFile, marking, processes, RUN_ENV, spawn, stillGit, tailLines, THREAD_ENV, which, type Mark, type Proc } from "../exec.ts";
 import { GROUP_TOOL_NAMES } from "../bot-tools.ts";
 import { OWN_CHAT_TOOL_NAMES } from "../bot-wake-tools.ts";
 import { chatOnly } from "../bot-words.ts";
@@ -444,6 +444,13 @@ function yourDenies(yours: Json, free: string[]): PermRule[] {
   return out;
 }
 
+/** The environment of a server that compacts where the person picked: what it keeps free of the window goes in the settings handed over, which are the last it reads. It compacts by itself then, whatever their own say. */
+export function keepsFree(env: NodeJS.ProcessEnv, free: number | undefined): NodeJS.ProcessEnv {
+  if (free === undefined) return env;
+  const given = jsonc(env.OPENCODE_CONFIG_CONTENT || "{}") ?? {};
+  return { ...env, OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...given, compaction: { ...((given.compaction ?? {}) as Json), auto: true, buffer: free } }) };
+}
+
 /** Your OpenCode settings' permission rules for a session in `cwd` (acp.ts opencodeOwn): your files, and the endpoint's config. */
 function yourRules(cwd: string, env: NodeJS.ProcessEnv): Json {
   try {
@@ -576,11 +583,18 @@ function toolContentText(content: unknown): string {
       if (!c || typeof c !== "object") return "";
       const o = c as Json;
       if (o.type === "text" && typeof o.text === "string") return o.text;
-      if (typeof o.uri === "string") return `[file: ${o.uri}]`;
+      // A picture comes back as its own bytes in letters, which is nothing to read in a row.
+      if (typeof o.uri === "string") return /^data:/i.test(o.uri) ? `[${/^data:image\//i.test(o.uri) ? "image" : "file"}${typeof o.mime === "string" ? ` (${o.mime})` : ""}]` : `[file: ${o.uri}]`;
       return "";
     })
     .filter(Boolean)
     .join("\n");
+}
+
+/** What came back from a step beyond what its row holds: its whole length where that is cut, and its pictures. */
+function sizeOf(text: string, content: unknown): CallSize | undefined {
+  const pictures = Array.isArray(content) ? content.filter((c) => /^image\//.test(String((c as Json | null)?.mime ?? ""))).length : 0;
+  return text.length > OUTPUT_MAX || pictures ? { ...(text.length > OUTPUT_MAX ? { out: text.length } : {}), ...(pictures ? { pictures } : {}) } : undefined;
 }
 
 function short(s: unknown, max = 80) {
@@ -863,6 +877,7 @@ export class OpenCodeDaemon {
   register(sessionID: string, session: OpenCodeServerSession) {
     clearTimeout(this.idleTimer);
     this.idleTimer = undefined;
+    this.moved.delete(sessionID);
     this.clearStopping(sessionID);
     this.sessions.set(sessionID, session);
   }
@@ -922,15 +937,59 @@ export class OpenCodeDaemon {
     this.armIdle();
   }
 
-  /** With no session on it and none being set up, the server ends after daemonIdleMs. */
+  /** With no session on it and none being set up, the server ends after daemonIdleMs, and not before what a session that moved to another left running here has ended (movedOff). */
   private armIdle() {
     if (this.sessions.size === 0 && this.setting === 0 && !this.closed && this.child && daemonIdleMs > 0) {
       clearTimeout(this.idleTimer);
-      this.idleTimer = setTimeout(() => {
-        if (this.sessions.size === 0 && this.setting === 0) void this.shutdown();
-      }, daemonIdleMs);
+      this.idleTimer = setTimeout(() => void this.idle(), daemonIdleMs);
       this.idleTimer.unref?.();
     }
+  }
+  private async idle() {
+    this.idleTimer = undefined;
+    for (const [sid, thread] of this.moved) if (!(await this.runsOf(sid, thread))) this.moved.delete(sid);
+    // A session came meanwhile, or left again and started the wait anew.
+    if (this.closed || this.sessions.size || this.setting || this.idleTimer) return;
+    if (this.moved.size) this.armIdle();
+    else void this.shutdown();
+  }
+
+  /**
+    Sessions that go on on another server, with their thread: what one left running here goes on till it ends, and keeps this server up.
+    That end would wake the session here, where nobody hears it any more: it is stopped (dispatchRaw), and what the command said is in the
+    conversation for its next turn.
+  */
+  private moved = new Map<string, string | undefined>();
+  movedOff(sessionID: string, thread: string | undefined) {
+    this.moved.set(sessionID, thread);
+    this.unregister(sessionID);
+  }
+  /** That session is closed, and what it left here ends with this server, as it would have with its own. */
+  forget(sessionID: string) {
+    if (this.moved.delete(sessionID)) this.armIdle();
+  }
+  /** The session that moved off, of which `sessionID` is one or a subagent. */
+  private movedRoot(sessionID: string): string | undefined {
+    const seen = new Set<string>();
+    for (let cur: string | undefined = sessionID; cur && !seen.has(cur); cur = this.parents.get(cur)) {
+      if (this.moved.has(cur)) return cur;
+      seen.add(cur);
+    }
+    return undefined;
+  }
+
+  /**
+    Whether something of a session's runs on this server now: a command or a subagent OpenCode keeps in the background for it, or what a
+    command of its sent off by itself (nohup), which ends with the server too: known by carrying the server's marker and the session's
+    thread. One that doesn't answer counts as yes; an OpenCode that has no such list is judged by the processes alone.
+  */
+  async runsOf(sessionID: string, thread: string | undefined): Promise<boolean> {
+    if (!this.alive) return false;
+    const r = await this.request<{ data?: Json[] }>("GET", `/api/experimental/job?sessionID=${encodeURIComponent(sessionID)}&status=running&descendants=true`, undefined, AbortSignal.timeout(4000)).catch(() => null);
+    if (!r || (Array.isArray(r.data?.data) && r.data.data.length > 0)) return true;
+    if (!this.runValue || !thread) return false;
+    const [here, its] = await Promise.all([markedPids({ name: RUN_ENV, value: this.runValue }), markedPids({ name: THREAD_ENV, value: thread })]).catch(() => [new Set<number>(), new Set<number>()]);
+    return [...here].some((pid) => its.has(pid));
   }
 
   /** Traces `sessionID` (or any nested `parentID` chain) to its owning root `OpenCodeServerSession`. */
@@ -1110,6 +1169,12 @@ export class OpenCodeDaemon {
     if (EXECUTION_OVER.has(type) && this.sessions.get(sid)?.stoppedRunOver()) return;
     if (this.isStopping(sid)) {
       this.suppressStopped(sid, type, data);
+      return;
+    }
+    const gone = this.moved.size ? this.movedRoot(sid) : undefined;
+    if (gone !== undefined) {
+      // A subagent it left works on; an ask of its has nobody here to answer it.
+      if (sid === gone || type === "permission.asked") this.suppressStopped(sid, type, data);
       return;
     }
     const found = this.rootOf(sid);
@@ -1333,9 +1398,9 @@ export class OpenCodeServerSession implements ProviderSession {
   private model: string;
   private effort: string;
   private daemon: OpenCodeDaemon | null = null;
-  private getDaemon: (held: boolean, print: string) => Promise<OpenCodeDaemon>;
+  private getDaemon: (held: boolean, print: string, free?: number) => Promise<OpenCodeDaemon>;
   /** Whether the server it's on reads nothing of the project's own files (project-files.ts), whether there were any as it went there, and a print of the ones it runs. */
-  private own = { held: false, some: false, print: "" };
+  private own: { held: boolean; some: boolean; print: string; /** What it keeps free of the window, and the place to compact that is for, where the person picked one (wants). */ free?: number; at?: number } = { held: false, some: false, print: "" };
   private fallbackOpen?: (o: OpenOptions) => ProviderSession;
   private fallback: ProviderSession | null = null;
   private sessionID: string | undefined;
@@ -1351,7 +1416,7 @@ export class OpenCodeServerSession implements ProviderSession {
   private closed = false;
   private readRefused = false;
   /** Tool call metadata accumulated from `session.tool.input.started` + `called` + `progress`, by call id. */
-  private calls = new Map<string, { name: string; input?: Json; output: string; started: number }>();
+  private calls = new Map<string, { name: string; input?: Json; output: string; started: number; /** Of what came back, what the row doesn't hold (CallSize). */ size?: CallSize }>();
   /** Active/completed native child subagents spawned by this session (or nested children), by child sessionID. */
   private agents = new Map<string, OpenCodeAgent>();
   /** Pending permission/form replies in flight so a turn waits until they settle. */
@@ -1384,6 +1449,13 @@ export class OpenCodeServerSession implements ProviderSession {
   private windows: Promise<Map<string, number>> | null = null;
   /** The notice a compaction under way updates when it ends. */
   private compactKey: string | null = null;
+  /** Who asked for that compaction, as its start says; its failing doesn't. */
+  private compactBy: "person" | "auto" = "auto";
+  /** What its context held at its last step, and how much the model of that step holds. */
+  private held: number | undefined;
+  private size: { model: string; window: number } | undefined;
+  /** What its server's settings say of compacting, asked once of each server it is on (compaction). */
+  private rule: Promise<{ off: boolean; buffer?: number | string }> | null = null;
   /** Whether the root session started anything this turn (an execution, an inbox item): a command that starts nothing sends no event that ends its turn. */
   private begun = false;
   /** How many runs of the root session have said they are over, and how many that were stopped have yet to (OpenCodeDaemon.stopRun). */
@@ -1420,7 +1492,7 @@ export class OpenCodeServerSession implements ProviderSession {
   /** Interval in ms between active-turn reconciliation checks (shortened in tests). */
   reconcileMs = 8_000;
 
-  constructor(o: OpenOptions, getDaemon: (held: boolean, print: string) => Promise<OpenCodeDaemon>, fallbackOpen?: (o: OpenOptions) => ProviderSession) {
+  constructor(o: OpenOptions, getDaemon: (held: boolean, print: string, free?: number) => Promise<OpenCodeDaemon>, fallbackOpen?: (o: OpenOptions) => ProviderSession) {
     this.o = o;
     this.access = o.access;
     this.model = o.model;
@@ -1439,15 +1511,21 @@ export class OpenCodeServerSession implements ProviderSession {
     // out until the person trusts the project, and moves when that changes. To run them can wait for its agents; to hold them can't.
     // One that runs them keeps to those it started with (OPENCODE_STILL), so changed ones that may run are another server's.
     const held = heldFor(this.o.cwd, this.access);
-    const own = { held, some: ownFiles("opencode", this.o.cwd).length > 0, print: held ? "" : ownPrint("opencode", this.o.cwd) };
-    const moves = own.held && !this.own.held ? this.own.some || own.some : !own.held && (own.print !== this.own.print || (this.own.held && own.some)) && !this.hasRunningChildren();
+    const own = { held, some: ownFiles("opencode", this.o.cwd).length > 0, print: held ? "" : ownPrint("opencode", this.o.cwd), ...this.wants() };
+    const files = own.held && !this.own.held ? this.own.some || own.some : !own.held && (own.print !== this.own.print || (this.own.held && own.some)) && !this.hasRunningChildren();
+    // Another place to compact is another server's too, and can wait for all it left running: it is asked for again at each turn.
+    this.waits = false;
+    if (!files && own.free !== this.own.free && this.daemon?.alive && this.sessionID) this.waits = this.hasRunningChildren() || (await this.daemon.runsOf(this.sessionID, this.o.env[THREAD_ENV]));
+    const moves = files || (own.free !== this.own.free && !this.waits);
+    // Another model's pick may keep as much free: the same server, and another place.
+    if (own.free === this.own.free) this.own.at = own.at;
     if (this.daemon?.alive && this.sessionID && !moves) return this.daemon;
     // Its server ended under it (hung after a Stop, or crashed), or it moves to another: the conversation is in OpenCode's database,
     // so that server resumes it, with this session's tools and environment handed to that one again.
-    if (this.daemon && this.sessionID) this.leave(this.daemon);
+    if (this.daemon && this.sessionID) this.leave(this.daemon, this.daemon.alive);
     let d: OpenCodeDaemon;
     try {
-      d = await this.getDaemon(own.held, own.print);
+      d = await this.getDaemon(own.held, own.print, own.free);
     } catch (e) {
       // An ACP session can't be held to a chat that only talks, so a bot's never falls back to one.
       if (e instanceof NoV2Server && this.o.chat) throw new Error(e.old ? `${NO_BOT_CHAT} (${e.message})` : `OpenCode's server didn't start, which a bot's chat runs on: ${e.message}`);
@@ -1459,6 +1537,7 @@ export class OpenCodeServerSession implements ProviderSession {
     }
     this.daemon = d;
     this.own = own;
+    this.rule = null;
     // Held until this session is on it: closing the last session a minute before arms its idle timer, which could end it
     // while this one's Liner tools connect, and the first message failed with "OpenCode server closed."
     d.hold();
@@ -1478,10 +1557,21 @@ export class OpenCodeServerSession implements ProviderSession {
     }
   }
 
-  /** Takes this session off its server, for the next turn to put it on one again, resuming. */
-  private leave(d: OpenCodeDaemon) {
+  /** The servers it moved off, by the id it had there: what it left running there ends once it is closed. */
+  private behind = new Map<OpenCodeDaemon, string>();
+  /** Another place to compact waits for what it left running on its server (ensureReady). */
+  private waits = false;
+  compactWaits() {
+    return this.fallback ? false : this.waits;
+  }
+
+  /** Takes this session off its server, for the next turn to put it on one again, resuming. `moves`: it goes to another, and what it left running stays. */
+  private leave(d: OpenCodeDaemon, moves = false) {
     if (this.serverName && d.releaseMcp(this.serverName) && d.alive) void d.request("DELETE", `/api/experimental/mcp/${encodeURIComponent(this.serverName)}?location[directory]=${encodeURIComponent(this.o.cwd)}`, undefined, AbortSignal.timeout(5000)).catch(() => {});
-    if (d.alive && this.sessionID) d.unregister(this.sessionID);
+    if (moves && this.sessionID) {
+      d.movedOff(this.sessionID, this.o.env[THREAD_ENV]);
+      this.behind.set(d, this.sessionID);
+    } else if (d.alive && this.sessionID) d.unregister(this.sessionID);
     this.o = { ...this.o, resume: this.sessionID, fork: undefined };
     this.sessionID = undefined;
     this.serverName = undefined;
@@ -1881,6 +1971,9 @@ export class OpenCodeServerSession implements ProviderSession {
       clearInterval(this.reconcileTimer);
       this.reconcileTimer = undefined;
       this.parentBusy = false;
+      // A compaction the turn's end cut short (a Stop) may never say so: its line is this turn's to end, not the next one's.
+      if (this.compactKey) sink.notice(`OpenCode couldn't compact the conversation${signal.aborted ? ": it was stopped" : "."}`, this.compactKey, { compact: { state: "failed", by: this.compactBy, ...(signal.aborted ? { why: "it was stopped" } : {}) } });
+      this.compactKey = null;
       this.sink = null;
       this.signal = null;
       this.done = null;
@@ -2050,6 +2143,36 @@ export class OpenCodeServerSession implements ProviderSession {
     return (await this.windows).get(model);
   }
 
+  /** How big a context `model` works in here, and where OpenCode compacts it: as it was told for this session (`own.free`), else by its settings. */
+  private async sized(d: OpenCodeDaemon, model: string | undefined): Promise<Pick<Usage, "contextWindow" | "compactAt" | "modelWindow"> | undefined> {
+    const window = await this.windowOf(d, model);
+    if (!window || !model) return undefined;
+    this.size = { model, window };
+    const { free, at } = this.own;
+    if (free !== undefined && at !== undefined) return { contextWindow: Math.min(at, window), compactAt: opencodeAt(window, free), ...(window > at ? { modelWindow: window } : {}) };
+    const rule = await this.compaction(d);
+    return { contextWindow: window, ...(rule.off ? {} : { compactAt: opencodeAt(window, rule.buffer) }) };
+  }
+  /** Whether the settings of its server switch compacting off, and what they keep free of the window: the last word on each stands. */
+  private compaction(d: OpenCodeDaemon) {
+    return (this.rule ??= this.settingsOf(d).then((entries) => {
+      const said = (entries ?? []).map((e) => ((e as { info?: { compaction?: { auto?: unknown; buffer?: unknown } } } | null)?.info ?? {}).compaction).filter((c) => c !== undefined && c !== null);
+      const buffer = said.map((c) => c!.buffer).findLast((b) => typeof b === "number" || typeof b === "string") as number | string | undefined;
+      return { off: said.map((c) => c!.auto).findLast((a) => typeof a === "boolean") === false, ...(buffer !== undefined ? { buffer } : {}) };
+    }));
+  }
+  /**
+    What its server is to keep free of the window so it compacts where the person picked (OpenOptions.compactAt). OpenCode takes that in
+    its settings alone, for all it runs, so a session with a pick goes on a server that has it: one shared by all that keep as much
+    free. Undefined on Auto, and while how much the model holds isn't known, which its first step says.
+  */
+  private wants(): { free?: number; at?: number } {
+    const window = this.o.holds?.works ?? (this.size && (isDefault(this.model) || this.size.model === this.model) ? this.size.window : undefined);
+    const at = this.o.compactAt;
+    // One picked for a model that held more would have it compact at every step (contracts compactChoices).
+    return at && window && compactChoices("opencode", { works: window, most: window }).includes(at) ? { free: opencodeFree(at, window), at } : {};
+  }
+
   /** Your attachments as OpenCode takes them. In a bot's chat only the pictures: a text file's words are in the message already (attachments.ts attachedText). */
   private handed(attached: string[] | undefined) {
     return (attached ?? []).filter((p) => !this.o.chat || imageType(p)).map((p) => ({ uri: pathToFileURL(resolve(this.o.cwd, p)).href }));
@@ -2075,10 +2198,12 @@ export class OpenCodeServerSession implements ProviderSession {
     return ok;
   }
 
-  async update(u: Pick<OpenOptions, "model" | "effort" | "access">): Promise<boolean> {
+  async update(u: Pick<OpenOptions, "model" | "effort" | "access" | "compactAt" | "holds">): Promise<boolean> {
     // One a Stop left on its way takes the change once it is there, or it would be made as it was asked for before.
     await this.readying?.catch(() => {});
     if (this.fallback) return Boolean(await this.fallback.update?.(u));
+    // Another place to compact is another server's: it goes there as its turn begins (ensureReady).
+    if ("compactAt" in u) this.o = { ...this.o, compactAt: u.compactAt, holds: u.holds };
     const moved = (u.access === "read") !== (this.access === "read");
     this.access = u.access;
     // Its commands' environment goes by the level (sessionEnv); one that couldn't be changed opens again.
@@ -2160,6 +2285,8 @@ export class OpenCodeServerSession implements ProviderSession {
   close(): void | Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    for (const [d, id] of this.behind) d.forget(id);
+    this.behind.clear();
     if (this.fallback) {
       this.fallback.close();
       return;
@@ -2560,6 +2687,7 @@ export class OpenCodeServerSession implements ProviderSession {
         const txt = this.shown(plainOutput(toolContentText(data.content)));
         if (/^(?:bash|shell)$/i.test(rec.name) && /^Command moved to the background\b/i.test(txt)) this.left = true;
         if (txt) rec.output = txt.length > OUTPUT_MAX ? `…${txt.slice(-OUTPUT_MAX)}` : txt;
+        rec.size = sizeOf(txt, data.content);
         // When OpenCode's native background subagent call returns "(sessionID: ses_...)", link its metadata to the child row instead of emitting a duplicate row.
         const sidMatch = /sessionID:\s*(ses_[a-zA-Z0-9_-]+)/.exec(txt);
         if (sidMatch) this.linkChildFromCall(sidMatch[1], rec);
@@ -2575,6 +2703,7 @@ export class OpenCodeServerSession implements ProviderSession {
         const err = (data.error as Json | undefined)?.message;
         const txt = this.shown(plainOutput(toolContentText(data.content) || String(err ?? "")));
         if (txt) rec.output = txt.length > OUTPUT_MAX ? `…${txt.slice(-OUTPUT_MAX)}` : txt;
+        rec.size = sizeOf(txt, data.content);
         this.calls.set(id, rec);
         this.emitTool(id, "failed");
         break;
@@ -2602,22 +2731,27 @@ export class OpenCodeServerSession implements ProviderSession {
       case "session.step.ended": {
         const used = contextOf(data.tokens);
         if (!used) break;
-        sink.usage({ contextTokens: used });
+        const tok = data.tokens as { input?: number; cache?: { read?: number; write?: number } };
+        sink.usage({ contextTokens: used, contextSent: (Number(tok.input) || 0) + (Number(tok.cache?.read) || 0) + (Number(tok.cache?.write) || 0) });
+        this.held = used;
         const d = this.daemon;
         const model = this.stepModel ?? (isDefault(this.model) ? undefined : this.model);
-        if (d) void this.windowOf(d, model).then((size) => size && sink.usage({ contextWindow: size }));
+        if (d) void this.sized(d, model).then((sized) => sized && sink.usage(sized));
         break;
       }
       case "session.compaction.started": {
         this.compactKey ??= `compact-${randomBytes(6).toString("hex")}`;
-        sink.notice("Compacting the conversation…", this.compactKey);
+        this.compactBy = data.reason === "manual" ? "person" : "auto";
+        sink.notice("Compacting the conversation…", this.compactKey, { compact: { state: "working", by: this.compactBy } });
         break;
       }
       // Its own compaction, asked for with /compact or made to make room: said when it ends, with what it summed up.
       case "session.compaction.ended": {
         const before = contextOf(data.tokens);
         const why = data.reason === "manual" ? "" : " to make room";
-        sink.notice(`OpenCode compacted the conversation${why}${before ? ` (${kTokens(before)} tokens before)` : ""}.`, this.compactKey ?? undefined);
+        // One it wrote beside the work read less than there was by its end: what the last step held was the size before it.
+        const size = this.held || before;
+        sink.notice(`OpenCode compacted the conversation${why}${size ? ` (${kTokens(size)} tokens before)` : ""}.`, this.compactKey ?? undefined, { compact: { state: "done", by: data.reason === "manual" ? "person" : "auto", ...(size ? { before: size } : {}) } });
         this.compactKey = null;
         // No step ends in a compaction, so the meter would keep the size from before it beside Compact: none is shown until the
         // next step says what the context holds now (claude.ts the same).
@@ -2626,7 +2760,8 @@ export class OpenCodeServerSession implements ProviderSession {
       }
       case "session.compaction.failed": {
         const msg = (data.error as { message?: unknown } | undefined)?.message;
-        if (this.compactKey) sink.notice(`OpenCode couldn't compact the conversation${typeof msg === "string" && msg ? `: ${short(msg, 160)}` : "."}`, this.compactKey);
+        const why = typeof msg === "string" && msg ? short(msg, 160) : undefined;
+        if (this.compactKey) sink.notice(`OpenCode couldn't compact the conversation${why ? `: ${why}` : "."}`, this.compactKey, { compact: { state: "failed", by: this.compactBy, ...(why ? { why } : {}) } });
         this.compactKey = null;
         break;
       }
@@ -2872,6 +3007,7 @@ export class OpenCodeServerSession implements ProviderSession {
       input: rec.input === undefined ? undefined : JSON.stringify(rec.input, null, 2),
       output: rec.output || undefined,
       status,
+      ...(rec.size ? { size: rec.size } : {}),
     });
   }
 
@@ -3242,11 +3378,11 @@ export function openOpenCodeServer(o: OpenOptions, fallbackOpen: (o: OpenOptions
   }
   return new OpenCodeServerSession(
     o,
-    (held, print) => {
+    (held, print, free) => {
       const bin = which("opencode", o.env);
       if (!bin) throw new NoV2Server("opencode isn't installed.");
       // An API endpoint through OpenCode names itself (`provider`): its server lists that endpoint's models, not OpenCode's.
-      const { env } = stayOn(o, held);
+      const env = keepsFree(stayOn(o, held).env, free);
       return sharedOpenCodeDaemon(bin, { ...(o.bare ? bareEnv(env, o.home ?? o.cwd) : env), ...(held ? OPENCODE_HELD : OPENCODE_STILL), ...(o.bare ? BARE_ENV : o.chat ? CHAT_ENV : {}) }, !o.provider, print);
     },
     fallbackOpen,

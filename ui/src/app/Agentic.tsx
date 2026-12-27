@@ -1,18 +1,20 @@
 /*
   Settings › Agents and modes, the parts that say how models work together. Fusion: the three who work on a change as a picture (the
   lead, its sidekick and the Reviewer, each automatic until you pick one) and the Reviewer's two settings. How the lead briefs: a table of what each
-  class of sidekick gets, how readily the lead hands work over, its effort, and a page of its own with your models in their classes. Teamwork
+  class of sidekick gets, what the lead hands over, its effort, and a page of its own with your models in their classes. Teamwork
   and Swarm: how many work at once, on which models and where. How one of your agents runs (with helpers or alone) is the agent's
   own setting, and what a new session starts with is in General.
 */
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
-import type { ClassWays, HandOver, ModelPicks, ProviderInfo, Settings as EngineSettings, SidekickClass } from "@contracts";
-import { castOf, clampSubagentMax, clampSwarmHibernate, clampSwarmMax, CLASS_WAYS, familyOf, frontierClass, isGoModel, makerOf, placedOf, reviewerOf, sidekickClassOf, SMALL_CHANGE, startOf } from "@contracts";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { ClassWays, HandOver, ModelPicks, ProviderInfo, Settings as EngineSettings, SidekickClass, SwarmMax } from "@contracts";
+import { castOf, clampSubagentMax, clampSwarmHibernate, CLASS_WAYS, familyOf, frontierClass, HAND_OVERS, handMix, isGoModel, jobsOf, makerOf, placedOf, reviewerOf, sidekickClassOf, SMALL_CHANGE, startOf, swarmMaxOf, swarmRoom, swarmRoomNow } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "./engine";
+import { doesName, JOBS } from "./fusion-words";
 import { I, ModelMark } from "./icons";
 import { andList as andWords } from "./list-words";
 import { allModels, markOf, modelLabel, plural, type ModelChoice } from "./model";
+import { machine } from "./os";
 import { EffortPick, ModelPop } from "./Models";
 import { settingLevel } from "./picker";
 import { Select } from "./Select";
@@ -143,7 +145,7 @@ export function FusionGroup() {
         <I.forward size={20} className="lc-fus-to" />
         {/* One of the lead's own maker may share its blind spots, and with one tool nobody else can read: both are said where the job is. */}
         <Part
-          icon={<I.shield size={24} />}
+          icon={<I.reviewer size={24} />}
           name="Reviewer"
           line={!on ? "Off" : gone(c, picks.checker) ? GONE : !now ? "Needs a second tool" : same ? "Same maker as the lead" : "Checks"}
           warn={on && gone(c, picks.checker)}
@@ -218,9 +220,20 @@ function BriefTable() {
   );
 }
 
-/** The group: the table, how readily the lead hands work over, its effort, and the way to your models in their classes. */
+/** What the sidekick does unless a session says otherwise: the slider's steps in the card (fusion-words.ts), each with what stays the lead's. */
+const DOES: { value: HandOver | "auto"; label: string; hint: string }[] = [
+  { value: "auto", label: "Automatic", hint: "Most edits" },
+  { value: "asked", label: doesName("asked"), hint: "The lead writes the code" },
+  { value: "runs", label: doesName("runs"), hint: "The lead writes the code" },
+  { value: "default", label: doesName("default"), hint: "The lead keeps small ones" },
+  { value: "all", label: doesName("all"), hint: "The lead plans and reviews" },
+];
+
+/** The group: the table, what the lead hands over, its effort, and the way to your models in their classes. */
 export function BriefGroup({ onOpen }: { onOpen: (id: string) => void }) {
   const c = usePair();
+  // A mix is made job by job in a session's card and never here, but a settings file may hold one: it is in the list then, so the row says what holds.
+  const mix = c.settings.handOver && handMix(c.settings.handOver) ? c.settings.handOver : undefined;
   const effort = useSetting("pairEffort", (s) => s.pairEffort ?? "");
   const chips = useChips(c);
   const moved = chips.filter((x) => x.own).length;
@@ -229,13 +242,13 @@ export function BriefGroup({ onOpen }: { onOpen: (id: string) => void }) {
     <Section title="How the lead briefs" anchor="brief">
       <BriefTable />
       <SettingChoice<HandOver | "auto">
-        title="Hands work over"
-        note="How readily."
-        words="hand over by default when asked fine-tuning"
+        title="Sidekick does"
+        note={mix ? `${JOBS.filter((j) => jobsOf(mix).includes(j.k)).map((j, i) => (i ? j.said : j.name)).join(", ")}.` : "What the lead hands over."}
+        words="hands work over hand over how readily by default when asked tests builds edits code your mix fusion slider fine-tuning"
         keys="handOver"
-        read={(s) => s.handOver ?? "auto"}
+        read={(s) => (s.handOver && HAND_OVERS.includes(s.handOver) ? s.handOver : "auto")}
         write={(v) => ({ handOver: v === "auto" ? UNSET : v })}
-        options={[{ value: "auto", label: "Automatic", hint: "Firmer with a weaker lead" }, { value: "default", label: "By default", hint: "Slow runs and wide edits" }, { value: "asked", label: "When asked", hint: "The lead keeps the rest" }]}
+        options={mix ? [...DOES, { value: mix, label: doesName(mix), hint: "Picked job by job" }] : DOES}
       />
       <Row title="Lead’s effort" note="While it leads." words="its effort level fusion" back={effort.back}>
         {/* The levels your lead's model takes, as its tool lists them: Settings' word shows as the nearest it takes, unset as the lead's default. Its own default picked is no word (null): the engine refuses "". */}
@@ -369,10 +382,11 @@ export function ClassesPage() {
 
 /* ---------------------------------- Teamwork and Swarm ---------------------------------- */
 
-/** How many at once, as so many robots: a press on the third is three. */
-function Heads({ name, most, value, onPick }: { name: string; most: number; value: number; onPick: (n: number) => void }) {
+/** How many at once, as so many robots: a press on the third is three. `onAuto`: before them, Auto, where the number is nobody's to pick and the robots rest. */
+function Heads({ name, most, value, onPick, onAuto }: { name: string; most: number; value: SwarmMax; onPick: (n: number) => void; onAuto?: () => void }) {
   const box = useRef<HTMLSpanElement>(null);
   const all = Array.from({ length: most }, (_, i) => i + 1);
+  const stops: SwarmMax[] = onAuto ? ["auto", ...all] : all;
   return (
     <>
       <span
@@ -382,25 +396,45 @@ function Heads({ name, most, value, onPick }: { name: string; most: number; valu
         aria-label={name}
         onKeyDown={(e) => {
           const by = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0;
-          const next = Math.min(most, Math.max(1, value + by));
+          const at = Math.min(stops.length - 1, Math.max(0, stops.indexOf(value) + by));
           if (!by) return;
           e.preventDefault();
-          if (next !== value) onPick(next);
-          box.current?.querySelectorAll<HTMLElement>("button")[next - 1]?.focus();
+          const next = stops[at];
+          if (next !== value) next === "auto" ? onAuto?.() : onPick(next);
+          box.current?.querySelectorAll<HTMLElement>("button")[at]?.focus();
         }}
       >
+        {onAuto && (
+          <button type="button" role="radio" className="lc-crw-auto l-focus" aria-checked={value === "auto"} tabIndex={value === "auto" ? 0 : -1} onClick={onAuto}>
+            Auto
+          </button>
+        )}
         {all.map((n) => (
-          <button key={n} type="button" role="radio" className="l-focus" aria-checked={n === value} aria-label={String(n)} tabIndex={n === value ? 0 : -1} data-on={n <= value || undefined} onClick={() => onPick(n)}>
+          <button key={n} type="button" role="radio" className="l-focus" aria-checked={n === value} aria-label={String(n)} tabIndex={n === value ? 0 : -1} data-on={(value !== "auto" && n <= value) || undefined} onClick={() => onPick(n)}>
             <I.robot size={20} />
           </button>
         ))}
       </span>
       <b className="lc-crw-n" aria-hidden>
-        {value}
+        {value === "auto" ? "" : value}
       </b>
     </>
   );
 }
+
+/** How many workers the computer the engine is on has room for at the most, and as it is now, once it has said how its memory stands. Read as the page opens: a figure that moves while you look says no more. */
+function useRoom(on: boolean): { most: number; now: number } | undefined {
+  const [room, setRoom] = useState<{ most: number; now: number }>();
+  useEffect(() => {
+    if (on) void rpc("machine.load", {}).then((l) => setRoom({ most: swarmRoom(l.memTotalBytes), now: swarmRoomNow(l.memTotalBytes, l.memFreeBytes) }), () => {});
+  }, [on]);
+  return room;
+}
+/** The figure for now only where it is clearly less: with other apps open that is what the person will see. */
+const autoWords = (room?: { most: number; now: number }) => {
+  if (!room) return "The lead adds as many as the job needs.";
+  return room.now < room.most * 0.75 ? `The lead adds as many as the job needs. This ${machine} can run up to about ${room.most}, now about ${room.now}.` : `The lead adds as many as the job needs. This ${machine} can run up to about ${room.most}.`;
+};
 
 /** A model for some of a team: what it is otherwise (`same`), or one you pick. One whose tool isn't ready is said, with who works instead. */
 function TeamModel({ c, keys, same, instead, ...row }: Omit<RowProps, "children" | "below" | "back"> & { c: Pair; keys: "swarmWorkerModel" | "swarmReaderModel"; same: { title: string; note: string }; instead: string }) {
@@ -415,13 +449,14 @@ function TeamModel({ c, keys, same, instead, ...row }: Omit<RowProps, "children"
 /** Liner Code's own board and pool of workers, across every tool and API endpoint, and the helpers that only read of the tools with none of their own. */
 export function CrewGroup() {
   const c = usePair();
-  const workers = useSetting("swarmMaxActive", (s) => clampSwarmMax(s.swarmMaxActive));
+  const workers = useSetting("swarmMaxActive", (s) => swarmMaxOf(s.swarmMaxActive));
+  const room = useRoom(workers.value === "auto");
   const readers = useSetting("maxActiveSubagents", (s) => clampSubagentMax(s.maxActiveSubagents));
   const apart = c.settings.swarmWorkspace !== "inherit";
   return (
     <Section title="Teamwork and Swarm" anchor="crew">
-      <Row title="Workers at once" note="In a Swarm. The rest wait." words="active processes parallel" back={workers.back}>
-        <Heads name="Workers at once" most={4} value={workers.value} onPick={workers.set} />
+      <Row title="Workers at once" note={workers.value === "auto" ? <span className="lc-st-whole">{autoWords(room)}</span> : "In one team. The rest wait."} words="active processes parallel auto dynamic memory" back={workers.back}>
+        <Heads name="Workers at once" most={4} value={workers.value} onPick={workers.set} onAuto={() => workers.set("auto")} />
       </Row>
       <Row title="Readers at once" note="For Cursor, Grok and agents you added." words="helpers that only read side by side subagents parallel" back={readers.back}>
         <Heads name="Readers at once" most={8} value={readers.value} onPick={readers.set} />

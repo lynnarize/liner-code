@@ -80,7 +80,7 @@
     ["#"]
    ],
    "gives your agents {0}": [
-    ["*", "no tools", "{0} and {1}~5", "{0} more"]
+    ["*", "no tools", "{0} and {1}", "{0} more"]
    ],
    "its own program {0} · {1}": [
     ["on this Mac", "on this {0}, with no sandbox"],
@@ -199,7 +199,7 @@
     ["!", "*"]
    ],
    "The bots here go on. {0} didn't answer, so bots there are still paused: Liner tells {1} to resume as soon as {2} can be reached.": [
-    ["*", "{0} and {1}"],
+    ["*", "{0} and {1}~3"],
     ["it", "them"],
     ["it", "they"]
    ],
@@ -209,7 +209,7 @@
    "The setup command failed ({0}) after {1}s: {2}. The session carries on without it.": [
     ["#"],
     ["#"],
-    ["!", "*", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0} {1}~22", "{0}{1}~2"]
+    ["!", "*", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0} {1}~23", "{0}{1}~2"]
    ],
    "Turn {0}'s changes are committed ({1}). Revert the commit first, or keep the changes.": [
     ["#"],
@@ -323,7 +323,7 @@
     ["*", "A bot"]
    ],
    "{0}, so {1} got no answer.": [
-    ["{0} {1}~19"],
+    ["{0} {1}~20"],
     ["*", "A bot"]
    ]
   },
@@ -427,7 +427,7 @@
     ["*", "A bot", "The helper"]
    ],
    "{0}, so its answer to {1} was dropped.": [
-    ["{0} {1}~19"],
+    ["{0} {1}~20"],
     ["*", "A bot"]
    ]
   },
@@ -631,7 +631,7 @@
    ],
    "{0}'s plan waits for your Start, and {1} {2} here. Start it or press Not now, then move.": [
     [],
-    ["*", "{0} and {1}"],
+    ["*", "{0} and {1}~3"],
     ["stay", "stays"]
    ],
    "“{0}” has no remote the server can clone. Push it first.": [
@@ -997,10 +997,18 @@
     ["this repository's own {0:filter|filters} ({1}), which Liner Code doesn't run until you trust this folder"]
    ]
   },
+  "engine/src/compaction.ts": {
+   "Compacted the conversation{0}.": [
+    ["", "({0} tokens before)", ", from {0} to {1} tokens"]
+   ],
+   "Couldn't compact the conversation{0}": [
+    ["*", ": [hidden: Vault couldn't check this text]", ": it took longer than {0}", ": it was stopped", ": {0}{1}", ": {0}~{1}"]
+   ]
+  },
   "engine/src/computers.ts": {
    "Changed {0} there: {1}{2}": [
     ["1 file", "{0} files"],
-    ["*", "{0}, {1}"],
+    ["*", "{0}, {1}~2"],
     ["", ", …"]
    ],
    "Install Liner Code headless and pair it with my Liner Code (the code works once, for {0} minutes):": [
@@ -1101,7 +1109,7 @@
     ["{0}{1}~4"]
    ],
    "Not installed. Install it with {0}, then press Check again.": [
-    ["*", "{0}{1}~30"]
+    ["*", "{0}{1}~33"]
    ],
    "Not signed in. Run {0} in a terminal, or press Sign in above.": [
     ["*", "its sign-in"]
@@ -1123,7 +1131,7 @@
     ["!", "*"]
    ],
    "{0} Install it, then press Check again.": [
-    ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~3", "Not found", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}.~2", "{0}; it didn't say whether it's signed in", "{0}{1}~29"]
+    ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~3", "Not found", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}.~2", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
    ],
    "{0} Open a session with it to see more.": [
     ["!", "*"]
@@ -1287,8 +1295,16 @@
    ]
   },
   "engine/src/instabox/boxes.ts": {
+   "A routine was due, and the computer couldn't be woken: {0}": [
+    ["!", "*"]
+   ],
    "{0} bots live on {1}. Move them to this Mac first.": [
     ["#"],
+    []
+   ],
+   "{0} {1} · {2} GB": [
+    ["#"],
+    ["core", "cores"],
     []
    ]
   },
@@ -1390,7 +1406,7 @@
     ["!", "*", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0}{1}~2"]
    ],
    "Its session settled {0} ago": [
-    ["{0} {1}~29"]
+    ["{0} {1}~30"]
    ],
    "Kept: {0}": [
     ["*", "cannot remove a locked working tree", "cannot remove a locked working tree, lock reason: {0}", "it holds another worktree ({0}), and that one {1}", "it holds another worktree ({0}), which is locked", "working trees containing submodules cannot be moved or removed"]
@@ -1402,7 +1418,7 @@
     ["#"]
    ],
    "Not used for {0}": [
-    ["{0} {1}~29"]
+    ["{0} {1}~30"]
    ],
    "Older than {0} {1}{2}": [
     ["#"],
@@ -1648,7 +1664,7 @@
    "{0} has no “{1}” thinking level for this model, so it thinks at its own ({2}).": [
     [],
     ["*", "low", "medium"],
-    ["*", "its default", "low", "medium"]
+    ["*", "its default"]
    ],
    "{0} hasn't said anything new for {1}: it may be retrying a busy or used-up API, which it can do for minutes. Stop ends the turn.": [
     [],
@@ -1690,7 +1706,7 @@
     ["a minute", "a second", "{0} minutes", "{0} seconds"]
    ],
    "{0} sent something to the background that Liner Code can't find any more, so it may still be running where nobody sees it: Liner Code can't track or end it. Check for it yourself if it shouldn't be running.": [
-    ["*", "{0}, {1}~8"]
+    ["*", "{0}, {1}~9"]
    ],
    "{0} stopped on an error: {1}": [
     [],
@@ -1790,11 +1806,14 @@
    "Compacted the conversation{0}.": [
     ["", "({0} tokens before)", ", from {0} to {1} tokens"]
    ],
+   "Compacting didn't work{0}": [
+    ["*", ".", ": it was stopped"]
+   ],
    "Edit {0}": [
     ["*", "~{0}/{1}"]
    ],
    "It brings files for other agent tools as well, which can run programs too: {0}.": [
-    ["*", "{0} and {1}~4", "{0} and {1}~5", "{0} more"]
+    ["*", "{0} and {1}", "{0} and {1}~2", "{0} more"]
    ],
    "Left out below Full access: {0}{1}.{2} {3}": [
     ["", "this project's own Claude files,"],
@@ -1844,7 +1863,7 @@
    ],
    "{0}. stderr: {1}": [
     ["!", "*"],
-    ["*", "{0}{1}~31", "{0}~{1}~7"]
+    ["*", "{0}{1}~34", "{0}~{1}~9"]
    ],
    "{0}: {1}.{2} Below Full access Liner Code leaves them out until you trust this project.{3}": [
     ["This project brings programs of its own", "This project has Claude files of its own, which may run things or let them by", "This project's git reaches outside its folder"],
@@ -1868,7 +1887,7 @@
     ["If Codex was just updated, the update may not have finished: install it again, then send your message again."]
    ],
    "Codex couldn't start: {0}": [
-    ["*", "{0}\n{1}~14", "{0}{1}~31"]
+    ["*", "{0}\n{1}~14", "{0}{1}~34"]
    ],
    "Codex couldn't start: {0}{1}": [
     [],
@@ -1886,6 +1905,9 @@
    ],
    "Codex's app server stopped reading: {0}": [
     ["!", "*"]
+   ],
+   "Compacting didn't work{0}": [
+    ["*", ": it was stopped"]
    ],
    "Edit {0}": [
     ["*", "files"]
@@ -2008,6 +2030,9 @@
     ["", "to make room"],
     ["", "({0} tokens before)"]
    ],
+   "OpenCode couldn't compact the conversation{0}": [
+    [".", ": it was stopped"]
+   ],
    "OpenCode couldn't create session ({0}): {1}": [
     ["#"],
     []
@@ -2048,7 +2073,7 @@
     ["*", "files"]
    ],
    "This session only reads, so OpenCode wasn't let {0}.": [
-    ["*", "change {0}", "fetch {0}", "reach {0}, outside the project", "read {0}", "run {0}", "search the web for {0}", "search {0}", "use {0}", "use {0} ({1})", "{0}: {1}~10"]
+    ["*", "change {0}", "fetch {0}", "reach {0}, outside the project", "read {0}", "run {0}", "search the web for {0}", "search {0}", "use {0}", "use {0} ({1})", "{0}: {1}~13"]
    ],
    "{0} leaves a command that names {1} to you": [
     ["Auto", "Edits on its own", "Full access", "Manual", "Read only", "Reviewer decides"],
@@ -2075,18 +2100,18 @@
   "engine/src/providers/project-files.ts": {
    "Left out below Full access: this project's own files for {0}, {1}. Trusting the project in {2} itself doesn't count here. At Full access they run.": [
     [],
-    ["*", "{0} and {1}~4", "{0} and {1}~5", "{0} more"],
+    ["*", "{0} and {1}", "{0} and {1}~2", "{0} more"],
     []
    ],
    "Left out below Full access: {0}. {1}": [
-    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2", "{0} and {1}~3"],
+    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4", "{0} and {1}~5"],
     ["*", "At Full access git goes by them."]
    ],
    "{0} like these can run programs without asking.": [
     ["Files", "Settings"]
    ],
    "{0}. {1} Below Full access Liner Code leaves them out until you trust this project. Its AGENTS.md is still read.": [
-    ["This project brings files of its own for agent tools, {0}{1}", "This project brings programs of its own: {0}", "{0}: {1}~11"],
+    ["This project brings files of its own for agent tools, {0}{1}", "This project brings programs of its own: {0}", "{0}: {1}~5"],
     ["Settings like these can have git write over your files or give your sign-in away.", "{0} like these can run programs without asking."]
    ]
   },
@@ -2110,7 +2135,7 @@
     []
    ],
    "Access went to Read only while “{0}” waited for you, so Liner Code refused it.": [
-    ["*", "Add to the plan: {0}", "Edit {0}", "Edit {0}~2", "Edit {0}~3", "Fetch {0}", "Find {0}", "Finish step {0}", "Grant Codex more access", "Let Codex reach {0}", "Message {0}{1}", "Reach {0}, outside the project", "Read the plan", "Read {0}", "Read {0}~2", "Run a command", "Run a workflow", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}~2", "Search {0}", "Start step {0}", "Type {0} in the open terminal", "Update step {0}", "Update the plan", "Update {0}", "Use a tool", "Use {0}", "Write {0}", "Write {0}~2", "{0}: {1}~10", "{0}: {1}~5", "{0}: {1}~9"]
+    ["*", "Add to the plan: {0}", "Edit {0}", "Edit {0}~2", "Edit {0}~3", "Fetch {0}", "Find {0}", "Finish step {0}", "Grant Codex more access", "Let Codex reach {0}", "Message {0}{1}", "Reach {0}, outside the project", "Read the plan", "Read {0}", "Read {0}~2", "Run a command", "Run a workflow", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}~2", "Search {0}", "Start step {0}", "Type {0} in the open terminal", "Update step {0}", "Update the plan", "Update {0}", "Use a tool", "Use {0}", "Write {0}", "Write {0}~2", "{0}: {1}", "{0}: {1}~12", "{0}: {1}~13"]
    ],
    "Asked: {0} (nobody could answer)": [
     ["!", "*", "Remember this about you? “{0}”", "{0}. {1} Below Full access Liner Code leaves them out until you trust this project. Its AGENTS.md is still read.", "{0}: {1}.{2} Below Full access Liner Code leaves them out until you trust this project.{3}"]
@@ -2119,7 +2144,7 @@
     ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
    ],
    "Denied “{0}” by permission rule ({1}: {2}).": [
-    ["*", "Add to the plan: {0}", "Edit {0}", "Edit {0}~2", "Edit {0}~3", "Fetch {0}", "Find {0}", "Finish step {0}", "Grant Codex more access", "Let Codex reach {0}", "Message {0}{1}", "Reach {0}, outside the project", "Read the plan", "Read {0}", "Read {0}~2", "Run a command", "Run a workflow", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}~2", "Search {0}", "Start step {0}", "Type {0} in the open terminal", "Update step {0}", "Update the plan", "Use a tool", "Use {0}", "Write {0}", "Write {0}~2", "{0}: {1}~10", "{0}: {1}~5", "{0}: {1}~9"],
+    ["*", "Add to the plan: {0}", "Edit {0}", "Edit {0}~2", "Edit {0}~3", "Fetch {0}", "Find {0}", "Finish step {0}", "Grant Codex more access", "Let Codex reach {0}", "Message {0}{1}", "Reach {0}, outside the project", "Read the plan", "Read {0}", "Read {0}~2", "Run a command", "Run a workflow", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}~2", "Search {0}", "Start step {0}", "Type {0} in the open terminal", "Update step {0}", "Update the plan", "Use a tool", "Use {0}", "Write {0}", "Write {0}~2", "{0}: {1}", "{0}: {1}~12", "{0}: {1}~13"],
     [],
     []
    ],
@@ -2172,11 +2197,11 @@
     ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
    ],
    "This session is Read only, so Liner Code refused “{0}” without asking{1}.": [
-    ["*", "Add to the plan: {0}", "Edit {0}", "Edit {0}~2", "Edit {0}~3", "Fetch {0}", "Find {0}", "Finish step {0}", "Grant Codex more access", "Let Codex reach {0}", "Message {0}{1}", "Reach {0}, outside the project", "Read the plan", "Read {0}", "Read {0}~2", "Run a command", "Run a workflow", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}~2", "Search {0}", "Start step {0}", "Type {0} in the open terminal", "Update step {0}", "Update the plan", "Use a tool", "Use {0}", "Write {0}", "Write {0}~2", "{0}: {1}~10", "{0}: {1}~5", "{0}: {1}~9"],
+    ["*", "Add to the plan: {0}", "Edit {0}", "Edit {0}~2", "Edit {0}~3", "Fetch {0}", "Find {0}", "Finish step {0}", "Grant Codex more access", "Let Codex reach {0}", "Message {0}{1}", "Reach {0}, outside the project", "Read the plan", "Read {0}", "Read {0}~2", "Run a command", "Run a workflow", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}~2", "Search {0}", "Start step {0}", "Type {0} in the open terminal", "Update step {0}", "Update the plan", "Use a tool", "Use {0}", "Write {0}", "Write {0}~2", "{0}: {1}", "{0}: {1}~12", "{0}: {1}~13"],
     ["", ": git would start or take in what this repository's settings name, {0}"]
    ],
    "This session moved to {0} while {1} worked, so Liner Code stopped its turn and ended {2} and what it started.": [
-    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "{0}, {1}~5"],
+    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "{0}, {1}~8"],
     ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"],
     ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
    ],
@@ -2187,6 +2212,9 @@
     ["it took too long", "the agent tool failed", "the model failed", "the network failed", "the provider throttled it", "the sign-in was refused", "unknown"],
     ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "This turn couldn't be saved: {0}", "[hidden: Vault couldn't check this text]", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}{1}~5", "{0}~{1}~4"],
     ["", "()", "(exit code {0})", "(signal {0})"]
+   ],
+   "it took longer than {0}": [
+    ["{0} minute{1:|s}", "{0} second{1:|s}"]
    ],
    "{0} asks before anything that changes files": [
     ["A side chat", "Read only"]
@@ -2218,7 +2246,7 @@
    ],
    "{0} found {1} to fix.": [
     ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})"],
-    ["problems", "{0} {1}~4"]
+    ["problems", "{0} {1}~5"]
    ],
    "{0} gave no answer.": [
     ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})"]
@@ -2264,11 +2292,11 @@
     ["Pick another Reviewer in Settings, or another model for this session.", "Pick another model for this session.", "Pick another sidekick for this session."]
    ],
    "{0} still blocking after {1}": [
-    ["Problems", "{0} {1}~4"],
+    ["Problems", "{0} {1}~5"],
     ["one round", "{0} rounds"]
    ],
    "{0} still blocking: the fix changed nothing": [
-    ["Problems", "{0} {1}~4"]
+    ["Problems", "{0} {1}~5"]
    ],
    "{0} takes over here, with the conversation so far.": [
     ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
@@ -2317,17 +2345,17 @@
    ],
    "{0}: {1} still blocking after {2}": [
     [],
-    ["Problems", "{0} {1}~4"],
+    ["Problems", "{0} {1}~5"],
     ["one round", "{0} rounds"]
    ],
    "{0}: {1} still blocking: the fix changed nothing": [
     [],
-    ["Problems", "{0} {1}~4"]
+    ["Problems", "{0} {1}~5"]
    ]
   },
   "engine/src/security-bringin.ts": {
    "Advisories: {0}.": [
-    ["*", "{0}, {1}"]
+    ["*", "{0}, {1}~2"]
    ],
    "GitHub didn't give {0} for {1}.": [
     ["code scanning alerts", "dependabot alerts"],
@@ -2561,7 +2589,7 @@
    ],
    "A server for bots runs Linux, on x64 or arm64. {0} is {1}.": [
     ["*", "Server", "That computer"],
-    ["*", "an unknown system", "{0} {1}~27"]
+    ["*", "an unknown system", "{0} {1}~28"]
    ],
    "An old copy of {0} still runs on {1}. Update Liner Code there, then move it.": [
     ["*", "It"],
@@ -2815,6 +2843,9 @@
    ]
   },
   "engine/src/ssh-env.ts": {
+   "Another computer uses {0} for sessions.": [
+    ["*", "That computer"]
+   ],
    "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.": [
     ["*", "That computer"],
     ["*", "none"]
@@ -2837,7 +2868,7 @@
    ],
    "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.": [
     ["*", "That computer"],
-    ["*", "an unknown system", "{0} {1}~26", "{0} {1}~27"]
+    ["*", "an unknown system", "{0} {1}~27", "{0} {1}~28"]
    ],
    "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.": [
     ["*", "That computer"]
@@ -3087,6 +3118,11 @@
    ]
   },
   "engine/src/swarm.ts": {
+   "\"{0}\" is too long a name for {1} of them: with \"-{2}\" after it, it passes 24 characters. Give a shorter one.": [
+    [],
+    ["#"],
+    ["#"]
+   ],
    "@coordinator Workers were writing to each other with nothing new coming of it, so their mentions (from #{0} on) wake nobody until something does. If one of them needs an answer, give it a new brief.": [
     ["#"]
    ],
@@ -3095,7 +3131,7 @@
     ["#"]
    ],
    "@coordinator {0}": [
-    ["Nothing of the team's work was put in your folder.{0}", "Nothing of the team's work was put in your folder.{0}~2", "The team's work isn't in your folder yet. {0}", "The team's work isn't in your folder yet. {0}~2", "The work isn't in the session's folder yet. {0} Tell the person.", "The work isn't in the session's folder yet. {0} Tell the person.~2", "The work isn't in the session's folder. {0} Tell the person.", "The work isn't in the session's folder. {0} Tell the person.~2", "The work of {0} is in the session's folder now, not committed ({1} {2:file|files}).{3}{4}{5}", "The work of {0} is in the session's folder now, not committed ({1} {2:file|files}).{3}{4}{5}~2", "{0} Say in your answer what was combined and what was left out and why. It isn't committed: the person does that.", "{0} Say in your answer what was combined and what was left out and why. It isn't committed: the person does that.~2"]
+    ["@{0}'s {1} doesn't lift {2}: that work hasn't changed since. Have it fixed and checked again, or leave it out.", "@{0}'s {1} doesn't say whose work it is about, and its brief doesn't either, so it counts for nobody. Have it say [pass] or [fail] for each writer by name before you bring anything in.", "Nothing of the team's work was put in your folder.{0}", "Nothing of the team's work was put in your folder.{0}~2", "The team's work isn't in your folder yet. {0}", "The team's work isn't in your folder yet. {0}~2", "The work isn't in the session's folder yet. {0} Tell the person.", "The work isn't in the session's folder yet. {0} Tell the person.~2", "The work isn't in the session's folder. {0} Tell the person.", "The work isn't in the session's folder. {0} Tell the person.~2", "The work of {0} is in the session's folder now, not committed ({1} {2:file|files}).{3}{4}{5}", "The work of {0} is in the session's folder now, not committed ({1} {2:file|files}).{3}{4}{5}~2", "{0} Say in your answer what was combined and what was left out and why. It isn't committed: the person does that.", "{0} Say in your answer what was combined and what was left out and why. It isn't committed: the person does that.~2"]
    ],
    "@{0} (Lead, share:{1}): {2}": [
     ["lead", "lead-{0}"],
@@ -3137,11 +3173,16 @@
    ],
    "@{0} needs a worktree of its own and none could be made: {1}. It wasn't added. To have it work in the session's own folder, add it with workspace \"inherit\".": [
     [],
-    ["!", "*", "this repository has {0}, and you haven't trusted this folder"]
+    ["!", "*", "how much room its disk has couldn't be found out", "the disk is nearly full ({0} free)", "this repository has {0}, and you haven't trusted this folder"]
    ],
    "@{0}'s work came in unchecked: {1} didn't say whether it passed.": [
     [],
     ["*", "{0} and {1}", "{0} and {1} more"]
+   ],
+   "@{0}'s {1} doesn't lift {2}: that work hasn't changed since. Have it fixed and checked again, or leave it out.": [
+    [],
+    ["[fail]", "[pass]"],
+    ["@{0}'s [fail] of @{1}", "{0} or {1}"]
    ],
    "A team holds at most {0} live workers. End a worker before adding @{1}.": [
     ["#"],
@@ -3164,18 +3205,18 @@
    ],
    "From {0}, {1} {2} {3}.": [
     ["*", "the lead"],
-    ["*", "what it wrote in .liner/", "{0}, which git ignores,", "{0}, {1:a link|links} out of the project,", "{0}, {1}~3"],
+    ["*", "what it wrote in .liner/", "{0}, which git ignores,", "{0}, {1:a link|links} out of the project,", "{0}, {1}~6"],
     ["stay", "stays"],
     ["in its worktree, {0}", "on its branch"]
    ],
    "Left out: {0}.": [
-    ["@{0} ({1}; {2})", "{0}, {1}~2"]
+    ["@{0} ({1}; {2})", "{0}, {1}~5"]
    ],
    "No worktree holds finished work the session's folder doesn't have.{0}": [
-    ["{0}{1}~17"]
+    ["{0}{1}~18"]
    ],
    "Nothing of the team's work was put in your folder.{0}": [
-    ["{0}{1}~17"]
+    ["{0}{1}~18"]
    ],
    "Switched @{0} from {1} to {2}{3}. {4}": [
     [],
@@ -3198,7 +3239,7 @@
     ["!", "*", "The check of @{0}'s work didn't pass{1}. Have it fixed and checked again, or press Try again to bring it in as it is. Nothing in your folder was changed.~2", "The work couldn't be brought together: {0}. Nothing in your folder was changed.", "{0} changed the same place in {1}, and it couldn't be joined: {2}. Nothing in your folder was changed.~2"]
    ],
    "The versions are beside it: {0}. Put the right content at {1} (or leave it out if it should go), then delete those files.": [
-    ["*", "{0}, {1}"],
+    ["*", "{0}, {1}~2"],
     []
    ],
    "The work couldn't be brought together: {0}. Nothing in your folder was changed.": [
@@ -3210,7 +3251,7 @@
     ["file", "files"],
     ["", "Left out: {0}.~2"],
     ["", "{0}~2"],
-    ["", "{0}~6"]
+    ["", "{0}~7"]
    ],
    "This session asks before edits now, and {0} worked when it didn't. Press Try again to let that work in.": [
     ["*", "{0} and {1}", "{0} and {1} more"]
@@ -3229,7 +3270,7 @@
    "{0} changed the same place in {1}, and it couldn't be joined: {2}. Nothing in your folder was changed.": [
     ["*", "{0} and {1}", "{0} and {1} more"],
     ["*", "{0} and {1}", "{0} and {1} more"],
-    ["*", "@{0} (Lead, share:{1}): {2}", "@{0} ({1}, {2}{3}): {4}{5}", "@{0} @{1} ran out of time ({2}) before finishing.{3} Mention @{4} to let it carry on", "@{0} Could not start @{1}: {2}", "@{0} Ended the turn without posting a report{1}", "@{0} Hit a problem while working: {1}", "@{0} {1}", "Ended @{0}{1}", "Liner Code closed before it finished", "Switched @{0} from {1} to {2}{3}. {4}", "The team paused after {0} turns it started by itself. Carry on from the Agents panel, or send a message", "The team paused because Liner Code restarted. Carry on from the Agents panel, or send a message", "Workers were writing to each other with nothing new coming of it, so their mentions (from #{0} on) wake nobody until something does. If one of them needs an answer, give it a new brief", "it could not start", "it ran out of time before it finished", "it was ended", "it was stopped, and whether it had finished isn't known", "its last turn failed ({0})", "its last turn failed ({0})~2", "its last turn was cut short", "you stopped it", "you stopped it before it finished", "{0} still {1:holds|hold} both versions", "{0}~4", "{0}~5"]
+    ["*", "@{0} (Lead, share:{1}): {2}", "@{0} ({1}, {2}{3}): {4}{5}", "@{0} @{1} ran out of time ({2}) before finishing.{3} Mention @{4} to let it carry on", "@{0} Could not start @{1}: {2}", "@{0} Ended the turn without posting a report{1}", "@{0} Hit a problem while working: {1}", "@{0} {1}", "Ended @{0}{1}", "Liner Code closed before it finished", "Switched @{0} from {1} to {2}{3}. {4}", "The team paused after {0} turns it started by itself. Carry on from the Agents panel, or send a message", "The team paused because Liner Code restarted. Carry on from the Agents panel, or send a message", "Workers were writing to each other with nothing new coming of it, so their mentions (from #{0} on) wake nobody until something does. If one of them needs an answer, give it a new brief", "it could not start", "it ran out of time before it finished", "it was ended", "it was stopped, and whether it had finished isn't known", "its last turn failed ({0})", "its last turn failed ({0})~2", "its last turn was cut short", "you stopped it", "you stopped it before it finished", "{0} still {1:holds|hold} both versions", "{0}~4", "{0}~5", "{0}~6"]
    ],
    "{0} changed the same place in {1}, so nothing is in the folder yet. @{2}, on your own model, joins them in a worktree and runs the tests; Liner Code then brings all of it in and wakes you. End your turn without a final answer.": [
     ["*", "{0} and {1}", "{0} and {1} more"],
@@ -3341,7 +3382,7 @@
     ["*", "the server"]
    ],
    "It was in the middle of {0}.": [
-    ["*", "Add to the plan: {0}", "Compacting the conversation", "Edit files", "Edit {0}", "Edit {0}{1}", "Edit {0}~2", "Fetch {0}", "Find {0}", "Finish step {0}", "Make an image", "Message {0}{1}", "Read the plan", "Read {0}", "Read {0}~2", "Search for {0}", "Search the web for {0}~2", "Search {0}", "Sidekick", "Sidekick: {0}", "Start step {0}", "Subagent", "Subagent: {0}", "Update step {0}", "Update the plan", "Write the plan", "Write {0}", "Write {0}~2", "subagent", "tool", "{0} {1}~5", "{0}: {1}", "{0}: {1}~3", "{0}: {1}~4", "{0}: {1}~5", "{0}: {1}~6", "{0}: {1}~7", "{0}: {1}~8", "{0}~7"]
+    ["*", "Add to the plan: {0}", "Compacting the conversation", "Edit files", "Edit {0}", "Edit {0}{1}", "Edit {0}~2", "Fetch {0}", "Find {0}", "Finish step {0}", "Make an image", "Message {0}{1}", "Read the plan", "Read {0}", "Read {0}~2", "Search for {0}", "Search the web for {0}~2", "Search {0}", "Sidekick", "Sidekick: {0}", "Start step {0}", "Subagent", "Subagent: {0}", "Update step {0}", "Update the plan", "Write the plan", "Write {0}", "Write {0}~2", "subagent", "tool", "{0} {1}~6", "{0}: {1}", "{0}: {1}~10", "{0}: {1}~11", "{0}: {1}~2", "{0}: {1}~6", "{0}: {1}~8", "{0}: {1}~9", "{0}~8"]
    ],
    "Moved back from {0} without its files. They are {1}in {2}.": [
     ["*", "the server"],
@@ -3596,7 +3637,7 @@
    ["it runs its Node half {0} times with different settings; Liner Code runs the first", "it turns on {0} in DeepSeek Harness, which Liner Code doesn't have", "its page needs {0}, which Liner Code doesn't have, so it may not start", "its patch's {0} step, which changes DeepSeek Harness's own setup", "its program imports {0}, a part of DeepSeek Harness that Liner Code doesn't have, so it may not start", "the MCP server it connects in DeepSeek Harness: add it as a connection of its own", "the folder it starts its server in: Liner Code's tools start it in the session's", "the model its program asks for itself: with no page to pick one on, it has none here", "the tools its own program gives DeepSeek Harness's agent: Liner Code adds the MCP server it connects instead", "tools whose names its program works out as it runs: your agents get only the tools it names before it's added", "what it adds to DeepSeek Harness's {0}, which Liner Code doesn't have", "{0} more MCP server{1} it connects: Liner Code adds the first", "{0} more tools: your agents get the first {1}"]
   ],
   ", and {0}": [
-   ["*", "for Claude Code {0}", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2", "{0} and {1}~3"]
+   ["*", "for Claude Code {0}", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4", "{0} and {1}~5"]
   ],
   ", and {0} more line{1:s|} of the file hold{2:|s} another": [
    ["#"],
@@ -3614,7 +3655,7 @@
    ["{0}{1} may show as changed without being: {2} through {3}"]
   ],
   ", with changes to {0}": [
-   ["", "{0} {1}~21"]
+   ["", "{0} {1}~22"]
   ],
   ", {0} blocked": [
    ["a request to {0}", "requests to {0} hosts"]
@@ -3654,14 +3695,21 @@
   ". {0}": [
    ["If Codex was just updated, the update may not have finished: install it again, then send your message again."]
   ],
+  ": it took longer than {0}": [
+   ["{0} minute{1:|s}", "{0} second{1:|s}"]
+  ],
   ": {0}": [
-   ["*", "@coordinator Workers were writing to each other with nothing new coming of it, so their mentions (from #{0} on) wake nobody until something does. If one of them needs an answer, give it a new brief", "@coordinator {0}", "@coordinator {0}~2", "@{0} (Lead, share:{1}): {2}", "@{0} ({1}, {2}{3}): {4}{5}", "@{0} @{1} ran out of time ({2}) before finishing.{3} Mention @{4} to let it carry on", "@{0} Could not start @{1}: {2}", "@{0} Ended the turn without posting a report{1}", "@{0} Hit a problem while working: {1}", "@{0} {1}", "Ended @{0}{1}", "Switched @{0} from {1} to {2}{3}. {4}", "The team paused after {0} turns it started by itself. Carry on from the Agents panel, or send a message", "The team paused because Liner Code restarted. Carry on from the Agents panel, or send a message"]
+   ["*", "@coordinator Workers were writing to each other with nothing new coming of it, so their mentions (from #{0} on) wake nobody until something does. If one of them needs an answer, give it a new brief", "@coordinator {0}", "@coordinator {0}~2", "@coordinator {0}~3", "@{0} (Lead, share:{1}): {2}", "@{0} ({1}, {2}{3}): {4}{5}", "@{0} @{1} ran out of time ({2}) before finishing.{3} Mention @{4} to let it carry on", "@{0} Could not start @{1}: {2}", "@{0} Ended the turn without posting a report{1}", "@{0} Hit a problem while working: {1}", "@{0} {1}", "Ended @{0}{1}", "Switched @{0} from {1} to {2}{3}. {4}", "The team paused after {0} turns it started by itself. Carry on from the Agents panel, or send a message", "The team paused because Liner Code restarted. Carry on from the Agents panel, or send a message"]
   ],
   ": {0} changed here too": [
-   ["", "{0} {1}~21"]
+   ["", "{0} {1}~22"]
+  ],
+  ": {0}{1}": [
+   [],
+   ["*", "[hidden: Vault couldn't check this text]", "it took longer than {0}", "it was stopped", "{0}{1}~20", "{0}~{1}~8"]
   ],
   ": {0}~10": [
-   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~2", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~29"]
+   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~2", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
   ],
   ": {0}~11": [
    ["", "the files that go through {0}, are too large to keep as they stand", "this repository has {0}, and you haven't trusted this folder"]
@@ -3670,13 +3718,13 @@
    ["!", "*", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0}{1}~2"]
   ],
   ": {0}~2": [
-   ["*", "a command it left in the background ended", "a subagent finished", "an agent in the background needs your answer", "what it sent off came back", "{0} {1}~14"]
+   ["*", "a command it left in the background ended", "a subagent finished", "an agent in the background needs your answer", "what it sent off came back", "{0} {1}~15"]
   ],
   ": {0}~3": [
    ["Claude Code's setting crossSessionInbound holds such messages back", "that session didn't say whether it asks before it acts", "that session runs without asking, and this one asks", "this session has Full access"]
   ],
   ": {0}~4": [
-   ["!", "*", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}~2", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on {0} couldn't be made: {1}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} said it paired, but this Mac has no such computer.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details."]
+   ["!", "*", "Another computer uses {0} for sessions.", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}~2", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on {0} couldn't be made: {1}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} said it paired, but this Mac has no such computer.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details."]
   ],
   ": {0}~5": [
    ["!", "*", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}~2", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.~2", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on {0} couldn't be made: {1}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} said it paired, but this Mac has no such computer.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details."]
@@ -3688,10 +3736,14 @@
    ["!", "*"]
   ],
   ": {0}~8": [
-   ["!", "*", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}~3", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}~3", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on this Mac couldn't be made: {0}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} said it paired, but this Mac has no such computer.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details."]
+   ["!", "*", "Another computer uses {0} for sessions.", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}~3", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}~3", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on this Mac couldn't be made: {0}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} said it paired, but this Mac has no such computer.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details."]
   ],
   ": {0}~9": [
-   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~29"]
+   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
+  ],
+  ": {0}~{1}": [
+   ["*", "[hidden: Vault couldn't check this text]", "it took longer than {0}", "it was stopped", "{0}{1}~20", "{0}~{1}~7"],
+   ["*", "[hidden: Vault couldn't check this text]", "it took longer than {0}", "it was stopped", "{0}{1}~20", "{0}~{1}~7"]
   ],
   "@coordinator Workers were writing to each other with nothing new coming of it, so their mentions (from #{0} on) wake nobody until something does. If one of them needs an answer, give it a new brief": [
    ["#"]
@@ -3701,6 +3753,9 @@
   ],
   "@coordinator {0}~2": [
    ["The work isn't in the session's folder yet. {0} Tell the person.", "The work isn't in the session's folder. {0} Tell the person.", "{0} Say in your answer what was combined and what was left out and why. It isn't committed: the person does that."]
+  ],
+  "@coordinator {0}~3": [
+   ["@{0}'s {1} doesn't lift {2}: that work hasn't changed since. Have it fixed and checked again, or leave it out.", "@{0}'s {1} doesn't say whose work it is about, and its brief doesn't either, so it counts for nobody. Have it say [pass] or [fail] for each writer by name before you bring anything in."]
   ],
   "@{0} (Lead, share:{1}): {2}": [
    ["lead", "lead-{0}"],
@@ -3755,6 +3810,10 @@
    [],
    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "Usage limit: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
   ],
+  "@{0} found a problem and didn't say in whose work{1}.": [
+   [],
+   []
+  ],
   "@{0} is joining what two workers changed in the same place. End your turn; you are woken once it is done.": [
    ["*", "lead"]
   ],
@@ -3766,6 +3825,15 @@
    [],
    ["*", "{0} and {1}", "{0} and {1} more"]
   ],
+  "@{0}'s {1} doesn't lift {2}: that work hasn't changed since. Have it fixed and checked again, or leave it out.": [
+   [],
+   ["[fail]", "[pass]"],
+   ["@{0}'s [fail] of @{1}", "{0} or {1}"]
+  ],
+  "@{0}'s {1} doesn't say whose work it is about, and its brief doesn't either, so it counts for nobody. Have it say [pass] or [fail] for each writer by name before you bring anything in.": [
+   [],
+   ["[fail]", "[pass]"]
+  ],
   "A run used {0} tokens, {1} times its usual size, so it stopped. Turn it on again to start it afresh.": [
    ["#", "{0} million", "{0} thousand"],
    ["#"]
@@ -3775,6 +3843,9 @@
   ],
   "And {0} like these.": [
    ["{0} memories", "{0} more thing", "{0} more things"]
+  ],
+  "Another computer uses {0} for sessions.": [
+   ["*", "That computer"]
   ],
   "Checked on {0}, which runs it.": [
    []
@@ -3797,7 +3868,7 @@
    ["If Codex was just updated, the update may not have finished: install it again, then send your message again."]
   ],
   "Codex couldn't start: {0}": [
-   ["*", "{0}\n{1}~14", "{0}{1}~31"]
+   ["*", "{0}\n{1}~14", "{0}{1}~34"]
   ],
   "Codex couldn't start: {0}{1}": [
    [],
@@ -3852,12 +3923,12 @@
   ],
   "From {0}, {1} {2:stay|stays} {3}.": [
    ["*", "the lead"],
-   ["*", "what it wrote in .liner/", "{0}, which git ignores,", "{0}, {1:a link|links} out of the project,", "{0}, {1}~3"],
+   ["*", "what it wrote in .liner/", "{0}, which git ignores,", "{0}, {1:a link|links} out of the project,", "{0}, {1}~6"],
    ["stay", "stays"],
    ["in its worktree, {0}", "on its branch"]
   ],
   "It brings files for other agent tools as well, which can run programs too: {0}.": [
-   ["*", "{0} and {1}~4", "{0} and {1}~5", "{0} more"]
+   ["*", "{0} and {1}", "{0} and {1}~2", "{0} more"]
   ],
   "It couldn't be checked: {0}": [
    ["!", "*"]
@@ -3878,7 +3949,7 @@
    ["#", "{0} million", "{0} thousand"]
   ],
   "It was in the middle of {0}.": [
-   ["*", "Add to the plan: {0}", "Compacting the conversation", "Edit files", "Edit {0}", "Edit {0}{1}", "Edit {0}~2", "Fetch {0}", "Find {0}", "Finish step {0}", "Make an image", "Message {0}{1}", "Read the plan", "Read {0}", "Read {0}~2", "Search for {0}", "Search the web for {0}~2", "Search {0}", "Sidekick", "Sidekick: {0}", "Start step {0}", "Subagent", "Subagent: {0}", "Update step {0}", "Update the plan", "Write the plan", "Write {0}", "Write {0}~2", "subagent", "tool", "{0} {1}~5", "{0}: {1}", "{0}: {1}~3", "{0}: {1}~4", "{0}: {1}~5", "{0}: {1}~6", "{0}: {1}~7", "{0}: {1}~8", "{0}~7"]
+   ["*", "Add to the plan: {0}", "Compacting the conversation", "Edit files", "Edit {0}", "Edit {0}{1}", "Edit {0}~2", "Fetch {0}", "Find {0}", "Finish step {0}", "Make an image", "Message {0}{1}", "Read the plan", "Read {0}", "Read {0}~2", "Search for {0}", "Search the web for {0}~2", "Search {0}", "Sidekick", "Sidekick: {0}", "Start step {0}", "Subagent", "Subagent: {0}", "Update step {0}", "Update the plan", "Write the plan", "Write {0}", "Write {0}~2", "subagent", "tool", "{0} {1}~6", "{0}: {1}", "{0}: {1}~10", "{0}: {1}~11", "{0}: {1}~2", "{0}: {1}~6", "{0}: {1}~8", "{0}: {1}~9", "{0}~8"]
   ],
   "It was {0} times its usual size, so its routine stopped.": [
    ["#"]
@@ -3900,10 +3971,10 @@
    ["#"]
   ],
   "Left out: {0}.": [
-   ["@{0} ({1}; {2})", "{0}, {1}~2"]
+   ["@{0} ({1}; {2})", "{0}, {1}~5"]
   ],
   "Left out: {0}.~2": [
-   ["@{0} ({1}; {2})~2", "{0}, {1}~4"]
+   ["@{0} ({1}; {2})~2", "{0}, {1}~7"]
   ],
   "Let Codex reach {0}": [
    ["*", "the network"]
@@ -3946,11 +4017,11 @@
   ],
   "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.": [
    ["*", "That computer"],
-   ["*", "an unknown system", "{0} {1}~26"]
+   ["*", "an unknown system", "{0} {1}~27"]
   ],
   "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.~2": [
    ["*", "That computer"],
-   ["*", "an unknown system", "{0} {1}~27"]
+   ["*", "an unknown system", "{0} {1}~28"]
   ],
   "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.": [
    ["*", "That computer"]
@@ -3980,10 +4051,10 @@
    ["*", ": {0}~9"]
   ],
   "No worktree holds finished work the session's folder doesn't have.{0}": [
-   ["{0}{1}~16"]
+   ["{0}{1}~17"]
   ],
   "No worktree holds finished work the session's folder doesn't have.{0}~2": [
-   ["{0}{1}~17"]
+   ["{0}{1}~18"]
   ],
   "No worktree was made: {0}.": [
    ["this repository has {0}, and you haven't trusted this folder"]
@@ -4003,10 +4074,10 @@
    ["#"]
   ],
   "Nothing of the team's work was put in your folder.{0}": [
-   ["{0}{1}~16"]
+   ["{0}{1}~17"]
   ],
   "Nothing of the team's work was put in your folder.{0}~2": [
-   ["{0}{1}~17"]
+   ["{0}{1}~18"]
   ],
   "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.": [
    ["#"]
@@ -4145,7 +4216,7 @@
    []
   ],
   "The versions are beside it: {0}. Put the right content at {1} (or leave it out if it should go), then delete those files.": [
-   ["*", "{0}, {1}"],
+   ["*", "{0}, {1}~2"],
    []
   ],
   "The wait for {0}": [
@@ -4180,7 +4251,7 @@
    ["file", "files"],
    ["", "Left out: {0}.~2"],
    ["", "{0}~2"],
-   ["", "{0}~6"]
+   ["", "{0}~7"]
   ],
   "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.": [
    [],
@@ -4194,11 +4265,11 @@
    ["*", "That computer"]
   ],
   "This project brings files of its own for agent tools, {0}{1}": [
-   ["*", "{0} and {1}~4", "{0} and {1}~5", "{0} more"],
+   ["*", "{0} and {1}", "{0} and {1}~2", "{0} more"],
    ["", ", and {0}"]
   ],
   "This project brings programs of its own: {0}": [
-   ["*", "for Claude Code {0}", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2", "{0} and {1}~3"]
+   ["*", "for Claude Code {0}", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4", "{0} and {1}~5"]
   ],
   "This run has worked {0}, past its --stop-after, so Liner stopped it.": [
    ["{0}h {1}m", "{0}m {1}s", "{0}s"]
@@ -4263,36 +4334,42 @@
   "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.": [
    ["*", "That computer"]
   ],
+  "[The board filled up: {0} {1:post|posts} you had not read, between #{2} and #{3}, are gone. Ask whoever's report you miss for it again.]": [
+   ["#"],
+   ["post", "posts"],
+   ["#"],
+   ["#"]
+  ],
   "a <{0}> directly inside a <{1}>": [
-   ["*", "{0};{1}~4", "{0}{1}~25", "{0}{1}~28"],
+   ["*", "{0};{1}~4", "{0}{1}~28", "{0}{1}~31"],
    []
   ],
   "a <{0}> inside a <p> (a browser ends the <p> before it)": [
-   ["*", "{0};{1}~4", "{0}{1}~25", "{0}{1}~28"]
+   ["*", "{0};{1}~4", "{0}{1}~28", "{0}{1}~31"]
   ],
   "a <{0}> inside a <{1}> (a browser ends the <{2}> before the <{3}>, which leaves its </{4}> over)": [
    [],
-   ["*", "{0};{1}~4", "{0}{1}~25", "{0}{1}~28"],
-   ["*", "{0};{1}~4", "{0}{1}~25", "{0}{1}~28"],
+   ["*", "{0};{1}~4", "{0}{1}~28", "{0}{1}~31"],
+   ["*", "{0};{1}~4", "{0}{1}~28", "{0}{1}~31"],
    [],
-   ["*", "{0};{1}~4", "{0}{1}~25", "{0}{1}~28"]
+   ["*", "{0};{1}~4", "{0}{1}~28", "{0}{1}~31"]
   ],
   "a <{0}> outside {1}": [
-   ["*", "{0};{1}~4", "{0}{1}~25", "{0}{1}~28"],
+   ["*", "{0};{1}~4", "{0}{1}~28", "{0}{1}~31"],
    ["a table", "a table's columns"]
   ],
   "a <{0}> straight inside <{1}>": [
-   ["*", "{0};{1}~4", "{0}{1}~25", "{0}{1}~28"],
+   ["*", "{0};{1}~4", "{0}{1}~28", "{0}{1}~31"],
    []
   ],
   "a <{0}> tag (a page has only one, and a browser merges any other into it)": [
-   ["*", "{0};{1}~4", "{0}{1}~25", "{0}{1}~28"]
+   ["*", "{0};{1}~4", "{0}{1}~28", "{0}{1}~31"]
   ],
   "a <{0}> tag that isn't finished": [
-   ["*", "{0};{1}~4", "{0}{1}~25", "{0}{1}~28"]
+   ["*", "{0};{1}~4", "{0}{1}~28", "{0}{1}~31"]
   ],
   "a <{0}> that isn't closed": [
-   ["*", "{0};{1}~4", "{0}{1}~25", "{0}{1}~28"]
+   ["*", "{0};{1}~4", "{0}{1}~28", "{0}{1}~31"]
   ],
   "a bot keeps {0} at most": [
    ["#"]
@@ -4302,10 +4379,10 @@
    ["A bot's", "the helper's", "{0}'s"]
   ],
   "an end tag </{0} that isn't finished": [
-   ["*", "{0};{1}~4", "{0}{1}~25", "{0}{1}~28"]
+   ["*", "{0};{1}~4", "{0}{1}~28", "{0}{1}~31"]
   ],
   "an end tag </{0}> with no start": [
-   ["*", "{0};{1}~4", "{0}{1}~25", "{0}{1}~28"]
+   ["*", "{0};{1}~4", "{0}{1}~28", "{0}{1}~31"]
   ],
   "and {0} more": [
    ["#"]
@@ -4334,7 +4411,7 @@
    ["*", "a later version"]
   ],
   "for Claude Code {0}": [
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2", "{0} and {1}~3"]
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4", "{0} and {1}~5"]
   ],
   "from {0}": [
    ["*", "the folder {0}"]
@@ -4343,7 +4420,7 @@
    ["*", "exit {0}"]
   ],
   "gives your agents {0}": [
-   ["*", "no tools", "{0} and {1}~5", "{0} more"]
+   ["*", "no tools", "{0} and {1}", "{0} more"]
   ],
   "gives “{0}” a schedule this computer won't take ({1})": [
    [],
@@ -4375,11 +4452,14 @@
   "it runs its Node half {0} times with different settings; Liner Code runs the first": [
    ["#"]
   ],
+  "it took longer than {0}": [
+   ["{0} minute{1:|s}", "{0} second{1:|s}"]
+  ],
   "it turns on {0} in DeepSeek Harness, which Liner Code doesn't have": [
    ["*", "a plugin"]
   ],
   "its hooks ({0})": [
-   ["*", "{0} and {1}"]
+   ["*", "{0} and {1}", "{0} and {1}~3"]
   ],
   "its last turn failed ({0})": [
    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "Usage limit: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
@@ -4478,9 +4558,12 @@
    ["*", "“{0} {1}”", "“{0};{1}”", "“{0}{1}”~2"],
    ["*", "“{0} {1}”", "“{0};{1}”", "“{0}{1}”~2"]
   ],
+  "the disk is nearly full ({0} free)": [
+   ["{0} GB", "{0} MB"]
+  ],
   "the environment {0:variable|variables} it sets ({1})": [
    ["variable", "variables"],
-   ["*", "{0} and {1}"]
+   ["*", "{0} and {1}", "{0} and {1}~3"]
   ],
   "the files that go through {0}, are too large to keep as they stand": [
    ["this repository's own {0:filter|filters} ({1}), which Liner Code doesn't run until you trust this folder"]
@@ -4491,23 +4574,23 @@
   ],
   "the {0:agent|agents} {1}, which may work without asking": [
    ["agent", "agents"],
-   ["*", "{0} and {1}"]
+   ["*", "{0} and {1}", "{0} and {1}~3"]
   ],
   "the {0:command|commands} it names for sign-in ({1})": [
    ["command", "commands"],
-   ["*", "{0} and {1}"]
+   ["*", "{0} and {1}", "{0} and {1}~3"]
   ],
   "the {0:plugin|plugins} it turns on ({1})": [
    ["plugin", "plugins"],
-   ["*", "{0} and {1}"]
+   ["*", "{0} and {1}", "{0} and {1}~3"]
   ],
   "the {0:server|servers} in its .mcp.json ({1})": [
    ["server", "servers"],
-   ["*", "{0} and {1}"]
+   ["*", "{0} and {1}", "{0} and {1}~3"]
   ],
   "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})": [
    ["step its allow rule lets", "steps its allow rules let"],
-   ["*", "{0} and {1}"]
+   ["*", "{0} and {1}", "{0} and {1}~3"]
   ],
   "the {0} oldest sessions": [
    ["#"]
@@ -4524,16 +4607,16 @@
   ],
   "use {0} ({1})": [
    [],
-   ["*", "Fetch {0}", "Reach {0}, outside the project", "Read {0}", "Search the web for {0}", "Search {0}", "{0}: {1}~10"]
+   ["*", "Fetch {0}", "Reach {0}, outside the project", "Read {0}", "Search the web for {0}", "Search {0}", "{0}: {1}~13"]
   ],
   "use {0}~2": [
    ["*", "{0}/{1}~2"]
   ],
   "what its git settings name for git to start ({0})": [
-   ["*", "{0} and {1}"]
+   ["*", "{0} and {1}", "{0} and {1}~3"]
   ],
   "what {0} would run, which {1:doesn't|don't} read as JSON": [
-   ["*", "{0} and {1}"],
+   ["*", "{0} and {1}", "{0} and {1}~3"],
    ["doesn't", "don't"]
   ],
   "your Mac refused it ({0}: {1})": [
@@ -4552,7 +4635,7 @@
   ],
   "{0:its skill|its skills} {1}, which may run commands and change files without asking": [
    ["its skill", "its skills"],
-   ["*", "{0} and {1}"]
+   ["*", "{0} and {1}", "{0} and {1}~3"]
   ],
   "{0}": [
    ["A check can read the project and not change it: use git ls-remote in place of git fetch."]
@@ -4566,20 +4649,20 @@
    ["*", "{0}\n{1}~7"]
   ],
   "{0}\n{1}~11": [
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~10", "{0}\n{1}~12", "{0}{1}~13", "{0}{1}~14"],
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~10", "{0}\n{1}~12", "{0}{1}~13", "{0}{1}~14"]
+   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~10", "{0}\n{1}~12", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15"],
+   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~10", "{0}\n{1}~12", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15"]
   ],
   "{0}\n{1}~12": [
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~10", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~9"],
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~10", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~9"]
+   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~10", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~11", "{0}{1}~9"],
+   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~10", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~11", "{0}{1}~9"]
   ],
   "{0}\n{1}~13": [
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~10", "{0}\n{1}~12", "{0}{1}~13", "{0}{1}~14"],
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~10", "{0}\n{1}~12", "{0}{1}~13", "{0}{1}~14"]
+   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~10", "{0}\n{1}~12", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15"],
+   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~10", "{0}\n{1}~12", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15"]
   ],
   "{0}\n{1}~14": [
-   ["*", "{0}{1}~31"],
-   ["*", "{0}\n{1}~14", "{0}{1}~31"]
+   ["*", "{0}{1}~34"],
+   ["*", "{0}\n{1}~14", "{0}{1}~34"]
   ],
   "{0}\n{1}~15": [
    ["!", "*", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0}{1}~2"],
@@ -4610,12 +4693,12 @@
    ["*", "{0}\n{1}~5"]
   ],
   "{0}\n{1}~8": [
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~5", "{0}\n{1}~6"],
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~5", "{0}\n{1}~6", "{0}\n{1}~8"]
+   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~5", "{0}\n{1}~6", "{0}{1}~11"],
+   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~5", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~11"]
   ],
   "{0}\n{1}~9": [
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~5", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~9"],
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~5", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~9"]
+   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~5", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~11", "{0}{1}~9"],
+   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~5", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~11", "{0}{1}~9"]
   ],
   "{0} && {1}": [
    [],
@@ -4630,6 +4713,9 @@
    []
   ],
   "{0} AI pictures": [
+   ["#"]
+  ],
+  "{0} GB": [
    ["#"]
   ],
   "{0} KB": [
@@ -4652,28 +4738,28 @@
    ["No worktree was made: {0}."]
   ],
   "{0} and {1}": [
-   [],
-   ["*", "{0} and {1}"]
+   ["*", "{0} more", "{0}, {1}"],
+   ["*", "{0} more"]
   ],
   "{0} and {1}~10": [
    ["*", "Aside", "Button", "Field", "Footer", "Form", "Header", "Item", "Link", "List", "Main", "Navigation", "Page", "Picture", "Section", "{0}, {1}~15"],
    []
   ],
   "{0} and {1}~2": [
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2"]
+   ["*", "{0} more"],
+   ["*", "{0} and {1}~2", "{0} more"]
   ],
   "{0} and {1}~3": [
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~6"],
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"]
+   [],
+   ["*", "{0} and {1}~3"]
   ],
   "{0} and {1}~4": [
-   ["*", "{0} more"],
-   ["*", "{0} and {1}~4", "{0} more"]
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4"]
   ],
   "{0} and {1}~5": [
-   ["*", "{0} more", "{0}, {1}~7"],
-   ["*", "{0} more"]
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~3"],
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"]
   ],
   "{0} and {1}~6": [
    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
@@ -4681,10 +4767,10 @@
   ],
   "{0} and {1}~7": [
    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2"]
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4"]
   ],
   "{0} and {1}~8": [
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~9"],
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~4"],
    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"]
   ],
   "{0} and {1}~9": [
@@ -4709,7 +4795,7 @@
   "{0} changed the same place in {1}, and it couldn't be joined: {2}. Nothing in your folder was changed.~2": [
    ["*", "{0} and {1}", "{0} and {1} more"],
    ["*", "{0} and {1}", "{0} and {1} more"],
-   ["*", "@{0} (Lead, share:{1}): {2}", "@{0} ({1}, {2}{3}): {4}{5}", "@{0} @{1} ran out of time ({2}) before finishing.{3} Mention @{4} to let it carry on", "@{0} Could not start @{1}: {2}", "@{0} Ended the turn without posting a report{1}", "@{0} Hit a problem while working: {1}", "@{0} {1}", "Ended @{0}{1}", "Liner Code closed before it finished", "Switched @{0} from {1} to {2}{3}. {4}", "The team paused after {0} turns it started by itself. Carry on from the Agents panel, or send a message", "The team paused because Liner Code restarted. Carry on from the Agents panel, or send a message", "Workers were writing to each other with nothing new coming of it, so their mentions (from #{0} on) wake nobody until something does. If one of them needs an answer, give it a new brief", "it could not start", "it ran out of time before it finished", "it was ended", "it was stopped, and whether it had finished isn't known", "its last turn failed ({0})~2", "its last turn was cut short", "you stopped it", "you stopped it before it finished", "{0} still {1:holds|hold} both versions", "{0}~4", "{0}~5"]
+   ["*", "@{0} (Lead, share:{1}): {2}", "@{0} ({1}, {2}{3}): {4}{5}", "@{0} @{1} ran out of time ({2}) before finishing.{3} Mention @{4} to let it carry on", "@{0} Could not start @{1}: {2}", "@{0} Ended the turn without posting a report{1}", "@{0} Hit a problem while working: {1}", "@{0} {1}", "Ended @{0}{1}", "Liner Code closed before it finished", "Switched @{0} from {1} to {2}{3}. {4}", "The team paused after {0} turns it started by itself. Carry on from the Agents panel, or send a message", "The team paused because Liner Code restarted. Carry on from the Agents panel, or send a message", "Workers were writing to each other with nothing new coming of it, so their mentions (from #{0} on) wake nobody until something does. If one of them needs an answer, give it a new brief", "it could not start", "it ran out of time before it finished", "it was ended", "it was stopped, and whether it had finished isn't known", "its last turn failed ({0})~2", "its last turn was cut short", "you stopped it", "you stopped it before it finished", "{0} still {1:holds|hold} both versions", "{0}~4", "{0}~5", "{0}~6"]
   ],
   "{0} changed the same place in {1}, so nothing is in the folder yet. @{2}, on your own model, joins them in a worktree and runs the tests; Liner Code then brings all of it in and wakes you. End your turn without a final answer.": [
    ["*", "{0} and {1}", "{0} and {1} more"],
@@ -4903,6 +4989,10 @@
    ["*", "@"],
    ["*", "@"]
   ],
+  "{0} or {1}": [
+   ["@{0}'s [fail] of @{1}"],
+   ["@{0}'s [fail] of @{1}", "{0} or {1}"]
+  ],
   "{0} other sessions work there": [
    ["#"]
   ],
@@ -5041,7 +5131,7 @@
   ],
   "{0} {1}?": [
    ["Run"],
-   ["*", "{0} {1}~7"]
+   ["*", "{0} {1}~8"]
   ],
   "{0} {1}{2:|s}": [
    ["#"],
@@ -5059,28 +5149,28 @@
    ["*", "attachment", "attachments", "calendar", "calendars", "channel", "channels", "comment", "comments", "contact", "contacts", "customer", "customers", "database", "databases", "document", "documents", "draft", "drafts", "email", "emails", "event", "events", "file", "files", "folder", "folders", "invoice", "invoices", "issue", "issues", "label", "labels", "list", "lists", "member", "members", "message", "messages", "note", "notes", "order", "orders", "page", "pages", "payment", "payments", "people", "person", "post", "posts", "product", "products", "profile", "project", "projects", "record", "records", "repositories", "repository", "row", "rows", "sheet", "sheets", "spreadsheet", "spreadsheets", "task", "tasks", "team", "teams", "thread", "threads", "user", "users"]
   ],
   "{0} {1}~10": [
+   [],
+   ["*", "{0} {1}~10"]
+  ],
+  "{0} {1}~11": [
    ["Scan the whole project.", "Scan what this branch changed."],
    ["!", "*"]
   ],
-  "{0} {1}~11": [
-   ["*", "From {0}, {1} {2:stay|stays} {3}.", "{0} wrote {1} after its work was looked at, so that isn't in: it stays in its worktree, {2}."],
-   ["*", "From {0}, {1} {2:stay|stays} {3}.", "{0} wrote {1} after its work was looked at, so that isn't in: it stays in its worktree, {2}.", "{0} {1}~11"]
-  ],
   "{0} {1}~12": [
-   ["@{0} couldn't run {1}.", "@{0} worked on after its work was checked, so the last of it is unchecked.", "@{0}'s work came in unchecked: {1} didn't say whether it passed.", "The check of @{0}'s work didn't pass{1}.", "The checker couldn't run {0}."],
-   ["@{0} couldn't run {1}.", "@{0} worked on after its work was checked, so the last of it is unchecked.", "@{0}'s work came in unchecked: {1} didn't say whether it passed.", "The check of @{0}'s work didn't pass{1}.", "The checker couldn't run {0}.", "{0} {1}~12"]
+   ["*", "From {0}, {1} {2:stay|stays} {3}.", "{0} wrote {1} after its work was looked at, so that isn't in: it stays in its worktree, {2}."],
+   ["*", "From {0}, {1} {2:stay|stays} {3}.", "{0} wrote {1} after its work was looked at, so that isn't in: it stays in its worktree, {2}.", "{0} {1}~12"]
   ],
   "{0} {1}~13": [
-   ["@{0} couldn't run {1}.", "@{0} worked on after its work was checked, so the last of it is unchecked.", "@{0}'s work came in unchecked: {1} didn't say whether it passed.", "The check of @{0}'s work didn't pass{1}.~2", "The checker couldn't run {0}."],
-   ["@{0} couldn't run {1}.", "@{0} worked on after its work was checked, so the last of it is unchecked.", "@{0}'s work came in unchecked: {1} didn't say whether it passed.", "The check of @{0}'s work didn't pass{1}.~2", "The checker couldn't run {0}.", "{0} {1}~13"]
+   ["@{0} couldn't run {1}.", "@{0} found a problem and didn't say in whose work{1}.", "@{0} worked on after its work was checked, so the last of it is unchecked.", "@{0}'s work came in unchecked: {1} didn't say whether it passed.", "The check of @{0}'s work didn't pass{1}.", "The checker couldn't run {0}."],
+   ["@{0} couldn't run {1}.", "@{0} found a problem and didn't say in whose work{1}.", "@{0} worked on after its work was checked, so the last of it is unchecked.", "@{0}'s work came in unchecked: {1} didn't say whether it passed.", "The check of @{0}'s work didn't pass{1}.", "The checker couldn't run {0}.", "{0} {1}~13"]
   ],
   "{0} {1}~14": [
-   ["a background task", "{0} background tasks"],
-   ["finished", "stopped"]
+   ["@{0} couldn't run {1}.", "@{0} found a problem and didn't say in whose work{1}.", "@{0} worked on after its work was checked, so the last of it is unchecked.", "@{0}'s work came in unchecked: {1} didn't say whether it passed.", "The check of @{0}'s work didn't pass{1}.~2", "The checker couldn't run {0}."],
+   ["@{0} couldn't run {1}.", "@{0} found a problem and didn't say in whose work{1}.", "@{0} worked on after its work was checked, so the last of it is unchecked.", "@{0}'s work came in unchecked: {1} didn't say whether it passed.", "The check of @{0}'s work didn't pass{1}.~2", "The checker couldn't run {0}.", "{0} {1}~14"]
   ],
   "{0} {1}~15": [
-   ["*", "Changed", "Changing", "Drawing", "Drew", "Looked at", "Looked at what's selected", "Looking at", "Looking at what's selected", "Made a picture", "Making a picture", "Marked it built", "Marking it built", "Read", "Read the design files", "Reading", "Reading the design files", "a frame", "for {0}"],
-   ["*", "Changed", "Changing", "Drawing", "Drew", "Looked at", "Looked at what's selected", "Looking at", "Looking at what's selected", "Made a picture", "Making a picture", "Marked it built", "Marking it built", "Read", "Read the design files", "Reading", "Reading the design files", "a frame", "for {0}", "{0} {1}~16"]
+   ["a background task", "{0} background tasks"],
+   ["finished", "stopped"]
   ],
   "{0} {1}~16": [
    ["*", "Changed", "Changing", "Drawing", "Drew", "Looked at", "Looked at what's selected", "Looking at", "Looking at what's selected", "Made a picture", "Making a picture", "Marked it built", "Marking it built", "Read", "Read the design files", "Reading", "Reading the design files", "a frame", "for {0}"],
@@ -5088,91 +5178,91 @@
   ],
   "{0} {1}~17": [
    ["*", "Changed", "Changing", "Drawing", "Drew", "Looked at", "Looked at what's selected", "Looking at", "Looking at what's selected", "Made a picture", "Making a picture", "Marked it built", "Marking it built", "Read", "Read the design files", "Reading", "Reading the design files", "a frame", "for {0}"],
-   ["*", "Changed", "Changing", "Drawing", "Drew", "Looked at", "Looked at what's selected", "Looking at", "Looking at what's selected", "Made a picture", "Making a picture", "Marked it built", "Marking it built", "Read", "Read the design files", "Reading", "Reading the design files", "a frame", "for {0}", "{0} {1}~17"]
+   ["*", "Changed", "Changing", "Drawing", "Drew", "Looked at", "Looked at what's selected", "Looking at", "Looking at what's selected", "Made a picture", "Making a picture", "Marked it built", "Marking it built", "Read", "Read the design files", "Reading", "Reading the design files", "a frame", "for {0}", "{0} {1}~18"]
   ],
   "{0} {1}~18": [
-   ["Changed", "Changing", "Drawing", "Drew", "Looked at", "Looked at what's selected", "Looking at", "Looking at what's selected", "Made a picture", "Making a picture", "Marked it built", "Marking it built", "Read", "Read the design files", "Reading", "Reading the design files", "Running"],
-   ["*", "a frame", "for {0}", "{0} {1}~7"]
+   ["*", "Changed", "Changing", "Drawing", "Drew", "Looked at", "Looked at what's selected", "Looking at", "Looking at what's selected", "Made a picture", "Making a picture", "Marked it built", "Marking it built", "Read", "Read the design files", "Reading", "Reading the design files", "a frame", "for {0}"],
+   ["*", "Changed", "Changing", "Drawing", "Drew", "Looked at", "Looked at what's selected", "Looking at", "Looking at what's selected", "Made a picture", "Making a picture", "Marked it built", "Marking it built", "Read", "Read the design files", "Reading", "Reading the design files", "a frame", "for {0}", "{0} {1}~18"]
   ],
   "{0} {1}~19": [
-   ["*", "A bot"],
-   ["made no progress for {0} and was stopped", "ran past {0} and was stopped"]
+   ["Changed", "Changing", "Drawing", "Drew", "Looked at", "Looked at what's selected", "Looking at", "Looking at what's selected", "Made a picture", "Making a picture", "Marked it built", "Marking it built", "Read", "Read the design files", "Reading", "Reading the design files", "Running"],
+   ["*", "a frame", "for {0}", "{0} {1}~8"]
   ],
   "{0} {1}~2": [
    ["*", "V{0}"],
    ["*", "V{0}", "{0} {1}~3"]
   ],
   "{0} {1}~20": [
-   ["The file with {0}'s {1} was damaged and is kept aside as {2}.broken.", "There was no older copy, so it starts empty.", "{0} goes on with the copy from before the last change: look whether something is missing.", "{0} now shows you every reply to a customer first, until you have looked and turned on Answer easy ones by itself again, under Telegram in its settings."],
-   ["The file with {0}'s {1} was damaged and is kept aside as {2}.broken.", "There was no older copy, so it starts empty.", "{0} goes on with the copy from before the last change: look whether something is missing.", "{0} now shows you every reply to a customer first, until you have looked and turned on Answer easy ones by itself again, under Telegram in its settings.", "{0} {1}~20"]
+   ["*", "A bot"],
+   ["made no progress for {0} and was stopped", "ran past {0} and was stopped"]
   ],
   "{0} {1}~21": [
+   ["The file with {0}'s {1} was damaged and is kept aside as {2}.broken.", "There was no older copy, so it starts empty.", "{0} goes on with the copy from before the last change: look whether something is missing.", "{0} now shows you every reply to a customer first, until you have looked and turned on Answer easy ones by itself again, under Telegram in its settings."],
+   ["The file with {0}'s {1} was damaged and is kept aside as {2}.broken.", "There was no older copy, so it starts empty.", "{0} goes on with the copy from before the last change: look whether something is missing.", "{0} now shows you every reply to a customer first, until you have looked and turned on Answer easy ones by itself again, under Telegram in its settings.", "{0} {1}~21"]
+  ],
+  "{0} {1}~22": [
    ["#"],
    ["file", "files"]
   ],
-  "{0} {1}~22": [
-   ["!", "*", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0}{1}~2"],
-   ["!", "*", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0} {1}~22", "{0}{1}~2"]
-  ],
   "{0} {1}~23": [
-   ["Found .liner/worktree-setup.sh — trust worktree setup hooks for this project in Settings to run it automatically.", "This copy starts from another session's work, which may have changed what the project's setup runs, so the setup didn't run here by itself.", "This fix starts at the pull request's head, someone else's code, so the worktree wasn't set up: the project's setup command and setup hook would have run that code as you. Set it up yourself once you've read the changes.", "This project's folder isn't a git repository, so no worktree can be made. This session works in the project folder instead.", "This project's repository has no commits yet, so a new worktree would be empty. This session works in the project folder instead.", "This worktree's .liner/worktree-setup.sh isn't the one you trusted in the project's folder (the branch it starts from changed it), so it didn't run. Read it, then run it yourself if it's right.", "{0} This session works in the project folder instead.", "{0} in this session's worktree {1:stands as git keeps it|stand as git keeps them}, as {2:it goes|they go} through {3}.", "{0} {1}~24"],
-   ["Found .liner/worktree-setup.sh — trust worktree setup hooks for this project in Settings to run it automatically.", "This copy starts from another session's work, which may have changed what the project's setup runs, so the setup didn't run here by itself.", "This fix starts at the pull request's head, someone else's code, so the worktree wasn't set up: the project's setup command and setup hook would have run that code as you. Set it up yourself once you've read the changes.", "This project's folder isn't a git repository, so no worktree can be made. This session works in the project folder instead.", "This project's repository has no commits yet, so a new worktree would be empty. This session works in the project folder instead.", "This worktree's .liner/worktree-setup.sh isn't the one you trusted in the project's folder (the branch it starts from changed it), so it didn't run. Read it, then run it yourself if it's right.", "{0} This session works in the project folder instead.", "{0} in this session's worktree {1:stands as git keeps it|stand as git keeps them}, as {2:it goes|they go} through {3}.", "{0} {1}~24"]
+   ["!", "*", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0}{1}~2"],
+   ["!", "*", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0} {1}~23", "{0}{1}~2"]
   ],
   "{0} {1}~24": [
    ["Found .liner/worktree-setup.sh — trust worktree setup hooks for this project in Settings to run it automatically.", "This copy starts from another session's work, which may have changed what the project's setup runs, so the setup didn't run here by itself.", "This fix starts at the pull request's head, someone else's code, so the worktree wasn't set up: the project's setup command and setup hook would have run that code as you. Set it up yourself once you've read the changes.", "This project's folder isn't a git repository, so no worktree can be made. This session works in the project folder instead.", "This project's repository has no commits yet, so a new worktree would be empty. This session works in the project folder instead.", "This worktree's .liner/worktree-setup.sh isn't the one you trusted in the project's folder (the branch it starts from changed it), so it didn't run. Read it, then run it yourself if it's right.", "{0} This session works in the project folder instead.", "{0} in this session's worktree {1:stands as git keeps it|stand as git keeps them}, as {2:it goes|they go} through {3}.", "{0} {1}~25"],
    ["Found .liner/worktree-setup.sh — trust worktree setup hooks for this project in Settings to run it automatically.", "This copy starts from another session's work, which may have changed what the project's setup runs, so the setup didn't run here by itself.", "This fix starts at the pull request's head, someone else's code, so the worktree wasn't set up: the project's setup command and setup hook would have run that code as you. Set it up yourself once you've read the changes.", "This project's folder isn't a git repository, so no worktree can be made. This session works in the project folder instead.", "This project's repository has no commits yet, so a new worktree would be empty. This session works in the project folder instead.", "This worktree's .liner/worktree-setup.sh isn't the one you trusted in the project's folder (the branch it starts from changed it), so it didn't run. Read it, then run it yourself if it's right.", "{0} This session works in the project folder instead.", "{0} in this session's worktree {1:stands as git keeps it|stand as git keeps them}, as {2:it goes|they go} through {3}.", "{0} {1}~25"]
   ],
   "{0} {1}~25": [
-   ["Found .liner/worktree-setup.sh — trust worktree setup hooks for this project in Settings to run it automatically.", "This copy starts from another session's work, which may have changed what the project's setup runs, so the setup didn't run here by itself.", "This fix starts at the pull request's head, someone else's code, so the worktree wasn't set up: the project's setup command and setup hook would have run that code as you. Set it up yourself once you've read the changes.", "This project's folder isn't a git repository, so no worktree can be made. This session works in the project folder instead.", "This project's repository has no commits yet, so a new worktree would be empty. This session works in the project folder instead.", "This worktree's .liner/worktree-setup.sh isn't the one you trusted in the project's folder (the branch it starts from changed it), so it didn't run. Read it, then run it yourself if it's right.", "{0} This session works in the project folder instead.", "{0} in this session's worktree {1:stands as git keeps it|stand as git keeps them}, as {2:it goes|they go} through {3}."],
-   ["Found .liner/worktree-setup.sh — trust worktree setup hooks for this project in Settings to run it automatically.", "This copy starts from another session's work, which may have changed what the project's setup runs, so the setup didn't run here by itself.", "This fix starts at the pull request's head, someone else's code, so the worktree wasn't set up: the project's setup command and setup hook would have run that code as you. Set it up yourself once you've read the changes.", "This project's folder isn't a git repository, so no worktree can be made. This session works in the project folder instead.", "This project's repository has no commits yet, so a new worktree would be empty. This session works in the project folder instead.", "This worktree's .liner/worktree-setup.sh isn't the one you trusted in the project's folder (the branch it starts from changed it), so it didn't run. Read it, then run it yourself if it's right.", "{0} This session works in the project folder instead.", "{0} in this session's worktree {1:stands as git keeps it|stand as git keeps them}, as {2:it goes|they go} through {3}.", "{0} {1}~25"]
+   ["Found .liner/worktree-setup.sh — trust worktree setup hooks for this project in Settings to run it automatically.", "This copy starts from another session's work, which may have changed what the project's setup runs, so the setup didn't run here by itself.", "This fix starts at the pull request's head, someone else's code, so the worktree wasn't set up: the project's setup command and setup hook would have run that code as you. Set it up yourself once you've read the changes.", "This project's folder isn't a git repository, so no worktree can be made. This session works in the project folder instead.", "This project's repository has no commits yet, so a new worktree would be empty. This session works in the project folder instead.", "This worktree's .liner/worktree-setup.sh isn't the one you trusted in the project's folder (the branch it starts from changed it), so it didn't run. Read it, then run it yourself if it's right.", "{0} This session works in the project folder instead.", "{0} in this session's worktree {1:stands as git keeps it|stand as git keeps them}, as {2:it goes|they go} through {3}.", "{0} {1}~26"],
+   ["Found .liner/worktree-setup.sh — trust worktree setup hooks for this project in Settings to run it automatically.", "This copy starts from another session's work, which may have changed what the project's setup runs, so the setup didn't run here by itself.", "This fix starts at the pull request's head, someone else's code, so the worktree wasn't set up: the project's setup command and setup hook would have run that code as you. Set it up yourself once you've read the changes.", "This project's folder isn't a git repository, so no worktree can be made. This session works in the project folder instead.", "This project's repository has no commits yet, so a new worktree would be empty. This session works in the project folder instead.", "This worktree's .liner/worktree-setup.sh isn't the one you trusted in the project's folder (the branch it starts from changed it), so it didn't run. Read it, then run it yourself if it's right.", "{0} This session works in the project folder instead.", "{0} in this session's worktree {1:stands as git keeps it|stand as git keeps them}, as {2:it goes|they go} through {3}.", "{0} {1}~26"]
   ],
   "{0} {1}~26": [
-   ["*", "an unknown system"],
-   ["*", "an unknown system", "{0} {1}~27"]
+   ["Found .liner/worktree-setup.sh — trust worktree setup hooks for this project in Settings to run it automatically.", "This copy starts from another session's work, which may have changed what the project's setup runs, so the setup didn't run here by itself.", "This fix starts at the pull request's head, someone else's code, so the worktree wasn't set up: the project's setup command and setup hook would have run that code as you. Set it up yourself once you've read the changes.", "This project's folder isn't a git repository, so no worktree can be made. This session works in the project folder instead.", "This project's repository has no commits yet, so a new worktree would be empty. This session works in the project folder instead.", "This worktree's .liner/worktree-setup.sh isn't the one you trusted in the project's folder (the branch it starts from changed it), so it didn't run. Read it, then run it yourself if it's right.", "{0} This session works in the project folder instead.", "{0} in this session's worktree {1:stands as git keeps it|stand as git keeps them}, as {2:it goes|they go} through {3}."],
+   ["Found .liner/worktree-setup.sh — trust worktree setup hooks for this project in Settings to run it automatically.", "This copy starts from another session's work, which may have changed what the project's setup runs, so the setup didn't run here by itself.", "This fix starts at the pull request's head, someone else's code, so the worktree wasn't set up: the project's setup command and setup hook would have run that code as you. Set it up yourself once you've read the changes.", "This project's folder isn't a git repository, so no worktree can be made. This session works in the project folder instead.", "This project's repository has no commits yet, so a new worktree would be empty. This session works in the project folder instead.", "This worktree's .liner/worktree-setup.sh isn't the one you trusted in the project's folder (the branch it starts from changed it), so it didn't run. Read it, then run it yourself if it's right.", "{0} This session works in the project folder instead.", "{0} in this session's worktree {1:stands as git keeps it|stand as git keeps them}, as {2:it goes|they go} through {3}.", "{0} {1}~26"]
   ],
   "{0} {1}~27": [
    ["*", "an unknown system"],
-   ["*", "an unknown system", "{0} {1}~27"]
+   ["*", "an unknown system", "{0} {1}~28"]
   ],
   "{0} {1}~28": [
-   ["!", "*", "It ended with exit code {0}.", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0}{1}~2"],
-   ["!", "*", "It ended with exit code {0}.", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0} {1}~28", "{0}{1}~2"]
+   ["*", "an unknown system"],
+   ["*", "an unknown system", "{0} {1}~28"]
   ],
   "{0} {1}~29": [
-   ["#"],
-   ["day", "days"]
+   ["!", "*", "It ended with exit code {0}.", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0}{1}~2"],
+   ["!", "*", "It ended with exit code {0}.", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0} {1}~29", "{0}{1}~2"]
   ],
   "{0} {1}~3": [
    ["*", "V{0}"],
    ["*", "V{0}", "{0} {1}~3"]
   ],
   "{0} {1}~30": [
-   ["*", "A bot"],
-   ["made no progress and was stopped"]
+   ["#"],
+   ["day", "days"]
   ],
   "{0} {1}~31": [
    ["*", "A bot"],
-   ["couldn't answer: its turns failed", "made no progress and was stopped"]
+   ["made no progress and was stopped"]
   ],
   "{0} {1}~32": [
-   ["", "Antigravity CLI runs this Python script as a workflow: it can change files, start programs, use the network and send agents of its own.", "Liner Code can't tell that this only reads in the folder it runs in.", "OpenCode runs this JavaScript, which can send and fetch anything over the network and call its other tools.", "The agent didn't say which files this changes.", "This is outside the project.", "This reaches into a folder Antigravity CLI starts programs from by itself, without asking.", "This writes into git's own folder, whose hooks and settings run code.", "{0} only takes a yes that lasts: after one it won't ask about steps like this again."],
-   ["", "Antigravity CLI runs this Python script as a workflow: it can change files, start programs, use the network and send agents of its own.", "Liner Code can't tell that this only reads in the folder it runs in.", "OpenCode runs this JavaScript, which can send and fetch anything over the network and call its other tools.", "The agent didn't say which files this changes.", "This is outside the project.", "This reaches into a folder Antigravity CLI starts programs from by itself, without asking.", "This writes into git's own folder, whose hooks and settings run code.", "{0} only takes a yes that lasts: after one it won't ask about steps like this again.", "{0} {1}~32"]
+   ["*", "A bot"],
+   ["couldn't answer: its turns failed", "made no progress and was stopped"]
   ],
   "{0} {1}~33": [
-   ["Edit", "Write"],
-   ["*", "a file"]
+   ["", "Antigravity CLI runs this Python script as a workflow: it can change files, start programs, use the network and send agents of its own.", "Liner Code can't tell that this only reads in the folder it runs in.", "OpenCode runs this JavaScript, which can send and fetch anything over the network and call its other tools.", "The agent didn't say which files this changes.", "This is outside the project.", "This reaches into a folder Antigravity CLI starts programs from by itself, without asking.", "This writes into git's own folder, whose hooks and settings run code.", "{0} only takes a yes that lasts: after one it won't ask about steps like this again."],
+   ["", "Antigravity CLI runs this Python script as a workflow: it can change files, start programs, use the network and send agents of its own.", "Liner Code can't tell that this only reads in the folder it runs in.", "OpenCode runs this JavaScript, which can send and fetch anything over the network and call its other tools.", "The agent didn't say which files this changes.", "This is outside the project.", "This reaches into a folder Antigravity CLI starts programs from by itself, without asking.", "This writes into git's own folder, whose hooks and settings run code.", "{0} only takes a yes that lasts: after one it won't ask about steps like this again.", "{0} {1}~33"]
   ],
   "{0} {1}~34": [
-   ["*", "{0};{1}~4", "{0}{1}~25", "{0}{1}~28"],
-   ["*", "{0} {1}~34", "{0};{1}~4", "{0}{1}~25", "{0}{1}~28"]
+   ["*", "{0};{1}~4", "{0}{1}~28", "{0}{1}~31"],
+   ["*", "{0} {1}~34", "{0};{1}~4", "{0}{1}~28", "{0}{1}~31"]
   ],
   "{0} {1}~35": [
    [],
    ["*", "{0}\n{1}~7"]
   ],
   "{0} {1}~36": [
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~10", "{0}\n{1}~12", "{0}{1}~13", "{0}{1}~14"],
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~10", "{0}\n{1}~12", "{0}{1}~13", "{0}{1}~14"]
+   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~10", "{0}\n{1}~12", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15"],
+   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~10", "{0}\n{1}~12", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15"]
   ],
   "{0} {1}~37": [
    ["!", "*"],
@@ -5187,24 +5277,24 @@
    ["{0}/{1}/design.json can't be read (it isn't whole JSON), so nothing is written to it."]
   ],
   "{0} {1}~4": [
-   ["#"],
-   ["finding", "findings"]
+   ["Edit", "Write"],
+   ["*", "a file"]
   ],
   "{0} {1}~40": [
    ["*", "{0}\n{1}~15"],
    ["*", "{0}\n{1}~15", "{0} {1}~40"]
   ],
   "{0} {1}~5": [
+   ["#"],
+   ["finding", "findings"]
+  ],
+  "{0} {1}~6": [
    ["Fetch", "Search the web for"],
    []
   ],
-  "{0} {1}~6": [
+  "{0} {1}~7": [
    ["*", "A routine", "The wait for {0}"],
    ["skipped", "was stopped"]
-  ],
-  "{0} {1}~7": [
-   [],
-   ["*", "{0} {1}~8"]
   ],
   "{0} {1}~8": [
    [],
@@ -5212,7 +5302,7 @@
   ],
   "{0} {1}~9": [
    [],
-   ["*", "{0} {1}~9"]
+   ["*", "{0} {1}~10"]
   ],
   "{0} · {1}": [
    ["{0}{1}"],
@@ -5255,7 +5345,7 @@
    ["*", "{0} and {1}", "{0} and {1} more"]
   ],
   "{0}, which may start a program": [
-   ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})", "{0} and {1}~9", "{0}{1}~18"]
+   ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})", "{0} and {1}~9", "{0}{1}~21"]
   ],
   "{0}, which was stopped": [
    ["Waits for “{0}”"]
@@ -5268,8 +5358,8 @@
    ["a link", "links"]
   ],
   "{0}, {1}": [
-   [],
-   ["*", "{0}, {1}"]
+   ["*", "{0} more"],
+   ["*", "{0} more", "{0}, {1}"]
   ],
   "{0}, {1}{2}": [
    ["Drew it at {0} × {1}", "Drew {0} elements at {1} × {2}{3}"],
@@ -5301,36 +5391,36 @@
    ["*", "Aside", "Button", "Field", "Footer", "Form", "Header", "Item", "Link", "List", "Main", "Navigation", "Page", "Picture", "Section", "{0}, {1}~15"]
   ],
   "{0}, {1}~2": [
-   ["@{0} ({1}; {2})"],
-   ["@{0} ({1}; {2})", "{0}, {1}~2"]
+   [],
+   ["*", "{0}, {1}~2"]
   ],
   "{0}, {1}~3": [
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~3"]
+  ],
+  "{0}, {1}~4": [
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
+   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~3"]
+  ],
+  "{0}, {1}~5": [
+   ["@{0} ({1}; {2})"],
+   ["@{0} ({1}; {2})", "{0}, {1}~5"]
+  ],
+  "{0}, {1}~6": [
    ["*", "{0} and {1}", "{0} and {1} more"],
    ["a git repository of its own,", "git repositories of their own,"]
   ],
-  "{0}, {1}~4": [
+  "{0}, {1}~7": [
    ["@{0} ({1}; {2})~2"],
-   ["@{0} ({1}; {2})~2", "{0}, {1}~4"]
+   ["@{0} ({1}; {2})~2", "{0}, {1}~7"]
   ],
-  "{0}, {1}~5": [
+  "{0}, {1}~8": [
    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"],
    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})"]
   ],
-  "{0}, {1}~6": [
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~6"]
-  ],
-  "{0}, {1}~7": [
-   ["*", "{0} more"],
-   ["*", "{0} more", "{0}, {1}~7"]
-  ],
-  "{0}, {1}~8": [
-   [],
-   ["*", "{0}, {1}"]
-  ],
   "{0}, {1}~9": [
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking"],
-   ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0}, {1}~6"]
+   [],
+   ["*", "{0}, {1}~2"]
   ],
   "{0}-{1}": [
    ["darwin", "linux"],
@@ -5340,7 +5430,7 @@
    ["!", "*", "It couldn't be checked: {0}", "The download is signed by {0}, not by {1}, who signed this copy.", "The download says it's {0}, not {1}.", "The download's signature is broken: {0}"]
   ],
   "{0}. {1} Below Full access Liner Code leaves them out until you trust this project. Its AGENTS.md is still read.": [
-   ["This project brings files of its own for agent tools, {0}{1}", "This project brings programs of its own: {0}", "{0}: {1}~11"],
+   ["This project brings files of its own for agent tools, {0}{1}", "This project brings programs of its own: {0}", "{0}: {1}~5"],
    ["Settings like these can have git write over your files or give your sign-in away.", "{0} like these can run programs without asking."]
   ],
   "{0}.label": [
@@ -5360,7 +5450,7 @@
    ["secrets[{0}]"]
   ],
   "{0}.~2": [
-   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~3", "Not found", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~29"]
+   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~3", "Not found", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
   ],
   "{0}/undo-{1}": [
    [],
@@ -5395,8 +5485,8 @@
    ["server.http.headers.{0}", "server.stdio.env.{0}"]
   ],
   "{0}: {1}": [
-   ["Swarm Coordinator", "Teamwork Coordinator"],
-   []
+   ["*", "Subagent", "Test runner"],
+   ["*", "a task"]
   ],
   "{0}: {1}.": [
    ["Couldn't snapshot this turn, so its changes can't be shown or undone"],
@@ -5409,20 +5499,20 @@
    ["Meanwhile Claude Code works here without the project's own .claude files, but for what its CLAUDE.md, deny and ask rules say, and without servers you added in Claude Code for this folder alone. Trusting it here counts for every agent tool; trusting it in Claude Code doesn't count here.", "Meanwhile Liner Code's own git doesn't do what these would lead astray, such as fetching by itself or switching branches. Trusting it here counts for every agent tool.", "Meanwhile Liner Code's own git works without them, so files they change may show as changed, and git commands that would start them are asked about, or refused at Read only. Trusting it here counts for every agent tool."]
   ],
   "{0}: {1}~10": [
-   [],
-   []
+   ["*", "Coordinator", "Explorer", "Lead", "Project Orchestrator", "Writer"],
+   ["!", "*", "@{0} (branch {1}): {2}~2", "Coordinator", "Explorer", "Joining what met in one place", "Lead", "Project Orchestrator", "Skipped (not needed)", "Two or more workers changed the same places, and you join them. Your folder holds everyone's work already put together, but for these files:", "What each was asked to do:", "Writer", "{0}\n{1}~4", "{0}: git can't join it (a deleted or a binary file). {1}"]
   ],
   "{0}: {1}~11": [
-   ["*", "This project's git reaches outside its folder"],
-   ["*", "for Claude Code {0}", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~2", "{0} and {1}~3"]
+   ["*", "Subagent"],
+   []
   ],
   "{0}: {1}~12": [
-   [],
-   ["!", "*", "@{0} (branch {1}): {2}", "Coordinator", "Explorer", "Joining what met in one place", "Lead", "Project Orchestrator", "Skipped (not needed)", "Two or more workers changed the same places, and you join them. Your folder holds everyone's work already put together, but for these files:", "What each was asked to do:", "Writer", "a task", "{0}\n{1}~3", "{0}: git can't join it (a deleted or a binary file). {1}"]
+   ["*", "Subagent"],
+   ["*", "Edit {0}", "Fetch {0}", "Reach {0}, outside the project", "Read {0}", "Run {0}", "Search the web for {0}", "Search {0}", "{0}: {1}~13"]
   ],
   "{0}: {1}~13": [
-   ["*", "Subagent"],
-   ["!", "*", "@{0} (branch {1}): {2}", "Coordinator", "Explorer", "Joining what met in one place", "Lead", "Project Orchestrator", "Skipped (not needed)", "Two or more workers changed the same places, and you join them. Your folder holds everyone's work already put together, but for these files:", "What each was asked to do:", "Writer", "a task", "{0}\n{1}~3", "{0}: git can't join it (a deleted or a binary file). {1}"]
+   [],
+   []
   ],
   "{0}: {1}~14": [
    [],
@@ -5437,8 +5527,8 @@
    ["!", "*", "Its turn failed: {0}", "[hidden: Vault couldn't check this text]", "{0}{1}~4"]
   ],
   "{0}: {1}~17": [
-   ["!", "*", "Add to the plan: {0}", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Edit {0}", "Edit {0}~2", "Edit {0}~3", "Fetch {0}", "Find {0}", "Finish step {0}", "Grant Codex more access", "Let Codex reach {0}", "Message {0}{1}", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Reach {0}, outside the project", "Read the plan", "Read {0}", "Read {0}~2", "Remember this about you? “{0}”", "Run a command", "Run a workflow", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}~2", "Search {0}", "Start step {0}", "The plan", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "This turn couldn't be saved: {0}", "Type {0} in the open terminal", "Update step {0}", "Update the plan", "Update {0}", "Use a tool", "Use {0}", "Write {0}", "Write {0}~2", "[hidden: Vault couldn't check this text]", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}. {1} Below Full access Liner Code leaves them out until you trust this project. Its AGENTS.md is still read.", "{0}: {1}.{2} Below Full access Liner Code leaves them out until you trust this project.{3}", "{0}: {1}~10", "{0}: {1}~5", "{0}: {1}~9", "{0}{1}~5", "{0}~{1}~4"],
-   ["!", "*", "Add to the plan: {0}", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Edit {0}", "Edit {0}~2", "Edit {0}~3", "Fetch {0}", "Find {0}", "Finish step {0}", "Grant Codex more access", "Let Codex reach {0}", "Message {0}{1}", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Reach {0}, outside the project", "Read the plan", "Read {0}", "Read {0}~2", "Remember this about you? “{0}”", "Run a command", "Run a workflow", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}~2", "Search {0}", "Start step {0}", "The plan", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "This turn couldn't be saved: {0}", "Type {0} in the open terminal", "Update step {0}", "Update the plan", "Update {0}", "Use a tool", "Use {0}", "Write {0}", "Write {0}~2", "[hidden: Vault couldn't check this text]", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}. {1} Below Full access Liner Code leaves them out until you trust this project. Its AGENTS.md is still read.", "{0}: {1}.{2} Below Full access Liner Code leaves them out until you trust this project.{3}", "{0}: {1}~10", "{0}: {1}~17", "{0}: {1}~5", "{0}: {1}~9", "{0}{1}~5", "{0}~{1}~4"]
+   ["!", "*", "Add to the plan: {0}", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Edit {0}", "Edit {0}~2", "Edit {0}~3", "Fetch {0}", "Find {0}", "Finish step {0}", "Grant Codex more access", "Let Codex reach {0}", "Message {0}{1}", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Reach {0}, outside the project", "Read the plan", "Read {0}", "Read {0}~2", "Remember this about you? “{0}”", "Run a command", "Run a workflow", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}~2", "Search {0}", "Start step {0}", "The plan", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "This turn couldn't be saved: {0}", "Type {0} in the open terminal", "Update step {0}", "Update the plan", "Update {0}", "Use a tool", "Use {0}", "Write {0}", "Write {0}~2", "[hidden: Vault couldn't check this text]", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}. {1} Below Full access Liner Code leaves them out until you trust this project. Its AGENTS.md is still read.", "{0}: {1}", "{0}: {1}.{2} Below Full access Liner Code leaves them out until you trust this project.{3}", "{0}: {1}~12", "{0}: {1}~13", "{0}{1}~5", "{0}~{1}~4"],
+   ["!", "*", "Add to the plan: {0}", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Edit {0}", "Edit {0}~2", "Edit {0}~3", "Fetch {0}", "Find {0}", "Finish step {0}", "Grant Codex more access", "Let Codex reach {0}", "Message {0}{1}", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "Reach {0}, outside the project", "Read the plan", "Read {0}", "Read {0}~2", "Remember this about you? “{0}”", "Run a command", "Run a workflow", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}~2", "Search {0}", "Start step {0}", "The plan", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "This turn couldn't be saved: {0}", "Type {0} in the open terminal", "Update step {0}", "Update the plan", "Update {0}", "Use a tool", "Use {0}", "Write {0}", "Write {0}~2", "[hidden: Vault couldn't check this text]", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}. {1} Below Full access Liner Code leaves them out until you trust this project. Its AGENTS.md is still read.", "{0}: {1}", "{0}: {1}.{2} Below Full access Liner Code leaves them out until you trust this project.{3}", "{0}: {1}~12", "{0}: {1}~13", "{0}: {1}~17", "{0}{1}~5", "{0}~{1}~4"]
   ],
   "{0}: {1}~18": [
    ["*", "“{0} {1}”", "“{0};{1}”", "“{0}{1}”~2"],
@@ -5449,36 +5539,36 @@
    ["!", "*", "the model failed"]
   ],
   "{0}: {1}~2": [
-   ["*", "Coordinator", "Explorer", "Lead", "Project Orchestrator", "Writer"],
-   ["!", "*", "@{0} (branch {1}): {2}", "Coordinator", "Explorer", "Joining what met in one place", "Lead", "Project Orchestrator", "Skipped (not needed)", "Two or more workers changed the same places, and you join them. Your folder holds everyone's work already put together, but for these files:", "What each was asked to do:", "Writer", "{0}\n{1}~3", "{0}: git can't join it (a deleted or a binary file). {1}"]
+   ["*", "Subagent"],
+   ["*", "a task"]
   ],
   "{0}: {1}~3": [
-   ["*", "Subagent"],
-   ["*", "a task"]
+   [],
+   ["!", "*", "@{0} (branch {1}): {2}", "Coordinator", "Explorer", "Joining what met in one place", "Lead", "Project Orchestrator", "Skipped (not needed)", "Two or more workers changed the same places, and you join them. Your folder holds everyone's work already put together, but for these files:", "What each was asked to do:", "Writer", "a task", "{0}\n{1}~3", "{0}: git can't join it (a deleted or a binary file). {1}"]
   ],
   "{0}: {1}~4": [
-   [],
-   ["!", "*", "@{0} (branch {1}): {2}~2", "Coordinator", "Explorer", "Joining what met in one place", "Lead", "Project Orchestrator", "Skipped (not needed)", "Two or more workers changed the same places, and you join them. Your folder holds everyone's work already put together, but for these files:", "What each was asked to do:", "Writer", "a task", "{0}\n{1}~4", "{0}: git can't join it (a deleted or a binary file). {1}"]
+   ["*", "Subagent"],
+   ["!", "*", "@{0} (branch {1}): {2}", "Coordinator", "Explorer", "Joining what met in one place", "Lead", "Project Orchestrator", "Skipped (not needed)", "Two or more workers changed the same places, and you join them. Your folder holds everyone's work already put together, but for these files:", "What each was asked to do:", "Writer", "a task", "{0}\n{1}~3", "{0}: git can't join it (a deleted or a binary file). {1}"]
   ],
   "{0}: {1}~5": [
-   ["*", "Subagent", "Test runner"],
-   ["*", "a task"]
+   ["*", "This project's git reaches outside its folder"],
+   ["*", "for Claude Code {0}", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4", "{0} and {1}~5"]
   ],
   "{0}: {1}~6": [
-   ["*", "Subagent"],
-   ["!", "*", "@{0} (branch {1}): {2}~2", "Coordinator", "Explorer", "Joining what met in one place", "Lead", "Project Orchestrator", "Skipped (not needed)", "Two or more workers changed the same places, and you join them. Your folder holds everyone's work already put together, but for these files:", "What each was asked to do:", "Writer", "a task", "{0}\n{1}~4", "{0}: git can't join it (a deleted or a binary file). {1}"]
+   ["Swarm Coordinator", "Teamwork Coordinator"],
+   []
   ],
   "{0}: {1}~7": [
    ["*", "Coordinator", "Explorer", "Lead", "Project Orchestrator", "Writer"],
-   ["!", "*", "@{0} (branch {1}): {2}~2", "Coordinator", "Explorer", "Joining what met in one place", "Lead", "Project Orchestrator", "Skipped (not needed)", "Two or more workers changed the same places, and you join them. Your folder holds everyone's work already put together, but for these files:", "What each was asked to do:", "Writer", "{0}\n{1}~4", "{0}: git can't join it (a deleted or a binary file). {1}"]
+   ["!", "*", "@{0} (branch {1}): {2}", "Coordinator", "Explorer", "Joining what met in one place", "Lead", "Project Orchestrator", "Skipped (not needed)", "Two or more workers changed the same places, and you join them. Your folder holds everyone's work already put together, but for these files:", "What each was asked to do:", "Writer", "{0}\n{1}~3", "{0}: git can't join it (a deleted or a binary file). {1}"]
   ],
   "{0}: {1}~8": [
-   ["*", "Subagent"],
-   []
+   [],
+   ["!", "*", "@{0} (branch {1}): {2}~2", "Coordinator", "Explorer", "Joining what met in one place", "Lead", "Project Orchestrator", "Skipped (not needed)", "Two or more workers changed the same places, and you join them. Your folder holds everyone's work already put together, but for these files:", "What each was asked to do:", "Writer", "a task", "{0}\n{1}~4", "{0}: git can't join it (a deleted or a binary file). {1}"]
   ],
   "{0}: {1}~9": [
    ["*", "Subagent"],
-   ["*", "Edit {0}", "Fetch {0}", "Reach {0}, outside the project", "Read {0}", "Run {0}", "Search the web for {0}", "Search {0}", "{0}: {1}~10"]
+   ["!", "*", "@{0} (branch {1}): {2}~2", "Coordinator", "Explorer", "Joining what met in one place", "Lead", "Project Orchestrator", "Skipped (not needed)", "Two or more workers changed the same places, and you join them. Your folder holds everyone's work already put together, but for these files:", "What each was asked to do:", "Writer", "a task", "{0}\n{1}~4", "{0}: git can't join it (a deleted or a binary file). {1}"]
   ],
   "{0}; it didn't say whether it's signed in": [
    ["*", "From the ACP registry{0}", "Runs {0}", "Talks over the Agent Client Protocol"]
@@ -5492,20 +5582,20 @@
    ["ask a model you pick, billed to its account", "keep its own storage, up to {0}", "keep more in its storage: up to {0}, not {1}", "put text in the message box", "reach {0} instead of {1}", "reach {0} over the internet", "read every session's titles and changes", "read the project's files", "read the session it's beside", "{0}; {1}~2"]
   ],
   "{0};{1}": [
-   ["*", "{0}{1}~20"],
-   ["*", "{0};{1}", "{0}{1}~20"]
+   ["*", "{0}{1}~23"],
+   ["*", "{0};{1}", "{0}{1}~23"]
   ],
   "{0};{1}~2": [
-   ["*", "{0};{1}", "{0}{1}~20", "{0}{1}~22"],
-   ["*", "{0};{1}", "{0}{1}~20", "{0}{1}~22"]
+   ["*", "{0};{1}", "{0}{1}~23", "{0}{1}~25"],
+   ["*", "{0};{1}", "{0}{1}~23", "{0}{1}~25"]
   ],
   "{0};{1}~3": [
-   ["*", "{0};{1}", "{0}{1}~22", "{0}{1}~24"],
-   ["*", "{0};{1}", "{0}{1}~22", "{0}{1}~24"]
+   ["*", "{0};{1}", "{0}{1}~25", "{0}{1}~27"],
+   ["*", "{0};{1}", "{0}{1}~25", "{0}{1}~27"]
   ],
   "{0};{1}~4": [
-   ["*", "{0};{1}~2", "{0}{1}~23", "{0}{1}~24"],
-   ["*", "{0};{1}~2", "{0}{1}~23", "{0}{1}~24"]
+   ["*", "{0};{1}~2", "{0}{1}~26", "{0}{1}~27"],
+   ["*", "{0};{1}~2", "{0}{1}~26", "{0}{1}~27"]
   ],
   "{0}h {1}m": [
    ["#"],
@@ -5551,102 +5641,114 @@
    ["", "{0} stayed on {1}{2}."]
   ],
   "{0}{1}~10": [
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~5", "{0}\n{1}~6", "{0}\n{1}~8"],
+   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~5", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~11"],
    ["*", "[hidden: Vault couldn't check this text]"]
   ],
   "{0}{1}~11": [
-   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~5", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~4", "{0}{1}~9"],
-   ["*", "[hidden: Vault couldn't check this text]"]
+   ["", "[The board filled up: {0} {1:post|posts} you had not read, between #{2} and #{3}, are gone. Ask whoever's report you miss for it again.]"],
+   []
   ],
   "{0}{1}~12": [
-   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~6", "{0}\n{1}~7", "{0}\n{1}~9", "{0}{1}~11", "{0}{1}~4"],
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~5", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~11", "{0}{1}~4", "{0}{1}~9"],
    ["*", "[hidden: Vault couldn't check this text]"]
   ],
   "{0}{1}~13": [
-   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~6", "{0}\n{1}~7", "{0}\n{1}~9", "{0}{1}~201", "{0}{1}~4", "{0}{1}~9"],
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~6", "{0}\n{1}~7", "{0}\n{1}~9", "{0}{1}~11", "{0}{1}~12", "{0}{1}~4"],
    ["*", "[hidden: Vault couldn't check this text]"]
   ],
   "{0}{1}~14": [
-   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~6", "{0}\n{1}~7", "{0}\n{1}~9", "{0}{1}~10", "{0}{1}~4", "{0}{1}~9"],
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~6", "{0}\n{1}~7", "{0}\n{1}~9", "{0}{1}~11", "{0}{1}~266", "{0}{1}~4", "{0}{1}~9"],
    ["*", "[hidden: Vault couldn't check this text]"]
   ],
   "{0}{1}~15": [
-   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~10", "{0}\n{1}~13", "{0}{1}~13", "{0}{1}~14", "{0}{1}~4"],
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~6", "{0}\n{1}~7", "{0}\n{1}~9", "{0}{1}~10", "{0}{1}~11", "{0}{1}~4", "{0}{1}~9"],
    ["*", "[hidden: Vault couldn't check this text]"]
   ],
   "{0}{1}~16": [
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~10", "{0}\n{1}~13", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15", "{0}{1}~4"],
+   ["*", "[hidden: Vault couldn't check this text]"]
+  ],
+  "{0}{1}~17": [
    ["", "Left out: {0}."],
    []
   ],
-  "{0}{1}~17": [
+  "{0}{1}~18": [
    ["", "Left out: {0}.~2"],
    []
   ],
-  "{0}{1}~18": [
-   ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})"],
-   ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})", "{0}{1}~18"]
-  ],
   "{0}{1}~19": [
-   ["*", "{0};{1}", "{0}{1}~20", "{0}{1}~22"],
-   ["*", "{0};{1}", "{0}{1}~20", "{0}{1}~22"]
+   [],
+   ["*", "{0}~{1}"]
   ],
   "{0}{1}~2": [
    [],
    ["!", "*", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0}{1}~3"]
   ],
   "{0}{1}~20": [
-   ["*", "{0}{1}~21"],
-   ["*", "{0}{1}~21"]
+   [],
+   ["*", "[hidden: Vault couldn't check this text]", "it took longer than {0}", "it was stopped", "{0}{1}~19", "{0}~{1}"]
   ],
   "{0}{1}~21": [
-   ["*", "{0}{1}~22"],
-   ["*", "{0}{1}~22"]
+   ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})"],
+   ["*", "{0:a setting|settings} Liner Code doesn't know ({1}{2})", "{0}{1}~21"]
   ],
   "{0}{1}~22": [
-   [],
-   ["*", "{0}{1}~22"]
+   ["*", "{0};{1}", "{0}{1}~23", "{0}{1}~25"],
+   ["*", "{0};{1}", "{0}{1}~23", "{0}{1}~25"]
   ],
   "{0}{1}~23": [
-   ["*", "{0};{1}", "{0}{1}~19", "{0}{1}~22"],
-   ["*", "{0};{1}", "{0}{1}~19", "{0}{1}~22"]
+   ["*", "{0}{1}~24"],
+   ["*", "{0}{1}~24"]
   ],
   "{0}{1}~24": [
-   ["*", "{0};{1}", "{0}{1}~21", "{0}{1}~22"],
-   ["*", "{0};{1}", "{0}{1}~21", "{0}{1}~22"]
+   ["*", "{0}{1}~25"],
+   ["*", "{0}{1}~25"]
   ],
   "{0}{1}~25": [
-   ["*", "{0};{1}~3", "{0}{1}~23", "{0}{1}~26"],
-   ["*", "{0};{1}~3", "{0}{1}~23", "{0}{1}~26"]
+   [],
+   ["*", "{0}{1}~25"]
   ],
   "{0}{1}~26": [
-   ["*", "{0};{1}~3", "{0}{1}~23", "{0}{1}~27"],
-   ["*", "{0};{1}~3", "{0}{1}~23", "{0}{1}~27"]
+   ["*", "{0};{1}", "{0}{1}~22", "{0}{1}~25"],
+   ["*", "{0};{1}", "{0}{1}~22", "{0}{1}~25"]
   ],
   "{0}{1}~27": [
-   ["*", "{0};{1}~2", "{0}{1}~23", "{0}{1}~24"],
-   ["*", "{0};{1}~2", "{0}{1}~23", "{0}{1}~24"]
+   ["*", "{0};{1}", "{0}{1}~24", "{0}{1}~25"],
+   ["*", "{0};{1}", "{0}{1}~24", "{0}{1}~25"]
   ],
   "{0}{1}~28": [
-   ["*", "{0};{1}~2", "{0}{1}~19", "{0}{1}~23"],
-   ["*", "{0};{1}~2", "{0}{1}~19", "{0}{1}~23"]
+   ["*", "{0};{1}~3", "{0}{1}~26", "{0}{1}~29"],
+   ["*", "{0};{1}~3", "{0}{1}~26", "{0}{1}~29"]
   ],
   "{0}{1}~29": [
-   ["Signs in from {0}", "The same sign-in", "With {0}"],
-   ["", ", runs {0}"]
+   ["*", "{0};{1}~3", "{0}{1}~26", "{0}{1}~30"],
+   ["*", "{0};{1}~3", "{0}{1}~26", "{0}{1}~30"]
   ],
   "{0}{1}~3": [
    [],
    ["!", "*", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped"]
   ],
   "{0}{1}~30": [
+   ["*", "{0};{1}~2", "{0}{1}~26", "{0}{1}~27"],
+   ["*", "{0};{1}~2", "{0}{1}~26", "{0}{1}~27"]
+  ],
+  "{0}{1}~31": [
+   ["*", "{0};{1}~2", "{0}{1}~22", "{0}{1}~26"],
+   ["*", "{0};{1}~2", "{0}{1}~22", "{0}{1}~26"]
+  ],
+  "{0}{1}~32": [
+   ["Signs in from {0}", "The same sign-in", "With {0}"],
+   ["", ", runs {0}"]
+  ],
+  "{0}{1}~33": [
    [],
    ["", "&& PATH=\"$PATH:$HOME/{0}\" {1}"]
   ],
-  "{0}{1}~31": [
+  "{0}{1}~34": [
    ["*", "{0}{1}~4"],
    []
   ],
-  "{0}{1}~32": [
+  "{0}{1}~35": [
    ["!", "*"],
    ["", "Made before that: {0}."]
   ],
@@ -5663,22 +5765,22 @@
    ["", ", and {0} more"]
   ],
   "{0}{1}~7": [
-   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~10", "{0}\n{1}~11", "{0}{1}~12", "{0}{1}~4", "{0}{1}~8"],
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~10", "{0}\n{1}~11", "{0}{1}~11", "{0}{1}~13", "{0}{1}~4", "{0}{1}~8"],
    ["*", "[hidden: Vault couldn't check this text]"]
   ],
   "{0}{1}~8": [
-   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~6", "{0}\n{1}~7", "{0}\n{1}~9", "{0}{1}~11", "{0}{1}~4", "{0}{1}~9"],
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~6", "{0}\n{1}~7", "{0}\n{1}~9", "{0}{1}~11", "{0}{1}~12", "{0}{1}~4", "{0}{1}~9"],
    ["*", "[hidden: Vault couldn't check this text]"]
   ],
   "{0}{1}~9": [
-   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~5", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~4"],
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~5", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~11", "{0}{1}~4"],
    ["*", "[hidden: Vault couldn't check this text]"]
   ],
   "{0}~2": [
-   ["*", "From {0}, {1} {2:stay|stays} {3}.", "{0} wrote {1} after its work was looked at, so that isn't in: it stays in its worktree, {2}.", "{0} {1}~11"]
+   ["*", "From {0}, {1} {2:stay|stays} {3}.", "{0} wrote {1} after its work was looked at, so that isn't in: it stays in its worktree, {2}.", "{0} {1}~12"]
   ],
   "{0}~3": [
-   ["!", "*", "@{0}'s work came in unchecked: {1} didn't say whether it passed.", "The check of @{0}'s work didn't pass{1}.", "{0} {1}~12"]
+   ["!", "*", "@{0} found a problem and didn't say in whose work{1}.", "@{0}'s work came in unchecked: {1} didn't say whether it passed.", "The check of @{0}'s work didn't pass{1}.", "{0} {1}~13"]
   ],
   "{0}~4": [
    ["Nothing of the team's work was put in your folder.{0}", "The team's work isn't in your folder yet. {0}", "The work of {0} is in the session's folder now, not committed ({1} {2:file|files}).{3}{4}{5}"]
@@ -5687,12 +5789,15 @@
    ["The work isn't in the session's folder yet. {0} Tell the person.", "The work isn't in the session's folder. {0} Tell the person.", "{0} Say in your answer what was combined and what was left out and why. It isn't committed: the person does that."]
   ],
   "{0}~6": [
-   ["!", "*", "@{0}'s work came in unchecked: {1} didn't say whether it passed.", "The check of @{0}'s work didn't pass{1}.~2", "{0} {1}~13"]
+   ["@{0}'s {1} doesn't lift {2}: that work hasn't changed since. Have it fixed and checked again, or leave it out.", "@{0}'s {1} doesn't say whose work it is about, and its brief doesn't either, so it counts for nobody. Have it say [pass] or [fail] for each writer by name before you bring anything in."]
   ],
   "{0}~7": [
-   []
+   ["!", "*", "@{0} found a problem and didn't say in whose work{1}.", "@{0}'s work came in unchecked: {1} didn't say whether it passed.", "The check of @{0}'s work didn't pass{1}.~2", "{0} {1}~14"]
   ],
   "{0}~8": [
+   []
+  ],
+  "{0}~9": [
    ["!", "*"]
   ],
   "{0}~{1}": [
@@ -5700,44 +5805,52 @@
    ["*", "{0}~{1}~2"]
   ],
   "{0}~{1}~10": [
-   ["*", "{0}\n{1}~14", "{0}{1}~31", "{0}~{1}~11"],
-   ["*", "{0}\n{1}~14", "{0}{1}~31", "{0}~{1}~11"]
+   ["*", "{0}{1}~34", "{0}~{1}~11"],
+   ["*", "{0}{1}~34", "{0}~{1}~11"]
   ],
   "{0}~{1}~11": [
-   ["*", "{0}\n{1}~14", "{0}{1}~31", "{0}~{1}~12"],
-   ["*", "{0}\n{1}~14", "{0}{1}~31", "{0}~{1}~12"]
+   ["*", "{0}{1}~34"],
+   ["*", "{0}{1}~34", "{0}~{1}~11"]
   ],
   "{0}~{1}~12": [
-   ["*", "{0}\n{1}~14", "{0}{1}~31"],
-   ["*", "{0}\n{1}~14", "{0}{1}~31", "{0}~{1}~12"]
+   ["*", "{0}\n{1}~14", "{0}{1}~34", "{0}~{1}~13"],
+   ["*", "{0}\n{1}~14", "{0}{1}~34", "{0}~{1}~13"]
   ],
   "{0}~{1}~13": [
-   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}~{1}~14"],
-   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}~{1}~14"]
+   ["*", "{0}\n{1}~14", "{0}{1}~34", "{0}~{1}~14"],
+   ["*", "{0}\n{1}~14", "{0}{1}~34", "{0}~{1}~14"]
   ],
   "{0}~{1}~14": [
-   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}~{1}~15"],
-   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}~{1}~15"]
+   ["*", "{0}\n{1}~14", "{0}{1}~34"],
+   ["*", "{0}\n{1}~14", "{0}{1}~34", "{0}~{1}~14"]
   ],
   "{0}~{1}~15": [
-   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}"],
-   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}~{1}~15"]
+   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}~{1}~16"],
+   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}~{1}~16"]
   ],
   "{0}~{1}~16": [
-   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}\n{1}~14", "{0}{1}~31", "{0}~{1}~17"],
-   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}\n{1}~14", "{0}{1}~31", "{0}~{1}~17"]
+   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}~{1}~17"],
+   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}~{1}~17"]
   ],
   "{0}~{1}~17": [
-   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}\n{1}~14", "{0}{1}~31", "{0}~{1}~12"],
-   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}\n{1}~14", "{0}{1}~31", "{0}~{1}~12"]
+   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}"],
+   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}~{1}~17"]
   ],
   "{0}~{1}~18": [
-   ["*", "{0}\n{1}~14", "{0}{1}~31", "{0}~{1}~11"],
-   ["*", "{0}\n{1}~14", "{0}{1}~31", "{0}~{1}~11"]
+   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}\n{1}~14", "{0}{1}~34", "{0}~{1}~19"],
+   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}\n{1}~14", "{0}{1}~34", "{0}~{1}~19"]
+  ],
+  "{0}~{1}~19": [
+   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}\n{1}~14", "{0}{1}~34", "{0}~{1}~14"],
+   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}\n{1}~14", "{0}{1}~34", "{0}~{1}~14"]
   ],
   "{0}~{1}~2": [
    ["*", "{0}~{1}~3"],
    ["*", "{0}~{1}~3"]
+  ],
+  "{0}~{1}~20": [
+   ["*", "{0}\n{1}~14", "{0}{1}~34", "{0}~{1}~13"],
+   ["*", "{0}\n{1}~14", "{0}{1}~34", "{0}~{1}~13"]
   ],
   "{0}~{1}~3": [
    [],
@@ -5756,16 +5869,16 @@
    ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "Nothing came from the agent for {0}, so Liner stopped this turn.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This run has worked {0}, past its --stop-after, so Liner stopped it.", "This session didn't start here: {0}", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "This turn couldn't be saved: {0}", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0}~{1}~6"]
   ],
   "{0}~{1}~7": [
-   ["*", "{0}{1}~31", "{0}~{1}~8"],
-   ["*", "{0}{1}~31", "{0}~{1}~8"]
+   ["*", "[hidden: Vault couldn't check this text]", "it took longer than {0}", "it was stopped", "{0}{1}~19", "{0}~{1}~3"],
+   ["*", "[hidden: Vault couldn't check this text]", "it took longer than {0}", "it was stopped", "{0}{1}~19", "{0}~{1}~3"]
   ],
   "{0}~{1}~8": [
-   ["*", "{0}{1}~31", "{0}~{1}~9"],
-   ["*", "{0}{1}~31", "{0}~{1}~9"]
+   ["*", "[hidden: Vault couldn't check this text]", "it took longer than {0}", "it was stopped", "{0}{1}~19", "{0}~{1}~2"],
+   ["*", "[hidden: Vault couldn't check this text]", "it took longer than {0}", "it was stopped", "{0}{1}~19", "{0}~{1}~2"]
   ],
   "{0}~{1}~9": [
-   ["*", "{0}{1}~31"],
-   ["*", "{0}{1}~31", "{0}~{1}~9"]
+   ["*", "{0}{1}~34", "{0}~{1}~10"],
+   ["*", "{0}{1}~34", "{0}~{1}~10"]
   ],
   "{0}…{1}": [
    ["!", "*", "{0} didn't answer at {1}.", "{0} took too long to answer."],
@@ -5792,60 +5905,61 @@
    ["*", "{0}/{1}"]
   ],
   "“{0} {1}”": [
-   ["*", "{0};{1}~4", "{0}{1}~25", "{0}{1}~28"],
-   ["*", "{0} {1}~34", "{0};{1}~4", "{0}{1}~25", "{0}{1}~28"]
+   ["*", "{0};{1}~4", "{0}{1}~28", "{0}{1}~31"],
+   ["*", "{0} {1}~34", "{0};{1}~4", "{0}{1}~28", "{0}{1}~31"]
   ],
   "“{0};{1}”": [
-   ["*", "{0};{1}~2", "{0}{1}~23", "{0}{1}~24"],
-   ["*", "{0};{1}~2", "{0}{1}~23", "{0}{1}~24"]
+   ["*", "{0};{1}~2", "{0}{1}~26", "{0}{1}~27"],
+   ["*", "{0};{1}~2", "{0}{1}~26", "{0}{1}~27"]
   ],
   "“{0}{1}”": [
-   ["*", "{0};{1}~2", "{0}{1}~19", "{0}{1}~23"],
-   ["*", "{0};{1}~2", "{0}{1}~19", "{0}{1}~23"]
+   ["*", "{0};{1}~2", "{0}{1}~22", "{0}{1}~26"],
+   ["*", "{0};{1}~2", "{0}{1}~22", "{0}{1}~26"]
   ],
   "“{0}{1}”~2": [
-   ["*", "{0};{1}~2", "{0}{1}~19", "{0}{1}~23"],
-   ["*", "{0};{1}~2", "{0}{1}~19", "{0}{1}~23"]
+   ["*", "{0};{1}~2", "{0}{1}~22", "{0}{1}~26"],
+   ["*", "{0};{1}~2", "{0}{1}~22", "{0}{1}~26"]
   ]
  },
  "near": {
-  "*": ["({0}) @engine/src/swarm.ts", "- {0} @engine/src/addons.ts", "- {0}~2 @engine/src/addons.ts", "- {0}~3 @engine/src/addons.ts", "@{0} {1} @engine/src/swarm.ts", "{0} ({1})~2 @engine/src/providers/opencode-server.ts", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1} @contracts/src/model-names.ts", "{0} {1}? @contracts/src/doing.ts", "{0} {1}{2} @engine/src/apps-composio/words.ts", "{0} {1}~10 @engine/src/security-scan.ts", "{0} {1}~15 @contracts/src/doing.ts", "{0} {1}~18 @contracts/src/doing.ts", "{0} {1}~19 @engine/src/bot-asks.ts", "{0} {1}~19 @engine/src/bot-groups.ts", "{0} {1}~20 @engine/src/bot-kit-words.ts", "{0} {1}~23 @engine/src/api.ts", "{0} {1}~28 @engine/src/bot-watch.ts", "{0} {1}~3 @contracts/src/model-names.ts", "{0} {1}~30 @engine/src/bot-asks.ts", "{0} {1}~31 @engine/src/bot-asks.ts", "{0} {1}~32 @engine/src/providers/acp.ts", "{0} {1}~33 @engine/src/providers/acp.ts", "{0} {1}~35 @engine/src/imports.ts", "{0} {1}~35 @engine/src/offers.ts", "{0} {1}~36 @engine/src/trip-copy.ts", "{0} {1}~38 @engine/src/providers/acp.ts", "{0} {1}~39 @engine/src/canvas.ts", "{0} {1}~5 @engine/src/imports.ts", "{0} {1}~6 @engine/src/bot-wakes.ts", "{0} · {1} @engine/src/security-targets.ts", "{0} · {1}~2 @engine/src/addons.ts", "{0}, {1}{2} @engine/src/agent-tools.ts", "{0}: {1} @engine/src/swarm.ts", "{0}: {1}. @engine/src/runtime.ts", "{0}: {1}~10 @engine/src/providers/opencode-server.ts", "{0}: {1}~12 @engine/src/providers/opencode-server.ts", "{0}: {1}~13 @engine/src/providers/codex-server.ts", "{0}: {1}~14 @engine/src/bot-wakes.ts", "{0}: {1}~15 @engine/src/bot-wakes.ts", "{0}: {1}~16 @engine/src/bot-wakes.ts", "{0}: {1}~17 @engine/src/trips.ts", "{0}: {1}~18 @engine/src/buildlinks.ts", "{0}: {1}~19 @engine/src/providers/plain.ts", "{0}: {1}~2 @engine/src/swarm.ts", "{0}: {1}~3 @engine/src/providers/acp.ts", "{0}: {1}~3 @engine/src/providers/codex-server.ts", "{0}: {1}~3 @engine/src/providers/opencode-server.ts", "{0}: {1}~4 @engine/src/providers/opencode-server.ts", "{0}: {1}~5 @engine/src/providers/claude.ts", "{0}: {1}~6 @engine/src/providers/codex-server.ts", "{0}: {1}~7 @engine/src/swarm.ts", "{0}: {1}~8 @engine/src/imports.ts", "{0}: {1}~9 @engine/src/providers/opencode-server.ts", "{0}{1} @engine/src/security-targets.ts", "{0}{1} · {2} @engine/src/security-targets.ts", "{0}{1}.{2} @engine/src/trips.ts", "{0}{1}~10 @engine/src/store.ts", "{0}{1}~12 @engine/src/store.ts", "{0}{1}~13 @engine/src/store.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~2 @engine/src/vault-hide.ts", "{0}{1}~29 @engine/src/providers/added.ts", "{0}{1}~31 @engine/src/providers/codex-server.ts", "{0}{1}~31 @engine/src/providers/codex.ts", "{0}{1}~32 @engine/src/bot-kit.ts", "{0}{1}~4 @engine/src/vault-hide.ts", "{0}{1}~5 @engine/src/vault-hide.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts", "{0}~8 @engine/src/doctor.ts", "{0}~{1} @engine/src/providers/types.ts", "{0}~{1}~10 @engine/src/providers/types.ts", "{0}~{1}~13 @engine/src/providers/types.ts", "{0}~{1}~16 @engine/src/providers/types.ts", "{0}~{1}~18 @engine/src/providers/types.ts", "{0}~{1}~4 @engine/src/providers/types.ts", "{0}…{1} @engine/src/pictures.ts"],
+  "*": ["({0}) @engine/src/swarm.ts", "- {0} @engine/src/addons.ts", "- {0}~2 @engine/src/addons.ts", "- {0}~3 @engine/src/addons.ts", "@{0} {1} @engine/src/swarm.ts", "{0} ({1})~2 @engine/src/providers/opencode-server.ts", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1} @contracts/src/model-names.ts", "{0} {1}? @contracts/src/doing.ts", "{0} {1}{2} @engine/src/apps-composio/words.ts", "{0} {1}~11 @engine/src/security-scan.ts", "{0} {1}~16 @contracts/src/doing.ts", "{0} {1}~19 @contracts/src/doing.ts", "{0} {1}~20 @engine/src/bot-asks.ts", "{0} {1}~20 @engine/src/bot-groups.ts", "{0} {1}~21 @engine/src/bot-kit-words.ts", "{0} {1}~24 @engine/src/api.ts", "{0} {1}~29 @engine/src/bot-watch.ts", "{0} {1}~3 @contracts/src/model-names.ts", "{0} {1}~31 @engine/src/bot-asks.ts", "{0} {1}~32 @engine/src/bot-asks.ts", "{0} {1}~33 @engine/src/providers/acp.ts", "{0} {1}~35 @engine/src/imports.ts", "{0} {1}~35 @engine/src/offers.ts", "{0} {1}~36 @engine/src/trip-copy.ts", "{0} {1}~38 @engine/src/providers/acp.ts", "{0} {1}~39 @engine/src/canvas.ts", "{0} {1}~4 @engine/src/providers/acp.ts", "{0} {1}~6 @engine/src/imports.ts", "{0} {1}~7 @engine/src/bot-wakes.ts", "{0} · {1} @engine/src/security-targets.ts", "{0} · {1}~2 @engine/src/addons.ts", "{0}, {1}{2} @engine/src/agent-tools.ts", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1}. @engine/src/runtime.ts", "{0}: {1}~10 @engine/src/swarm.ts", "{0}: {1}~11 @engine/src/imports.ts", "{0}: {1}~12 @engine/src/providers/opencode-server.ts", "{0}: {1}~13 @engine/src/providers/opencode-server.ts", "{0}: {1}~14 @engine/src/bot-wakes.ts", "{0}: {1}~15 @engine/src/bot-wakes.ts", "{0}: {1}~16 @engine/src/bot-wakes.ts", "{0}: {1}~17 @engine/src/trips.ts", "{0}: {1}~18 @engine/src/buildlinks.ts", "{0}: {1}~19 @engine/src/providers/plain.ts", "{0}: {1}~2 @engine/src/providers/acp.ts", "{0}: {1}~2 @engine/src/providers/codex-server.ts", "{0}: {1}~2 @engine/src/providers/opencode-server.ts", "{0}: {1}~3 @engine/src/providers/opencode-server.ts", "{0}: {1}~4 @engine/src/providers/codex-server.ts", "{0}: {1}~6 @engine/src/swarm.ts", "{0}: {1}~7 @engine/src/swarm.ts", "{0}: {1}~8 @engine/src/providers/opencode-server.ts", "{0}: {1}~9 @engine/src/providers/codex-server.ts", "{0}{1} @engine/src/security-targets.ts", "{0}{1} · {2} @engine/src/security-targets.ts", "{0}{1}.{2} @engine/src/trips.ts", "{0}{1}~10 @engine/src/store.ts", "{0}{1}~11 @engine/src/swarm.ts", "{0}{1}~13 @engine/src/store.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~16 @engine/src/store.ts", "{0}{1}~2 @engine/src/vault-hide.ts", "{0}{1}~32 @engine/src/providers/added.ts", "{0}{1}~34 @engine/src/providers/codex-server.ts", "{0}{1}~34 @engine/src/providers/codex.ts", "{0}{1}~35 @engine/src/bot-kit.ts", "{0}{1}~4 @engine/src/vault-hide.ts", "{0}{1}~5 @engine/src/vault-hide.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts", "{0}~9 @engine/src/doctor.ts", "{0}~{1} @engine/src/providers/types.ts", "{0}~{1}~12 @engine/src/providers/types.ts", "{0}~{1}~15 @engine/src/providers/types.ts", "{0}~{1}~18 @engine/src/providers/types.ts", "{0}~{1}~20 @engine/src/providers/types.ts", "{0}~{1}~4 @engine/src/providers/types.ts", "{0}…{1} @engine/src/pictures.ts"],
   "AddonInfo.reaches": ["reaches {0}", "{0} · {1}~2 @engine/src/addons.ts"],
-  "AgentRun.now": ["?", "Add to the plan: {0}", "Asked: {0} (nobody could answer)", "Coordinating", "Coordinating {0} active", "Could not start: {0}", "Edit {0}", "Edit {0}{1}", "Fetch {0}", "Find {0}", "Finish step {0}", "Message {0}{1}", "Read {0}", "Retrying (attempt {0})…", "Retrying…", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Start step {0}", "Starting", "Stopped", "Stopped: it tried to spawn another agent ({0})", "Subagent: {0}", "Update step {0}", "Waiting · hibernates in {0}s", "Working", "Write {0}", "subagent", "tool", "{0} {1}~33 @engine/src/providers/acp.ts", "{0}: {1}~12 @engine/src/providers/opencode-server.ts", "{0}: {1}~13 @engine/src/providers/codex-server.ts", "{0}: {1}~3 @engine/src/providers/acp.ts", "{0}: {1}~3 @engine/src/providers/codex-server.ts", "{0}: {1}~3 @engine/src/providers/opencode-server.ts", "{0}: {1}~5 @engine/src/providers/claude.ts"],
+  "AgentRun.now": ["?", "Add to the plan: {0}", "Asked: {0} (nobody could answer)", "Coordinating", "Coordinating {0} active", "Could not start: {0}", "Edit {0}", "Edit {0}{1}", "Fetch {0}", "Find {0}", "Finish step {0}", "Message {0}{1}", "Read {0}", "Retrying (attempt {0})…", "Retrying…", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Start step {0}", "Starting", "Stopped", "Stopped: it tried to spawn another agent ({0})", "Subagent: {0}", "Update step {0}", "Waiting · hibernates in {0}s", "Working", "Write {0}", "subagent", "tool", "{0} {1}~4 @engine/src/providers/acp.ts", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1}~2 @engine/src/providers/acp.ts", "{0}: {1}~2 @engine/src/providers/codex-server.ts", "{0}: {1}~2 @engine/src/providers/opencode-server.ts", "{0}: {1}~3 @engine/src/providers/opencode-server.ts", "{0}: {1}~4 @engine/src/providers/codex-server.ts"],
   "AppAskItem.why<\"appask\">": ["?", "{0} found {1} to fix."],
   "AppOfferItem.why<\"appoffer\">": ["?", "{0} found {1} to fix."],
   "AppUseItem.title<\"appuse\">": ["?", "{0} {1}{2} @engine/src/apps-composio/words.ts"],
-  "AwayView.rows.detail": ["(attached on the Mac: {0})", "?", "Added", "Answered", "Approved", "Asking", "Changed", "Closed", "Connect {0}?", "Connecting", "Declined", "Denied", "Done", "Expired", "Failed", "Gone", "Its turn failed: {0}", "Let it use {0}?", "Missed {0} run{1} {2}.", "Missed {0}.", "Remember this about you? “{0}”", "Running", "Skipped", "Skipped: {0} was at {1}%.", "Skipped: {0} was out.", "Skipped: {0} was reached.", "Stopped", "Unknown", "Waits for {0} to {1}.", "You didn't open its last {0} posts.", "{0} was at {1}%.", "{0} was out.", "{0} was reached.", "{0} with {1}?", "{0} {1}~35 @engine/src/imports.ts", "{0} {1}~35 @engine/src/offers.ts", "{0} {1}~36 @engine/src/trip-copy.ts", "{0}{1}~12 @engine/src/store.ts", "{0}{1}~13 @engine/src/store.ts", "{0}{1}~4 @engine/src/vault-hide.ts"],
-  "AwayView.rows.title": ["{0} failed", "{0} paused", "{0} {1}~6 @engine/src/bot-wakes.ts"],
+  "AwayView.rows.detail": ["(attached on the Mac: {0})", "?", "Added", "Answered", "Approved", "Asking", "Changed", "Closed", "Connect {0}?", "Connecting", "Declined", "Denied", "Done", "Expired", "Failed", "Gone", "Its turn failed: {0}", "Let it use {0}?", "Missed {0} run{1} {2}.", "Missed {0}.", "Remember this about you? “{0}”", "Running", "Skipped", "Skipped: {0} was at {1}%.", "Skipped: {0} was out.", "Skipped: {0} was reached.", "Stopped", "Unknown", "Waits for {0} to {1}.", "You didn't open its last {0} posts.", "{0} was at {1}%.", "{0} was out.", "{0} was reached.", "{0} with {1}?", "{0} {1}~35 @engine/src/imports.ts", "{0} {1}~35 @engine/src/offers.ts", "{0} {1}~36 @engine/src/trip-copy.ts", "{0}{1}~11 @engine/src/swarm.ts", "{0}{1}~13 @engine/src/store.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~4 @engine/src/vault-hide.ts"],
+  "AwayView.rows.title": ["{0} failed", "{0} paused", "{0} {1}~7 @engine/src/bot-wakes.ts"],
   "BackupChoice.label": ["V{0}", "{0} default", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1} @contracts/src/model-names.ts"],
   "BackupChoice.note": ["{0} · {1}, {2}% used"],
-  "BotAsk.why": ["{0} {1}~19 @engine/src/bot-asks.ts", "{0} {1}~19 @engine/src/bot-groups.ts", "{0} {1}~30 @engine/src/bot-asks.ts", "{0} {1}~31 @engine/src/bot-asks.ts"],
+  "BotAsk.why": ["{0} {1}~20 @engine/src/bot-asks.ts", "{0} {1}~20 @engine/src/bot-groups.ts", "{0} {1}~31 @engine/src/bot-asks.ts", "{0} {1}~32 @engine/src/bot-asks.ts"],
   "BotRoutine.stopped.why": ["{0}{1}~4 @engine/src/vault-hide.ts"],
-  "CheckTest.said": ["{0} {1}~28 @engine/src/bot-watch.ts", "{0}{1}~2 @engine/src/vault-hide.ts"],
+  "CheckTest.said": ["{0} {1}~29 @engine/src/bot-watch.ts", "{0}{1}~2 @engine/src/vault-hide.ts"],
   "CleanupItem.why": ["Kept: {0}", "{0} deleted {1}"],
   "ContextSource.name": ["{0} tools"],
   "DshFrame.notice": ["?", "It can't save to {0}: {1}.{2}"],
-  "EngineEvent.body": ["?", "Add to the plan: {0}", "All {0} pieces of its work have ended.", "Connect {0}?", "Edit {0}", "Fetch {0}", "Find {0}", "Finish step {0}", "Let Codex reach {0}", "Let it use {0}?", "Message {0}{1}", "No progress for {0}{1}", "Reach {0}, outside the project", "Read {0}", "Remember this about you? “{0}”", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Start step {0}", "The wait for {0}", "This session didn't start here: {0}", "This turn couldn't be saved: {0}", "Type {0} in the open terminal", "Update step {0}", "Update {0}", "Use {0}", "Write {0}", "{0} customers wait for you", "{0} stays: {1}. Its branch {2} stays too.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0} waits for you", "{0} with {1}?", "{0} {1}, with {2}.", "{0}. It resets {1}.", "{0}: ${1} spent", "{0}: nothing for {1} minutes.", "{0}: {1} still blocking after {2}", "{0}: {1} still blocking: the fix changed nothing", "{0}: {1}~10 @engine/src/providers/opencode-server.ts", "{0}: {1}~14 @engine/src/bot-wakes.ts", "{0}: {1}~15 @engine/src/bot-wakes.ts", "{0}: {1}~16 @engine/src/bot-wakes.ts", "{0}: {1}~17 @engine/src/trips.ts", "{0}: {1}~5 @engine/src/providers/claude.ts", "{0}: {1}~9 @engine/src/providers/opencode-server.ts", "{0}{1}~5 @engine/src/vault-hide.ts", "{0}~{1}~4 @engine/src/providers/types.ts", "“{0}” waits for your answer about its model.", "“{0}”{1} waits for your answer about its model."],
+  "EngineEvent.body": ["?", "Add to the plan: {0}", "All {0} pieces of its work have ended.", "Connect {0}?", "Edit {0}", "Fetch {0}", "Find {0}", "Finish step {0}", "Let Codex reach {0}", "Let it use {0}?", "Message {0}{1}", "No progress for {0}{1}", "Reach {0}, outside the project", "Read {0}", "Remember this about you? “{0}”", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Start step {0}", "The wait for {0}", "This session didn't start here: {0}", "This turn couldn't be saved: {0}", "Type {0} in the open terminal", "Update step {0}", "Update {0}", "Use {0}", "Write {0}", "{0} customers wait for you", "{0} stays: {1}. Its branch {2} stays too.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0} waits for you", "{0} with {1}?", "{0} {1}, with {2}.", "{0}. It resets {1}.", "{0}: ${1} spent", "{0}: nothing for {1} minutes.", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1} still blocking after {2}", "{0}: {1} still blocking: the fix changed nothing", "{0}: {1}~12 @engine/src/providers/opencode-server.ts", "{0}: {1}~13 @engine/src/providers/opencode-server.ts", "{0}: {1}~14 @engine/src/bot-wakes.ts", "{0}: {1}~15 @engine/src/bot-wakes.ts", "{0}: {1}~16 @engine/src/bot-wakes.ts", "{0}: {1}~17 @engine/src/trips.ts", "{0}{1}~5 @engine/src/vault-hide.ts", "{0}~{1}~4 @engine/src/providers/types.ts", "“{0}” waits for your answer about its model.", "“{0}”{1} waits for your answer about its model."],
   "EngineEvent.title": ["#{0} merged"],
-  "Error": ["- {0} @engine/src/addons.ts", "- {0}~2 @engine/src/addons.ts", "- {0}~3 @engine/src/addons.ts", "?", "Exited", "Linear: {0}", "Restarted", "Stopped", "Stopped.", "account", "card", "git {0}: {1}", "limit", "other", "package", "stopped", "{0} ({1})~2 @engine/src/providers/opencode-server.ts", "{0} answered {1}.", "{0} answered {1}{2}.", "{0} ended", "{0} for {1}", "{0} from {1}", "{0} {1} on {2}. {3}", "{0} {1}~38 @engine/src/providers/acp.ts", "{0} {1}~39 @engine/src/canvas.ts", "{0}: {1}~19 @engine/src/providers/plain.ts", "{0}{1}~2 @engine/src/vault-hide.ts", "{0}{1}~31 @engine/src/providers/codex-server.ts", "{0}{1}~31 @engine/src/providers/codex.ts", "{0}{1}~32 @engine/src/bot-kit.ts", "{0}~{1} @engine/src/providers/types.ts", "{0}~{1}~10 @engine/src/providers/types.ts", "{0}~{1}~13 @engine/src/providers/types.ts", "{0}~{1}~16 @engine/src/providers/types.ts", "{0}~{1}~18 @engine/src/providers/types.ts", "{0}…{1} @engine/src/pictures.ts"],
+  "Error": ["- {0} @engine/src/addons.ts", "- {0}~2 @engine/src/addons.ts", "- {0}~3 @engine/src/addons.ts", "?", "Exited", "Linear: {0}", "Restarted", "Stopped", "Stopped.", "account", "card", "git {0}: {1}", "limit", "other", "package", "stopped", "taken", "{0} ({1})~2 @engine/src/providers/opencode-server.ts", "{0} answered {1}.", "{0} answered {1}{2}.", "{0} ended", "{0} for {1}", "{0} from {1}", "{0} {1} on {2}. {3}", "{0} {1}~38 @engine/src/providers/acp.ts", "{0} {1}~39 @engine/src/canvas.ts", "{0}: {1}~19 @engine/src/providers/plain.ts", "{0}{1}~2 @engine/src/vault-hide.ts", "{0}{1}~34 @engine/src/providers/codex-server.ts", "{0}{1}~34 @engine/src/providers/codex.ts", "{0}{1}~35 @engine/src/bot-kit.ts", "{0}~{1} @engine/src/providers/types.ts", "{0}~{1}~12 @engine/src/providers/types.ts", "{0}~{1}~15 @engine/src/providers/types.ts", "{0}~{1}~18 @engine/src/providers/types.ts", "{0}~{1}~20 @engine/src/providers/types.ts", "{0}…{1} @engine/src/pictures.ts"],
   "FindingEvent.text": ["?", "Fixed: its pull request #{0} was merged", "Not a problem ({0})", "Not a problem: {0}", "Raised again by {0}"],
   "FindingExplain.lead": ["?", "The package {0}{1} has a known problem: {2}", "The package {0}{1} has {2}: {3}."],
   "FindingExplain.wrong": ["?", "Advisories: {0}.", "Fixed in {0}.", "Reported by {0} ({1}).", "npm audit reports {0} as {1}{2}. {3}{4}"],
   "FindingFixHow.how": ["?", "Update {0} to {1} or later."],
   "FrameBuild.changed": ["Added {0}{1}", "Removed {0}", "{0}: {1}~18 @engine/src/buildlinks.ts"],
   "FreeCheckResult.note": ["from {0}"],
-  "Item.description<\"approval\">": ["?", "{0} is outside the project.", "{0} {1}~32 @engine/src/providers/acp.ts", "{0}, reviewing: {1}"],
-  "Item.text<\"botline\">": ["{0}{1}~10 @engine/src/store.ts", "{0}{1}~13 @engine/src/store.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
-  "Item.text<\"groupnote\">": ["{0} begins {1}.", "{0}{1}~10 @engine/src/store.ts", "{0}{1}~13 @engine/src/store.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
-  "Item.text<\"notice\">": ["{0} warns: {1}", "{0} {1}~20 @engine/src/bot-kit-words.ts", "{0} {1}~23 @engine/src/api.ts", "{0}: {1}. @engine/src/runtime.ts", "{0}{1}.{2} @engine/src/trips.ts", "{0}{1}~10 @engine/src/store.ts", "{0}{1}~13 @engine/src/store.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
-  "Item.title<\"approval\">": ["?", "Add to the plan: {0}", "Edit {0}", "Fetch {0}", "Find {0}", "Finish step {0}", "Let Codex reach {0}", "Message {0}{1}", "Reach {0}, outside the project", "Read {0}", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Start step {0}", "Type {0} in the open terminal", "Update step {0}", "Update {0}", "Use {0}", "Write {0}", "{0}: {1}~10 @engine/src/providers/opencode-server.ts", "{0}: {1}~5 @engine/src/providers/claude.ts", "{0}: {1}~9 @engine/src/providers/opencode-server.ts"],
-  "Item.title<\"tool\">": ["?", "Add to the plan: {0}", "Edit {0}", "Edit {0}{1}", "Fetch {0}", "Find {0}", "Finish step {0}", "Message {0}{1}", "Read {0}", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Sidekick", "Sidekick: {0}", "Start step {0}", "Subagent", "Subagent: {0}", "Update step {0}", "Write {0}", "subagent", "tool", "{0} {1}~5 @engine/src/imports.ts", "{0}: {1} @engine/src/swarm.ts", "{0}: {1}~2 @engine/src/swarm.ts", "{0}: {1}~3 @engine/src/providers/acp.ts", "{0}: {1}~3 @engine/src/providers/codex-server.ts", "{0}: {1}~3 @engine/src/providers/opencode-server.ts", "{0}: {1}~4 @engine/src/providers/opencode-server.ts", "{0}: {1}~5 @engine/src/providers/claude.ts", "{0}: {1}~6 @engine/src/providers/codex-server.ts", "{0}: {1}~7 @engine/src/swarm.ts", "{0}: {1}~8 @engine/src/imports.ts"],
+  "InstaboxStep.fact": ["{0} {1} · {2} GB"],
+  "Item.description<\"approval\">": ["?", "{0} is outside the project.", "{0} {1}~33 @engine/src/providers/acp.ts", "{0}, reviewing: {1}"],
+  "Item.text<\"botline\">": ["{0}{1}~10 @engine/src/store.ts", "{0}{1}~11 @engine/src/swarm.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~16 @engine/src/store.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
+  "Item.text<\"groupnote\">": ["{0} begins {1}.", "{0}{1}~10 @engine/src/store.ts", "{0}{1}~11 @engine/src/swarm.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~16 @engine/src/store.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
+  "Item.text<\"notice\">": ["{0} warns: {1}", "{0} {1}~21 @engine/src/bot-kit-words.ts", "{0} {1}~24 @engine/src/api.ts", "{0}: {1}. @engine/src/runtime.ts", "{0}{1}.{2} @engine/src/trips.ts", "{0}{1}~10 @engine/src/store.ts", "{0}{1}~11 @engine/src/swarm.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~16 @engine/src/store.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
+  "Item.title<\"approval\">": ["?", "Add to the plan: {0}", "Edit {0}", "Fetch {0}", "Find {0}", "Finish step {0}", "Let Codex reach {0}", "Message {0}{1}", "Reach {0}, outside the project", "Read {0}", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Start step {0}", "Type {0} in the open terminal", "Update step {0}", "Update {0}", "Use {0}", "Write {0}", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1}~12 @engine/src/providers/opencode-server.ts", "{0}: {1}~13 @engine/src/providers/opencode-server.ts"],
+  "Item.title<\"tool\">": ["?", "Add to the plan: {0}", "Edit {0}", "Edit {0}{1}", "Fetch {0}", "Find {0}", "Finish step {0}", "Message {0}{1}", "Read {0}", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Sidekick", "Sidekick: {0}", "Start step {0}", "Subagent", "Subagent: {0}", "Update step {0}", "Write {0}", "subagent", "tool", "{0} {1}~6 @engine/src/imports.ts", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1}~10 @engine/src/swarm.ts", "{0}: {1}~11 @engine/src/imports.ts", "{0}: {1}~2 @engine/src/providers/acp.ts", "{0}: {1}~2 @engine/src/providers/codex-server.ts", "{0}: {1}~2 @engine/src/providers/opencode-server.ts", "{0}: {1}~6 @engine/src/swarm.ts", "{0}: {1}~7 @engine/src/swarm.ts", "{0}: {1}~8 @engine/src/providers/opencode-server.ts", "{0}: {1}~9 @engine/src/providers/codex-server.ts"],
   "ModelInfo.description": ["?", "The model {0} is set up with", "What {0} is set to: {1}", "{0}, through OpenCode"],
   "ModelInfo.label": ["V{0}", "{0} default", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1}~3 @contracts/src/model-names.ts"],
   "PanelAsk.checked<\"panel\">": ["{0}, {1}{2} @engine/src/agent-tools.ts"],
   "PrTestResult.summary": ["{0} failed{1}", "{0} passed", "{0} {1} failed", "{0} {1} passed"],
   "Precheck.action": ["Use {0}"],
-  "ProviderInfo.detail": ["Runs {0}", "{0}{1}~29 @engine/src/providers/added.ts"],
+  "ProviderInfo.detail": ["Runs {0}", "{0}{1}~32 @engine/src/providers/added.ts"],
   "Question.options.description": ["?", "{0} works here without them."],
   "Question.options.label": ["?", "No"],
   "Question.question": ["?", "Remember this about you? “{0}”"],
@@ -5857,13 +5971,13 @@
   "SecurityItem.results.words": ["?", "Not sure: the double-check didn't finish ({0})."],
   "SecurityItem.words": ["?", "{0}{1}~4 @engine/src/vault-hide.ts"],
   "SpecialistSource.via": ["through {0}"],
-  "SwarmMember.now": ["?", "Add to the plan: {0}", "Could not start: {0}", "Edit {0}", "Edit {0}{1}", "Fetch {0}", "Find {0}", "Finish step {0}", "Message {0}{1}", "Read {0}", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Start step {0}", "Stopped", "Subagent: {0}", "Update step {0}", "Waiting · hibernates in {0}s", "Working", "Write {0}", "{0}: {1}~12 @engine/src/providers/opencode-server.ts", "{0}: {1}~13 @engine/src/providers/codex-server.ts", "{0}: {1}~3 @engine/src/providers/acp.ts", "{0}: {1}~3 @engine/src/providers/codex-server.ts", "{0}: {1}~3 @engine/src/providers/opencode-server.ts", "{0}: {1}~5 @engine/src/providers/claude.ts"],
+  "SwarmMember.now": ["?", "Add to the plan: {0}", "Could not start: {0}", "Edit {0}", "Edit {0}{1}", "Fetch {0}", "Find {0}", "Finish step {0}", "Message {0}{1}", "Read {0}", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Start step {0}", "Stopped", "Subagent: {0}", "Update step {0}", "Waiting · hibernates in {0}s", "Working", "Write {0}", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1}~2 @engine/src/providers/acp.ts", "{0}: {1}~2 @engine/src/providers/codex-server.ts", "{0}: {1}~2 @engine/src/providers/opencode-server.ts", "{0}: {1}~3 @engine/src/providers/opencode-server.ts", "{0}: {1}~4 @engine/src/providers/codex-server.ts"],
   "SwarmMember.role": ["?", "Coordinator", "Explorer", "Lead", "Writer"],
   "SwarmPost.text": ["({0}) @engine/src/swarm.ts", "?", "@coordinator {0}", "@{0} (Lead, share:{1}): {2}", "@{0} Could not start @{1}: {2}", "@{0} Ended the turn without posting a report{1}.", "@{0} Hit a problem while working: {1}", "@{0} {1} @engine/src/swarm.ts", "Ended @{0}{1}.", "Explorer", "Switched @{0} from {1} to {2}{3}. {4}", "Writer"],
-  "Thread.asking.text": ["?", "Add to the plan: {0}", "Add {0}?", "Edit {0}", "Edit {0}?", "Fetch {0}", "Fetch {0}?", "Find {0}", "Finish step {0}", "Let Codex reach {0}", "Message {0}{1}", "Needs {0}", "Reach {0}, outside the project", "Read {0}", "Remember this about you? “{0}”", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}?", "Search {0}", "Sign in to {0}?", "Start step {0}", "Start {0}?", "Type {0} in the open terminal", "Update step {0}", "Update {0}", "Use {0}", "Use {0}?", "Write {0}", "Write {0}?", "{0} {1} files?", "{0} {1}? @contracts/src/doing.ts", "{0}: {1}~10 @engine/src/providers/opencode-server.ts", "{0}: {1}~5 @engine/src/providers/claude.ts", "{0}: {1}~9 @engine/src/providers/opencode-server.ts"],
-  "Thread.doing.text": ["Changing {0}", "Drawing {0}", "Editing {0}", "Reading {0}", "Starting {0}", "Using {0}", "for {0}", "{0} {1}~15 @contracts/src/doing.ts", "{0} {1}~18 @contracts/src/doing.ts"],
+  "Thread.asking.text": ["?", "Add to the plan: {0}", "Add {0}?", "Edit {0}", "Edit {0}?", "Fetch {0}", "Fetch {0}?", "Find {0}", "Finish step {0}", "Let Codex reach {0}", "Message {0}{1}", "Needs {0}", "Reach {0}, outside the project", "Read {0}", "Remember this about you? “{0}”", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}?", "Search {0}", "Sign in to {0}?", "Start step {0}", "Start {0}?", "Type {0} in the open terminal", "Update step {0}", "Update {0}", "Use {0}", "Use {0}?", "Write {0}", "Write {0}?", "{0} {1} files?", "{0} {1}? @contracts/src/doing.ts", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1}~12 @engine/src/providers/opencode-server.ts", "{0}: {1}~13 @engine/src/providers/opencode-server.ts"],
+  "Thread.doing.text": ["Changing {0}", "Drawing {0}", "Editing {0}", "Reading {0}", "Starting {0}", "Using {0}", "for {0}", "{0} {1}~16 @contracts/src/doing.ts", "{0} {1}~19 @contracts/src/doing.ts"],
   "Thread.verdict.note": ["?", "{0} still blocking after {1}", "{0} still blocking: the fix changed nothing"],
-  "ToolCheck.detail": ["Runs {0}", "{0} answered “{1}”", "{0}{1}~29 @engine/src/providers/added.ts", "{0}~8 @engine/src/doctor.ts"],
+  "ToolCheck.detail": ["Runs {0}", "{0} answered “{1}”", "{0}{1}~32 @engine/src/providers/added.ts", "{0}~9 @engine/src/doctor.ts"],
   "ToolUpdate.error": ["{0} stopped ({1}).", "{0}{1}~2 @engine/src/vault-hide.ts"],
   "TunnelCheck.value": ["{0} ms", "{0} s"],
   "TurnProblem.message": ["{0}{1}~5 @engine/src/vault-hide.ts", "{0}~{1}~4 @engine/src/providers/types.ts"],

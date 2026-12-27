@@ -9,7 +9,7 @@
 */
 import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { addonKey, PR_TEST_TOOL, BROWSER_TOOL as BROWSER, BROWSER_WORDS, bareTitle as bare, callCommand, callInput as inputOf, callPath, CANVAS_TOOL as CANVAS_STEP, canvasFrame, canvasWords, CARD_TOOLS, DESIGN_TOOLS, FRAME_FILE, frameFileName, isStepCall, KIND_WORDS, isEndpoint, problemWords, SERVER_TOOL as SERVER, serverOf, SIDEKICK_WORDS, stepFileName, stepKind, toolNameOf, type ConnectionAsk, type Item, type ShownChip, type PanelAsk, type ProviderInfo, type AgentProfile, type StepKind, type TurnPart, type PlanEntry, type Handoff, splitModel, switchedFrom, type TurnProblem } from "@contracts";
+import { addonKey, PR_TEST_TOOL, BROWSER_TOOL as BROWSER, BROWSER_WORDS, bareTitle as bare, callCommand, callInput as inputOf, callPath, CANVAS_TOOL as CANVAS_STEP, canvasFrame, canvasWords, CARD_TOOLS, DESIGN_TOOLS, FRAME_FILE, frameFileName, isStepCall, KIND_WORDS, isEndpoint, problemWords, SERVER_TOOL as SERVER, serverOf, SIDEKICK_WORDS, stepFileName, stepKind, toolNameOf, type ConnectionAsk, type Item, type ShownChip, type PanelAsk, type ProviderInfo, type AgentProfile, type StepKind, type TurnPart, type PlanEntry, type Handoff, type CompactNote, splitModel, switchedFrom, type TurnProblem } from "@contracts";
 import { appIcon, OfferCard } from "./Addon";
 import { toComposer } from "./Find";
 import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
@@ -400,6 +400,8 @@ const Turn = memo(function Turn({ threadId, n, items, latest, agents, providers,
     blocks.push({ key: `t${key}`, id: key, part, trail: { entries, ...read, cp: partCp, who: whoOf(at ?? marker, agents, providers) } });
   };
   const offers: Extract<Item, { kind: "offer" }>[] = [];
+  // What came once the turn had ended (a compaction beside the chat), under the turn's own last line.
+  const after: typeof blocks = [];
   // The turn's plan, its newest form only (a build part's plan carries the lead's on), and the part it came in.
   let plan: { it: Extract<Item, { kind: "plan" }>; part: string } | undefined;
   // A group chat names its speaker once a turn, over the first of its words (`sayHead`).
@@ -496,6 +498,8 @@ const Turn = memo(function Turn({ threadId, n, items, latest, agents, providers,
       else if (it.kind === "notice" && it === quiet) continue;
       else if (it.kind === "notice" && it.trip) blocks.push({ key: it.id, node: <p className="lc-notice">{noteLine(it.trip, os)}</p> });
       else if (it.kind === "notice" && it.handoff) blocks.push({ key: it.id, node: <Switched h={it.handoff} providers={providers} /> });
+      // After the turn's last words it stands under all of the turn, its Copy too: the turn was over, and the conversation was compacted then.
+      else if (it.kind === "notice" && it.compact) (it.compact.state !== "working" || running) && (!running && !items.slice(i + 1).some((x) => x.kind === "text" || x.kind === "tool") ? after : blocks).push({ key: it.id, node: <Compacted c={it.compact} words={it.text} running={running} /> });
       // A turn that failed with no error of its tool's own says so in a line (runtime.ts, "This turn failed (…)"), which holds
       // its kind and exit code already: only what the tool wrote last is added, folded.
       else if (it.kind === "notice" && it === failed && problem?.stderr)
@@ -608,6 +612,7 @@ const Turn = memo(function Turn({ threadId, n, items, latest, agents, providers,
         </div>
       ),
     });
+  blocks.push(...after);
   return (
     <section className="lc-turn" data-running={running || undefined}>
       {blocks.map((b, i) => (
@@ -1148,13 +1153,43 @@ function Ahead({ threadId, items, providers }: { threadId: string; items: Item[]
   if (provider === "demo" || t.providerSession.startsWith(`${provider}:`) || !items.some((x) => x.kind === "user" || x.kind === "text")) return null;
   const from = switchedFrom(items, provider, t.providerSession);
   return (
-    <p className="lc-notice lc-switched-ahead">
-      <span>Your next message hands off</span>
-      {from && <ModelTag kind={markOf(from)} label={modelLabel(from, providers)} size={14} />}
-      <span aria-hidden="true">→</span>
-      <span className="l-sr-only">to</span>
-      <ModelTag kind={markOf(to)} label={modelLabel(to, providers)} size={14} />
-      <span>with a note of everything so far</span>
+    <p className="lc-parted">
+      <span className="lc-parted-w">
+        <span>Your next message hands off</span>
+        {from && <ModelTag kind={markOf(from)} label={modelLabel(from, providers)} size={14} />}
+        <span aria-hidden="true">→</span>
+        <span className="l-sr-only">to</span>
+        <ModelTag kind={markOf(to)} label={modelLabel(to, providers)} size={14} />
+        <span>with a note of everything so far</span>
+      </span>
+    </p>
+  );
+}
+
+/**
+  A compaction, as one line between two hairlines that says how it stands: the tool making room by itself while its turn goes on, then
+  what it came down to. The sizes are the tool's own, so without them it only says that it was done. Nothing at all for one that
+  was cut short (its turn has ended and it never did): there is nothing to know. `words` is the engine's own sentence, for the pointer.
+*/
+function Compacted({ c, words, running }: { c: CompactNote; words: string; running: boolean }) {
+  if (c.state === "working" && !running) return null;
+  return (
+    <p className="lc-parted" title={c.state === "done" ? tr(words) : undefined}>
+      <span className="lc-parted-w">
+        {c.state === "working" ? (
+          <>
+            {/* Still: the live line of the turn moves already. */}
+            <StepMark state="working" size={14} />
+            <span>{c.by === "auto" ? "Making room in the background" : "Compacting the conversation"}</span>
+          </>
+        ) : c.state === "failed" ? (
+          <span>{c.why ? `Couldn't compact: ${tr(c.why)}` : "Couldn't compact"}</span>
+        ) : c.before && c.after ? (
+          <span className="l-num">{`Compacted ${compactN(c.before)} → ${compactN(c.after)} tokens`}</span>
+        ) : (
+          <span className="l-num">{c.before ? `Compacted ${compactN(c.before)} tokens` : "Compacted"}</span>
+        )}
+      </span>
     </p>
   );
 }
@@ -1170,18 +1205,20 @@ function Switched({ h, providers }: { h: Handoff; providers: ProviderInfo[] }) {
   const to = modelLabel(h.to, providers);
   return (
     <div className="lc-thought lc-switched" data-open={open || undefined}>
-      <button type="button" className="lc-switched-h l-focus" aria-expanded={open} title={open ? "Hide the handoff note" : `Read the handoff note ${to} was sent`} onClick={() => setOpen((o) => !o)}>
-        <span className="lc-switched-w">Switched</span>
-        {h.from && (
-          <>
-            <ModelTag kind={markOf(h.from)} label={modelLabel(h.from, providers)} size={14} />
-            <span className="lc-switched-to" aria-hidden="true">→</span>
-            <span className="l-sr-only">to</span>
-          </>
-        )}
-        <ModelTag kind={markOf(h.to)} label={to} size={14} />
-        {level && <span className="lc-switched-w">{levelName(level)}</span>}
-        <Chev className="lc-row-chev" />
+      <button type="button" className="lc-parted lc-switched-h l-focus" aria-expanded={open} title={open ? "Hide the handoff note" : `Read the handoff note ${to} was sent`} onClick={() => setOpen((o) => !o)}>
+        <span className="lc-parted-w">
+          <span>Switched</span>
+          {h.from && (
+            <>
+              <ModelTag kind={markOf(h.from)} label={modelLabel(h.from, providers)} size={14} />
+              <span aria-hidden="true">→</span>
+              <span className="l-sr-only">to</span>
+            </>
+          )}
+          <ModelTag kind={markOf(h.to)} label={to} size={14} />
+          {level && <span>{levelName(level)}</span>}
+          <Chev className="lc-row-chev" />
+        </span>
       </button>
       <div className="lc-fold">
         <div>
@@ -3223,7 +3260,7 @@ function TurnFoot({ cp, all, review, providers, onReview, reviewing }: { cp?: Ch
         {review && (
           <button type="button" className="lc-foot-chip l-focus" data-tone={review.status === "passed" ? "ok" : blocked ? "danger" : undefined} aria-expanded={has ? open : undefined} disabled={!has} onClick={() => setOpen(!open)}>
             {/* Reading, the Reviewer is an agent at work, so its model's logo stands there and the words say what it does: only a session's mark moves. */}
-            {review.status === "running" ? <ModelMark kind={markOf(review.reviewer)} size={12} /> : <I.shield size={12} />}
+            {review.status === "running" ? <ModelMark kind={markOf(review.reviewer)} size={12} /> : <I.reviewer size={12} />}
             Reviewer
             <span className="lc-quiet">{modelLabel(review.reviewer, providers)}</span>
             <b>{verdict}</b>

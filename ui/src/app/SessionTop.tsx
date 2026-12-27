@@ -11,7 +11,7 @@ import { getState, rpc, useEngine } from "./engine";
 import { I } from "./icons";
 import { folderOf, OpenInRows } from "./Env";
 import { MoveTo } from "./MoveProject";
-import type { ReviewerSay } from "./OnSession";
+import { reviewerSaid, ReviewerWord, type ReviewerSay } from "./OnSession";
 import { lastAnswer } from "./session-copy.ts";
 import { sessionLink } from "./session-link.ts";
 import { EditIconMenu } from "./SessionIcon";
@@ -134,7 +134,7 @@ export function SessionMore({ thread: t, project, splits, onRename, onOpen, revi
           )}
           {reviewer && (
             <>
-              <SubMenu title="Reviewer" icon={<I.shield size={16} />} value={<span className="lc-rvw-word" data-state={reviewer.state} title={reviewer.tip}>{reviewer.word}</span>} label={`Reviewer: ${reviewer.word.toLowerCase()}. ${reviewer.tip}. Change it`}>
+              <SubMenu title="Reviewer" icon={<I.reviewer size={16} />} value={<ReviewerWord key={reviewer.word} reviewer={reviewer} />} label={reviewerSaid(reviewer)}>
                 {() => reviewer.menu(close)}
               </SubMenu>
               <AllowedHere thread={t} close={close} />

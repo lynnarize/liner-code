@@ -328,7 +328,7 @@ export class Outside {
           if (!message.trim()) return fail("Say what to tell the session, as message.");
           await this.api.call("thread.send", { id: t.id, text: message, mode: t.status === "running" ? "queue" : undefined });
           if (t.status !== "running" && t.status !== "waiting") this.sent.set(t.id, { turns: t.turns, at: Date.now() });
-          return text(t.status === "running" ? "Queued: it goes when the turn that's running ends." : t.status === "waiting" ? "Sent, but the session is waiting on the person in Liner Code, so it may not go until they answer." : "Sent.");
+          return text(t.compacting && t.status !== "running" ? "Queued: the conversation is being compacted, and it goes as soon as that ends." : t.status === "running" ? "Queued: it goes when the turn that's running ends." : t.status === "waiting" ? "Sent, but the session is waiting on the person in Liner Code, so it may not go until they answer." : "Sent.");
         }
         case "liner_wait": {
           const t = this.thread(args.session, ctx.appId);
@@ -340,6 +340,8 @@ export class Outside {
           const working = () => {
             const now = this.thread(t.id, ctx.appId);
             const sent = this.sent.get(t.id);
+            // What it was sent waits for a compaction beside its chat, and its turn begins as that ends.
+            if (sent && now.compacting) sent.at = Date.now();
             // Two minutes for a slow start: one that never comes (a message that waits in the queue) isn't a turn to wait on.
             return now.status === "running" || (now.status !== "waiting" && sent?.turns === now.turns && Date.now() - sent.at < 120_000);
           };
@@ -366,7 +368,7 @@ export class Outside {
         }
         case "liner_stop": {
           const t = this.thread(args.session, ctx.appId);
-          if (t.status !== "running") return text("It isn't working, so there was nothing to stop.");
+          if (t.status !== "running" && !t.compacting) return text("It isn't working, so there was nothing to stop.");
           // Stopped by the app, not by the person: the turn is news in Liner Code, and doesn't say they stopped it.
           await this.api.call("thread.stop", { id: t.id, app: true });
           return text("Stopped.");

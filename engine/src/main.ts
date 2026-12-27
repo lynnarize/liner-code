@@ -49,6 +49,7 @@ import { LinerMcp } from "./mcp-http.ts";
 import { Computers, type Door } from "./computers.ts";
 import { SshEnv } from "./ssh-env.ts";
 import { Awake, worksHere } from "./awake.ts";
+import { CompactAhead } from "./compact-ahead.ts";
 import { clearOwn } from "./providers/agy-chat.ts";
 import { dropMarks, firstLine, killLeft, linkHelpers, marksKept, secretsFrom, startedHere, sweepMarks, type Proc, takeSecrets, withPath } from "./exec.ts";
 import { devWaits } from "./providers/acp.ts";
@@ -145,7 +146,7 @@ const terms = new Terminals(store, env);
 const logs = new DeviceLogs(store, env);
 const routines = new Routines(store, runtime, env);
 // Keeping the default branch pulled waits while a session works in that checkout (one in its own worktree doesn't count).
-const watch = new Watch(store, env, (path) => routines.busy || store.threads.some((t) => !t.worktree && (runtime.isRunning(t.id) || t.status === "running" || t.status === "waiting") && store.projects.some((p) => p.id === t.projectId && p.path === path)));
+const watch = new Watch(store, env, (path) => routines.busy || store.threads.some((t) => !t.worktree && (runtime.inFolder(t.id) || t.status === "running" || t.status === "waiting") && store.projects.some((p) => p.id === t.projectId && p.path === path)));
 const proxies = new Proxies(() => store.settings.language);
 // A login the person said yes to waits there for its page, for one fetch.
 vault.logins.holds = proxies;
@@ -286,6 +287,7 @@ const boxes: Instabox | undefined = servers
       working: (id) => store.threads.some((t) => t.remote?.computerId === id && t.status === "running"),
       unfinished: (id) => store.threads.some((t) => t.remote?.computerId === id && (t.status === "running" || t.status === "waiting")),
       livesOn: (id) => store.bots.filter((b) => !b.retired && b.lives?.on === id).length,
+      given: (id) => ((c) => [...(c?.opencodeGo ? ["OpenCode Go"] : []), ...(c?.endpoints ?? []).map((e) => store.settings.endpoints?.find((x) => x.id === e)?.label ?? e)])(computers.list().find((x) => x.id === id)),
       paused: () => bots.pause.on,
       packs: async () => Boolean(computers.packInfo() && (await serverPackage(env))),
       log: (line) => console.error(line),
@@ -357,6 +359,8 @@ if (!serving) void mcp.apply().catch((e) => console.error("[mcp]", e));
 // Scan new PRs (Settings › Source control): looks at the open pull requests now and then while a window is open, and scans a new one.
 const watcher = new Watcher(security, { listPrs: async () => ((await api.call("worklists.prs", { state: "open" })) as { items: PrItem[] }).items, windows: () => server.windows() > 0 });
 watcher.start();
+// A long, quiet session is compacted a little before its cache runs out, where the person turned that on (compact-ahead.ts).
+const ahead = new CompactAhead(store, runtime);
 // No idle sleep while a session or a routine run works. Not for another computer's mirror: it works there, and one left
 // running when that computer fell asleep would keep this Mac awake for good.
 const awake = new Awake(store, () => routines.busy || worksHere(store.threads));
@@ -386,6 +390,7 @@ void Promise.all([api.ready, swept]).then(() => {
   api.maintenance.start();
   ping?.start();
   awake.start();
+  ahead.start();
   computers.start();
   void environments.start().catch((e) => console.error("[environments]", e));
   servers?.start();
@@ -409,7 +414,7 @@ const quit = () => {
   // Each on its own, so one that fails (the last save, on a full disk) doesn't leave the rest undone
   // and the engine running with nothing to stop it: its signal has been sent, and its stdin has closed.
   const waits: Promise<void>[] = [];
-  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => boxes?.stop(), () => environments.stop(), () => trips?.stop(), () => guests?.stop(), () => servers?.stop(), () => awake.stop(), () => routines.stop(), () => bots.wakes.stop(), () => waits.push(bots.telegram.stop()), () => waits.push(bots.apps.stop()), () => vault.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
+  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => boxes?.stop(), () => environments.stop(), () => trips?.stop(), () => guests?.stop(), () => servers?.stop(), () => awake.stop(), () => ahead.stop(), () => routines.stop(), () => bots.wakes.stop(), () => waits.push(bots.telegram.stop()), () => waits.push(bots.apps.stop()), () => vault.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
   for (const step of steps) {
     try {
       step();

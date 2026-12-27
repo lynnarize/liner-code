@@ -22,8 +22,8 @@
   - A paste of 32 KiB or more comes as a text file. Drafts outlast a restart.
 */
 import { Fragment, isValidElement, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode, type RefObject } from "react";
-import type { Access, Bot, CommandInfo, SkillInfo, Effort, OnceRun, PairTuning, PairWays, Project, ProviderInfo, QueuedMessage, Item, SessionMode, SidekickClass, Thread } from "@contracts";
-import { botsShown, castOf, frontierClass, listedHere, neverFast, openCodeHasGo, picturesOf, runsFast, shortlistOf, splitModel, throughPair, waysOf } from "@contracts";
+import type { Access, Bot, CommandInfo, SkillInfo, Effort, HandOver, OnceRun, PairTuning, Project, ProviderInfo, QueuedMessage, Item, SessionMode, Thread } from "@contracts";
+import { botsShown, castOf, listedHere, neverFast, openCodeHasGo, picturesOf, runsFast, shortlistOf, splitModel, throughPair, waysOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { shownWords } from "./chat-cards.ts";
 import { is } from "./keymap";
@@ -39,8 +39,11 @@ import { computerOf, MirrorChip } from "./mirror";
 import { ACCESS_LEVELS, accessOf, ago, agentOf, compact, designPart, effortIn, effortsFor, isModelAgent, levelName, keepHandOver, markOf, modelLabel, pairEffortFor, pairReady, plural, shortName, wayOf, whoOf, type AccessLevel, type Way, toolMarkOn } from "./model";
 import { onComposerInsert, toComposer } from "./Find";
 import { loadDraftFiles, saveDraftFiles } from "./draftFiles";
-import { CardRow, FusionMark, ModelPicker, SwitchRow, tabOfRef, type EffortHook, type FastHook, type InList } from "./Models";
-import { howTip, howWord, pickCloses, pickSends, sideFor, stepEffort, type PickHow } from "./picker";
+import { CardRow, EffortPart, FusionMark, ModelPicker, SwitchRow, tabOfRef, type EffortHook, type FastHook, type InList } from "./Models";
+import { alike } from "./brands";
+import { JobRows, SharedBar, useWays } from "./FusionCard";
+import { bestWith, howEnd, pairNames, tuned } from "./fusion-words";
+import { effortParts, PICKER, pickCloses, pickSends, sideFor, stepEffort, type PickHow } from "./picker";
 import { SideKeys } from "./TopBar";
 import { Held, MenuFoot, OptionRow, Pop, Row, Sep, SendButton, SubMenu, Unfold, usePresence } from "./ui";
 import { prEnd } from "./surface-row";
@@ -56,10 +59,10 @@ import { useKeyCatch } from "./VaultCatch";
 import { draftRead, draftSaves } from "./kept";
 import { cameBack, wentOut, type DraftPlace } from "./draft-back.ts";
 import { setEnterMode, useEnterMode } from "./enter-mode.ts";
-import { BOX_WORDS, boxTall, boxTurn, coldCompact, commandIconOf, commandsAsk, enterRow, mentionAt, pasteAttaches, skillsFor, stashKeyOf, steersHere, stepRow, suggestionShown, tabRow, takesSuggestion } from "./composer-rules";
+import { BOX_WORDS, boxTall, boxTurn, coldCompact, coldHere, commandIconOf, commandsAsk, enterRow, mentionAt, pasteAttaches, skillsFor, stashKeyOf, steersHere, stepRow, suggestionShown, tabRow, takesSuggestion } from "./composer-rules";
 import { Speed } from "./Speed";
 import { ContextPill, contextPct } from "./ContextPop";
-import { Connections, SidekickContext, ToolPreset, useCompact } from "./DetailsParts";
+import { Connections, SidekickContext, ToolPreset, useCompactBeside } from "./DetailsParts";
 import { BranchMenu } from "./Env";
 import { prefersReducedMotion } from "@liner/lib/spring";
 import { botsFor, botsNamed, canName, handOut, handWords, keepWords, wordsFor } from "./at-bots";
@@ -75,10 +78,10 @@ import { CAME, useGlide } from "./glide";
   your agents); `sidekick`, set, makes it a pair: the model the lead hands work to. `review` is the
   session's own word on the Reviewer, unset following Settings. `tuning` is a pair's own changes to
   how it works (contracts' tuning.ts); unset, or a key left out, is automatic. In a patch, `tuning`
-  undefined clears the session's own. `effortAlone` is the level the lead had before Fusion went on, and `fast` the tool Fast is
-  turned on for (contracts' Thread): undefined in a patch clears either.
+  undefined clears the session's own. `sidekickEffort` is the level picked for the sidekick alone, `effortAlone` the level the lead had
+  before Fusion went on, and `fast` the tool Fast is turned on for (contracts' Thread): undefined in a patch clears any of them.
 */
-export type RunSettings = { agent: string; sidekick?: string; model?: string; effort: Effort; access: Access; review?: boolean; tuning?: PairTuning; effortAlone?: Effort; fast?: string };
+export type RunSettings = { agent: string; sidekick?: string; model?: string; effort: Effort; access: Access; review?: boolean; tuning?: PairTuning; sidekickEffort?: Effort; effortAlone?: Effort; fast?: string };
 /** `once`: this message only, on another model or effort of the session's tool (the prompt check's "Use <fast model>", Precheck.tsx; the picker's switch, once.ts). */
 export type Outgoing = { text: string; files: { name: string; data: string }[]; mode: "queue" | "steer"; once?: string | OnceRun; /** A bot's chat: the message an edited queued message answered, when it goes as a new one. */ reply?: string };
 
@@ -1246,7 +1249,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   // The messages whose Send-now is on its way: a held shortcut or a second press must not send one twice.
   const sendingNow = useRef(new Set<string>());
   const sendNow = (q: QueuedMessage) => {
-    if (!thread) return;
+    if (!thread || thread.compacting) return;
     if (sendingNow.current.has(q.id)) return;
     const at = queue.findIndex((x) => x.id === q.id);
     if (at < 0) return;
@@ -1351,8 +1354,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     return () => window.removeEventListener("keydown", onKey);
   }, [thread?.id]);
 
-  // Compact, for the box's Compact now once the cache runs out: pressed as the details card's Compact is (one press at a time). Every tool takes it but the Demo.
-  const { compactNow } = useCompact(thread);
+  // Compact, for the box's Compact now once the cache runs out: beside the chat, so you can go on writing. Every tool takes it but the Demo.
+  const compaction = useCompactBeside(thread);
   const tool = splitModel(model).provider;
   /** The session's tool by its own name ("Demo", "Codex CLI"), for what it can't do. */
   const toolName = providers.find((p) => p.id === tool)?.label ?? coder.name;
@@ -1366,7 +1369,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     const t = setTimeout(() => tick((n) => n + 1), Math.min(cacheUntil - Date.now() + 500, 2 ** 31 - 1));
     return () => clearTimeout(t);
   }, [cacheUntil]);
-  const cold = variant === "session" && Boolean(thread) && !busy && coldCompact({ provider: tool, cacheUntil, seen: coldSeen, now: Date.now(), contextTokens: usage?.contextTokens });
+  const markNow = useEngine((s) => (thread?.status === "waiting" ? (s.items[thread.id] ?? NO_TURN).findLast((x): x is Extract<Item, { kind: "turn" }> => x.kind === "turn")?.status : undefined));
+  const cold = variant === "session" && Boolean(thread) && !busy && coldHere({ paused: Boolean(bot?.paused), status: thread?.status, mark: markNow }) && coldCompact({ provider: tool, saved: thread?.providerSession, cacheUntil, seen: coldSeen, now: Date.now(), contextTokens: usage?.contextTokens });
 
   useEffect(() => onText?.(text), [text]);
 
@@ -1656,7 +1660,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       )}
       {!mirrored && <Speed thread={thread} model={modelNow} />}
       {accessUnder && accessPick}
-      <ContextPill thread={thread} model={modelNow} still={mirrored} />
+      <ContextPill thread={thread} still={mirrored} />
     </div>
   );
 
@@ -1691,7 +1695,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const enterMode = canSteer && !bot ? mode : "queue";
   const comparing = !editing && !turning && compare.length > 0;
   const sendSay = handed.length ? `Send to ${handed.map((b) => b.name).join(", ")}` : editing ? "Save it in its place" : comparing ? `Send to ${compare.length + 1} models` : "Send";
-  const sendTitle = handed.length || editing || comparing || !turning ? `${sendSay} (Enter)` : bot ? `Send: ${bot.name} reads it next (Enter)` : enterMode === "queue" ? "Send: it waits for this turn to end (Enter)" : "Send: read at the turn's next step (Enter)";
+  const sendTitle = compaction.going && !handed.length && !editing && !comparing ? "Send: it goes once the conversation is compacted (Enter)" : handed.length || editing || comparing || !turning ? `${sendSay} (Enter)` : bot ? `Send: ${bot.name} reads it next (Enter)` : enterMode === "queue" ? "Send: it waits for this turn to end (Enter)" : "Send: read at the turn's next step (Enter)";
   const sendButton = <SendButton ready={ready && !bot?.paused && !handed.some((b) => b.paused) && !caught.holds} disabled={(Boolean(editing) && !ready) || Boolean(bot?.paused) || (ready && handed.some((b) => b.paused)) || (caught.holds && !(turning && !editing))} className={halting && turning ? "lc-halting" : undefined} stop={turning && !editing ? { title: halting ? "Stopping" : "Stop (Esc)", from: turnFrom, onStop: () => (halt(), field.current?.focus()) } : undefined} label={sendSay} title={sendTitle} onSend={() => void send(enterMode)} />;
   const pills = useRef<HTMLSpanElement>(null);
   // Primary Queue vs Steer segmented toggle while a turn is active, replacing a hidden-only menu.
@@ -1831,9 +1835,15 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               {toolName} can't take a message mid-turn: queued
             </span>
           )}
+          {/* Only what was sent since: messages Stop kept for you stay kept after it. */}
+          {thread?.compacting && q.at >= thread.compacting.at && (
+            <span className="lc-queued-why" title="The conversation is being compacted: it goes as soon as that ends">
+              after compacting
+            </span>
+          )}
           {/* Mid-turn, sending now is a steer: with a tool that can't take one it would only queue the message again, at the end.
               Nor with no internet, where the card over the box has Send anyway for all that waits, nor while the session is on a
-              server of yours: it goes once the session is back (trips.ts). */}
+              server of yours: it goes once the session is back (trips.ts). Nor while the conversation is compacted, which it waits for. */}
           {q.once && (
             <span className="lc-queued-why" title="Only this message runs on it">
               on {[shortName(modelLabel(q.once.model, providers)), q.once.effort && levelName(effortsFor(q.once.model, providers).list.find((e) => e.id === q.once!.effort)?.label ?? "")].filter(Boolean).join(" ")}
@@ -1845,7 +1855,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             </span>
           )}
           {/* One for another model can't go into this turn either. */}
-          {!(busy && q.once) && (!busy || thread?.steers) && !q.offline && !thread?.lives && (
+          {!(busy && q.once) && (!busy || thread?.steers) && !q.offline && !thread?.lives && !thread?.compacting && (
             <button type="button" className="lc-btn l-focus" data-size="sm" title={busy ? "Steer it into this turn now" : "Send it now"} onClick={() => sendNow(q)}>
               Send now
             </button>
@@ -1903,18 +1913,31 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         addFiles(e.dataTransfer.files);
       }}
     >
-      <Unfold open={cold}>
-        <div className="lc-cold" role="status">
-          <I.clock size={14} />
-          <span className="lc-cold-t">The cache has expired: this message re-reads {compact(usage?.contextTokens ?? 0)} tokens</span>
-          {/* The Session card's own words for the same act. */}
-          <button type="button" className="lc-cold-go l-focus" onClick={compactNow}>
-            Compact now
-          </button>
-          <button type="button" className="lc-ib l-focus" aria-label="Dismiss" title="Dismiss" onClick={() => setColdSeen(cacheUntil)}>
-            <I.close size={16} />
-          </button>
-        </div>
+      {/* The offer, and in its place how it goes once taken: the box stays yours to write in meanwhile. Closing, it is drawn as it was (Unfold). */}
+      <Unfold open={cold || compaction.going}>
+        {compaction.going ? (
+          <div className="lc-cold" role="status">
+            <StateMark state="working" size={14} />
+            <span className="lc-cold-t">
+              <b>Compacting in the background</b> <span>You can keep writing.</span>
+            </span>
+            <button type="button" className="lc-cold-go l-focus" disabled={compaction.stopping} onClick={compaction.stop}>
+              {compaction.stopping ? "Stopping" : "Stop"}
+            </button>
+          </div>
+        ) : (
+          <div className="lc-cold" role="status">
+            <I.clock size={14} />
+            <span className="lc-cold-t">The cache has expired: this message re-reads {compact(usage?.contextTokens ?? 0)} tokens</span>
+            {/* The Session card's own words for the same act. The caret goes back to the box, as its button goes. */}
+            <button type="button" className="lc-cold-go l-focus" onClick={() => (compaction.start(), field.current?.focus({ preventScroll: true }))}>
+              Compact now
+            </button>
+            <button type="button" className="lc-ib l-focus" aria-label="Dismiss" title="Dismiss" onClick={() => setColdSeen(cacheUntil)}>
+              <I.close size={16} />
+            </button>
+          </div>
+        )}
       </Unfold>
 
       {variant === "session" && <DockPlace dock={dock} ask={ask} />}
@@ -2233,76 +2256,53 @@ const fastOn = (fast: string | undefined, ref: string, providers: ProviderInfo[]
 type PanelProps = { project: Project; settings: RunSettings; onSettings: (patch: Partial<RunSettings>) => void; compare: string[]; onCompare?: (refs: string[]) => void; onNewAgent?: () => void; close: () => void; solo?: boolean; /** Its sessions can run in Fast (contracts' neverFast says which never do). */ fast?: boolean; /** A session: the switch "Just this once" (once.ts), whether it means something now (onceOffered), and the tool its session stays with while it is on. */ once?: { on: boolean; offered: boolean; /** The model the session itself runs, whatever is picked for the message. */ runs: string; flip: (on: boolean) => void; tool: string } };
 
 /*
-  How a pair works, as five lines a session can change for itself: four follow the sidekick's class
-  (tuning.ts, CLASS_WAYS), one belongs to the lead (handing over). The lead's effort is with the pair itself. Each choice has its
-  one line of what it means to the lead.
+  How a pair works past who does which job (FusionCard.tsx), as four lines a session can change for itself, in the words Settings has
+  for the same (Agentic.tsx WAYS): they follow the sidekick's class (tuning.ts, CLASS_WAYS). Each choice has its few words of what it means.
 */
-type TuneKey = keyof PairTuning;
-const HOW: { k: TuneKey; name: string; opts: { v: string | number; label: string; note: string }[] }[] = [
+type LineKey = Exclude<keyof PairTuning, "handOver">;
+const HOW: { k: LineKey; name: string; opts: { v: string | number; label: string; note: string }[] }[] = [
   {
     k: "brief",
-    name: "Brief",
+    name: "Sidekick gets",
     opts: [
-      { v: "exact", label: "Exact files and functions", note: "Names each file and function and what to leave alone. One task per brief." },
-      { v: "scoped", label: "Goal, files and limits", note: "The goal, the files involved and the limits. The sidekick finds the lines." },
-      { v: "open", label: "Goal and why", note: "What you want and why. The how is left to the sidekick, and it may push back." },
+      { v: "exact", label: "Exact steps", note: "Each file and function to change" },
+      { v: "scoped", label: "Goal and files", note: "And what to leave alone" },
+      { v: "open", label: "Goal and why", note: "It works out the how" },
     ],
   },
   {
     k: "explore",
-    name: "Exploration",
+    name: "Sidekick looks around",
     opts: [
-      { v: "none", label: "None", note: "The brief names every file. The sidekick does not go looking." },
-      { v: "bounded", label: "A few searches", note: "It may run a few searches to find callers, inside the folders the brief names." },
-      { v: "open", label: "Open", note: "It reads what it needs to and reports what it found." },
+      { v: "none", label: "No", note: "Only the files it is given" },
+      { v: "bounded", label: "A little", note: "A few searches near the work" },
+      { v: "open", label: "Freely", note: "Reads what it needs" },
     ],
   },
   {
     k: "review",
-    name: "Review",
+    name: "Lead reads",
     opts: [
-      { v: "all", label: "Every changed file", note: "The lead reads every file the brief changed before it builds on it." },
-      { v: "diff", label: "Diff, trusts its checks", note: "The lead reads the diff. A check the sidekick ran and reported is not run again." },
-      { v: "risk", label: "Diff where it matters", note: "The lead reads the parts of the diff that carry risk and skims the rest." },
+      { v: "all", label: "Every file", note: "Each one the sidekick changed" },
+      { v: "diff", label: "The diff", note: "And trusts a check it reports" },
+      { v: "risk", label: "Risky parts", note: "And skims the rest" },
     ],
   },
   {
     k: "takeBack",
-    name: "Take it back after",
+    name: "Lead takes over after",
     opts: [
-      { v: 1, label: "1 failure", note: "After one failed brief the lead does that piece itself." },
-      { v: 2, label: "2 failures", note: "The lead sends one correction. After a second failure it does the piece itself." },
-    ],
-  },
-  {
-    k: "handOver",
-    name: "Hands over",
-    opts: [
-      { v: "default", label: "By default", note: "Slow runs, edits across files and repeated changes go to the sidekick unless there is a reason not to." },
-      { v: "asked", label: "When asked", note: "The lead keeps the work unless you ask it to use its sidekick." },
+      { v: 1, label: "1 fail", note: "Then does that piece itself" },
+      { v: 2, label: "2 fails", note: "After one correction" },
     ],
   },
 ];
-const CLASS_TAG: Record<SidekickClass, string> = { small: "Small sidekick", mid: "Mid sidekick", frontier: "Frontier-class sidekick" };
-const CLASS_WORD: Record<SidekickClass, string> = { small: "Small", mid: "Mid", frontier: "Large" };
-/**
-  The pair's ways in one sentence, the lead's short name first: how it briefs, how it reads what
-  comes back and when it takes the work back, with a clause when it hands over only when asked.
-*/
-function howSaid(ways: PairWays, lead: string, side: string) {
-  const brief = { exact: "writes exact briefs, one task each", scoped: "gives the goal, the files and the limits", open: "says what it wants and why" }[ways.brief];
-  const review = { all: `reads every file ${side} changes`, diff: `reads the diff and trusts ${side}'s checks`, risk: "reads the diff where it matters" }[ways.review];
-  const asked = ways.handOver === "asked" ? "hands work over only when you ask, " : "";
-  return `${lead} ${asked}${brief}, ${review}, and takes the work back after ${ways.takeBack === 1 ? "one failure" : "two failures"}.`;
-}
-/** A model by name alone, for a sentence: "Opus 5.5" is Opus, "GPT-6.1 Sol" Sol, "DeepSeek V4.1 Flash" DeepSeek Flash. */
-const nameAlone = (label: string) => label.split(" ").filter((w) => !/\d/.test(w)).join(" ") || label;
 
 /*
   Who works on this, and how hard: the model picker (Models.tsx ModelPicker) as one card, with the session's own parts. At the
   rail's foot, your agents (also the way to make one). Under the list, how hard the model that runs works, in the levels its tool
   lists for it, and the switches its tool has. Last, Fusion's switch: while it is on, the pair's rows take the list's place: the
-  lead, its effort and switches, the sidekick and how the pair works. Who leads and who helps are each picked from every tool, in
+  lead with its effort and switches, the sidekick with its own, and what the sidekick does. Who leads and who helps are each picked from every tool, in
   this same card. A click on a model picks it and leaves the card open; a choice here is this session's own and leaves Settings as they are.
 */
 function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgent, close, solo = false, fast: canFast = false, once }: PanelProps) {
@@ -2337,9 +2337,11 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
   const yours = agents.filter((a) => a.id !== "demo");
   /*
     What of Fusion's is open in the card: nothing (""), who helps ("side", the whole picker again), how the pair works as its
-    lines ("lines"), or one line's choices (its key).
+    jobs and lines ("lines"), or one line's choices (its key).
   */
-  const [open, setOpen] = useState<"" | "side" | "lines" | TuneKey>("");
+  const [open, setOpen] = useState<"" | "side" | "lines" | LineKey>("");
+  // How tall the card stands while Fusion is on, as its rows ask for (Models.tsx `tall`): kept here, so who helps opens at the same height.
+  const [tall, setTall] = useState<number>(PICKER.height);
   const card = useRef<HTMLDivElement>(null);
   const pairCol = useRef<HTMLDivElement>(null);
   const line = open && open !== "lines" && open !== "side" ? open : undefined;
@@ -2348,9 +2350,9 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
   const refocus = (el: () => HTMLElement | null | undefined) => requestAnimationFrame(() => el()?.focus({ preventScroll: true }));
   const shut = () => (setOpen(""), refocus(() => card.current?.querySelector<HTMLElement>('[data-view="how"]')));
   const shutSide = () => (setOpen(""), refocus(() => card.current?.querySelector<HTMLElement>('[data-view="side"]')));
-  /** The lines, on the one a list of choices was opened from (`from`), else the first. */
-  const toLines = (from?: TuneKey) => (setOpen("lines"), refocus(() => pairCol.current?.querySelector<HTMLElement>(from ? `[data-line="${from}"]` : "[data-line]")));
-  const toLine = (k: TuneKey) => (setOpen(k), refocus(() => pairCol.current?.querySelector<HTMLElement>("[data-rove][data-on]") ?? pairCol.current?.querySelector<HTMLElement>("[data-rove]")));
+  /** The jobs and lines, on the line a list of choices was opened from (`from`), else the first job. */
+  const toLines = (from?: LineKey) => (setOpen("lines"), refocus(() => pairCol.current?.querySelector<HTMLElement>(from ? `[data-line="${from}"]` : "[data-job]")));
+  const toLine = (k: LineKey) => (setOpen(k), refocus(() => pairCol.current?.querySelector<HTMLElement>("[data-rove][data-on]") ?? pairCol.current?.querySelector<HTMLElement>("[data-rove]")));
 
   // The pair: this session's own when it is one, else the one Fusion would start.
   const lead = own ? settings.agent : pairNow ? `@${pairNow.lead}` : undefined;
@@ -2399,39 +2401,38 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
   const pickSide = (ref: string) => {
     if (ref === leadModel) return toast("The lead and its sidekick are two different models", { description: `${leadName} leads: pick another model to work for it.` });
     // Another sidekick is another class: the session's own class lines go with the old one.
-    onSettings(ref === side ? { sidekick: ref } : { sidekick: ref, tuning: keepHandOver(settings.tuning) });
+    onSettings(ref === side ? { sidekick: ref } : { sidekick: ref, tuning: keepHandOver(mine) });
     shutSide();
   };
 
   /*
     How this pair works: its ways resolved (the sidekick's class, Settings, then this session's own), and what each would
-    be left automatic.
+    be left automatic. `mine` is the session's own as the card shows it, a pick not saved yet with it, and every pick starts from that.
   */
+  const [mine, setMine] = useWays(own ? settings.tuning : undefined, own ? (side ?? "") : "", (tuning) => onSettings({ tuning }));
   const leadRuns = own ? (settings.model ?? leadModel) : leadModel;
   const sett = { classes, classWays, handOver: handOverSet };
-  const ways = leadRuns && side ? waysOf(leadRuns, side, sett, own ? settings.tuning : undefined) : undefined;
+  const ways = leadRuns && side ? waysOf(leadRuns, side, sett, mine) : undefined;
   const auto = leadRuns && side ? waysOf(leadRuns, side, sett) : undefined;
   const changed = own ? (ways?.own.length ?? 0) : 0;
-  const clsWord = ways ? { small: "a small sidekick", mid: "a mid sidekick", frontier: "a frontier-class sidekick" }[ways.cls] : "";
-  /** What the automatic choice of a line is marked with. */
-  const autoNote = (k: TuneKey) => (k !== "handOver" ? `Automatic for ${clsWord}` : handOverSet ? "From Settings" : leadRuns && frontierClass(leadRuns.replace(/^@/, "")) ? "Automatic for a frontier-class lead" : "Automatic, said more firmly to this lead");
-  const lineLabel = (k: TuneKey) => HOW.find((h) => h.k === k)?.opts.find((o) => o.v === ways?.[k])?.label ?? "";
-  const lineOwn = (k: TuneKey) => Boolean(own && ways?.own.includes(k));
-  /** A choice made on a line: kept as the session's own unless it is what automatic is anyway, then back on the lines. */
-  const pickLine = (k: TuneKey, v: string | number) => {
-    if (auto) {
-      const next: Record<string, unknown> = { ...settings.tuning };
-      if (v === auto[k]) delete next[k];
-      else next[k] = v;
-      onSettings({ tuning: Object.keys(next).length ? (next as PairTuning) : undefined });
-    }
-    toLines(k);
-  };
-  /** Back to automatic: the session's own lines go. */
+  const lineLabel = (k: LineKey) => HOW.find((h) => h.k === k)?.opts.find((o) => o.v === ways?.[k])?.label ?? "";
+  const lineOwn = (k: LineKey) => Boolean(own && ways?.own.includes(k));
+  /** One of the ways picked: kept as the session's own unless it is what automatic is anyway (fusion-words.ts tuned). */
+  const tune = <K extends keyof PairTuning>(k: K, v: PairTuning[K]) => auto && ways && v !== ways[k] && setMine(tuned(mine, k, v, auto));
+  /** A choice made on a line, then back on the lines. */
+  const pickLine = (k: LineKey, v: string | number) => (tune(k, v as PairTuning[LineKey]), toLines(k));
+  /** Back to automatic: everything of the session's own goes, what the sidekick does with it. */
   const unTune = () => {
-    onSettings({ tuning: undefined });
-    refocus(() => pairCol.current?.querySelector<HTMLElement>("[data-line]"));
+    setMine(undefined);
+    refocus(() => pairCol.current?.querySelector<HTMLElement>("[data-job]"));
   };
+  // What the sidekick does, moved on the bar or job by job: one hand-over.
+  const hand = ways?.handOver ?? "default";
+  const pickHand = (h: HandOver) => void tune("handOver", h);
+  const [leadShort, sideShort] = pairNames(leadName, side ? label(side) : "", Boolean(lead) && !isModelAgent(lead!));
+  const two = { lead: { name: leadShort, mark: markOf(leadRuns ?? "") }, side: { name: sideShort, mark: markOf(side ?? "") } };
+  // The sidekick's own levels, as its tool lists them for its model. No Ultracode: a sidekick sends no agents.
+  const sideLevels = side ? effortsFor(side, providers) : { list: [], fallback: undefined };
 
   // A shift-click gives more models the same ask, side by side: said on the rows themselves, and while it's so, over the foot.
   const compareHint = onCompare ? (settings.sidekick ? "Shift-click more models to give them the same ask, side by side: each works alone, without the sidekick" : "Shift-click more models to give them the same ask, side by side") : undefined;
@@ -2440,7 +2441,8 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
 
   /*
     The pair's rows, while Fusion is on: the lead (another is picked from every tool, or from your agents on the rail), what goes
-    with it (`level`: its effort, which is the session's own, and its switches), the sidekick and how the pair works.
+    with it (`level`: its effort, which is the session's own, and its switches), the sidekick with an effort of its own, then what
+    the sidekick does and the way to the same job by job.
   */
   const pairBlock =
     own && lead && side
@@ -2450,7 +2452,14 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
             {level}
             <Sep />
             <CardRow icon={<ModelMark kind={markOf(side)} size={16} />} title="Sidekick" value={label(side)} opens data-view="side" tip="Pick the sidekick from every model" aria-label={`Sidekick: ${label(side)}. Change it`} onClick={() => setOpen("side")} />
-            {ways && <CardRow icon={<I.sliders size={16} />} title="How it works" value={howWord(CLASS_WORD[ways.cls], changed)} opens data-view="how" tip={`${howTip(CLASS_TAG[ways.cls], changed)}. ${howSaid(ways, isModelAgent(lead) ? nameAlone(leadName) : leadName, nameAlone(label(side)))}`} aria-label={`How Fusion works here: ${howTip(CLASS_TAG[ways.cls], changed)}. Change it for this session`} onClick={() => toLines()} />}
+            <EffortPart list={effortParts(sideLevels.list).levels} fallback={sideLevels.fallback} value={settings.sidekickEffort} waits say="The sidekick's effort" tool={providers.find((p) => p.id === splitModel(side).provider)?.label} of={side} lighter={alike(two.lead.mark, two.side.mark)} onPick={(id) => onSettings({ sidekickEffort: id || undefined })} />
+            {ways && auto && (
+              <>
+                <Sep />
+                <SharedBar hand={hand} auto={auto.handOver} lead={two.lead} side={two.side} onPick={pickHand} />
+                <CardRow icon={<I.sliders size={16} />} title="How it works" value={howEnd(ways)} opens data-view="how" tip="Who does which job, and how the two work together. Only this session changes" aria-label={changed > 0 ? "How it works, changed for this session. Change it" : "How it works, automatic. Change it for this session"} onClick={() => toLines()} />
+              </>
+            )}
           </>
         )
       : undefined;
@@ -2466,11 +2475,13 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
       onClose: () => closeLists(),
       body: (
         <div ref={pairCol} role="group" aria-label="How Fusion works here">
+          <JobRows hand={hand} lead={two.lead} side={two.side} onPick={pickHand} />
+          <Sep />
           {HOW.map((h) => (
-            <CardRow key={h.k} title={h.name} note={lineLabel(h.k)} value={lineOwn(h.k) ? "Yours" : undefined} opens data-line={h.k} data-bare aria-label={`${h.name}: ${lineLabel(h.k)}, ${lineOwn(h.k) ? "changed for this session" : "automatic"}. Change it`} onClick={() => toLine(h.k)} />
+            <CardRow key={h.k} title={h.name} value={lineLabel(h.k)} opens data-line={h.k} data-yours={lineOwn(h.k) || undefined} data-bare aria-label={`${h.name}: ${lineLabel(h.k)}, ${lineOwn(h.k) ? "changed for this session" : "automatic"}. Change it`} onClick={() => toLine(h.k)} />
           ))}
+          <p className="lc-pk-say" title="Only this session changes">{bestWith(ways.cls, sideShort)}</p>
           {changed > 0 && <CardRow icon={<I.undo size={16} />} title="Back to automatic" onClick={unTune} />}
-          <p className="lc-pk-say">{CLASS_TAG[ways.cls]}. Only this session changes.</p>
         </div>
       ),
     };
@@ -2482,7 +2493,7 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
       body: (
         <div ref={pairCol} role="group" aria-label={HOW.find((h) => h.k === line)?.name}>
           {(HOW.find((h) => h.k === line)?.opts ?? []).map((o) => (
-            <CardRow key={String(o.v)} title={o.label} note={o.v === auto?.[line] ? `${o.note} ${autoNote(line)}.` : o.note} on={o.v === ways[line]} data-whole data-bare aria-pressed={o.v === ways[line]} onClick={() => pickLine(line, o.v)} />
+            <CardRow key={String(o.v)} title={o.label} note={o.note} value={o.v === auto?.[line] ? "Automatic" : undefined} on={o.v === ways[line]} data-whole data-bare aria-pressed={o.v === ways[line]} onClick={() => pickLine(line, o.v)} />
           ))}
         </div>
       ),
@@ -2560,8 +2571,9 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
         back={{ title: "Who helps", onBack: shutSide }}
         refuse={(ref) => (ref === leadModel ? "Lead" : undefined)}
         onPick={(ref, how) => pickSends(how) && pickSide(ref)}
-        // Another source of the same model is still this sidekick: it changes where it runs from and stays here.
-        onSource={(ref) => onSettings({ sidekick: ref })}
+        // Another source of the same model is still this sidekick: it changes where it runs from and stays here, with its level and its ways.
+        onSource={(ref) => onSettings({ sidekick: ref, sidekickEffort: settings.sidekickEffort, tuning: mine })}
+        tall={{ px: tall, set: setTall }}
         onClose={close}
       />
     );
@@ -2587,6 +2599,7 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
       footEnd={solo || way === "demo" ? undefined : fusionSwitch}
       detEnd={once?.offered && way !== "demo" ? <OnceSwitch on={once.on} onFlip={once.flip} /> : undefined}
       details={solo ? undefined : pairBlock}
+      tall={own && !solo ? { px: tall, set: setTall } : undefined}
       inList={solo ? undefined : pairList}
       // While Fusion is on, the sidekick's row is grey and doesn't pick; a key's pick of it says why (sidekickAsLead).
       // While a pick is for one message, another tool's models are grey too, and a key's pick says why (once.ts).

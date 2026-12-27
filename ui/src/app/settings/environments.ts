@@ -9,6 +9,9 @@ import { isAwake, type MarkState } from "../session-state.ts";
 import { point } from "../lang.ts";
 import { andList } from "../list-words.ts";
 
+/** Said with Forget, the first time and once it's done: what a computer could still have a copy of, and that only you can revoke it. */
+export const REVOKE = "Forget stops it fetching them again. If you think that computer was misused, revoke these at each provider too.";
+
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 export const RUNNERS: Record<string, string> = { opencode: "OpenCode", claude: "Claude Code" };
 

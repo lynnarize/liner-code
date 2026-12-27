@@ -12,7 +12,7 @@
 import type { Settings } from "./index.ts";
 
 export const RESTORES = {
-  general: ["openIn", "start", "worktrees", "notify", "badge", "menuBar", "onLimit", "resumeAtReset", "readGoKey", "precheck", "precheckModel", "shareEdits", "settleOnMerge", "settleOnRoutine", "settleDays"],
+  general: ["openIn", "start", "worktrees", "notify", "badge", "menuBar", "onLimit", "resumeAtReset", "compactAhead", "readGoKey", "precheck", "precheckModel", "shareEdits", "settleOnMerge", "settleOnRoutine", "settleDays"],
   // The rest of Appearance lives in the window, not the engine (ui/src/app/look.ts LOOK_DEFAULT).
   appearance: ["carryOn"],
   tools: ["claudeBilling"],

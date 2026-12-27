@@ -4,8 +4,8 @@
   (liner-tools.ts), and the runtime runs each brief as one turn of the sidekick's own session in
   the same folder (Runtime.delegate). Data and words only, so the tools and the runtime both read it.
 */
-import type { AgentRun, ClassWays, Exploring, FileChange, Item, PairShare, PairTuning, PairWays, Settings, SidekickClass, UsageRecord } from "../../contracts/src/index.ts";
-import { agentState, CLASS_WAYS, costOf } from "../../contracts/src/index.ts";
+import type { AgentRun, ClassWays, Exploring, FileChange, HandOver, Item, PairShare, PairTuning, PairWays, Settings, SidekickClass, UsageRecord } from "../../contracts/src/index.ts";
+import { agentState, CLASS_WAYS, costOf, HAND_OVERS, jobsOf } from "../../contracts/src/index.ts";
 
 /** How long one brief may run before it's stopped and the lead is told what was done so far. */
 export const SIDEKICK_MS = 10 * 60_000;
@@ -51,7 +51,7 @@ export function taskOf(brief: unknown) {
 export const sidekickTitle = (brief: unknown) => (taskOf(brief) ? `Sidekick: ${taskOf(brief)}` : "Sidekick");
 
 /** What each of a pair's own ways may be (contracts' tuning.ts, PairTuning), and the classes a sidekick may be moved to. */
-export const TUNING: Record<keyof PairTuning, readonly unknown[]> = { brief: ["exact", "scoped", "open"], explore: ["none", "bounded", "open"], review: ["all", "diff", "risk"], takeBack: [1, 2], handOver: ["default", "asked"] };
+export const TUNING: Record<keyof PairTuning, readonly unknown[]> = { brief: ["exact", "scoped", "open"], explore: ["none", "bounded", "open"], review: ["all", "diff", "risk"], takeBack: [1, 2], handOver: HAND_OVERS };
 export const CLASSES: readonly SidekickClass[] = ["small", "mid", "frontier"];
 
 /**
@@ -76,10 +76,34 @@ export function classWaysIn(x: unknown): ClassWays | undefined {
   return kept.length ? (Object.fromEntries(kept) as ClassWays) : undefined;
 }
 
-/** The kinds of work a lead hands over, the same words whether it's told so plainly or firmly. */
-const HANDED = "any test, build or install run you'd otherwise wait on for more than about half a minute, an edit across more than one file once you can say exactly what changes, the same change in many places, and code that follows a pattern already there";
+/** The kinds of work a lead hands over, the same words in every hand-over that holds them: the slow runs, and the big or repeated edits. */
+const RUNS = "any test, build or install run you'd otherwise wait on for more than about half a minute";
+const BIG = "an edit across more than one file once you can say exactly what changes, the same change in many places, and code that follows a pattern already there";
+const HANDED = `${RUNS}, ${BIG}`;
 /** Said in every pair however it's tuned: the judgment is the lead's, since handing it over backfires. */
 const JUDGMENT = "Keep the reading that decides the plan. When the judgment is the deliverable (a design call, a hard bug, a review), do it yourself: handing that over backfires.";
+/** The same where the small or tricky edits are handed over: the thinking stays the lead's, and the change it comes to doesn't, or "do it yourself" would take the edit back. */
+const JUDGMENT_ONLY = "Keep the reading that decides the plan. When the judgment is the deliverable (a design call, a hard bug, a review), work it out yourself, since handing that over backfires, then hand over the change it comes to.";
+
+/**
+  What a lead is told to hand over and to keep, by the jobs in the hand-over (contracts' tuning.ts, jobsOf). A pair's own two (by
+  default, and only when asked) have words of their own; the rest are said from the same phrases, whichever set of jobs it is. It is
+  an instruction and no lock: a lead with every edit handed over still takes back what failed, or what the person asks it to do.
+*/
+function handSaid(sidekick: string, handOver: HandOver, firm: boolean) {
+  if (handOver === "asked") return `Keep the work yourself unless the person asks you to use your sidekick. When they do, hand it what they asked for, briefed as below. ${JUDGMENT}`;
+  const jobs = jobsOf(handOver);
+  const [runs, big, small] = [jobs.includes("runs"), jobs.includes("big"), jobs.includes("small")];
+  if (runs && big && !small)
+    // A lead that isn't frontier-class keeps work it should hand over unless it's told plainly that it mustn't.
+    return `${firm ? `Handing over is the rule in this pair, not a choice: hand it ${HANDED}. A lead that keeps that kind of work is doing the pair wrong. Do it yourself only when it's a line or two in one file.` : `By default, hand it ${HANDED}. Do it yourself when it's a line or two in one file.`} ${JUDGMENT}`;
+  const kept = "Keep the test, build and install runs that stand on their own; the check a brief names is still its to run.";
+  if (big && small)
+    return `${sidekick} writes every change in this pair, a one-line one too. You read, plan, decide, brief it and read what comes back, and you don't edit files yourself, except for a piece you take back as said below or one the person asks you to do yourself. ${runs ? `Hand it ${RUNS} as well.` : kept} ${JUDGMENT_ONLY}`;
+  const over = [runs && RUNS, big && BIG, small && "the small or tricky edits: a line or two in one file, and the change a hard bug or a design call comes to"].filter(Boolean).join(", and ");
+  const own = !big && !small ? "Write the code yourself, the big and the repeated edits too." : big ? "Make the small or tricky edits yourself." : "Make the big or repeated edits yourself.";
+  return `Hand it ${over}. ${own}${runs ? "" : ` ${kept}`} ${small ? JUDGMENT_ONLY : JUDGMENT}`;
+}
 
 /**
   What a pair's lead is told, beside toolsNote, by how the pair works (contracts' tuning.ts, waysOf):
@@ -89,15 +113,8 @@ const JUDGMENT = "Keep the reading that decides the plan. When the judgment is t
 */
 export function leadRules(sidekick: string, ways: PairWays, n: (tool: string) => string = (t) => t) {
   // A way none of these know (a hand-edited settings file, an older or newer app) is said as the safe end's, a small
-  // sidekick's and a plain hand-over, never as "undefined".
+  // sidekick's and a plain hand-over (jobsOf), never as "undefined".
   const pick = (said: Record<string, string>, way: unknown, safe: string) => (typeof way === "string" && Object.hasOwn(said, way) ? said[way] : said[safe]);
-  // A lead that isn't frontier-class keeps work it should hand over unless it's told plainly that it mustn't.
-  const hand = pick({
-    default: ways.firm
-      ? `Handing over is the rule in this pair, not a choice: hand it ${HANDED}. A lead that keeps that kind of work is doing the pair wrong. Do it yourself only when it's a line or two in one file.`
-      : `By default, hand it ${HANDED}. Do it yourself when it's a line or two in one file.`,
-    asked: "Keep the work yourself unless the person asks you to use your sidekick. When they do, hand it what they asked for, briefed as below.",
-  }, ways.handOver, "default");
   const brief = pick({
     exact: `Write each brief so it can't be misread: the goal, the files and functions to change, and what to leave alone. ${sidekick} takes words literally: be prescriptive, name paths rather than describe them, one task per brief.`,
     scoped: `Write each brief with the goal, the files involved and the limits: what it may change and what it must leave alone. ${sidekick} finds the lines itself, so don't write them for it; one concern per brief.`,
@@ -118,7 +135,7 @@ export function leadRules(sidekick: string, ways: PairWays, n: (tool: string) =>
     `You lead this session. ${sidekick} works beside you as your sidekick: ${n("sidekick")} hands it one piece of the work and waits until it's done. You own the plan, the judgment calls and the review; it does what you hand it.`,
     // Hermes offers a server handed over ACP under a name tagged per session, and only in its catalog of tools loaded on demand.
     n("sidekick").includes("<tag>") ? `Its name ends in __sidekick, after a short tag that changes from session to session. If it isn't in your tool list, find it with tool_search ("sidekick") and call it through tool_call.` : "",
-    `${hand} ${JUDGMENT}`,
+    handSaid(sidekick, ways.handOver, ways.firm),
     `${brief} ${explore}`,
     "Every brief says in done_when how it can tell it's done: the command to run and what it should show.",
     "It knows nothing of this conversation except your briefs, and it remembers those, so send a correction to it rather than starting over (fresh: true only when what it remembers would mislead it). It can't ask the person anything.",

@@ -90,6 +90,61 @@ button.lc-squad-job {
 .lc-squad-job[data-k="fail"] > .lc-squad-w {
   color: var(--l-danger-text);
 }
+/* In the session's list, under a heading that says how it stands, an agent is one line: its logo, its job, its time. */
+.lc-squad-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  height: 26px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  line-height: 18px;
+  text-align: left;
+  color: var(--l-ink);
+}
+button.lc-squad-line {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  button.lc-squad-line:hover {
+    background: var(--l-wash);
+  }
+}
+.lc-squad-line > .lc-squad-sign {
+  flex: none;
+}
+.lc-squad-line > .lc-squad-j {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-squad-line > em {
+  flex: none;
+  font-size: var(--lc-t-meta);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-3);
+}
+.lc-squad-line:not([data-k="run"]) > .lc-squad-sign {
+  opacity: 0.4;
+}
+.lc-squad-line:not([data-k="run"]) > .lc-squad-j {
+  color: var(--l-ink-2);
+}
+/* The rest of a crowd, counted at the jobs' edge. */
+.lc-squad-line.lc-squad-past {
+  padding-left: 40px;
+  color: var(--l-ink-3);
+}
 /* The panel's size. */
 .lc-squad-job[data-big] {
   column-gap: 12px;
@@ -128,6 +183,60 @@ button.lc-squad-job {
 }
 .lc-squad-bar > i[data-k="ask"] {
   background: var(--lc-amber);
+}
+
+/* ---------- What a big team takes of the computer ---------- */
+/* One row over the team's own and like it: an icon, and two halves of one thin bar with a name and a figure over each. */
+.lc-squad-load {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  padding: 0 10px;
+  font-size: var(--lc-t-ui);
+  line-height: 28px;
+  color: var(--l-ink-2);
+}
+.lc-squad-load > svg {
+  flex: none;
+  /* The list's own column of icons, 14 from its words. */
+  margin: 6px 2px 0 0;
+  color: var(--l-ink-3);
+}
+.lc-squad-half {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  min-width: 0;
+}
+.lc-squad-half > em {
+  font-size: var(--lc-t-meta);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-3);
+}
+.lc-squad-half > i {
+  flex: none;
+  width: 100%;
+  height: 3px;
+  margin: 3px 0 7px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--l-wash-3);
+}
+.lc-squad-half > i > b {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--l-ink-2);
+  transition: width var(--lc-fold) var(--lc-ease-settle);
+}
+/* Short of memory, by the engine's own rule: the one time it isn't grey. */
+.lc-squad-half[data-bad] > em {
+  color: var(--l-danger-text);
+}
+.lc-squad-half[data-bad] > i > b {
+  background: var(--l-danger);
 }
 
 /* ---------- In the session's list ---------- */
@@ -194,6 +303,13 @@ button.lc-squad-job {
 .lc-squad-rest[aria-expanded="true"] > svg {
   rotate: 90deg;
 }
+/* A group's heading: how they stand, and how many. */
+.lc-squad-stand {
+  color: var(--l-ink-2);
+}
+.lc-squad-stand[data-k="fail"] > em {
+  color: var(--l-danger-text);
+}
 /* Pause, Carry on and Stop: over the row's end as you point at it or reach it by the keyboard, and there to stay while the team is paused. */
 .lc-squad-hold {
   position: relative;
@@ -221,9 +337,12 @@ button.lc-squad-job {
 .lc-squad-act[data-on] {
   opacity: 1;
 }
-.lc-squad-hold:hover:has(> .lc-squad-act) > .lc-squad-row > em,
-.lc-squad-hold:has(> .lc-squad-act:is([data-on], :focus-visible)) > .lc-squad-row > em {
+.lc-squad-hold:hover:has(> .lc-squad-act) > :is(.lc-squad-row, .lc-squad-line) > em,
+.lc-squad-hold:has(> .lc-squad-act:is([data-on], :focus-visible)) > :is(.lc-squad-row, .lc-squad-line) > em {
   visibility: hidden;
+}
+.lc-squad-hold > .lc-squad-line + .lc-squad-act {
+  top: 1px;
 }
 /* What is ready, under Changes: news in green, a hand in amber when it asks, which has two lines for why. */
 .lc-squad-ready > svg {
@@ -764,6 +883,7 @@ button.lc-squad-file {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .lc-squad-half > i > b,
   .lc-squad-rest > svg,
   .lc-squad-fold > svg,
   .lc-squad-file > i > svg {

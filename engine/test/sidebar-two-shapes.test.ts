@@ -44,7 +44,7 @@ test("New makes each place's own thing from one row, with a picture of its own i
   assert.deepEqual(drawn, { code: "newSession", bots: "newBot", design: "newDesign", security: "shieldPlus" });
   assert.deepEqual(Object.keys(drawn), [...RAIL_PLACES]);
   assert.deepEqual(RAIL_PLACES.map((p) => NEW_NAME[p]), ["New session", "New bot", "New design", "New check"]);
-  for (const n of ["newSession: n(NotePencilIcon)", "newBot: withPlus(GhostIcon)", "newDesign: withPlus(PenNibIcon)", "shieldPlus: n(ShieldPlusIcon)"]) assert.ok(icons.includes(n), n);
+  for (const n of ["newSession: n(NotePencilIcon)", "newBot: withPlus(GhostIcon)", "newDesign: withPlus(PaintBrushIcon)", "shieldPlus: n(ShieldPlusIcon)"]) assert.ok(icons.includes(n), n);
   // Two on one page must not share a mask, or the second loses its corner when the first goes.
   assert.match(icons.slice(icons.indexOf("const withPlus =")), /^[\s\S]{0,200}const cut = useId\(\);/);
   // The one row, whichever list is open.

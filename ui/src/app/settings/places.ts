@@ -121,7 +121,7 @@ export const PLACES: Place[] = [
     words: "",
     parts: [
       { at: "fusion", label: "Fusion", words: "fusion and review agentic features fusion pair best fast start frontier cheaper reviewer review check rounds small changes read each change", finds: [{ label: "Lead, Sidekick and Reviewer", words: "fusion lead sidekick reviewer model models best fast frontier cheaper astra opus sonnet sol luna deepseek glm kimi qwen chinese opencode go hermes read each change" }] },
-      { at: "brief", label: "How the lead briefs", words: "brief briefs hand over place them fine-tuning class classes", finds: [{ label: "What a sidekick gets", words: "brief briefs exact goal files class strong medium small place them" }] },
+      { at: "brief", label: "How the lead briefs", words: "brief briefs hand over hands work sidekick does tests builds most edits all the code only when asked your mix place them fine-tuning class classes", finds: [{ label: "What a sidekick gets", words: "brief briefs exact goal files class strong medium small place them" }] },
       { at: CLASSES_PAGE, label: "Models by class", words: "class classes strong medium small frontier mid place them not placed yet move moved sidekick automatic" },
       { at: "agents", label: "Agents", words: "agent agents team helm forge lead coder soul effort new agent run helpers escalate opus" },
       { at: "modes", label: "Modes", words: "mode modes preset presets standard workshop creator cordis custom default new task build make add-on addons plugin panel app" },

@@ -499,18 +499,13 @@
 .lc-ll > .lc-steps {
   margin: 0 -6px 4px 7px;
 }
-/* Over the conversation, which scrolls on under the message box: on the paper, so what passes under
-   it doesn't show through its words, lined up with the text's column. */
+/* Over the message box, lined up with the text's column, on the foot's own ground (app.css .lc-thread-foot::before). */
 .lc-thread-foot > .lc-ll {
   box-sizing: border-box;
   width: 100%;
   max-width: calc(var(--lc-measure) + 36px);
   margin: 0 auto;
-  padding: 14px 18px 8px;
-  background: linear-gradient(transparent, var(--lc-paper) 14px);
-}
-html[data-bg] .lc-thread-foot > .lc-ll {
-  background: linear-gradient(transparent, color-mix(in oklab, var(--lc-paper) 86%, transparent) 14px);
+  padding: 0 18px 8px;
 }
 /* In the side chat it sits in the column's flow, between the answers and the box, on the answers' edge. */
 .lc-ll.lc-sc-live {

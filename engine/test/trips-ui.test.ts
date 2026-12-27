@@ -118,7 +118,7 @@ test("Settings has the Automatic rows only where sessions go by themselves and t
 test("While a session is on a server, the line under its box names the server, and a message that waits offers no Send now", () => {
   const box = ui("Composer.tsx");
   assert.match(box, /\{thread\.lives\?\.name \?\? server \?\? os\.Here\}/);
-  assert.match(box, /!q\.offline && !thread\?\.lives && \(\s*<button[^>]*title=\{busy \? "Steer it into this turn now" : "Send it now"\}/);
+  assert.match(box, /!q\.offline && !thread\?\.lives && !thread\?\.compacting && \(\s*<button[^>]*title=\{busy \? "Steer it into this turn now" : "Send it now"\}/);
   assert.match(ui("Timeline.tsx"), /\{cp\.beside \? "beside yours" : "undone"\}/, "changes kept beside aren't said to be undone");
 });
 

@@ -1,0 +1,646 @@
+/*
+  Usage and cost on one page (Usage.tsx): the period's sum beside its days, where it went beside the plans, and three small facts. At
+  1080 by 740 it all shows without scrolling; under 900 the cards stand under one another. The page's own frame (.lc-usage, its top row
+  and its container) is app.css's, which Compare and the routines share. A model's colour comes from usage-colours.ts as --c, and what
+  is written on it as --on; words are never in a model's colour.
+*/
+.lc-usage-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+  min-height: 0;
+  /* On a wide window the cards stop at 1192 in the page's middle; the room either side is padding, so the whole width still
+     scrolls and the scrollbar stays at the window's edge. */
+  padding: 8px max(24px, calc((100% - 1192px) / 2)) 14px;
+  overflow: auto;
+}
+/* The period switch keeps its width in a narrow page, where the note beside it gives way with an ellipsis. */
+.lc-usage > .lc-top > .l-seg {
+  flex: none;
+}
+.lc-ug-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.lc-ug-none {
+  font-size: 13px;
+  line-height: 19px;
+}
+/* Two such lines, one under the other, keep one edge: quiet words after quiet words are set in a little elsewhere (app.css .lc-quiet). */
+.lc-ug-card > p.lc-ug-none {
+  margin: 10px 0 4px;
+}
+
+/* A part, a line's mark or a day's piece in its model's colour. */
+.lc-ug-p {
+  --c: light-dark(var(--cl), var(--cd));
+  --on: light-dark(var(--ol), var(--od));
+}
+
+/* ---------- The period ---------- */
+.lc-ug-hero {
+  display: flex;
+  align-items: center;
+  gap: 8px 32px;
+  padding: 16px 20px 6px;
+}
+.lc-ug-sum {
+  flex: 0 0 236px;
+  min-width: 0;
+}
+.lc-ug-sum p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--l-ink-2);
+}
+.lc-ug-sum p.lc-quiet,
+.lc-ug-sum p.lc-ug-note {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--l-ink-3);
+}
+.lc-ug-when {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--l-ink-3);
+}
+.lc-ug-big {
+  margin: 2px 0 4px;
+  font-family: var(--l-font-display);
+  font-size: 64px; /* The one big figure of Usage, drawn as a chart's number is, off the type scale. */
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 68px;
+  white-space: nowrap;
+}
+/* Its digits as wide as each is: at this size a 1 as wide as the rest stands apart from its number. */
+.lc-ug-big .l-roll {
+  font-variant-numeric: normal;
+}
+/* A decimal comma ("$4,13") reaches lower than a digit: the soft edge its number rolls behind stands clear of it. */
+.lc-ug-big .l-roll__col[data-sym] > .l-roll__clip {
+  padding: 0.3em 0;
+  margin: -0.3em 0;
+}
+.lc-ug-big[data-long] {
+  font-size: 48px; /* The same figure when it is a long one, off the type scale: it stays on its line. */
+}
+/* Its words start on the edge the rest do, its own room for the pointer round them. */
+.lc-btn.lc-ug-set {
+  height: 26px;
+  margin: 5px 0 0 -10px;
+  font-weight: 400;
+  color: var(--l-ink);
+}
+.lc-budget-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+}
+.lc-budget-edit .lc-input {
+  width: 84px;
+  height: 30px;
+}
+.lc-ug-over {
+  color: var(--l-danger-text);
+}
+
+/* A share of something, on its own colour made faint: green, amber from 80% and red once it is used up. The mark is how much of the time has gone. */
+.lc-ug-bar {
+  --at: var(--l-ok);
+  position: relative;
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--at) 16%, transparent);
+}
+.lc-ug-bar[data-level="warn"] {
+  --at: var(--l-warn);
+}
+.lc-ug-bar[data-level="limit"] {
+  --at: var(--l-danger);
+}
+/* The dark look's own green and amber are for small words and marks: a whole bar of one would be the brightest thing on the page. */
+[data-theme="dark"] .lc-ug-bar:not([data-level]) {
+  --at: color-mix(in oklab, var(--l-ok) 86%, black);
+}
+[data-theme="dark"] .lc-ug-bar[data-level="warn"] {
+  --at: color-mix(in oklab, var(--l-warn) 90%, black);
+}
+.lc-ug-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--at);
+  transition: width 700ms var(--l-spring-smooth);
+}
+.lc-ug-bar > b {
+  position: absolute;
+  top: -2px;
+  width: 2px;
+  height: 12px;
+  translate: -1px 0;
+  border-radius: 1px;
+  background: var(--l-ink-2);
+}
+.lc-ug-budget {
+  margin: 12px 0 0;
+}
+.lc-ug-sum .lc-ug-budget + p.lc-ug-note {
+  margin-top: 6px;
+}
+
+/* ---------- The days ---------- */
+.lc-ug-chart {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 22px 0 20px var(--gut);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.lc-ug-plot {
+  position: relative;
+  height: 148px;
+}
+.lc-ug-line {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--l-line);
+}
+.lc-ug-tick {
+  position: absolute;
+  left: calc(-1 * var(--gut));
+  translate: 0 8px;
+  color: var(--l-ink-3);
+}
+.lc-ug-days {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: stretch;
+}
+.lc-ug-day {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+  border-radius: 4px;
+  outline: none;
+}
+.lc-ug-day[data-on] {
+  background: var(--l-wash-2);
+}
+.lc-ug-day:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--l-accent) 60%, transparent);
+}
+.lc-ug-stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5px;
+  width: 64%;
+  max-width: 24px;
+}
+.lc-ug-stack > i {
+  display: block;
+  flex: none;
+  background: var(--c);
+}
+.lc-ug-stack > i:first-of-type {
+  border-radius: 4px 4px 0 0;
+}
+/* A day nothing was spent on, and fainter one still to come. */
+.lc-ug-day .lc-ug-stub {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--l-line-strong);
+}
+.lc-ug-day[data-ahead] > .lc-ug-stub {
+  width: 64%;
+  max-width: 24px;
+  opacity: 0.5;
+}
+.lc-ug-most {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  translate: -50% 0;
+  font-weight: 600;
+  color: var(--l-ink);
+  white-space: nowrap;
+}
+.lc-ug-day[data-on] .lc-ug-most {
+  opacity: 0;
+}
+.lc-ug-dates {
+  position: relative;
+  height: 16px;
+  margin-top: 5px;
+  color: var(--l-ink-3);
+}
+.lc-ug-dates > span {
+  position: absolute;
+  translate: -50% 0;
+  white-space: nowrap;
+}
+.lc-ug-dates > span[data-today] {
+  font-weight: 600;
+  color: var(--l-ink);
+}
+/* A day in words, drawn as the app's tip on a button is: the other way round, so it reads as laid over the page. */
+.lc-ug-tip {
+  position: fixed;
+  z-index: 1100;
+  top: -9999px;
+  left: -9999px;
+  display: grid;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 6px 9px;
+  border-radius: var(--lc-r-row);
+  background: var(--l-ink);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--lc-paper);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.lc-ug-tip > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lc-ug-tip > b {
+  font-weight: 600;
+}
+
+/* ---------- Where it went, and the plans ---------- */
+.lc-ug-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1.23fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.lc-ug-card {
+  padding: 16px 18px 10px;
+}
+.lc-ug-h {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+.lc-ug-h > h2 {
+  flex: none;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.lc-ug-h > span {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 16px;
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-ug-split {
+  display: flex;
+  gap: 2px;
+  height: 28px;
+  margin: 10px 0 8px;
+}
+/* A part says its mark and its share where both fit whole, by its own width. */
+.lc-ug-split > span {
+  container-type: inline-size;
+  flex: 0 1 0;
+  min-width: 3px;
+  overflow: hidden;
+  border-radius: var(--lc-r-tag);
+  background: var(--c);
+}
+.lc-ug-split > span > span {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--on);
+}
+@container (min-width: 70px) {
+  .lc-ug-split > span > span {
+    display: flex;
+  }
+}
+.lc-ug-list {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lc-ug-list .lc-ug-c1 {
+  width: 68px;
+}
+.lc-ug-list .lc-ug-c2 {
+  width: 60px;
+}
+.lc-ug-list .lc-ug-c3 {
+  width: 68px;
+}
+.lc-ug-list :is(th, td) {
+  padding: 0;
+  line-height: 20px;
+  color: var(--l-ink-2);
+  text-align: right;
+  white-space: nowrap;
+}
+.lc-ug-list th {
+  padding-bottom: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  color: var(--l-ink-3);
+}
+/* A plan's turns, said over the lines that say Plan: in a narrow list on two lines rather than cut. */
+.lc-ug-plannote {
+  display: block;
+  padding-right: 10px;
+  white-space: normal;
+}
+.lc-ug-list th {
+  vertical-align: bottom;
+}
+.lc-ug-list td {
+  height: 34px;
+  border-top: 0.5px solid var(--l-line);
+}
+/* The numbers are a size smaller than the name: half a pixel up, they stand on its line. */
+.lc-ug-list td:not(:first-child) {
+  padding-bottom: 1px;
+}
+.lc-ug-list :is(th, td):first-child {
+  text-align: left;
+}
+.lc-ug-list td:last-child {
+  font-weight: 600;
+  color: var(--l-ink);
+}
+.lc-ug-list td[data-plan]:last-child {
+  font-weight: 400;
+  color: var(--l-ink-3);
+}
+.lc-ug-model,
+.lc-ug-more {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--l-ink);
+}
+.lc-ug-model > svg {
+  flex: none;
+  color: var(--c, var(--l-ink-3));
+}
+.lc-ug-model > span:not(.l-sr-only) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lc-ug-list small {
+  margin-left: 7px;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lc-ug-more {
+  gap: 10px;
+  max-width: 100%;
+  padding: 3px 6px 3px 1px;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+.lc-ug-more > svg {
+  flex: none;
+  color: var(--l-ink-3);
+  transition: rotate 160ms var(--l-ease-out);
+}
+.lc-ug-more[aria-expanded="true"] > svg {
+  rotate: 90deg;
+}
+.lc-ug-more > small {
+  margin-left: -3px;
+}
+@media (hover: hover) {
+  .lc-ug-more:hover > svg {
+    color: var(--l-ink);
+  }
+}
+
+.lc-ug-plan {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 16px;
+  padding: 14px 0;
+}
+.lc-ug-plan + .lc-ug-plan {
+  border-top: 0.5px solid var(--l-line);
+}
+.lc-ug-tool {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 10px;
+}
+.lc-ug-tool > svg {
+  flex: none;
+}
+.lc-ug-tool > .lc-mark[data-brand] {
+  fill: var(--lc-tint, currentColor);
+}
+.lc-ug-tool > span {
+  display: grid;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 18px;
+}
+.lc-ug-tool > span > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-ug-tool small,
+.lc-ug-window > small {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--l-ink-3);
+}
+/* A tool with a third window takes a second row of them: every row then stands closer, so the page still shows whole. */
+.lc-ug-card:has(.lc-ug-window:nth-child(3)) .lc-ug-plan {
+  padding: 10px 0;
+}
+.lc-ug-card:has(.lc-ug-window:nth-child(3)) .lc-ug-windows {
+  row-gap: 8px;
+}
+/* Two side by side whatever a tool has, so every tool's bars are as long as the others' and one says as much as another by its length. */
+.lc-ug-windows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+.lc-ug-windows > .lc-ug-none {
+  grid-column: 1 / -1;
+  align-self: center;
+  color: var(--l-ink-3);
+}
+.lc-ug-window {
+  display: grid;
+  min-width: 0;
+}
+.lc-ug-window > .lc-ug-bar {
+  margin: 3px 0 5px;
+}
+.lc-ug-window > small {
+  min-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-ug-wl {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 22px;
+  color: var(--l-ink-3);
+}
+.lc-ug-wl > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-ug-wl > b {
+  font-size: 18px; /* A figure over its bar, drawn as a chart's number is, off the type scale. */
+  font-weight: 600;
+  color: var(--l-ink);
+}
+
+/* ---------- Three small facts ---------- */
+.lc-ug-three {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 12px;
+}
+.lc-ug-fact {
+  padding: 14px 18px;
+}
+.lc-ug-fact > p {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--l-ink-2);
+}
+.lc-ug-fact > p > b {
+  flex: none;
+  font-family: var(--l-font-display);
+  font-size: 26px; /* A figure of its own, drawn as a chart's number is, off the type scale. */
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 32px;
+  color: var(--l-ink);
+}
+.lc-ug-fact > .lc-ug-bar {
+  margin-top: 9px;
+}
+.lc-ug-fact > small {
+  display: block;
+  margin-top: 5px;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Narrower, by the page's own width, sidebar open or not ---------- */
+@container lc-usage (max-width: 900px) {
+  .lc-ug-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container lc-usage (max-width: 760px) {
+  .lc-ug-hero {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .lc-ug-sum {
+    flex: none;
+    max-width: 236px;
+  }
+  .lc-ug-chart {
+    flex: none;
+  }
+}
+@container lc-usage (max-width: 460px) {
+  .lc-usage-in {
+    padding-inline: 12px;
+  }
+  .lc-ug-list td {
+    height: 46px;
+  }
+  .lc-ug-model small {
+    display: block;
+    margin-left: 0;
+    overflow: hidden;
+    line-height: 16px;
+    text-overflow: ellipsis;
+  }
+  .lc-ug-plan {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .lc-ug-tool {
+    padding-top: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-ug-bar > i,
+  .lc-ug-more > svg {
+    transition: none;
+  }
+}
+/* The system's own high contrast paints every fill in one colour: the bars keep theirs, since they are what is read. */
+@media (forced-colors: active) {
+  .lc-ug-stack > i,
+  .lc-ug-split > span,
+  .lc-ug-bar,
+  .lc-ug-bar > * {
+    forced-color-adjust: none;
+  }
+}

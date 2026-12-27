@@ -11,8 +11,8 @@ import { open as openFile, stat, mkdir } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep, win32, type PlatformPath } from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import { ACCESS, ACCESS_NAMES } from "../../../contracts/src/index.ts";
-import type { Access, AgentStep, CommandInfo, EffortInfo, ModelInfo, PlanEntry, ProviderId, ProviderInfo, Question, ToolKind } from "../../../contracts/src/index.ts";
+import { ACCESS, ACCESS_NAMES, compactsFrom } from "../../../contracts/src/index.ts";
+import type { Access, AgentStep, CommandInfo, EffortInfo, ModelInfo, PlanEntry, ProviderId, ProviderInfo, Question, ToolKind, Usage } from "../../../contracts/src/index.ts";
 import { randomBytes } from "node:crypto";
 import { ANSI, below, closesOnExit, endAll, jsonLines, killTree, marked, markedPids, markFile, marking, noEscapes, processes, RUN_ENV, run, spawn, stillGit, tailLines, THREAD_ENV, threadMark, versionOf, which, type Mark, type Proc } from "../exec.ts";
 import { VERSION } from "../version.ts";
@@ -70,7 +70,7 @@ const nameOf = (call: ToolCall) => ((call._meta as Json | undefined)?.is_mcp_too
 */
 const TERMINAL_KEYS = ["terminal_info", "terminal_output", "terminal_output_delta", "terminal_exit"];
 /** How a call's streamed output stands: its end only, once it's long (`cut`), and the exit code once it has one. */
-type Term = { data: string; cut: boolean; exit?: number };
+type Term = { data: string; cut: boolean; exit?: number; /** How long all of it was, where `data` is only its end. */ whole?: number };
 /**
   A command's output as a person reads it: no colour or cursor codes (CSI, OSC and the short escapes), CRLF as a new line,
   and a line a progress bar redrew with \r as its last draw only.
@@ -1966,6 +1966,8 @@ class AcpSession implements ProviderSession {
   private toldHeld = "";
   /** Its thinking level as a config option (Antigravity's thought_level), and the levels it takes now. */
   private thought: { id: string; values: string[]; now?: string } | undefined;
+  /** The level it stood at by itself, kept once Liner Code set another, for when the effort is its own again (toEffort). No `level`: it never said which. */
+  private ownThought: { level?: string } | undefined;
   /** The model id the live session is currently running on, used to cache observed thought_level options. */
   private activeModel: string | undefined;
   /** Whether the agent advertised a native /compact command via available_commands_update. */
@@ -2278,7 +2280,7 @@ class AcpSession implements ProviderSession {
     // of yours may be raised with the process running, and your commits there keep their hooks and their signing.
     const o = this.o;
     const looks = o.access === "read" && Boolean(o.botWork || o.chat || o.scan || o.ephemeral || o.sidekick || o.swarm);
-    const env = { ...this.o.env, ...this.o.secrets, ...stillGit(this.o.env, !looks, this.o.cwd), ...(this.holding.held ? heldEnv(this.ownTool()) : this.opencode && this.o.access !== "full" ? OPENCODE_STILL : {}), [RUN_ENV]: this.mark.value };
+    const env = { ...this.o.env, ...this.o.secrets, ...stillGit(this.o.env, !looks, this.o.cwd), ...(this.holding.held ? heldEnv(this.ownTool()) : this.opencode && this.o.access !== "full" ? OPENCODE_STILL : {}), ...(this.known.compacts && o.compactAt ? { [this.known.compacts]: String(o.compactAt) } : {}), [RUN_ENV]: this.mark.value };
     const held = this.agyHeld();
     this.noted = new Set(held && existsSync(agyNotes(held)) ? readdirSync(agyNotes(held)) : []);
     // Known for one of Liner Code's until its process is gone, so what a start right after finds of it isn't somebody else's.
@@ -2488,6 +2490,7 @@ class AcpSession implements ProviderSession {
       // A model picked in Liner Code, through whichever way this agent takes one.
       const pick = acpModelRequest(s, this.session!, this.o.model);
       // No turn to say it in yet: the turn says it once the agent is up.
+      this.ownThought = undefined;
       this.readThought(s, this.activeModel);
       if (pick) {
         const r = await this.request(pick.method, pick.params, HANDSHAKE_MS).catch((e) => unanswered(e) ?? void this.notes.push(this.known.noModel?.(this.o.model) ?? `${this.called} didn't switch to ${this.o.model}; it runs on its own default.`));
@@ -2609,19 +2612,40 @@ class AcpSession implements ProviderSession {
     return t && effort && !t.values.includes(effort) && t.now && t.now !== effort ? t.now : undefined;
   }
 
-  /** Puts its thinking at the session's effort, where it has that level: Liner Code's effort picker is its thinking level. */
-  private async toEffort(effort: string | undefined, waitMs?: number) {
+  /**
+    Puts its thinking at the session's effort, where it has that level: Liner Code's effort picker is its thinking level. With no
+    effort (the picker's Default) it goes back to the level it stood at by itself before Liner Code first set one: ACP has no way to
+    unset an option, and left alone it stayed at the last level picked. False where it can't be put back in place (it never said
+    which level that was, has it no more, or didn't take it), so only a session opened again is at its own.
+  */
+  private async toEffort(effort: string | undefined, waitMs?: number): Promise<boolean> {
     const t = this.thought;
-    if (!t || !effort || !this.session || t.now === effort) return;
+    if (!t || !this.session) return true;
+    if (!effort) {
+      const own = this.ownThought;
+      if (!own) return true;
+      if (own.level === undefined || !t.values.includes(own.level)) return false;
+      if (t.now !== own.level && !(await this.setThought(t, own.level, waitMs))) return false;
+      this.ownThought = undefined;
+      return true;
+    }
+    if (t.now === effort) return true;
     if (!t.values.includes(effort)) {
       this.notes.push(`${this.called} has no “${effort}” thinking level for this model, so it thinks at its own (${t.now ?? "its default"}).`);
-      return;
+      return true;
     }
-    const r = await this.request("session/set_config_option", { sessionId: this.session, configId: t.id, value: effort }, waitMs).catch((e) => unanswered(e, null));
-    if (r) {
-      t.now = effort;
-      this.readThought(r);
-    } else this.notes.push(`${this.called} didn't switch its thinking to ${effort}.`);
+    const was = t.now;
+    if (await this.setThought(t, effort, waitMs)) this.ownThought ??= { level: was };
+    else this.notes.push(`${this.called} didn't switch its thinking to ${effort}.`);
+    return true;
+  }
+  /** Switches its thinking option to a level, and whether it took it. */
+  private async setThought(t: { id: string; now?: string }, level: string, waitMs?: number) {
+    const r = await this.request("session/set_config_option", { sessionId: this.session, configId: t.id, value: level }, waitMs).catch((e) => unanswered(e, null));
+    if (!r) return false;
+    t.now = level;
+    this.readThought(r);
+    return true;
   }
 
   /**
@@ -3177,6 +3201,14 @@ class AcpSession implements ProviderSession {
     if (this.own?.state === "running") this.ownHeard(u);
   }
 
+  /** The size of its model's context as it says it, and where it compacts when it was told where (AcpSpec.compacts). With nothing told, only it knows where. */
+  private sized(size: unknown): Pick<Usage, "contextWindow" | "compactAt" | "modelWindow"> {
+    const window = Number(size) || undefined;
+    const at = this.known.compacts ? this.o.compactAt : undefined;
+    if (!window || !at) return { contextWindow: window };
+    return { contextWindow: Math.min(at, window), compactAt: compactsFrom("antigravity", at, window), ...(window > at ? { modelWindow: window } : {}) };
+  }
+
   /**
     An update with no turn of Liner Code's open. From an agent whose turns can begin by themselves (AcpSpec.detaches), words, a
     thought, a step or a plan begin one: it is offered to the runtime, which runs it as "carries on by itself" (now, or once the
@@ -3190,8 +3222,8 @@ class AcpSession implements ProviderSession {
     // kept for a turn the agent began by itself is shown with it instead.
     if (u.sessionUpdate === "usage_update" && (!had || had.state === "dropping")) {
       const contextTokens = Number(u.used) || undefined;
-      const contextWindow = Number(u.size) || undefined;
-      if (contextTokens !== undefined || contextWindow !== undefined) this.o.onUsage?.({ contextTokens, contextWindow });
+      const sized = this.sized(u.size);
+      if (contextTokens !== undefined || sized.contextWindow !== undefined) this.o.onUsage?.({ contextTokens, ...sized });
     }
     if (had) {
       if (had.state === "pending") had.buf.push(u);
@@ -3433,7 +3465,7 @@ class AcpSession implements ProviderSession {
       const cost = (u.cost as { amount?: number } | undefined)?.amount;
       const step = cost != null && this.spent != null && cost >= this.spent ? cost - this.spent : undefined;
       if (cost != null) this.spent = cost;
-      sink.usage({ contextTokens: Number(u.used) || undefined, contextWindow: Number(u.size) || undefined, ...(step !== undefined ? { costUsd: step } : {}) });
+      sink.usage({ contextTokens: Number(u.used) || undefined, ...this.sized(u.size), ...(step !== undefined ? { costUsd: step } : {}) });
     }
   }
 
@@ -3477,7 +3509,7 @@ class AcpSession implements ProviderSession {
     this.terms.set(id, t);
     for (const key of ["terminal_output", "terminal_output_delta"]) {
       const data = (meta[key] as Json | undefined)?.data;
-      if (typeof data === "string") t.data += data;
+      if (typeof data === "string") (t.data += data), (t.whole = (t.whole ?? 0) + data.length);
     }
     if (t.data.length > 2 * OUTPUT_MAX) (t.data = (this.o.hide?.(t.data) ?? t.data).slice(-OUTPUT_MAX)), (t.cut = true);
     const code = (meta.terminal_exit as Json | undefined)?.exit_code;
@@ -3529,6 +3561,8 @@ class AcpSession implements ProviderSession {
     const meant = old && TOOLS.some((t) => t.name === old) ? old : undefined;
     const no = status === "failed" ? this.noes.get(call.toolCallId) : undefined;
     const told = no ? no : meant ? `Nothing ran: ${this.called} called this by a name from before it last started.` : ours ? out.replace(/^(?:✅ )?mcp__editor_liner_[0-9a-f]{8}__[a-z_]+(?: failed: | (?:completed|result)(?:\n|$))/, "") : out;
+    const whole = Math.max(told.length, term?.cut ? (term.whole ?? 0) : 0);
+    const pictures = (call.content ?? []).filter((c) => c.type === "content" && (c.content as Json | undefined)?.type === "image").length;
     sink.tool({
       key: call.toolCallId,
       // OpenCode's question tool is the question card, as AskUserQuestion is: not a row of its own as well.
@@ -3540,6 +3574,7 @@ class AcpSession implements ProviderSession {
       // A command with a terminal has its output there: its rawOutput is the agent's own record of the run (codex-acp's end event), not more to show.
       output: told.length > OUTPUT_MAX || term?.cut ? `…${told.slice(-OUTPUT_MAX)}` : told || (call.rawOutput === undefined || term ? undefined : (this.o.hide ?? String)(JSON.stringify(call.rawOutput, null, 2)).slice(0, OUTPUT_MAX)),
       status,
+      ...(whole > OUTPUT_MAX || pictures ? { size: { ...(whole > OUTPUT_MAX ? { out: whole } : {}), ...(pictures ? { pictures } : {}) } } : {}),
     });
   }
 
@@ -3957,7 +3992,7 @@ class AcpSession implements ProviderSession {
       }
       // OpenCode's /compact ends with nothing said, and its count says only what the compaction itself used: the timeline says it was done.
       if (compacting && this.opencode && !signal.aborted && (r.stopReason === "end_turn" || r.stopReason === undefined)) {
-        sink.notice("OpenCode compacted the conversation.");
+        sink.notice("OpenCode compacted the conversation.", undefined, { compact: { state: "done", by: "person" } });
         // Its summary keeps the work, not what it was set up with: the soul, the level, its tools' names and the connections it
         // hasn't go again with the next message, as at the start of a session.
         this.soulSent = this.worded = false;
@@ -4143,9 +4178,10 @@ class AcpSession implements ProviderSession {
     }
   }
 
-  async update(o: Pick<OpenOptions, "model" | "effort" | "access">) {
+  async update(o: Pick<OpenOptions, "model" | "effort" | "access" | "compactAt">) {
     // A change of level that hands the agent other connections reopens it: ACP gives a session its servers as it starts or loads.
-    const reopen = this.owed || o.model !== this.o.model || this.handed(o).length !== this.handed().length;
+    // So does another place to compact, which it is told as it starts.
+    const reopen = this.owed || o.model !== this.o.model || ("compactAt" in o && o.compactAt !== this.o.compactAt) || this.handed(o).length !== this.handed().length;
     const effort = o.effort !== this.o.effort && !reopen;
     const was = this.o.access;
     Object.assign(this.o, o);
@@ -4158,7 +4194,11 @@ class AcpSession implements ProviderSession {
       const switching = this.toMode(o.access, was);
       if (this.levels && !(await landed(switching))) return false;
     }
-    if (effort && this.child && this.session && !(await landed(this.toEffort(o.effort)))) return false;
+    if (effort && this.child && this.session) {
+      // Not back at its own in place: opened again, resuming, rather than said to be done while it stays at the level picked before.
+      const at = this.toEffort(o.effort).catch(() => Boolean(o.effort));
+      if (!(await landed(at)) || !(await at)) return false;
+    }
     return !reopen;
   }
 
@@ -4486,6 +4526,8 @@ type Known = {
   killAfterMs?: number;
   tagged?: boolean;
   noWrites?: boolean;
+  /** The variable that tells it where to compact (AcpSpec.compacts). */
+  compacts?: string;
   refusal?: string;
   /** The words it ends a failed turn with, as if it were done, and what the timeline says then. */
   failedWords?: RegExp;
@@ -4633,6 +4675,8 @@ export type AcpSpec = {
   tagged?: boolean;
   /** Liner Code doesn't offer to write files for it, so it keeps to its own edits with their diffs. */
   noWrites?: boolean;
+  /** The variable that tells it where to compact a long conversation by itself, in tokens (OpenOptions.compactAt): it stands over nothing of the person's while none is picked. */
+  compacts?: string;
   /** What a `refusal` stop means for it, as the timeline says it. */
   refusal?: string;
   /** The words it ends a turn that failed with, as though it were done, and what the timeline says then. */
@@ -4838,7 +4882,7 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
             },
           }
         : undefined;
-      const known: Known = { label, own: held, bots: Boolean(spec.botsFrom), httpUnsaid, levels: o.chat ? CHAT_MODES : spec.modes, unasked: spec.unasked, gate, systemPrompt: spec.systemPrompt, endsWork: spec.endsWork, waits: spec.waitsFrom ? () => versionAtLeast(ran, spec.waitsFrom!) : undefined, quietMs: spec.quietMs && (DEV_WAITS.quietMs ?? spec.quietMs), hintMs: spec.hintMs && (DEV_WAITS.hintMs ?? spec.hintMs), killAfterMs: spec.killAfterMs, tagged: spec.tagged, noWrites: spec.noWrites, refusal: spec.refusal, failedWords: spec.failedWords, failed: spec.failed, serviceSaid: spec.serviceSaid, noModel: spec.noModel, detaches: spec.detaches };
+      const known: Known = { label, own: held, bots: Boolean(spec.botsFrom), httpUnsaid, levels: o.chat ? CHAT_MODES : spec.modes, unasked: spec.unasked, gate, systemPrompt: spec.systemPrompt, endsWork: spec.endsWork, waits: spec.waitsFrom ? () => versionAtLeast(ran, spec.waitsFrom!) : undefined, quietMs: spec.quietMs && (DEV_WAITS.quietMs ?? spec.quietMs), hintMs: spec.hintMs && (DEV_WAITS.hintMs ?? spec.hintMs), killAfterMs: spec.killAfterMs, tagged: spec.tagged, noWrites: spec.noWrites, compacts: spec.compacts, refusal: spec.refusal, failedWords: spec.failedWords, failed: spec.failed, serviceSaid: spec.serviceSaid, noModel: spec.noModel, detaches: spec.detaches };
       return new AcpSession({ ...o, env: isOpenCode ? { ...env, ...opencodeEnv(o.cwd, env, Boolean(o.mcp), o.scan ? OPENCODE_SCAN_DENIED : []) } : env, dirs: isOpenCode ? [...(o.dirs ?? []), opencodeOutputs(o.env)] : o.dirs }, cmd, spec.login, isOpenCode, id, known);
     },
   };
@@ -4900,6 +4944,8 @@ export const grok = acpProvider("grok", { label: "Grok Build", cmd: ["grok", "ag
 */
 /** A bot's chat works in agy's default mode: its plan mode tells the model to plan, and holds nothing the chat's own folder doesn't. */
 const CHAT_MODES: Partial<Record<Access, string>> = { read: "default" };
+/** The first version whose ACP hears where to compact (AGY_CLI_AUTO_COMPACT_OVERRIDE): its own list of changes says so for 1.5.32, and seen on 1.6.4. Before, only its terminal did. */
+export const AGY_COMPACT_FROM = "1.5.32";
 /** Antigravity as Liner Code drives it, for a test to start from with shorter waits. */
 export const ANTIGRAVITY: AcpSpec = {
   label: "Antigravity CLI",
@@ -4926,6 +4972,7 @@ export const ANTIGRAVITY: AcpSpec = {
   hintMs: 60_000,
   tagged: true,
   noWrites: true,
+  compacts: "AGY_CLI_AUTO_COMPACT_OVERRIDE",
   // It stops a turn this way only when Google says the quota is used up.
   refusal: "Antigravity stopped: the quota for this period looks used up (that's how it reports one). See /usage in agy, or try again later.",
   // Seen on 1.5.6 for Google's 429 RESOURCE_EXHAUSTED (QUOTA_EXHAUSTED): an ordinary end, and only this in its answer.

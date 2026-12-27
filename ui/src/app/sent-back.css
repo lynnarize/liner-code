@@ -51,8 +51,9 @@
   font-weight: 500;
   color: var(--l-ink-2);
 }
+/* So much more readily that forty jobs, a line of thousands of pixels, don't cost "40 agents done" even the tenth of one that cuts its last word. */
 .lc-back-of {
-  flex: 0 1000 auto;
+  flex: 0 100000 auto;
 }
 .lc-back-h > .lc-sum-chev {
   flex: none;

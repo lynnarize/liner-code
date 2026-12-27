@@ -30,7 +30,7 @@ test("The Context pop-up's bar is solid, one colour a part, and each part's squa
   // The person ruled dots out for the whole app on 2026-12-12: the one bar is session-page.css's. (The details card had it too, with every source on its own, until 2026-12-26.)
   const pop = read("ContextPop.tsx");
   assert.match(pop, /<div className="lc-ctxpop-bar" /);
-  assert.match(pop, /<i key=\{r\.key\} data-k=\{r\.key\} style=\{\{ width: width\(r\.tokens\) \}\} \/>/);
+  assert.match(pop, /<i key=\{r\.key\} data-k=\{r\.key\} data-lit=\{lit === r\.key \|\| undefined\} style=\{\{ width: width\(r\.tokens\) \}\} \/>/);
   assert.match(pop, /mark=\{<i className="lc-ctxpop-k" data-k=\{r\.key\} aria-hidden \/>\}/, "a part's row has no square in its colour");
   for (const sheet of ["app.css", "session-page.css"]) assert.doesNotMatch(read(sheet), /lc-dotbar/, `${sheet} still has the bar of dots`);
   assert.doesNotMatch(rule(read("session-page.css"), ".lc-ctxpop-bar"), /mask|radial-gradient/, "the bar is cut into dots");

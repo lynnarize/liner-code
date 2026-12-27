@@ -724,7 +724,7 @@ test("An error of Instabox's own while it makes one says nothing of whether it w
   r.api.answer(isMake, (c) => {
     const b = JSON.parse(c.body);
     const id = `m_${"z".repeat(26)}`;
-    const m: Machine = { id, name: b.name, state: "running", vcpus: b.vcpus, memMiB: b.memMiB, autoSuspendAfterSeconds: null, metadata: b.metadata, cooldownUntil: null, leases: new Set() };
+    const m: Machine = { id, name: b.name, state: "running", vcpus: b.vcpus, memMiB: b.memMiB, autoSuspendAfterSeconds: null, metadata: b.metadata, cooldownUntil: null, leases: new Set(), createdAt: "" };
     r.api.machines.set(id, m);
     r.api.set(m, "running");
     return { status: 500, body: { error: { code: "internal", message: "x", requestId: "r", retryable: true, operationId: null } } };

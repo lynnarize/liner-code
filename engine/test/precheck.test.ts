@@ -252,15 +252,16 @@ test("engine: a new session the check starts keeps Fast and the level a pair's l
   const f = fake();
   try {
     const s = await setup();
-    const pair = await s.call<Thread>("thread.create", { projectId: "p", agent: `@${OPUS}`, sidekick: SONNET, effort: "high", effortAlone: "low", fast: "claude", review: false, worktree: false });
+    const pair = await s.call<Thread>("thread.create", { projectId: "p", agent: `@${OPUS}`, sidekick: SONNET, effort: "high", effortAlone: "low", sidekickEffort: "low", tuning: { handOver: "all" }, fast: "claude", review: false, worktree: false });
     const t = await s.call<Thread>("thread.create", { projectId: "p", ...likeSession(pair), worktree: false });
     assert.equal(t.effortAlone, "low", "Fusion goes off there with no level to go back to");
+    assert.deepEqual([t.sidekickEffort, t.tuning], ["low", { handOver: "all" }], "its sidekick starts there at another level, or with other work");
     assert.deepEqual([t.agent, t.sidekick, t.effort, t.fast, t.review], [pair.agent, SONNET, "high", "claude", false]);
     assert.equal((await s.call<Thread>("thread.update", { id: t.id, sidekick: null })).effort, "low");
     // Without a sidekick there is no level of before to carry.
     assert.ok(!("effortAlone" in likeSession({ ...pair, sidekick: undefined })));
-    const { made } = await s.call<{ made: Thread[] }>("precheck.split", { projectId: "p", tasks: ["Add a dark mode toggle", "Fix the leap year parser"], agent: `@${OPUS}`, sidekick: SONNET, effort: "high", effortAlone: "low", access: "auto" });
-    assert.deepEqual(made.map((x) => x.effortAlone), ["low", "low"]);
+    const { made } = await s.call<{ made: Thread[] }>("precheck.split", { projectId: "p", tasks: ["Add a dark mode toggle", "Fix the leap year parser"], agent: `@${OPUS}`, sidekick: SONNET, effort: "high", effortAlone: "low", sidekickEffort: "low", access: "auto" });
+    assert.deepEqual(made.map((x) => [x.effortAlone, x.sidekickEffort]), [["low", "low"], ["low", "low"]]);
     await until(() => f.turns.length === 2, "both went before the next test's tool takes this one's place");
     // The composer hands them on: what a session was started with is what the chip said.
     const check = readFileSync(new URL("../../ui/src/app/Precheck.tsx", import.meta.url), "utf8");

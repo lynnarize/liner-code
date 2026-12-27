@@ -15,8 +15,9 @@
 import type { LoginAsk, SecretAsk, VaultAskFirst, VaultView } from "./vault.ts";
 import type { CanvasVersion, CodeDesignInfo, FrameOp, FramePlaced, DesignFile, DesignFileInfo, DesignPatch, DesignPresence, DesignSelection, DesignSkill, FrameBuild, Lean, NewFrame, PictureAdd, PictureChange, PictureEndpoint, PictureInfo, PictureLayer, PictureLook, PictureModel, PicturesMade } from "./design.ts";
 import type { ClassWays, HandOver, PairTuning, SidekickClass } from "./tuning.ts";
+import type { ModelHolds } from "./model-limits.ts";
 import type { BringInResult, DismissReason, FindingState, SecurityFinding, ScanChoices, ScanOptions, ScanRecord, SecurityChange, SecurityOverview, SecurityProject, SecuritySide, SecurityTag, SpecialistSource, ThreatModel, SecurityItem } from "./security.ts";
-import type { SwarmConfig, SwarmMode, SwarmPreset, SwarmSnapshot, SwarmWorkspace } from "./swarm.ts";
+import type { SwarmConfig, SwarmMax, SwarmMode, SwarmPreset, SwarmSnapshot, SwarmWorkspace } from "./swarm.ts";
 import type { McpApp, McpAppKind, McpAsk, McpEvent, McpLevel, McpNewKey, McpReach, McpSignIn, McpStatus } from "./mcp.ts";
 import type { Restored, RestoredSettings } from "./restore.ts";
 import type { ScmSettings, ScmTool, ScmTokenId } from "./sourcecontrol.ts";
@@ -143,6 +144,8 @@ export type ModelInfo = {
   group?: string;
   /** What the tool picks when you don't. */
   isDefault?: boolean;
+  /** How much it holds, where its tool's list says (ModelHolds). */
+  holds?: ModelHolds;
   /** On a tool's "default" row, the model it is set to by name ("Kimi K3"), when the tool said; unset when it didn't. */
   now?: string;
   /** A model id you added that the tool doesn't list. */
@@ -437,8 +440,8 @@ export type CleanupReport = { at: number; trigger: "hourly" | "now" | "session-d
 export type StorageRoom = { worktrees: number; snapshots: number; pictures: number; logs: number; free: { bytes: number; worktrees: number; others: number; loose?: { names: string[]; more: number }; away?: string[] } };
 /** A process Liner started for an agent tool (or the engine itself), for Maintenance's What's running. */
 export type RunningProcess = { pid: number; tool: string; label: string; threadId?: string; cpu: number; memBytes: number; stoppable: boolean };
-/** The Mac's load, and the first thing short enough to warn about. */
-export type MachineLoad = { memFreeBytes: number; memTotalBytes: number; diskFreeBytes: number; diskTotalBytes: number; load1: number; cpus: number; warn?: "memory" | "disk" | "cpu" };
+/** The Mac's load, and the first thing short enough to warn about. `cpuUse`: how much of the processors is in use now, in percent, in machine.load alone (an older engine leaves it out). */
+export type MachineLoad = { memFreeBytes: number; memTotalBytes: number; diskFreeBytes: number; diskTotalBytes: number; load1: number; cpus: number; cpuUse?: number; warn?: "memory" | "disk" | "cpu" };
 /** Something that went wrong that the person should hear about later: a tool that didn't start, a server that stopped answering. */
 export type MaintenanceFailure = { at: number; tool?: string; words: string };
 /** When background checks (pull request refreshes, tool checks, Security's watch) run: balanced pauses while the Mac is locked, saver also on battery. */
@@ -488,7 +491,25 @@ export type Usage = {
   costUsd: number;
   /** Tokens in the context at the end of the last turn, and the window, when the provider says. */
   contextTokens?: number;
+  /** When its tool last said that: what came into the conversation since isn't in it yet (engine/src/context-parts.ts). */
+  contextAt?: number;
+  /** In a tool's own report only, and never kept: of `contextTokens`, what the model was sent, without the answer it wrote to that. */
+  contextSent?: number;
+  /** What the model wrote since its conversation began or was last summed up, its thinking too where the tool shows none of it: by what each report says it wrote. */
+  contextWrote?: number;
+  /**
+    Its tool summed up older turns without a word of it, seen by its size falling by half: when it last had the old size, and what it kept, where
+    that can be told (engine/src/context-parts.ts). `cleared`: it let go of the whole conversation then, and kept nothing.
+  */
+  contextCut?: { at: number; kept?: number; cleared?: true };
   contextWindow?: number;
+  /** When its last answer began (`at`), and how long its provider keeps what that sent, in ms, as the answers themselves say (Claude): it differs by how it is signed in. `ms` is left out until one said it. */
+  cache?: { at: number; ms?: number };
+  /** Where its tool compacts by itself, and all its model holds where the window it works to is smaller. Said with `contextWindow`, or not at all. */
+  compactAt?: number;
+  modelWindow?: number;
+  /** While a place to compact is picked for its model: the size its tool kept to by itself before, for when Auto is back (Claude Code, whose lists don't say it). */
+  autoWindow?: number;
 };
 
 /** A last-match-wins glob permission rule for commands or file paths, read for the steps an agent asks Liner Code to approve (`deny` overrides Auto there; at Full access, or where a tool's own Auto lets a step through, nothing asks). */
@@ -517,6 +538,8 @@ export type Thread = {
   swarm?: SwarmConfig;
   /** This session's own changes to how its pair works, over its sidekick's class and Settings (tuning.ts, waysOf). Unset keys are automatic. */
   tuning?: PairTuning;
+  /** The level picked for the pair's sidekick alone, sent as near as its model has one. Unset: its tool's own default. It is that model's, so it goes with it (throughPair). */
+  sidekickEffort?: Effort;
   /** Connections (add-on ids) you switched off for this session alone: its tool isn't handed them. The rest follow Add-ons. */
   connectionsOff?: string[];
   /** This session's own word on the Reviewer: true reads each change, false reads none; unset follows Settings.review. */
@@ -530,11 +553,16 @@ export type Thread = {
   /** Who took the last turn: the lead, or who led the session before (a session from before pairs). */
   turnBy?: string;
   /**
-    When the tool's prompt cache for this thread likely runs out (Claude Code: an hour after the
-    last turn on a subscription, five minutes with an API key). Past it, a long thread is read again
-    at full price, so the composer offers to compact first.
+    When the tool's prompt cache for this thread runs out, as its last answers say (Usage.cache), else likely does (Claude Code: an
+    hour after the last turn on a subscription, five minutes with an API key). Past it, a long thread is read again at full price, so
+    the composer offers to compact first.
   */
   cacheUntil?: number;
+  /**
+    The conversation is being compacted beside the chat since `at` (thread.compact): no turn runs, so everywhere the session is
+    looked at it is at rest, and only the message box says it. What is sent meanwhile waits in the queue and goes as it ends.
+  */
+  compacting?: { at: number };
   status: ThreadStatus;
   access: Access;
   /** Overrides the agent's model for this thread. */
@@ -800,10 +828,13 @@ export const pairLevel = (effort: Effort): Effort => (effort === "ultracode" ? "
   Fusion's switch, a model picked to compare, the Demo run and a model after it, another app (thread.update). As a pair begins, the
   level the lead had alone (`now`), Ultracode too, is kept with the session, once: a new sidekick or another lead leaves it as it is.
   However the pair ends, the lead has that level again, whatever the pair's own was meanwhile and whoever set it, unless the change
-  says another. A pair nothing was kept for stays at the level it is on. Going through here twice changes nothing.
+  says another. A pair nothing was kept for stays at the level it is on. The level picked for a sidekick was for that model: another
+  sidekick, or none, starts without it, unless the change says one for the new sidekick. Going through here twice changes nothing.
 */
-export function throughPair<P extends { sidekick?: string | null; effort?: Effort; effortAlone?: Effort | null }>(now: { sidekick?: string; effort?: Effort; effortAlone?: Effort }, change: P): P {
-  if (!("sidekick" in change) || Boolean(change.sidekick) === Boolean(now.sidekick)) return change;
+export function throughPair<P extends { sidekick?: string | null; effort?: Effort; effortAlone?: Effort | null; sidekickEffort?: Effort | null }>(now: { sidekick?: string; effort?: Effort; effortAlone?: Effort; sidekickEffort?: Effort }, asked: P): P {
+  if (!("sidekick" in asked)) return asked;
+  const change = (asked.sidekick || undefined) !== now.sidekick && now.sidekickEffort !== undefined && (!asked.sidekick || asked.sidekickEffort === undefined) ? { ...asked, sidekickEffort: undefined } : asked;
+  if (Boolean(change.sidekick) === Boolean(now.sidekick)) return change;
   if (change.sidekick) return { ...change, effortAlone: change.effortAlone ?? now.effort ?? "" };
   return { ...change, ...(change.effort === undefined && now.effortAlone !== undefined ? { effort: now.effortAlone } : {}), effortAlone: undefined };
 }
@@ -1226,6 +1257,10 @@ export type Item =
       waited?: number;
       /** Set while at least one ask, question or plan of this turn is open: when the wait began. */
       waitingSince?: number;
+      /** What went to the tool with this turn's message, in tokens as Liner Code reckons them: its own words around it, and attached files whose text is in it. */
+      sent?: { ours?: number; files?: number };
+      /** The tool's conversation began with this turn, knowing nothing of what was said before (engine/src/context-parts.ts). */
+      opened?: ContextOpened;
     })
   | (Base & Reacted & {
       kind: "user";
@@ -1345,6 +1380,7 @@ export type Item =
       path?: string;
       /** The agent this call sent off, on a "task" row. */
       agent?: AgentRun;
+      size?: CallSize;
     })
   | (Base & { kind: "plan"; entries: PlanEntry[] })
   /** A page the agent showed you: a chart, a table, a mockup. It runs sandboxed, in the app's colours. */
@@ -1446,9 +1482,31 @@ export type Item =
     `handoff`: the session moved to another tool, and the one taking over was told the conversation so far as a note. `from`
     and `to` are model refs ("claude:opus", "codex:gpt-6.1-sol"), `effort` the level it runs at, `note` the words it was sent.
   */
-  | (Base & { kind: "notice"; text: string; stop?: boolean; handoff?: Handoff; /** The session went to a server or came back: the line is drawn from this, not from its words. */ trip?: TripNote })
+  | (Base & { kind: "notice"; text: string; stop?: boolean; handoff?: Handoff; /** The session went to a server or came back: the line is drawn from this, not from its words. */ trip?: TripNote; /** A compaction: the line is drawn from this, and its words are for whoever reads the item elsewhere. */ compact?: CompactNote })
   /** Liner Security, in a scan's chat: a finding it reported, your answers saved, the second look, the scan's end (SecurityItem). Put by the engine. */
   | (Base & { kind: "security"; event: SecurityItem });
+
+/** How much a session must hold, in tokens, before a cache that runs out is worth a compaction: under it, reading it all again costs little. */
+export const COLD_TOKENS = 200_000;
+
+/**
+  One compaction, from its start to how it ended, on the one notice that tells it (the same key, so the line changes and none is added).
+  `by`: the person asked for it, or it came by itself: the tool making room, or Liner Code before the cache ran out (Settings.compactAhead). The sizes are the tool's own, in tokens, and left out where it
+  doesn't say; `why` is the tool's reason for one that failed. `kept`: what its tool kept of the turns it summed up, from the first size it said
+  after (engine/src/context-parts.ts).
+*/
+export type CompactNote = { state: "working" | "done" | "failed"; by: "person" | "auto"; before?: number; after?: number; why?: string; kept?: number };
+/**
+  How long, in letters, what the model wrote for a call (`in`) and what it got back (`out`) are, where its row holds less of them, and how many
+  pictures came back. For what fills the context alone.
+*/
+export type CallSize = { in?: number; out?: number; pictures?: number };
+/**
+  What a tool's conversation held as it began, in tokens. `base`: its prompt, its tools and the instructions it reads, as the first size it said
+  tells, less the first message. The rest is reckoned: `ours`, what Liner Code tells it as it opens, `retold`, the conversation so far told again
+  (another tool took over, a fork, a turn taken back), and the instruction files it reads, by name.
+*/
+export type ContextOpened = { base?: number; ours?: number; retold?: number; files?: { name: string; tokens: number }[] };
 
 /** Why a turn failed, when it's a reason another tool could get round: the provider refused it, or is overloaded or down. */
 export type ErrorWhy = "refusal" | "overloaded";
@@ -1522,6 +1580,8 @@ export type Settings = {
     left. Only strings are kept, and only so many (api.ts, settings.save).
   */
   modelSources?: Record<string, string>;
+  /** Where a model's tool sums up a long conversation by itself, in tokens, by "<provider>:<model>", for every session on that model ("Auto-compact at" in the context pop-up). None: the tool's own. Set by thread.compactAt alone. */
+  compactAt?: Record<string, number>;
   /** The tools ("claude") you were told bill their Fast extra, before it was turned on the first time; until then it isn't sent there (runsFast). */
   fastTold?: string[];
   /** How a pair's lead hands work over, unless a session says otherwise. Unset is automatic (tuning.ts, waysOf). */
@@ -1547,6 +1607,8 @@ export type Settings = {
     Mac sleeps (go there unless "wait"), and whether each project is asked about before its code leaves (on unless turned off).
   */
   trips?: { auto?: boolean; sleep?: "go" | "wait"; ask?: boolean };
+  /** A long, quiet session is compacted by itself a little before its prompt cache runs out (engine/src/compact-ahead.ts). Off unless true: it uses the plan whether or not the person comes back. */
+  compactAhead?: boolean;
   /** A session Liner Code stopped mid-turn (it quit or crashed) carries on by itself when it starts again (on unless turned off). */
   continueAfterRestart?: boolean;
   /** Claude Code bills to your Claude plan, or to the Anthropic key you added. */
@@ -1584,6 +1646,8 @@ export type Settings = {
   settleVersion?: number;
   /** 2 once permissions came down to Auto, Manual, Reviewer decides and Full access (`fourLevels`). */
   accessVersion?: number;
+  /** 1 once a session kept a number of its own for its team only where one was picked for it (store.ts). */
+  swarmVersion?: number;
   /** 1 once Plan and Auto sessions became pairs and After became the Reviewer's switch (`toPairs`). */
   pairVersion?: number;
   /** Where new worktrees go (default: the Liner Code home's worktrees folder). */
@@ -1596,8 +1660,8 @@ export type Settings = {
   autoPull?: boolean;
   /** Maximum concurrent read-only subagents per session (1..8, default 4). */
   maxActiveSubagents?: number;
-  /** Maximum active CLI worker processes in a Swarm at once (1..4, default 2 to keep RAM light). */
-  swarmMaxActive?: number;
+  /** Maximum active CLI worker processes in a Swarm at once (1..4, default 2 to keep RAM light), or "auto": as many as the job needs and the memory holds. */
+  swarmMaxActive?: SwarmMax;
   /** Default model for Swarm & Teamwork workers ("<provider>:<model>"). Unset inherits the session's main model. */
   swarmWorkerModel?: string;
   /** Default model for read-only workers ("<provider>:<model>"), the auditor aside. Unset: the same as other workers. Off by default, since a model switched without asking is what must not happen. */
@@ -1709,25 +1773,35 @@ export type RecentSession = ImportableSession & { projectId: string };
 export type ContextPart = { name: string; tokens: number; kind: "used" | "free" | "buffer" | "deferred" };
 
 /**
-  One thing in a session's context, by what it is: the tool's own setup (its prompt and tools),
-  your project's (memory files, skills, agents), the conversation, and what its steps brought in
-  (files, commands, the web, other tools). detail says more, for a tooltip.
+  One thing in a session's context, by what it is: the tool's own prompt, its tools (`setup`), or both where it doesn't tell them apart
+  (`system`); your project's (memory files, skills, agents, and what is added for the agent to go by); what you said, what it said, or both
+  where that isn't told apart (`talk`); what its steps brought in (files, commands, the web, other tools); and what is left of turns that were
+  summed up. detail says more, for a tooltip.
 */
-export type ContextSource = { name: string; tokens: number; group: "setup" | "project" | "talk" | "files" | "runs" | "web" | "tools"; detail?: string };
+export type ContextSource = { name: string; tokens: number; group: "prompt" | "setup" | "system" | "project" | "you" | "answers" | "talk" | "files" | "runs" | "web" | "tools" | "summary"; detail?: string };
 
-/** What fills a session's context, as its tool counts it: the parts it lists, and where it compacts. */
+/** What fills a session's context: how much and of how much as its tool counts it, the parts, and where it compacts. */
 export type ContextUse = {
   used: number;
   max: number;
   parts: ContextPart[];
-  /** What's in it, source by source, when the tool says (Claude Code). */
+  /** What's in it, source by source: as the tool says (Claude Code), or worked out by Liner Code (`worked`) for one that gives only the total. */
   sources?: ContextSource[];
+  worked?: true;
   /** Where the tool compacts older turns by itself, and whether it does. */
   compactAt?: number;
   autoCompact?: boolean;
   /** Tool descriptions kept out of the window until they're used. */
   deferred?: number;
 };
+
+/**
+  "Auto-compact at" for the model a session is on: what is picked (none is Auto), where Auto is when that is known, and what can be
+  picked, each with where the tool would really compact (`from`): with that much in the context already, it would at once.
+  `unfit`: the pick is from when the model held more, so its tool isn't told it. `waits`: an open session goes on as it was until what it
+  left running in the background has ended.
+*/
+export type CompactPick = { at?: number; unfit?: true; waits?: true; auto?: { at: number; from: number }; choices: { at: number; from: number }[] };
 
 /** What a session says of itself from the engine: where a session runs, and what fills its context. */
 export type SessionInfo = {
@@ -1748,6 +1822,8 @@ export type SessionInfo = {
   context?: ContextUse & { measured: boolean };
   /** The tool compacts on request: the Compact button sends it `/compact`. */
   compact: boolean;
+  /** Where its tool can be told to compact by itself. Unset for one that can't be told, or while how much its model holds isn't known. */
+  compactPick?: CompactPick;
 };
 
 /** A change this many lines or under (added and removed together) is small: the Reviewer lets it through unless `reviewSmall`. */
@@ -1970,7 +2046,8 @@ export type Device = { udid: string; name: string; runtime: string; state: strin
 /**
   `worked`: set on a session's own turn (not the Reviewer's or a sidekick's), in seconds, the time it waited on you left out: what a turn's ETA is worked out from (Thread.eta).
   `turn`: the session's turn the record is for (a turn's own record). `late`: a count that came after that turn had ended and its record was written
-  (OpenCode's for a stopped turn): more of the same turn, added to its record by what reads them, never a turn of its own.
+  (OpenCode's for a stopped turn): more of the same turn, added to its record by what reads them, never a turn of its own. With no
+  `turn`, what a compaction beside the chat used (Thread.compacting): counted, and no turn.
   `first`: how long the first word of a session's own turn took, in ms. `writing` and `wrote`: the seconds it spent writing, from the
   words its tool streamed with short gaps between them (WRITING_GAP_MS), and about how many tokens came in that time, for its speed (speedOf).
 */
@@ -2022,13 +2099,24 @@ export type SpeedInsight = {
   session?: { tps: number; whole?: true };
   models: { provider: ProviderId; model: string; tps: number; whole?: true; turns: number }[];
 };
+/** What one model used on one day. */
+export type DayModelUse = { provider: ProviderId; model: string; costUsd: number; tokens: number };
+/** Who gave a model its turns: the record's `agent`, every agent of a team as "swarm", and the bot (`bot`, its id) when it was one's own work. */
+export type ModelUser = { agent: string; bot?: string; turns: number };
+/**
+  Tokens and cost over some days, for the Usage page and the pop-ups that read its totals. `days` has every day of the period, each with its
+  use by model, and those add up to the day as the days do to the totals. `priciest` is the turn that cost the most, or with no cost
+  reported the one with the most tokens: whose it was (the record's `agent`) and its session's name, when that session is still here.
+  `paid` is the turns that said a cost alone, with what they cost and used: a tool on a plan says none, and its turns have no part in a
+  turn's average cost. `byModel` has a row for a model in each tool it ran in, with who gave it its turns.
+*/
 export type UsageSummary = {
   from: number;
   to: number;
-  totals: { costUsd: number; tokens: number; turns: number; cacheShare: number; perTurn: number; priciest?: { costUsd: number; title: string } };
-  days: { day: string; costUsd: number; tokens: number; turns: number }[];
+  totals: { costUsd: number; tokens: number; turns: number; cacheShare: number; perTurn: number; paid: { turns: number; costUsd: number; tokens: number }; priciest?: { costUsd: number; tokens: number; agent: string; title?: string } };
+  days: { day: string; costUsd: number; tokens: number; turns: number; models: DayModelUse[] }[];
   byAgent: { agent: string; costUsd: number; tokens: number; turns: number }[];
-  byModel: { model: string; provider: ProviderId; tokens: number; cacheShare: number; costUsd: number }[];
+  byModel: { model: string; provider: ProviderId; tokens: number; cacheShare: number; costUsd: number; turns: number; by: ModelUser[] }[];
 };
 /**
   A pair's use, by model, from its session's usage records: `tokens` as the Usage page counts them
@@ -2305,8 +2393,8 @@ export type Rpc = {
   /** A session moved to another project: its history comes with it; a worktree of its own stays where it is. */
   "thread.move": [{ id: string; projectId: string }, Thread];
   /** `asIs`: `base` is another session's work, so nothing of the project runs in the copy as it is made: no setup command, setup hook or changed submodule. */
-  "thread.create": [{ asIs?: true; projectId: string; agent?: string; sidekick?: string; swarm?: SwarmConfig; review?: boolean; title?: string; forkOf?: string; /** When forking from an earlier turn, copy only items up to and including this turn. */ forkTurn?: number; id?: string; access?: Access; effort?: Effort; /** The level to go back to when Fusion goes off (Thread.effortAlone). */ effortAlone?: Effort; /** The tool Fast is turned on for (Thread.fast). */ fast?: string; model?: string; worktree?: boolean; base?: string; inWorktree?: string; mode?: SessionMode; /** Begun from a design (Thread.design); in a design project it defaults to the project's design file. */ design?: { file: string }; tuning?: PairTuning; /** Liner Security's tag (Thread.security): a scan is made at Read only whatever `access` says. */ security?: SecurityTag }, Thread];
-  "thread.update": [{ /** Kept on this Mac while it sleeps; null lets it go again. */ staysHere?: true | null; id: string; title?: string; /** null takes it away. */ icon?: SessionIconPick | null; archived?: boolean; access?: Access; model?: string | null; effort?: Effort; /** The level to go back to when Fusion goes off (Thread.effortAlone). */ effortAlone?: Effort | null; /** The tool to turn Fast on for in this session (Thread.fast); null turns it off. */ fast?: string | null; agent?: string; sidekick?: string | null; swarm?: SwarmConfig | null; connectionsOff?: string[] | null; review?: boolean | null; pinned?: boolean; snoozedUntil?: number | null; done?: boolean; unread?: boolean; group?: string | null; wake?: { kind: "checks" | "reply"; pr: number } | null; /** null clears the session's own. */ tuning?: PairTuning | null; /** Per-session spend cap override in USD (null clears it). */ spendLimit?: number | null; toolPreset?: "standard" | "lean" | null; sidekickContext?: "isolated" | "fork" | null }, Thread];
+  "thread.create": [{ asIs?: true; projectId: string; agent?: string; sidekick?: string; swarm?: SwarmConfig; review?: boolean; title?: string; forkOf?: string; /** When forking from an earlier turn, copy only items up to and including this turn. */ forkTurn?: number; id?: string; access?: Access; effort?: Effort; /** The level to go back to when Fusion goes off (Thread.effortAlone). */ effortAlone?: Effort; /** The tool Fast is turned on for (Thread.fast). */ fast?: string; model?: string; worktree?: boolean; base?: string; inWorktree?: string; mode?: SessionMode; /** Begun from a design (Thread.design); in a design project it defaults to the project's design file. */ design?: { file: string }; tuning?: PairTuning; /** The level of the pair's sidekick alone (Thread.sidekickEffort). */ sidekickEffort?: Effort; /** Liner Security's tag (Thread.security): a scan is made at Read only whatever `access` says. */ security?: SecurityTag }, Thread];
+  "thread.update": [{ /** Kept on this Mac while it sleeps; null lets it go again. */ staysHere?: true | null; id: string; title?: string; /** null takes it away. */ icon?: SessionIconPick | null; archived?: boolean; access?: Access; model?: string | null; effort?: Effort; /** The level to go back to when Fusion goes off (Thread.effortAlone). */ effortAlone?: Effort | null; /** The tool to turn Fast on for in this session (Thread.fast); null turns it off. */ fast?: string | null; agent?: string; sidekick?: string | null; swarm?: SwarmConfig | null; connectionsOff?: string[] | null; review?: boolean | null; pinned?: boolean; snoozedUntil?: number | null; done?: boolean; unread?: boolean; group?: string | null; wake?: { kind: "checks" | "reply"; pr: number } | null; /** null clears the session's own. */ tuning?: PairTuning | null; /** The level of the pair's sidekick alone (Thread.sidekickEffort); null puts it back to its tool's own. */ sidekickEffort?: Effort | null; /** Per-session spend cap override in USD (null clears it). */ spendLimit?: number | null; toolPreset?: "standard" | "lean" | null; sidekickContext?: "isolated" | "fork" | null }, Thread];
   "thread.items": [{ id: string }, Item[]];
   /**
     A thread's timeline, with the number of the last event sent when it was read: events for it with
@@ -2413,6 +2501,11 @@ export type Rpc = {
   "thread.side": [{ id: string; fresh?: boolean }, Thread];
   /** `app`: an app outside Liner Code stopped it (Liner MCP's liner_stop), not you, so its turn is news (Thread.stopped). */
   "thread.stop": [{ id: string; app?: boolean }, null];
+  /**
+    Compacts the conversation beside the chat (Thread.compacting), for the message box's Compact now once the cache expired: as
+    /compact does it, with no message, turn or notification. Asked again while it goes it does nothing. `stop` ends it, and never a turn.
+  */
+  "thread.compact": [{ id: string; stop?: true }, null];
   /** Stops one agent a model sent off (`item`: its row), leaving the turn running. False when the tool can't stop it alone. */
   "thread.stopAgent": [{ id: string; item: string }, boolean];
   /** A word for one agent at work, read at its next step without stopping it. False when it couldn't take it (it had ended). */
@@ -2523,6 +2616,8 @@ export type Rpc = {
   "writer.cancel": [{ threadId: string; kind: "message" | "draft" }, null];
   /** The Session surface: where a session runs, and what fills its context. */
   "thread.info": [{ id: string }, SessionInfo];
+  /** Where the tool of a session's model compacts by itself from now on, in every session on that model (Settings.compactAt); null is Auto. Only what thread.info offers. */
+  "thread.compactAt": [{ id: string; at: number | null }, SessionInfo];
   /** A pair's use, by model, and how its briefs went: the crew chip's list. */
   "thread.shares": [{ id: string }, PairShare];
   /** The session as Markdown (or JSON), saved in Downloads or at a custom path; where it went. */
@@ -2880,11 +2975,11 @@ export type Rpc = {
   "security.targetComment": [{ scanId: string }, { url?: string }];
   /** Fix them: a session in a worktree of its own on the pull request's branch, with what the scan found open as its brief. */
   "security.targetFix": [{ scanId: string; agent?: string }, Thread];
-  "precheck.split": [{ projectId: string; threadId?: string; /** The draft as it is when Split is pressed: its tasks are read again from it (precheck.ts tasksOf). */ text?: string; tasks?: string[]; agent: string; sidekick?: string; model?: string; effort: Effort; /** Of a pair's lead, as in thread.create. */ effortAlone?: Effort; /** The tool Fast is turned on for, as in thread.create. */ fast?: string; access: Access; mode?: SessionMode; tuning?: PairTuning; review?: boolean }, { made: Thread[]; left: string[]; why?: string }];
+  "precheck.split": [{ projectId: string; threadId?: string; /** The draft as it is when Split is pressed: its tasks are read again from it (precheck.ts tasksOf). */ text?: string; tasks?: string[]; agent: string; sidekick?: string; model?: string; effort: Effort; /** Of a pair's lead, as in thread.create. */ effortAlone?: Effort; /** The tool Fast is turned on for, as in thread.create. */ fast?: string; access: Access; mode?: SessionMode; tuning?: PairTuning; /** Of a pair's sidekick, as in thread.create. */ sidekickEffort?: Effort; review?: boolean }, { made: Thread[]; left: string[]; why?: string }];
   /** Universal Liner-native Swarm & Teamwork controls. */
   "swarm.get": [{ threadId: string }, SwarmSnapshot | null];
-  "swarm.enable": [{ threadId: string; enabled: boolean; mode?: SwarmMode; preset?: SwarmPreset; title?: string; maxActive?: number; hibernateSec?: number }, SwarmSnapshot | null];
-  "swarm.config": [{ threadId: string; maxActive?: number; hibernateSec?: number; stallMonitor?: boolean; title?: string }, SwarmSnapshot];
+  "swarm.enable": [{ threadId: string; enabled: boolean; mode?: SwarmMode; preset?: SwarmPreset; title?: string; maxActive?: SwarmMax; hibernateSec?: number }, SwarmSnapshot | null];
+  "swarm.config": [{ threadId: string; maxActive?: SwarmMax; hibernateSec?: number; stallMonitor?: boolean; title?: string }, SwarmSnapshot];
   "swarm.post": [{ threadId: string; text: string; channel?: string }, SwarmSnapshot];
   "swarm.addWorker": [{ threadId: string; name: string; role?: string; model?: string; workspace?: SwarmWorkspace; mode?: "read" | "write"; channels?: string[]; brief: string; parent?: string; canDelegate?: boolean; n?: number; tasks?: string[]; fork?: string; /** The auditor: runs on the session's own model and effort. */ audit?: boolean; /** With audit: the worker whose work it checks, in that worker's worktree. */ of?: string }, SwarmSnapshot];
   "swarm.swapModel": [{ threadId: string; name: string; model: string; reason?: string }, SwarmSnapshot];

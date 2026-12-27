@@ -166,7 +166,7 @@ function FindingRow({ threadId, f }: { threadId: string; f: Finding }) {
   return (
     <div className="lc-pov-find" data-sev={f.severity}>
       <span className="lc-pov-find-ic" aria-hidden>
-        {f.severity === "blocking" ? <I.alert size={14} /> : <I.shield size={14} />}
+        {f.severity === "blocking" ? <I.alert size={14} /> : <I.reviewer size={14} />}
       </span>
       <div className="lc-pov-find-b">
         <span className="lc-pov-find-t">{withCode(f.note)}</span>

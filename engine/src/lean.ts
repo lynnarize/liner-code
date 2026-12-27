@@ -16,8 +16,8 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { CodedError, FRAME_CHANGED } from "../../contracts/src/index.ts";
-import type { DesignFile, DesignSelection, DesignSkill, Lean, LeanTokens } from "../../contracts/src/index.ts";
+import { CodedError, FRAME_CHANGED, jobsOf } from "../../contracts/src/index.ts";
+import type { DesignFile, DesignSelection, DesignSkill, HandOver, Lean, LeanTokens } from "../../contracts/src/index.ts";
 import type { McpResult } from "./agent-tools.ts";
 import { writeAtomic } from "./atomic.ts";
 import { canvasHooks, leanSpelled, linkFree, peekFile, perCall, readFile, type DesignCall, type DesignCtx, type DesignRpc } from "./canvas.ts";
@@ -390,8 +390,9 @@ const NOTE_MAX = 2000;
   to hand over on the canvas, since leadRules alone keeps design calls and one-file edits, and a
   frame is both. That part (sidekickPart) comes on top of the 2,000: the note is a single model's,
   cut the same way, plus the part. The sidekick itself never gets this note: it hears only the lead's briefs.
+  `handOver`: what this pair hands over, so the canvas says no other than leadRules does.
 */
-export function designNote(cwd: string, mark: DesignMark, env: NodeJS.ProcessEnv = process.env, o: { sidekick?: string } = {}): string {
+export function designNote(cwd: string, mark: DesignMark, env: NodeJS.ProcessEnv = process.env, o: { sidekick?: string; handOver?: HandOver } = {}): string {
   const slug = safeSlug(mark.file);
   const dir = `.liner/designs/${slug}/`;
   const file = slug ? peekFile(cwd, slug) : null;
@@ -436,21 +437,33 @@ export function designNote(cwd: string, mark: DesignMark, env: NodeJS.ProcessEnv
   // head. It comes on top of the limit, so a pair loses nothing a single model's note keeps.
   if (!o.sidekick) return note;
   const at = head.join("\n").length;
-  return `${note.slice(0, at)}\n${sidekickPart(o.sidekick, dir, lean.path)}${note.slice(at)}`;
+  return `${note.slice(0, at)}\n${sidekickPart(o.sidekick, dir, lean.path, o.handOver)}${note.slice(at)}`;
 }
 
 /**
   What a pair's lead hands over on the canvas: the look and a small change stay its own; the frames
   that follow a pattern, and the same change across frames, go to the sidekick. It sees none of the
   note, so a brief carries where everything is. Short, since it comes on top of NOTE_MAX; the note's
-  own last line already says to look with design_shot.
+  own last line already says to look with design_shot. A pair that hands over more or less than that
+  by its own word (`handOver`) is told so here too: every frame, only the small changes, or none of it.
 */
-export const sidekickPart = (name: string, dir: string, lean?: string) =>
-  [
-    `${name} is your sidekick. The look is yours: decide it, and draw each screen's first frame and any small change to one element yourself.`,
-    `Once a frame sets the pattern, hand ${name} its follow-on frames (another size, dark, empty, loading, error) and the same change across frames, such as a check's finding in several.`,
-    `It sees none of this note: each brief names ${dir}, the frame to copy, ${lean ? `the lean (${lean}), ` : ""}the frame to make or change, and that data-l ids stay; done_when says what design_shot should show.`,
+export const sidekickPart = (name: string, dir: string, lean?: string, handOver: HandOver = "default") => {
+  const jobs = jobsOf(handOver);
+  const [big, small] = [jobs.includes("big"), jobs.includes("small")];
+  const follow = `Once a frame sets the pattern, hand ${name} its follow-on frames (another size, dark, empty, loading, error) and the same change across frames, such as a check's finding in several.`;
+  const hands =
+    big && small
+      ? `The look is yours to decide, and ${name} draws it: every frame, each screen's first one too, and every change to one, however small. Don't draw or change a frame yourself, except one you take back or one the person asks you to draw.`
+      : big
+        ? `The look is yours: decide it, and draw each screen's first frame and any small change to one element yourself. ${follow}`
+        : small
+          ? `The look is yours: decide it, and draw the frames yourself. Hand ${name} any small change to one element.`
+          : `The look is yours: decide it, and draw and change the frames yourself${handOver === "asked" ? `, unless the person asks you to use ${name}` : ""}.`;
+  return [
+    `${name} is your sidekick. ${hands}`,
+    `It sees none of this note: each brief names ${dir}, the frame to copy${big && small ? " where there is one" : ""}, ${lean ? `the lean (${lean}), ` : ""}the frame to make or change, and that data-l ids stay; done_when says what design_shot should show.`,
   ].join(" ");
+};
 
 const short = (html: string) => {
   const s = String(html ?? "").replace(/\s+/g, " ").trim();

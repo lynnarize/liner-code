@@ -685,7 +685,7 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
                 {findings.reviewer && (
                   <div className="lc-rv-sub-a">
                     <span className="lc-tile">
-                      <I.shield size={12} />
+                      <I.reviewer size={12} />
                     </span>
                     <span>
                       <b>Reviewer</b> <small className="lc-quiet">{findings.status === "running" ? "reading" : findings.list.length ? plural(findings.list.length, "note") : "nothing to note"}</small>
@@ -1031,7 +1031,7 @@ function Answer({ threadId, turn, running }: { threadId: string; turn: number; r
 function Note({ f, reviewer }: { f: Finding; reviewer: string }) {
   return (
     <div className="lc-rv-note" data-sev={f.severity}>
-      <I.shield size={12} />
+      <I.reviewer size={12} />
       <span>
         <b>{f.severity === "blocking" ? `${reviewer} blocks this` : reviewer}</b> {f.note}
       </span>

@@ -310,7 +310,7 @@ export function DesignHome({ sidebar, onSidebar, onNewAgent }: { sidebar: boolea
       }
       const { project: p, file } = await make(title);
       // Its session, begun from it, in its own folder (never a worktree: the design file is there).
-      const t = await rpc("thread.create", { projectId: p.id, design: { file: file.id }, title: file.title, agent: settings.agent, sidekick: settings.sidekick, ...(settings.sidekick && settings.tuning ? { tuning: settings.tuning } : {}), model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, mode: "standard", worktree: false });
+      const t = await rpc("thread.create", { projectId: p.id, design: { file: file.id }, title: file.title, agent: settings.agent, sidekick: settings.sidekick, ...(settings.sidekick && settings.tuning ? { tuning: settings.tuning } : {}), sidekickEffort: settings.sidekickEffort, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, mode: "standard", worktree: false });
       openTab({ projectId: p.id, file: file.id, title: file.title, threadId: t.id });
       await rpc("thread.send", { id: t.id, text: m.text, files: m.files, design: { file: file.id } });
     } catch (e) {

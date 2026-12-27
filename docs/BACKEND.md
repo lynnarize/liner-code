@@ -309,6 +309,26 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   isn't done yet: it goes on (`Thread.teamGoes`) from that moment, and its notification, `onIdle` and what waits on them come once the
   work is in or asks (`SwarmHost.gatherEnded`). While it asks, `Thread.teamAsks` says what, and the session is waiting on the person for the
   sidebar, a bot's work and settling. An auditor's first word, `[pass]` or `[fail]`, decides whether it comes in by itself.
+- **How many workers a team runs at once** is `Settings.swarmMaxActive`: 1 to 4, 2 unless set, or `"auto"`. A session has a number of its own
+  (`SwarmConfig.maxActive`) only where one was picked for it (`swarm.enable` or `swarm.config` with `maxActive`); every other goes by the setting,
+  at once when it changes (`swarm.settingChanged`). Before, one was written on every session, so a start moves them once (`Settings.swarmVersion`):
+  a number that is the default, or what the setting says then, goes. An older Liner Code reads "auto" as 2, and `state.json` keeps a number beside
+  it (`maxActive`, `auto`). On Auto the lead is told to add one worker for each piece that can go on by itself, and `swarm.ts` `hasRoom` starts
+  them by the free memory (`machine.ts` `machineLoad`, read again when it is 1.5 seconds old or a turn has ended; a look that takes over 5 seconds
+  counts as no room). The arithmetic is `contracts/src/swarm-room.ts`, which Settings counts its figures with too: 2 GB or 15% is kept back, each
+  worker is counted by its tool with room for what it runs, one started in the last minute at all it will take, OpenCode's servers once each
+  (`SwarmHost.serverOf`), and those of every team on the computer count, 100 at most. A session with work waiting always has one at it. Teams that
+  wait at the same time get the places one each in turn (`share`). Where no more fit, workers of teams on Auto with nothing to do are put to sleep,
+  the rest wait ("Waiting for free memory", `SwarmSnapshot.short`), and it is looked at every 4 seconds and as any turn ends; nothing that runs is
+  ended for it. A team holds 12 workers on a number and 100 on Auto, one add makes 8 or as many as fit the team, and what an add left out is said
+  in its answer. A team may start 40 turns by itself, on Auto 4 for each of the most workers it held at one time where that is more. On Auto no
+  worktree is made while the disk has less than 5 GB free. `SwarmSnapshot.maxActive` is how many may run now, and never part of what a lead's
+  session is opened with. A team bigger than 12 is told to the app four times a second at most. The board keeps 200 posts in memory and every one
+  the lead or the member it is for has yet to read, up to 2,000, and the lead is told what went past that. `swarm_read` gives the oldest unread
+  first, 40 posts or 40,000 characters, and takes only those for read.
+- **Whose work an auditor's word counts for**: the writers it names, or with no name in it those the auditor was given (`of`, or the names in its
+  brief; all there is where it is the only auditor). A bare `[pass]` doesn't lift another's `[fail]` of work that hasn't changed since. Where it can't
+  be told whom it means it counts for nobody, and the lead is told.
 - **A copy made from another session's work** (a plan's row that starts from another row's) is made with `thread.create` `asIs`: no
   setup command, setup hook or changed submodule list runs there, then or as the copy is put back (`Thread.worktree.asIs`), and the
   session is told (`BotTask.asIs`).
@@ -318,6 +338,26 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   or a crash, `Thread.onceTried` has Try again, or its going on after the restart (`carryCut`), use the same model once more. Sent behind a turn it waits with its `QueuedMessage.once` and goes alone. `about`, to a bot's chat, says which
   session or project the person wrote it from: the bot is told, and its chat shows the words alone. `fs.files` with `folders`
   finds folders too (`dir`, the path ending in "/").
+- **Compacting beside the chat** (`Runtime.compact`, `compaction.ts`). `thread.compact` is the message box's Compact now once Claude's cache
+  expired: the same `/compact` a turn hands its tool (or a fresh session told the conversation, for a tool with none), with no message, turn,
+  notification, unread mark or snapshot. `Thread.compacting` says that it goes, `status` stays as it was, and the thread is held as for a
+  turn (`isRunning`), so whatever waits for a turn, or is refused in one, does the same here. What is sent meanwhile waits in the
+  queue and goes as it ends, by the rules of sending and not those of a queue (`drainAside`). It ends in one `notice` with `compact`
+  (`CompactNote`), or in none when it was stopped (`thread.stop` ends it alone) or the engine quit: the next start clears the mark and the box
+  offers it again. What it used is in the session's usage and on a `usage.jsonl` line marked `late` with no `turn`. A tool's own
+  compactions come as the same notice, one key each. A written `/compact` and the context pop-up's Compact now are turns, as before.
+- **How long the cache holds** (`Usage.cache`, `Thread.cacheUntil`). Claude's own answers say it (`usage.cache_creation`): an hour or five minutes, by
+  how the tool is signed in, which nothing here can know for sure (a key in the environment, a Console sign-in). It counts from the last answer's
+  beginning. An answer served whole from the cache says nothing, and the length said before stays. Where none said it, `cacheUntil` is a guess
+  that only the message box's offer goes by.
+- **Compact before the cache expires** (`Settings.compactAhead`, off unless turned on; `compact-ahead.ts`).
+  A session over `COLD_TOKENS` that went quiet is compacted that way a little before `Thread.cacheUntil` (five minutes before the end of an hour's
+  cache, two before five minutes'), once for each cache and three at a time at most. It never reads anew at full price: only a cache whose
+  length an answer said counts, one with under 90 seconds left is left to the person's press, and one that isn't done as the cache ends, or
+  whose tool says that it asks again, is ended with nothing said (`Compaction.before`; Claude Code 2.1.358 says nothing of a retry or of
+  its answer while it compacts). `aheadFits` has the rules on the session (the person's own, last turn done, on the model that cache is of,
+  nothing asked, queued, planned or put away, not just compacted), `Runtime.freeToCompact` what only the runtime and the tool know (`ProviderSession.settled`). One that isn't free is looked at again every
+  15 seconds while there is time. One unref'd timer.
 - **Answering and reacting to one message** (`bot-reply.ts`, `contracts/src/reactions.ts`), in a bot's own chat only. `thread.send`'s
   `reply` is the id of a message there (yours, the bot's words or a question of its): the engine reads the words from its own
   items, refuses an id that isn't one of them, and keeps them on the message (`reply`: id, whose, the words cut to 400
@@ -594,6 +634,14 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
     same one and the next start of the engine go by it (the machine carries it in its metadata), so a lost answer makes no second one. No answer, and any 5xx but `no_capacity`, `host_unavailable` and
     `queue_expired`, means it isn't known: the mark is looked for once a minute for an hour. One that turns up with no run to take it is `late` until the person has seen it. Then
     `servers.add` and `environments.add` run on it, with Node fetched there. A run that stops deletes nothing; `instabox.finish` goes on.
+  - One the person has there already, made on Instabox's own page (`InstaboxState.others`): the account's list (`GET /v1/machines`, ten pages at most) is read each time the account is, which wakes none. Left out are
+    those of another workspace, a Mac or Windows, a GitHub job's, ones on their way out, and one a run of ours asked for (its mark). `instabox.use` looks at one, refuses with why (a rest, a lock, an error) before anything changes, else puts it in the
+    list (`yours`) and goes on as `instabox.finish` does. It makes nothing, so a full plan is no hindrance, and leaves its size and idle time alone: `spec` says what it really has, `size` only where that is one of `INSTABOX_SIZES`, never for one with a GPU. Forget puts it back among the others.
+  - One Liner headless there serves one Mac. So a run on a computer that was there before asks first whom it is paired with (`SshEnv.pairing`), and stops as `taken`, with nothing changed, where that is another computer:
+    `instabox.finish` with `take` pairs it with this one. The kept line of any SSH computer looks at the same before it touches the socket there (`prepareFor`), so two Macs never turn each other's key away. One that is another's by now, or knows this
+    Mac no more, is `apart` until it is finished again, which pairs it as the computer it was (`Computers.pairCode` with `as`): its id, its sessions here and its settings stay.
+  - Forget takes the headless, its pairing and the keys it was given off one that is awake (`SshEnv.letGo`) before its way goes. One that sleeps isn't woken for that but by the press that says so (`wake`): it is kept in `left` by the id
+    it was paired as, so it is known as this Mac's own when it is added again, and shown with the names of the keys on it. The server engine there stays, as on a server of the person's own.
   - Asleep and awake. Its state is asked with a GET before anything that would wake it (a certificate, a lease). The line is up while something
     works there, for 5 minutes after it was used and 2 after work ended; then it goes, and the machine pauses by its own clock. A lease
     (5 minutes, renewed) is held only while a turn is known to run, from `server.facts` (`running`; `busy` also counts those that wait for the person, which hold nothing) or a session's mirror heard from over the line.
@@ -604,6 +652,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
     afresh), they are started again (`Servers.revive`, `SshEnv.revive`), and the engine is asked until it answers (`Servers.untilUp`), as it listens a while after it was started.
     A line that broke while something worked (the internet was away) is made once more at the first look that Instabox answers with a computer that runs, and kept
     only for work that is heard over it.
+  - An answer is of the account it was asked of: `client.ts` weighs each against the account connected as it comes (`who`), and refuses it (`account_switched`) where another is by then, so nothing of one is read as the other's word.
   - Whose it is. Each one keeps the workspace it is in (`orgId`). Only that workspace's own word makes it `gone`: a 404 to another account's key reads `elsewhere`, every press on it
     is refused with the way out, and Forget waits while bots live there, since a copy woken here could be a second one.
   - `/remote/<id>/…` of one goes through `Instabox.remote`: passed on while its line is up; else `/events` answers the last snapshot and stays open until
@@ -799,6 +848,37 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   from the copy (`store.ts` `botsBack`). Bots' work that ended is kept whole for the newest 500; older work goes with its session. This is fine
   to tens of thousands of items per thread. Past that, move to `node:sqlite` (built into Node)
   with the same item model.
+
+### Where a tool compacts a long conversation
+
+"Auto-compact" in the context pop-up is `thread.compactAt`. The pick is kept by model (`Settings.compactAt`, `"<provider>:<model>"`, in tokens) and
+holds for every session on it: the lead's, a sidekick's, a Teamwork worker's. With nothing picked (Auto) nothing is told to the tool, so what the person set in
+the tool's own settings stands. `contracts/src/model-limits.ts` has each tool's rule: what is offered, and where the tool really compacts when told that, which
+decides what is grey ("Would compact now") and where the amber by the message box begins. A tool is told only a pick that is still offered: one made while the model
+held more is kept, stands in the menu as not fitting, and can be let go of (null is always taken). A session that runs on another computer is offered none here. A turn's usage says `compactAt`, and `modelWindow` where the model
+holds more than the tool works to. All of this was seen on the installed versions against a fake service on 127.0.0.1, each with a home of its own.
+
+| Tool | How it is told | By itself (Auto) | An open session | Its summary beside the work |
+| --- | --- | --- | --- | --- |
+| Claude Code 2.1.358, extra accounts too | `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in the flag settings' `env`, 100,000 or more; it stands over `autoCompactWindow` | A model of 1M is kept to 400,000 and compacts at 367,000 (33,000 short of its window). It may raise that for a conversation that starts out large. One of 200,000 says 167,000, but went on past it until its service refuses. 1M picked: 967,000 | At once, mid-turn too. Its setting is read only as it starts, so it isn't used | Its own switch (`precomputeCompactionEnabled`), on unless the person or an Enterprise plan has it off, and left alone. Whether it writes one is decided at its service: against the fake one it never did, and the turn waited |
+| Codex 0.180 | `model_auto_compact_token_limit` with the thread, and `-c` for `codex exec`. Past nine tenths of its own window also `model_context_window`, at most the catalogue's `max_context_window` | Nine tenths of the window it keeps to: 244,800 of 272,000, on models that take 872,000. Never past nine tenths, whatever it is told | Opens again for its next turn, resuming; not while something of it runs in the background | `features.async_compaction`, which it calls under development (its warning is silenced), started at 94.5 % of the limit instead of 65 % of the window. Only with OpenAI's own service. Not where config.toml says anything of it, nor before 0.164, nor through `codex exec` |
+| OpenCode 2.6.7, and every API endpoint | `compaction.buffer` (and `auto`) in the settings its server starts with. They are the server's, so sessions with a pick share one server for each amount kept free (below) | The window less 15 %, or less 16,000 where that is more: 850,000 of 1M. Endpoints with a window under 64,000: 15 % | Goes to such a server as its next turn begins, with its conversation; not while a command or a subagent of it runs in the background, and the pop-up says so | `compaction.background`, on by itself and left alone. It starts up to 60,000 tokens early |
+| Antigravity 1.6.4 | `AGY_CLI_AUTO_COMPACT_OVERRIDE`, which its ACP hears from 1.5.32. Seen with an API key; not with a Google account | Its service's say, and it doesn't say it over ACP: at about 256,000 of 1M with an API key. At most 65,536 short of the window | Opens again for its next turn, resuming | No: the turn waits. It doesn't say over ACP that it compacted |
+| Hermes | Not offered. `compression` in its config.yaml, which Liner Code never writes, and nothing for one run alone | Half the window, three quarters under 512,000 | | |
+| Cursor, Grok Build, added ACP agents, OpenCode 1 | Not offered: none was here to look at, and ACP has no word for it | Theirs to know | | |
+
+**OpenCode's servers.** What to keep free is one setting for all a server runs, with no way to say it for a session or a model, so each different amount is a server of its own beside the one
+on Auto: 250 to 340 MB each (2.6.7), up a minute after the last session leaves it. Two picks share one where they keep the same amount free, on whatever models. A
+session that moves off a server, for this or because its project's files are held now, leaves that server up until what it left running there has ended
+(`OpenCodeDaemon.movedOff`, asked of `/api/experimental/job` and by the marker its commands carry): the end of a command there wakes nobody, and is in the conversation at the next turn. Closing the
+session ends it with the server, as before.
+
+**Codex's own settings.** On Auto a limit in config.toml counts, and one in the project's `.codex/config.toml` where Codex reads that (a folder it is told is trusted, `project-files.ts`): the meter and the summary
+beside the turn go by it. With a pick the window is told along with the limit, or a smaller `model_context_window` of theirs would compact before it.
+
+A summary written beside the work costs its tokens whether or not it is used, which is why Codex starts it late: it is wasted only where a session ends in the last
+twentieth before its limit. OpenCode's may be started 60,000 tokens early, and no setting moves that. In the tries with steps, asks, a patch that waited for its yes, a steer, a Stop and turns that ended while
+one was written, every step after the cut and every word of the person's was still there.
 
 ### Adding a provider
 

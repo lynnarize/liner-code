@@ -18,7 +18,7 @@ import { ColourMarks, ModelPop } from "../Models";
 import * as os from "../os";
 import { Dialog } from "../system";
 import { Unfold } from "../ui";
-import { BotsFree, useWarnBots, wakeServer } from "../settings/InstaboxParts";
+import { BotsEnd, BotsFree, useWarnBots, wakeServer } from "../settings/InstaboxParts";
 import { boxOf, homeNote, takesBots } from "../settings/instabox-words.ts";
 import { ComesWith } from "./ComesWith";
 import { openBotPlaces } from "./places-nav";
@@ -350,6 +350,7 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
                 <BotsFree onOwn={() => openBotPlaces({ add: true })} />
               </div>
             )}
+            {!edit && home !== herePlace && <BotsEnd serverId={home} />}
           </>
         )}
       </div>

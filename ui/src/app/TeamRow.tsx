@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { agentClock } from "./agent-clock.ts";
 import { I, ModelMark } from "./icons";
 import { markOf } from "./model";
-import { barOf, teamSays, whoLine, type JobRow, type Team } from "./team-list.ts";
+import { barParts, teamSays, whoLine, type JobRow, type Team } from "./team-list.ts";
 import "./team-list.css";
 
 const clock = agentClock({ now: Date.now, set: (run, ms) => window.setTimeout(run, ms), clear: (t) => window.clearTimeout(t as number), hidden: () => document.hidden });
@@ -24,14 +24,14 @@ export function useMinute(rows: readonly JobRow[]): number {
   return Date.now();
 }
 
-/** How far a team is, as one thin bar with a piece for each agent. */
+/** How far a team is, as one thin bar with a piece for each agent, or in a crowd one for all that stand alike. */
 export function TeamBar({ team }: { team: Team }) {
-  const pieces = barOf(team);
+  const pieces = barParts(team);
   if (!pieces.length) return null;
   return (
     <div className="lc-squad-bar" role="img" aria-label={teamSays(team).words}>
-      {pieces.map((k, i) => (
-        <i key={i} data-k={k} />
+      {pieces.map((p, i) => (
+        <i key={i} data-k={p.kind} style={p.n > 1 ? { flexGrow: p.n } : undefined} />
       ))}
     </div>
   );

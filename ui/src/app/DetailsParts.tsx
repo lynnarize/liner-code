@@ -19,10 +19,11 @@ const update = (thread: Thread, patch: Omit<Parameters<typeof rpc<"thread.update
   Compact, as the Session surface pressed it. A second press before the turn's status lands would queue another /compact,
   summarising what was just summarised: the press disables the button at once, and keeps it so until the turn is seen running
   (thread.send answers before that), when the turn's own state takes over; a send that fails lets it go, and so do five
-  seconds without a turn. The message box's Compact and its "Compact now" press it too, from a box that may have no thread yet.
+  seconds without a turn. It is the context pop-up's Compact now (ContextPop.tsx); the box's own, once the cache expired, runs beside
+  the chat instead (useCompactBeside).
 */
 export function useCompact(thread: Thread | undefined) {
-  const running = thread?.status === "running";
+  const running = thread?.status === "running" || Boolean(thread?.compacting);
   const [compacting, setCompacting] = useState(false);
   const compactNow = () => {
     if (compacting) return;
@@ -39,7 +40,38 @@ export function useCompact(thread: Thread | undefined) {
     const t = setTimeout(() => setCompacting(false), 5000);
     return () => clearTimeout(t);
   }, [compacting, running]);
-  return { compacting, compactNow };
+  // One that goes beside the chat already (useCompactBeside) holds it too: a second would sum up what was just summed up.
+  return { compacting: compacting || Boolean(thread?.compacting), compactNow };
+}
+
+/**
+  Compact beside the chat (thread.compact), for the message box's offer once the cache expired: no message and no turn, so the box stays
+  ready to write in. The press shows at once and holds until the engine has answered; from there Thread.compacting alone says whether it goes,
+  so one that ends at once doesn't read as going. The moment's grace is for its first word, which may come just after the answer.
+  Stop ends this and nothing else, whatever began meanwhile, and holds until it has ended.
+*/
+export function useCompactBeside(thread: Thread | undefined) {
+  const going = Boolean(thread?.compacting);
+  const [asked, setAsked] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const start = () => {
+    if (!thread || asked || going) return;
+    setAsked(true);
+    setStopping(false);
+    rpc("thread.compact", { id: thread.id }).then(
+      () => void setTimeout(() => setAsked(false), 300),
+      (e: Error) => (setAsked(false), fail(e)),
+    );
+  };
+  const stop = () => {
+    if (!thread || stopping) return;
+    setStopping(true);
+    rpc("thread.compact", { id: thread.id, stop: true }).catch((e: Error) => (setStopping(false), fail(e)));
+  };
+  useEffect(() => {
+    if (!going) setStopping(false);
+  }, [going]);
+  return { going: going || asked, stopping, start, stop };
 }
 
 /** Standard or Lean: whether the tool brings its heavy add-ons along. */

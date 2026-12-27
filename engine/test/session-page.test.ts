@@ -199,7 +199,7 @@ test("Send anyway is there once something waits, and a tool that Liner knows ans
   const local = { ...tool("claude"), models: [{ id: "opus", label: "Opus", description: "", here: true }] } as ProviderInfo;
   assert.equal(stopCardOf({ thread: at(), ref: "claude:opus", providers: [local], online: false }), null);
   assert.match(code("StopCard.tsx"), /card\.held && !card\.back && \(/);
-  assert.match(code("Composer.tsx"), /\(!busy \|\| thread\?\.steers\) && !q\.offline && !thread\?\.lives && \(/, "a second button sends it, and only puts it back in line");
+  assert.match(code("Composer.tsx"), /\(!busy \|\| thread\?\.steers\) && !q\.offline && !thread\?\.lives && !thread\?\.compacting && \(/, "a second button sends it, and only puts it back in line");
 });
 
 test("What needs no internet, or runs elsewhere, has no offline card", () => {

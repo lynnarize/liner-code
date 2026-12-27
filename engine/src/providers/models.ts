@@ -195,7 +195,7 @@ const costOf = (c: unknown): { input: number; output: number } | null => {
 /**
   OpenCode's models as its server's GET /api/model answers (its `model.list`, OpenCode 2): `{ data: [model…] }`, each with
   its provider (Zen is "opencode", Go "opencode-go"), its bare id, its name, its `variants` (the effort levels it takes from that
-  provider, in OpenCode's order: GLM-5.3 low, high, max; Kimi K3 on Go max alone) and its `cost` (the first entry its base price,
+  provider, in OpenCode's order: GLM-5.3 low, high, max; Kimi K3 on Go max alone), how much it takes in (`limit`) and its `cost` (the first entry its base price,
   a later one with a context `tier` the price for long prompts; a free model all zeros, shown "$0"). Ids are "provider/id", as
   its ACP session takes them. Only these fields are read: a model's `headers` and `settings` carry the person's account and are
   never kept. Null when the answer isn't in that shape, so the caller asks the ACP session instead and no level or price is made up.
@@ -211,7 +211,7 @@ export function opencodeModelList(stdout: string): ModelInfo[] | null {
   if (!Array.isArray(data)) return null;
   const out: ModelInfo[] = [];
   for (const raw of data) {
-    const m = raw as { id?: unknown; providerID?: unknown; name?: unknown; enabled?: unknown; variants?: unknown; cost?: unknown } | null;
+    const m = raw as { id?: unknown; providerID?: unknown; name?: unknown; enabled?: unknown; variants?: unknown; cost?: unknown; limit?: { context?: unknown; input?: unknown } } | null;
     if (!m || typeof m.id !== "string" || !m.id || typeof m.providerID !== "string" || !m.providerID) continue;
     // One OpenCode has switched off (its config, or deprecated) it won't run.
     if (m.enabled === false) continue;
@@ -221,6 +221,9 @@ export function opencodeModelList(stdout: string): ModelInfo[] | null {
       const ids = m.variants.map((v) => (v as { id?: unknown } | null)?.id).filter((id): id is string => typeof id === "string" && Boolean(id));
       row.efforts = [...new Set(ids)].map((id) => effortOf(id));
     }
+    // The smaller of the two where it has both, as OpenCode counts it (2.6.7).
+    const sizes = [m.limit?.input, m.limit?.context].map(Number).filter((n) => Number.isFinite(n) && n > 0);
+    if (sizes.length) row.holds = { works: Math.min(...sizes), most: Math.min(...sizes) };
     const costs = Array.isArray(m.cost) ? m.cost : [];
     const base = costs.find((c) => !(c as { tier?: unknown } | null)?.tier);
     const price = costOf(base);

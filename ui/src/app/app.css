@@ -2958,8 +2958,7 @@ svg.lc-mark {
   box-sizing: border-box;
   padding: 0 14px 8px;
 }
-/* The composer floats over the conversation: the text scrolls on beneath it and only the sliver
-   under it fades out. The foot lets clicks through beside it. */
+/* The composer floats over the end of the conversation, which scrolls on beneath it. The foot lets clicks through beside it. */
 .lc-thread-foot {
   position: absolute;
   z-index: 5;
@@ -2971,11 +2970,29 @@ svg.lc-mark {
 .lc-thread-foot > * {
   pointer-events: auto;
 }
-/* No line under the bar: what scrolls up under it fades out, as the end fades under the composer. The end is clear for the
-   whole line under the box and the foot's 8 below it (38), and fades in the box's last 14, so no word of the chat reads
-   through beside "This Mac" with the session scrolled up; it faded in 28 before and the line under the box is 30. */
+/* The foot's one ground, whatever stands in it (the cache's line, a card, a goal, the box, the line under it): the chat fades out in the 14
+   over it and nothing of it is seen from there down, not between two parts, not in the corners the box rounds off, not through its
+   glass. As wide as the box's own column and not the page, so the scrollbar beside it is seen to its end. */
+.lc-thread-foot::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -14px 0 0;
+  max-width: calc(var(--lc-measure) + 32px + 28px);
+  margin: 0 auto;
+  background: linear-gradient(transparent, var(--lc-paper) 14px);
+}
+/* No line under the bar: what scrolls up under it fades out, as the end fades over the foot. Over a picture the paper isn't one
+   colour, so nothing is painted: what scrolls is masked out from the foot up (--lc-dock-h, session-moves.ts watchFoot), all but the
+   scrollbar's own 12 at the edge. */
 .lc-thread .lc-scroll {
-  mask-image: linear-gradient(transparent, #000 18px, #000 calc(100% - 52px), transparent calc(100% - 38px));
+  mask-image: linear-gradient(transparent, #000 18px, #000 calc(100% - var(--lc-dock-h, 38px) - 14px), transparent calc(100% - var(--lc-dock-h, 38px))), linear-gradient(#000 0 0);
+  mask-position: 0 0, 100% 0;
+  mask-size: calc(100% - 12px) 100%, 12px 100%;
+  mask-repeat: no-repeat;
+}
+html[data-bg] .lc-thread-foot::before {
+  content: none;
 }
 /* On the plain paper the same fades are painted over the edges in the paper's colour: the same
    pixels (but for the gradients' dithering, a step of 1 in 255), without the mask. A mask on what
@@ -3598,38 +3615,54 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
     color: var(--l-ink-2);
   }
 }
-/* Moved to another tool: one centred grey line between two hairlines (board Light), "Switched", from, to and the effort,
-   that opens on the note it was sent. */
-.lc-switched-h {
+/* What happened to the conversation itself, not in it (Timeline.tsx): a move to another tool, before and after it, and a compaction. One
+   centred grey line between two hairlines (board Light). In a narrow chat the hairlines give way to 16 each, then the words wrap
+   in the middle: nothing is cut. */
+.lc-parted {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
   min-height: 28px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--l-ink-3);
+}
+.lc-parted::before,
+.lc-parted::after {
+  content: "";
+  flex: 1 1 0;
+  min-width: 16px;
+  height: 0.5px;
+  background: var(--lc-line2);
+}
+.lc-parted-w {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 6px;
+  min-width: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.lc-parted .lc-model {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--l-ink-2);
+  white-space: normal;
+}
+/* The move once made opens on the note the other tool was sent. */
+.lc-switched-h {
   padding: 0;
   border: 0;
   background: none;
   font: inherit;
   font-size: 12px;
-  color: var(--l-ink-3);
-  white-space: nowrap;
   cursor: pointer;
-}
-.lc-switched-h::before,
-.lc-switched-h::after {
-  content: "";
-  flex: 1;
-  min-width: 16px;
-  height: 0.5px;
-  background: var(--lc-line2);
-}
-.lc-switched-h .lc-model {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--l-ink-2);
-}
-.lc-switched-to {
-  color: var(--l-ink-3);
 }
 @media (hover: hover) and (pointer: fine) {
   .lc-switched-h:hover {
@@ -4358,11 +4391,11 @@ html:not([data-bg]) .lc-thread .lc-stage::after {
 .lc-composer[data-box="one"][data-travel] .lc-card > .lc-field-box {
   margin-bottom: 5px;
 }
-/* The box is solid unless you chose its glass (Settings › Appearance › Glass, Tinted or Clear): then in a session the
-   thread scrolling under it shows through, blurred, under the whole card, its rows too. The window's own see-through look
-   (Background: Desktop) needs none: the box's fill stays whole there. The glass is a layer of its own under the card's
-   content: blurred on the card itself, each frame of a live page beside it (a game in the Browser) had the window drawn
-   again from the thread to the panel. */
+/* The box is solid unless you chose its glass (Settings › Appearance › Message box, Tinted or Clear): then in a session what is
+   behind the chat shows through the whole card, its rows too: the picture you put there, blurred, or the sheet. Never the chat, which
+   ends over the foot (.lc-thread-foot::before): its words came through as grey smears behind what you write (the owner, 2026-12-27).
+   The glass is a layer of its own under the card's content: blurred on the card itself, each frame of a live page beside it (a game in
+   the Browser) had the window drawn again from the thread to the panel. */
 html:is([data-composer="tinted"], [data-composer="clear"]) .lc-thread-foot .lc-tray {
   isolation: isolate;
   background: none;
@@ -4374,9 +4407,12 @@ html:is([data-composer="tinted"], [data-composer="clear"]) .lc-thread-foot .lc-t
   z-index: -1;
   border-radius: inherit;
   background: color-mix(in oklab, var(--lc-card) 62%, transparent);
+  pointer-events: none;
+}
+/* On the plain sheet there is one colour behind it, so there is nothing to blur. */
+html[data-bg]:is([data-composer="tinted"], [data-composer="clear"]) .lc-thread-foot .lc-tray::before {
   backdrop-filter: blur(22px) saturate(160%);
   -webkit-backdrop-filter: blur(22px) saturate(160%);
-  pointer-events: none;
 }
 html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   background: color-mix(in oklab, var(--lc-card) 36%, transparent);
@@ -7896,7 +7932,8 @@ html[data-first] body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Past the cache: one quiet line over the card, no box (the panel's rule), with Compact now as a word and its ✕. */
+/* Past the cache: one quiet line over the card, no box (the panel's rule), with Compact now as a word and its ✕. Taken, it says in its
+   place that it goes, with Stop as a word. It has no ground of its own: the foot's is under it. */
 .lc-cold {
   display: flex;
   align-items: center;
@@ -7910,6 +7947,11 @@ html[data-first] body {
 .lc-cold > svg {
   flex: none;
   color: var(--l-ink-4);
+}
+.lc-cold b {
+  margin-right: 4px;
+  font-weight: 500;
+  color: var(--l-ink-2);
 }
 .lc-cold-t {
   flex: 1;
@@ -7930,8 +7972,16 @@ html[data-first] body {
   color: var(--l-ink);
   cursor: pointer;
 }
+/* With no ✕ after it, its word ends on the text's own edge. */
+.lc-cold-go:last-child {
+  margin-right: 2px;
+}
+.lc-cold-go:disabled {
+  color: var(--l-ink-3);
+  cursor: default;
+}
 @media (hover: hover) {
-  .lc-cold-go:hover {
+  .lc-cold-go:not(:disabled):hover {
     background: var(--l-wash-2);
   }
 }
@@ -9539,17 +9589,6 @@ button.lc-cardl-r {
 /* In Liner Design's small chat, on the live line's left edge. */
 .lc-cardl.ldc-cards {
   padding: 4px 4px 0 2px;
-}
-/* Before a message that moves the session to another tool: said once, quietly, above the cards at the chat's end. */
-.lc-switched-ahead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.lc-switched-ahead .lc-model {
-  font-size: 13px;
-  color: var(--l-ink-2);
 }
 
 /* ---------- The press ----------

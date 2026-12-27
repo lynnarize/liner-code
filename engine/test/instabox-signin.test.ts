@@ -5,14 +5,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { EngineEvent } from "../../contracts/src/index.ts";
 import { Instabox } from "../src/instabox/boxes.ts";
 import { Store } from "../src/store.ts";
 import { Vault } from "../src/vault.ts";
-import { fakeInstabox, KEY } from "./instabox-fake.ts";
+import { fakeInstabox, KEY, OTHER_KEY } from "./instabox-fake.ts";
 
 async function rig(t: { after(f: () => void): void }, o: { client?: string } = {}) {
   const api = await fakeInstabox();
@@ -98,6 +98,42 @@ test("A sign-in is renewed once however many calls ask, the new pair saved befor
   r.api.signIn.access = "";
   r.api.signIn.refresh = "";
   assert.match((await r.boxes.asked({ fresh: true })).account!.error!, /Sign in again/);
+});
+
+test("What was asked with a key before a sign-in is not taken in after it: the account is the one that was signed in to", async (t) => {
+  const r = await rig(t);
+  r.keys.set("instabox", OTHER_KEY);
+  r.api.there({ name: "theirs", org: "org_2" });
+  r.api.there({ name: "mine" });
+  await r.boxes.asked({ fresh: true });
+  assert.deepEqual(r.boxes.state().others.map((o) => o.name), ["theirs"]);
+  r.api.answer((c) => /^\/v1\/machines\?limit/.test(c.path), { late: 600 });
+  const old = r.boxes.asked({ fresh: true });
+  await new Promise((ok) => setTimeout(ok, 100));
+  await r.yes((await r.boxes.signInUrl()).url);
+  for (let i = 0; i < 100 && r.boxes.state().account?.by !== "signin"; i++) await new Promise((ok) => setTimeout(ok, 20));
+  await old;
+  assert.equal(r.boxes.state().account?.by, "signin");
+  assert.deepEqual(r.boxes.state().others.map((o) => o.name), ["mine"]);
+});
+
+test("A computer of the account before reads as that one's from the moment another is signed in to, not as deleted by its word", async (t) => {
+  const r = await rig(t);
+  const m = r.api.there({ name: "theirs", org: "org_2" });
+  r.keys.set("instabox", OTHER_KEY);
+  mkdirSync(join(r.home, "instabox"), { recursive: true });
+  writeFileSync(join(r.home, "instabox", "boxes.json"), JSON.stringify({ v: 1, org: "org_2", boxes: [{ id: m.id, name: "theirs", org: "org_2", spec: { vcpus: 4, memMiB: 8192 }, staysOn: false, createdAt: 1, state: "running" }], others: [], making: [] }));
+  const boxes = r.make();
+  t.after(() => boxes.stop());
+  await boxes.tick();
+  assert.equal(boxes.state().boxes[0].stands, "awake");
+  // The new account's own word on itself takes its time, and the computer is looked at meanwhile.
+  const { url } = await boxes.signInUrl();
+  r.api.answer((c) => c.path === "/v1/me", { late: 1500 });
+  await r.yes(url);
+  await boxes.tick();
+  for (let i = 0; i < 40 && boxes.state().boxes[0].stands === "awake"; i++) await new Promise((ok) => setTimeout(ok, 20));
+  assert.equal(boxes.state().boxes[0].stands, "elsewhere");
 });
 
 test("Without the app's id at Instabox there is no sign-in to offer, and nothing is opened", async (t) => {

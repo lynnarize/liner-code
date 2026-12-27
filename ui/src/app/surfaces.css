@@ -4412,9 +4412,6 @@ html:not([data-bg]) .lc-thread[data-below="up"] .lc-stage::after {
   height: 52px;
   background: linear-gradient(transparent, var(--lc-paper) 14px);
 }
-html[data-bg] .lc-thread[data-below="up"] .lc-scroll {
-  mask-image: linear-gradient(transparent, #000 18px, #000 calc(100% - 52px), transparent calc(100% - 38px));
-}
 .lc-below {
   position: relative;
   display: flex;

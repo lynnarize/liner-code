@@ -7,11 +7,11 @@
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { Access, FastInfo, ModelInfo, PlanEntry, ProviderInfo } from "../../../contracts/src/index.ts";
+import type { Access, FastInfo, ModelHolds, ModelInfo, PlanEntry, ProviderInfo } from "../../../contracts/src/index.ts";
 import { rank } from "../../../contracts/src/index.ts";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { closesOnExit, jsonLines, killTree, marking, run, spawn, tailLines, THREAD_ENV, threadMark, versionOf, which, withCodexPath } from "../exec.ts";
-import { codexAsk, codexConfigKey, codexEffort, codexMcp, codexModel, codexNoSnapshot, codexUnstarted, codexWhy, codexWindows, codexWords, CodexServerSession, editTitle, fastTiers, isLimit, mcpTitle, reasoning, standardSpeed, toml, webTitle, type CodexLimits } from "./codex-server.ts";
+import { codexAsk, codexCompact, codexConfigKey, codexEffort, codexMcp, codexModel, codexNoSnapshot, codexUnstarted, codexWhy, codexWindows, codexWords, CodexServerSession, editTitle, fastTiers, isLimit, mcpTitle, reasoning, standardSpeed, toml, webTitle, type CodexLimits } from "./codex-server.ts";
 import { imageType } from "./attachments.ts";
 import { CHAT_CONFIG, CODEX_CANT, serversOff } from "./codex-bare.ts";
 import { installOf, notInstalled } from "./install.ts";
@@ -48,7 +48,7 @@ type CodexItem = {
 };
 
 /** One model of `codex debug models`, as its catalog says it. */
-type CodexListed = { slug: string; display_name?: string; description?: string; visibility?: string; priority?: number; default_reasoning_level?: string; supported_reasoning_levels?: { effort: string; description?: string }[]; service_tiers?: { id?: unknown; name?: unknown; description?: unknown }[] };
+type CodexListed = { slug: string; display_name?: string; description?: string; visibility?: string; priority?: number; default_reasoning_level?: string; supported_reasoning_levels?: { effort: string; description?: string }[]; service_tiers?: { id?: unknown; name?: unknown; description?: unknown }[]; context_window?: unknown; max_context_window?: unknown };
 
 /**
   A model of Codex's catalog as the picker shows it: its effort levels are the ones Codex lists for it, in its order and words, and
@@ -58,9 +58,16 @@ export function codexListed(m: CodexListed, plan = false): ModelInfo {
   const efforts = (m.supported_reasoning_levels ?? []).map((e) => effortOf(e.effort, e.description));
   const defaultEffort = efforts.some((e) => e.id === m.default_reasoning_level) ? m.default_reasoning_level : undefined;
   const fast = codexFast(m, plan);
-  return { id: m.slug, label: m.display_name ?? m.slug, description: m.description ?? "", efforts, defaultEffort, ...(fast ? { fast } : {}) };
+  const holds = codexHolds(m);
+  return { id: m.slug, label: m.display_name ?? m.slug, description: m.description ?? "", efforts, defaultEffort, ...(fast ? { fast } : {}), ...(holds ? { holds } : {}) };
 }
 
+/** How much a model holds as the catalog has it (0.180): the window Codex keeps to by itself, and the most it can be told to (272,000 of 872,000, say). */
+function codexHolds(m: CodexListed): ModelHolds | undefined {
+  const size = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : undefined);
+  const works = size(m.context_window);
+  return works ? { works, most: Math.max(works, size(m.max_context_window) ?? 0) } : undefined;
+}
 /**
   The tier Codex calls Fast among those it lists for a model (`service_tiers`, 0.159.3 and 0.180.0), with its own words; none when it lists none, and
   no other tier is taken for it. On a ChatGPT plan (`plan`) it uses the plan faster where Codex says it uses more ("2x speed,
@@ -187,7 +194,7 @@ class CodexSession implements ProviderSession {
     common.push("-c", "features.goals=false");
     // Nor in a bot's chat, which only talks.
     if (o.scan || o.chat) common.push("-c", `web_search="disabled"`);
-    for (const [k, v] of Object.entries({ ...o.config, ...codexNoSnapshot(o.secrets) })) common.push("-c", `${k}=${toml(v)}`);
+    for (const [k, v] of Object.entries({ ...o.config, ...codexCompact(o), ...codexNoSnapshot(o.secrets) })) common.push("-c", `${k}=${toml(v)}`);
     common.push("-c", `projects=${toml(codexProjects(o.cwd, held, o.env))}`);
     const args = this.thread ? ["exec", "resume", ...common, this.thread, "-"] : ["exec", ...common, ...(o.ephemeral ? ["--ephemeral"] : []), "-C", o.cwd, "-"];
     return new Promise<void>((resolve, reject) => {
@@ -304,7 +311,7 @@ class CodexSession implements ProviderSession {
     });
   }
 
-  async update(o: Pick<OpenOptions, "model" | "effort" | "access" | "fast">) {
+  async update(o: Pick<OpenOptions, "model" | "effort" | "access" | "fast" | "compactAt" | "holds">) {
     Object.assign(this.o, o);
     return true;
   }

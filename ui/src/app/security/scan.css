@@ -718,25 +718,9 @@ html[data-motion] .lsc-scan[data-found] .lc-body {
   color: var(--l-ink-3);
 }
 
-/* ---------- The scan's foot: on the paper ---------- */
-/* What scrolls up under the message box ends on the paper before it reaches the box's card, so no text shows round the
-   box (the walk-through's see-through foot). The line under the box (where it runs, the
+/* ---------- The scan's foot ---------- */
+/* On the paper, as every foot is (app.css .lc-thread-foot::before). The line under the box (where it runs, the
    context) isn't a Security scan's: a scan only reads, on this Mac, and no context meter shows here. */
-.lsc-scan .lc-thread-foot > .lc-compose {
-  padding-top: 14px;
-  background: linear-gradient(transparent, var(--lc-paper) 14px);
-}
-html[data-bg] .lsc-scan .lc-thread-foot > .lc-compose {
-  background: linear-gradient(transparent, color-mix(in oklab, var(--lc-paper) 86%, transparent) 14px);
-}
-/* The live line stands right on the box, so the box's own fade doesn't open a gap of paper between them. */
-.lsc-scan .lc-thread-foot > .lsc-ll + .lc-compose {
-  padding-top: 0;
-  background: var(--lc-paper);
-}
-html[data-bg] .lsc-scan .lc-thread-foot > .lsc-ll + .lc-compose {
-  background: color-mix(in oklab, var(--lc-paper) 86%, transparent);
-}
 .lsc-scan .lc-under {
   display: none;
 }
@@ -1125,14 +1109,7 @@ html[data-bg] .lsc-scan .lc-thread-foot > .lsc-ll + .lc-compose {
 .lsf-fix:has(.lsf-card[data-ready]) :is(.lc-trow-commit, .lc-ledger-h > .lc-btn) {
   display: none;
 }
-/* A fix's foot on the paper too, and no context meter under its box: only where it works (its separate copy's branch). */
-.lsf-fix .lc-thread-foot > .lc-compose {
-  padding-top: 14px;
-  background: linear-gradient(transparent, var(--lc-paper) 14px);
-}
-html[data-bg] .lsf-fix .lc-thread-foot > .lc-compose {
-  background: linear-gradient(transparent, color-mix(in oklab, var(--lc-paper) 86%, transparent) 14px);
-}
+/* No context meter under a fix's box: only where it works (its separate copy's branch). */
 .lsf-fix .lc-under .lc-under-b:not(.lc-under-br) {
   display: none;
 }

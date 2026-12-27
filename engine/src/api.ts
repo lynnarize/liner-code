@@ -632,10 +632,14 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     which a rewind, an undo, a commit or a branch switch mustn't pull files out from under: a run still being prepared counts as active.
   */
   const working = (id: string) => runtime.isRunning(id) || setups.has(id);
+  /** The same for who else is in a folder: a session that only compacts beside its chat touches no file, and is no reason to hold another one there. */
+  const inFolder = (id: string) => runtime.inFolder(id) || setups.has(id);
   const SETTING_UP = "Its new worktree is still being set up. Wait for that to finish.";
+  /** The session looks at rest while it is compacted beside its chat, so "stop the session" would say nothing to the person. */
+  const COMPACTING = "Its conversation is being compacted. Wait for that to finish, or stop it over the message box.";
   /** Refused while the session works: its worktree still being set up says so, anything else in the caller's words (`why`). */
   const idleOr = (id: string, why: string) => {
-    if (working(id)) throw new Error(setups.has(id) ? SETTING_UP : why);
+    if (working(id)) throw new Error(setups.has(id) ? SETTING_UP : runtime.compacting(id) ? COMPACTING : why);
   };
   /** The branch a session is on: its worktree's, else what its folder has checked out (undefined when detached or no repository). */
   const branchFor = async (threadId: string) => store.thread(threadId).worktree?.branch ?? (await branchOf(cwdOf(threadId)));
@@ -1668,7 +1672,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const [s, branch] = await Promise.all([runtime.inspect(id), project.git ? branchOf(path) : undefined]);
       // Before the tool can say (no open session yet), the last turn's total is what there is.
       const u = t.usage;
-      const last = u?.contextTokens && u.contextWindow ? { used: u.contextTokens, max: u.contextWindow, parts: [], measured: false } : undefined;
+      const last = u?.contextTokens && u.contextWindow ? { used: u.contextTokens, max: u.contextWindow, parts: [], measured: false, ...(u.compactAt ? { compactAt: u.compactAt } : {}) } : undefined;
       return {
         machine: env.LINER_MACHINE || hostname().replace(/\.local$/, ""),
         project: project.name,
@@ -1684,7 +1688,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         // Any Claude Code account compacts on request (a second one is "claude.work"), and OpenCode (its server or its ACP); another
         // tool where its look says it does, and Codex before that look.
         compact: familyOf(s.provider) === "claude" || familyOf(s.provider) === "opencode" || (detected.find((p) => p.id === s.provider)?.supports.compact ?? s.provider === "codex"),
+        compactPick: runtime.compactPick(id, s.context),
       };
+    },
+    "thread.compactAt": async ({ id, at }) => {
+      if (at !== null && typeof at !== "number") throw new Error("Pick a size to compact at, or Auto.");
+      await runtime.setCompactAt(id, at);
+      return handlers["thread.info"]({ id });
     },
     "outside.info": () => {
       // How its MCP server starts: on the app's own Node when this is the app, else on this Node.
@@ -1950,8 +1960,19 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "thread.stop": ({ id, app }) => {
       // A message still waiting for its worktree doesn't start after this.
       stops.set(id, (stops.get(id) ?? 0) + 1);
+      // Only a compaction beside the chat runs: it alone ends, and what you wrote meanwhile goes.
+      if (runtime.stopCompact(id)) return null;
       // An app outside Liner Code stopped it, not you: its turn is news.
       runtime.stop(id, app ? "other" : "you");
+      return null;
+    },
+    "thread.compact": ({ id, stop }) => {
+      // The strip's own Stop: it ends the compaction it was pressed for, and never a turn that began in that very moment.
+      if (stop) return void runtime.stopCompact(id), null;
+      // Pressed twice, it is one.
+      if (runtime.compacting(id)) return null;
+      idleOr(id, "This session is at work. Compact it when it has finished.");
+      void runtime.compact(id);
       return null;
     },
     "thread.stopAgent": ({ id, item }) => runtime.stopAgent(id, item),
@@ -2468,10 +2489,12 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (patch.language !== undefined) patch.language = languageOf(patch.language);
       // Home and the sidebar read it as on unless it is false, so only a yes or a no is kept.
       if (patch.carryOn !== undefined && typeof patch.carryOn !== "boolean") throw new Error("Carry on is on or off.");
+      // It uses the plan with nobody there, so only a plain yes turns it on.
+      if (patch.compactAhead !== undefined && typeof patch.compactAhead !== "boolean") throw new Error("Compact before the cache expires is on or off.");
       // Bots are shown unless it is false, so only a yes or a no is kept.
       if (patch.showBots !== undefined && typeof patch.showBots !== "boolean") throw new Error("Bots are shown in the sidebar or not.");
       if (patch.maxActiveSubagents !== undefined && (!Number.isInteger(patch.maxActiveSubagents) || patch.maxActiveSubagents < 1 || patch.maxActiveSubagents > 8)) throw new Error("Parallel subagents must be a whole number from 1 to 8.");
-      if (patch.swarmMaxActive !== undefined && (!Number.isInteger(patch.swarmMaxActive) || patch.swarmMaxActive < 1 || patch.swarmMaxActive > 4)) throw new Error("Swarm active processes must be a whole number from 1 to 4.");
+      if (patch.swarmMaxActive !== undefined && patch.swarmMaxActive !== "auto" && (!Number.isInteger(patch.swarmMaxActive) || patch.swarmMaxActive < 1 || patch.swarmMaxActive > 4)) throw new Error('Workers at once must be "auto" or a whole number from 1 to 4.');
       if (patch.swarmHibernateSec !== undefined && (!Number.isInteger(patch.swarmHibernateSec) || patch.swarmHibernateSec < 0 || patch.swarmHibernateSec > 300)) throw new Error("Swarm hibernation delay must be a whole number of seconds from 0 to 300.");
       if (patch.swarmWorkspace !== undefined && patch.swarmWorkspace !== "share" && patch.swarmWorkspace !== "inherit") throw new Error('Swarm workspace must be "share" or "inherit".');
       if (patch.swarmWorkerModel !== undefined) {
@@ -2506,10 +2529,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       checkMcpPatch(patch);
       if (patch.botDefaults !== undefined && patch.botDefaults !== null) patch.botDefaults = checkBotDefaults(patch.botDefaults);
       pairSettings(patch as Record<string, unknown>);
+      // Picked for a model as thread.compactAt offers it, and no other way: a size its tool can't take would be told to it all the same.
+      delete patch.compactAt;
       // How much each model holds is the engine's to know: it read the service's list, where the page only has the ids that were picked.
       if (patch.endpoints) patch.endpoints = patch.endpoints.map((e) => withLimits(e, (store.settings.endpoints ?? []).find((x) => x.id === e.id)));
       if (patch.accounts) patch.accounts = patch.accounts.map((a) => ({ ...a, id: accountId(a.id) }));
       const settings = store.setSettings(patch);
+      if ("swarmMaxActive" in patch) runtime.swarm.settingChanged();
       if (patch.hosts || patch.trackers) lists.forget();
       if (patch.outside !== undefined) x.outside?.apply();
       // Let in again: the terminal agents you turned away one by one are let in with the rest.
@@ -3086,6 +3112,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "instabox.signIn": () => boxesOf().signInUrl(),
     "instabox.signInCancel": () => boxesOf().signInCancel(),
     "instabox.make": (p) => boxesOf().make(p),
+    "instabox.use": (p) => boxesOf().takeIn(p),
     "instabox.finish": (p) => boxesOf().finish(p),
     "instabox.stop": () => boxesOf().stopRun(),
     "instabox.putAway": () => boxesOf().putAway(),
@@ -3338,7 +3365,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     };
     const cwd = realOf(folder);
     return store.threads.find((o) => {
-      if (o.id === except || o.sideOf || !working(o.id)) return false;
+      if (o.id === except || o.sideOf || !inFolder(o.id)) return false;
       const there = realOf(cwdOf(o.id));
       return inside(cwd, there) || inside(there, cwd);
     });
@@ -3379,7 +3406,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   */
   const BOT_CHAT_REFUSED = new Set(["thread.remove", "thread.move", "thread.side", "thread.rewind", "compare.keep", "precheck.split"]);
   const BOT_CHAT_OWN = new Set(["id", "unread", "spendLimit"]);
-  const BOT_CHAT_RUNS = new Set(["question.answer", "thread.carryOn", "thread.tryAgain", "thread.sendAnyway"]);
+  const BOT_CHAT_RUNS = new Set(["question.answer", "thread.carryOn", "thread.tryAgain", "thread.sendAnyway", "thread.compact"]);
   const GROUP_CHAT_RUNS = new Set([...BOT_CHAT_RUNS, "thread.send", "thread.queue", "thread.steerAgent", "proposal.answer", "approval.answer", "offer.answer"]);
   const BOT_HOME_REFUSED = new Set(["project.remove", "project.update", "project.relocate", "project.rules.save", "thread.create", "thread.move", "sessions.import", "compare.start", "precheck.split", "routine.save", "memory.add", "memory.forget", "memory.file.write", "worktrees.clean", "git.sync", "git.stash"]);
   for (const method of Object.keys(own)) {
@@ -3479,7 +3506,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       return r === "" || !outside(r);
     };
     // A side chat raised above Read only may change files where its session works, so it counts; one that only reads doesn't.
-    return store.threads.find((o) => o.id !== except && !(o.sideOf && o.access === "read") && (copies || !o.worktree) && !o.bot && working(o.id) && store.projects.some((p) => p.id === o.projectId) && (near(cwd, realOf(cwdOf(o.id))) || near(realOf(cwdOf(o.id)), cwd)));
+    return store.threads.find((o) => o.id !== except && !(o.sideOf && o.access === "read") && (copies || !o.worktree) && !o.bot && inFolder(o.id) && store.projects.some((p) => p.id === o.projectId) && (near(cwd, realOf(cwdOf(o.id))) || near(realOf(cwdOf(o.id)), cwd)));
   }
 
   // The bots make their work's sessions through the same handlers (and waits) the app's calls go through, and wait for a copy's

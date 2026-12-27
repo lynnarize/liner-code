@@ -19,8 +19,8 @@ import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import type { Access, ErrorWhy, LimitWindow, PlanEntry, Question } from "../../../contracts/src/index.ts";
-import { ACCESS_NAMES, rank } from "../../../contracts/src/index.ts";
+import type { Access, ErrorWhy, LimitWindow, ModelHolds, PlanEntry, Question, Usage } from "../../../contracts/src/index.ts";
+import { ACCESS_NAMES, compactsAuto, compactsFrom, rank } from "../../../contracts/src/index.ts";
 import { below, closesOnExit, endAll, jsonLines, killTree, lstartUtc, markedPids, markFile, marking, noEscapes, RUN_ENV, run, spawn, tailLines, THREAD_ENV, threadMark, which, withCodexPath, type Mark, type Proc } from "../exec.ts";
 import { VERSION } from "../version.ts";
 import { onlyReads } from "../reads.ts";
@@ -30,7 +30,7 @@ import { checkoutOf, gitInside, inFolder, readableOutside, tempPlace } from "./a
 import { BARE_BASE, BARE_CONFIG, CHAT_CONFIG, chatServers, codexBare, serversOff } from "./codex-bare.ts";
 import { ACCESS_NOTE, ASKS_BY_NAME, codexProfile, codexProfiles, keepsKeys } from "./codex-keys.ts";
 import { dataUrl } from "./attachments.ts";
-import { askToTrust, codexProjects, heldFor, ownFiles, projectWordsFor } from "./project-files.ts";
+import { askToTrust, codexConfigs, codexProjects, heldFor, ownFiles, projectWordsFor } from "./project-files.ts";
 import { LINER_WAIT_SEC, ResumeFailed, saysOf, scrub, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText, type WakeTurn } from "./types.ts";
 import type { Connection } from "../addons.ts";
 import { besides, moreUnsent, withUnsent, within } from "./unsent.ts";
@@ -285,6 +285,57 @@ export function codexConfigKey(env: NodeJS.ProcessEnv, key: string) {
   }
 }
 
+/**
+  What Codex is told of where to compact (OpenOptions.compactAt), as config overrides. It never goes past nine tenths of the window it
+  keeps to, so for a later place it keeps to all the model holds. The window is said with every pick: a smaller one in the person's
+  config.toml would else compact before it (0.180, seen). Nothing is told on Auto: what they set there stands.
+*/
+export function codexCompact(o: Pick<OpenOptions, "compactAt" | "holds">): Record<string, unknown> {
+  if (!o.compactAt) return {};
+  if (!o.holds) return { model_auto_compact_token_limit: o.compactAt };
+  const at = compactsFrom("codex", o.compactAt, o.holds.most);
+  return { model_context_window: at > compactsAuto("codex", o.holds)! ? o.holds.most : o.holds.works, model_auto_compact_token_limit: at };
+}
+
+/** What the person's config.toml, and the project's own where Codex reads them, say of compacting: a limit and a window of their own, the nearest to the folder standing, and whether any says anything of compacting beside the turn, when theirs stands. */
+export type CodexOwn = { limit?: number; window?: number; beside: boolean };
+export function codexOwn(env: NodeJS.ProcessEnv, cwd: string, held: boolean): CodexOwn {
+  let mine = "";
+  try {
+    mine = readFileSync(join(env.CODEX_HOME || join(homedir(), ".codex"), "config.toml"), "utf8");
+  } catch {
+    // None of the person's: Codex's own stand.
+  }
+  const all = [mine, ...codexConfigs(cwd, held, env)];
+  // Only what comes before the first table: a profile's or an agent's has keys of the same name.
+  const last = (key: string) => all.map((t) => Number(new RegExp(`^\\s*${key}\\s*=\\s*([\\d_]+)`, "m").exec(t.split(/^\s*\[/m)[0])?.[1].replaceAll("_", "")) || undefined).findLast((n) => n !== undefined);
+  return { limit: last("model_auto_compact_token_limit"), window: last("model_context_window"), beside: all.some((t) => /^[^#\n]*\basync_compaction\b/m.test(t)) };
+}
+/** The first Codex whose compaction beside the turn takes the share it starts at; an older one fails to load a thread that says it. */
+const BESIDE_FROM = [0, 164];
+/** Where it starts writing the summary, as a share of where it would stop the turn to do it: late, as one that is never used costs its tokens all the same, and with room for the steps meanwhile. */
+const BESIDE_AT = 0.945;
+/**
+  Codex writes the summary of a long conversation beside the turn, and swaps it in between two steps, where it would else stop the
+  turn at its limit until it is written. Off in 0.180, which calls it under development and warns of it in every thread (so the
+  warning is silenced), and seen to keep every step, ask, steer and Stop that came while it wrote. By itself it would start at
+  65 % of the window, and write some that are never used: here it starts just short of the limit, whatever that is. It runs with OpenAI's own
+  service alone; with another one Codex stops the turn as before. `given`: what it is told of where to compact (codexCompact). `own`:
+  what the settings it reads say of it (codexOwn).
+*/
+export function codexBeside(holds: ModelHolds | undefined, given: Record<string, unknown>, version: string | undefined, own: CodexOwn): Record<string, unknown> {
+  const [major, minor] = (/^(\d+)\.(\d+)\./.exec(version ?? "") ?? []).slice(1).map(Number);
+  if (major === undefined || (major === BESIDE_FROM[0] && minor < BESIDE_FROM[1]) || own.beside) return {};
+  const limit = (given.model_auto_compact_token_limit as number | undefined) ?? own.limit;
+  const window = (given.model_context_window as number | undefined) ?? (own.window && Math.min(own.window, holds?.most ?? own.window)) ?? holds?.works;
+  // A limit of the person's on a model whose size isn't known: a share of what, nobody can say.
+  if (limit && !window) return {};
+  const share = Math.floor((limit ? Math.min(CODEX_LIMIT, limit / window!) : CODEX_LIMIT) * BESIDE_AT * 100);
+  return share < 1 ? {} : { "features.async_compaction": { enabled: true, model_async_compact_threshold_percent: share }, suppress_unstable_features_warning: true };
+}
+/** The share of its window Codex stops at to compact when told nothing (contracts compactsAuto). */
+const CODEX_LIMIT = 0.9;
+
 type LimitSpan = { usedPercent: number; windowDurationMins?: number | null; resetsAt?: number | null };
 export type CodexLimits = { limitId?: string | null; limitName?: string | null; primary?: LimitSpan | null; secondary?: LimitSpan | null; planType?: string | null };
 /**
@@ -459,6 +510,8 @@ export class CodexServer {
   private config: Record<string, unknown>;
   /** What stands before the program on its command line: the system's wall round it (codex-bare.ts). */
   private wall: string[] = [];
+  /** Its version, from what it called itself as it started ("liner-code/0.180.0 (Mac OS …)"). */
+  version: string | undefined;
   constructor(env: NodeJS.ProcessEnv, cwd: string, config: Record<string, unknown> = {}) {
     this.env = env;
     this.cwd = cwd;
@@ -533,7 +586,8 @@ export class CodexServer {
       this.booting = null;
     });
     this.booting = (async () => {
-      await this.request("initialize", { clientInfo: { name: "liner-code", title: "Liner Code", version: VERSION }, capabilities: { experimentalApi: true, requestAttestation: false } });
+      const said = await this.request("initialize", { clientInfo: { name: "liner-code", title: "Liner Code", version: VERSION }, capabilities: { experimentalApi: true, requestAttestation: false } });
+      this.version = /\/(\d+\.\d+\.\S+)/.exec(String(said?.userAgent ?? ""))?.[1];
       up = true;
       this.notify("initialized", {});
     })().catch((e) => {
@@ -756,6 +810,13 @@ export class CodexServerSession implements ProviderSession {
   private hookStop: string | null = null;
   /** The thinking level the thread was opened with: Codex keeps a loaded thread at it and ignores a higher one a turn asks for. */
   private loadedEffort: string | null = null;
+  /** Where the thread was told to compact as it was opened (OpenOptions.compactAt). */
+  private loadedCompact: number | undefined;
+  /** How much the context held at its last request, and at the start of each compaction under way, by item: what it was before it. */
+  private held: number | undefined;
+  /** A limit of the person's or the project's own in the settings Codex reads, as the thread was opened. */
+  private ownLimit: number | undefined;
+  private compactFrom = new Map<string, number | undefined>();
   /** The main allowance's windows as Codex last pushed them (account/rateLimits/updated): a usage limit says from them when it reopens. */
   private windows: LimitWindow[] = [];
   /** Subagents' turns running, by thread (each thread on this connection is this session's: it has its own process). */
@@ -899,7 +960,13 @@ export class CodexServerSession implements ProviderSession {
     // writes a folder down as trusted in their config.toml by itself: it's told either way (project-files.ts).
     const held = heldFor(this.o.cwd, this.o.access);
     const project = held ? codexWords(this.o.cwd, this.o.env) : undefined;
-    const config = { ...mcp, "features.goals": false, ...alone, ...inside, ...this.o.config, ...bare, ...(effort ? { model_reasoning_effort: effort } : {}), ...codexNoSnapshot(this.o.secrets), projects: codexProjects(this.o.cwd, held, this.o.env) };
+    // Where it compacts a long conversation by itself, and that it does it beside the turn. A thread keeps both as it was opened with them.
+    const compacts = this.o.bare || this.o.ephemeral ? {} : codexCompact(this.o);
+    const theirs = codexOwn(this.o.env, this.o.cwd, held);
+    const beside = this.o.bare || this.o.ephemeral ? {} : codexBeside(this.o.holds, compacts, this.server.version, theirs);
+    this.loadedCompact = this.o.compactAt;
+    this.ownLimit = theirs.limit;
+    const config = { ...mcp, "features.goals": false, ...alone, ...inside, ...compacts, ...beside, ...this.o.config, ...bare, ...(effort ? { model_reasoning_effort: effort } : {}), ...codexNoSnapshot(this.o.secrets), projects: codexProjects(this.o.cwd, held, this.o.env) };
     // The profiles that close the places holding keys go with the thread at every level, Full too, so a level lowered later has them;
     // the thread opens under its level's, and at Full under Codex's own full-access profile, so Codex says either way whether it took them.
     const profile = keepsKeys() ? (codexProfile(this.o.access) ?? ":danger-full-access") : null;
@@ -977,6 +1044,7 @@ export class CodexServerSession implements ProviderSession {
     this.streamed.clear();
     this.drafts.clear();
     this.cutOff.clear();
+    this.compactFrom.clear();
     this.hookStop = null;
     this.failure = null;
     this.stopping = false;
@@ -1131,6 +1199,8 @@ export class CodexServerSession implements ProviderSession {
           a.agent.state = "running";
           this.agentSays(kid);
         }
+      // Stop is answered before the turn's own end comes, which is then no turn's (stale).
+      this.cutCompact(sink);
       this.turnId = null;
       this.sink = null;
       this.signal = null;
@@ -1254,7 +1324,7 @@ export class CodexServerSession implements ProviderSession {
     await this.close();
   }
 
-  async update(o: Pick<OpenOptions, "model" | "effort" | "access" | "fast">) {
+  async update(o: Pick<OpenOptions, "model" | "effort" | "access" | "fast" | "compactAt" | "holds">) {
     // Codex doesn't start a server that failed again while its thread is loaded: opened again, Liner Code's own tools get another try.
     // Not while an agent, a command or something it left in the background would end with its process: asked at every message (owes).
     if (this.o.mcp && this.tools === "failed" && !this.turnId && !this.busy() && !(await this.lingers?.())) return false;
@@ -1264,10 +1334,38 @@ export class CodexServerSession implements ProviderSession {
     // Not while an agent or a command of its still works: closing the app server would end it. The turn carries the effort as
     // before, and the raise is owed (owes), so the next update reopens once nothing runs; loadedEffort still holds the old level.
     // Nor while something it left in the background runs (lingers), as Claude Code keeps its effort while a task of its runs.
-    const raised = this.opened && this.raises(codexEffort(o.effort));
+    // Where it compacts is the thread's too, so another place reopens it the same way.
+    const raised = this.opened && (this.raises(codexEffort(o.effort)) || ("compactAt" in o && o.compactAt !== this.loadedCompact));
     Object.assign(this.o, o);
     this.owed = raised && (this.busy() || (await this.lingers()));
     return !raised || this.owed;
+  }
+
+  /** A compaction Codex began and never finished ends with the turn, stopped or failed: it says no more of it than how the turn went. Its line is that turn's, never the next one's. */
+  private cutCompact(sink: TurnSink, failed?: string) {
+    const why = failed ?? (this.stopping ? "it was stopped" : undefined);
+    for (const id of this.compactFrom.keys()) sink.notice(`Compacting didn't work${why ? `: ${why}` : "."}`, this.compacting ? "codex-compact" : `codex-compact-${id}`, { compact: { state: "failed", by: this.compacting ? "person" : "auto", ...(why ? { why } : {}) } });
+    this.compactFrom.clear();
+  }
+
+  /** Another place to compact that waits, as opening the thread again for it would end what runs in the background (update). */
+  compactWaits() {
+    return this.opened && this.loadedCompact !== this.o.compactAt;
+  }
+
+  /** The size of its context as Codex says it, and where it compacts by itself: as it was told, else at nine tenths of its model's window, of which it says 95 %. */
+  private sized(window: number | undefined): Pick<Usage, "contextWindow" | "compactAt" | "modelWindow"> {
+    if (!window) return { contextWindow: undefined };
+    const at = this.loadedCompact;
+    const { holds } = this.o;
+    if (at) {
+      const most = holds?.most ?? Math.max(at, window);
+      return { contextWindow: Math.min(at, most), compactAt: compactsFrom("codex", at, most), ...(most > at ? { modelWindow: most } : {}) };
+    }
+    const own = this.ownLimit;
+    const works = Math.round(window / 0.95);
+    const auto = compactsAuto("codex", { works, most: works })!;
+    return { contextWindow: window, compactAt: own ? Math.min(own, auto) : auto, ...(holds && holds.most > works ? { modelWindow: holds.most } : {}) };
   }
 
   /**
@@ -1630,7 +1728,9 @@ export class CodexServerSession implements ProviderSession {
             ? { input: now.input - base.input, cached: now.cached - base.cached, output: now.output - base.output }
             : { input: last.inputTokens ?? 0, cached: last.cachedInputTokens ?? 0, output: last.outputTokens ?? 0 };
         // A subagent's context is its own, not how full this conversation is.
-        const context = other ? {} : { contextTokens: last.totalTokens ?? last.inputTokens, contextWindow: u?.modelContextWindow ?? undefined };
+        const holds = last.totalTokens ?? last.inputTokens;
+        const context = other ? {} : { contextTokens: holds, ...this.sized(u?.modelContextWindow ?? undefined) };
+        if (!other) this.held = holds ?? this.held;
         sink.usage({ inputTokens: step.input - step.cached, cacheReadTokens: step.cached, outputTokens: step.output, ...context });
         return;
       }
@@ -1674,6 +1774,7 @@ export class CodexServerSession implements ProviderSession {
         if (turn?.id && this.early) return void this.early.set(turn.id, p);
         const failed = turn?.status === "interrupted" ? null : ((turn?.status === "failed" ? turn.error : null) ?? this.failure);
         this.failure = null;
+        this.cutCompact(sink, failed?.message ? short(failed.message, 160) : undefined);
         // A hook stopped the run, not you (your Stop ends the turn as stopped): its reason is why the turn ended, said with
         // Codex's own error when there's one.
         const hookStop = this.stopping ? null : this.hookStop;
@@ -1703,7 +1804,7 @@ export class CodexServerSession implements ProviderSession {
       // codexAppServerManager.ts settles on it only when no turn is active).
       case "thread/compacted":
         if (!this.compacting || this.turnId) return;
-        sink.notice("Codex compacted the conversation.", "codex-compact");
+        sink.notice("Codex compacted the conversation.", "codex-compact", { compact: { state: "done", by: "person" } });
         this.done?.();
         return;
     }
@@ -1781,9 +1882,16 @@ export class CodexServerSession implements ProviderSession {
       // driver has it, so a long one isn't taken for a tool that stopped answering (bot-stuck.ts).
       case "contextCompaction": {
         const key = this.compacting ? "codex-compact" : `codex-compact-${id}`;
-        if (done) sink.notice(this.compacting ? "Codex compacted the conversation." : "Codex compacted the conversation to make room.", key);
-        else {
-          sink.notice("Compacting the conversation…", key);
+        const by = this.compacting ? ("person" as const) : ("auto" as const);
+        if (done) {
+          // Its size after is in the count that comes just before this, where one comes.
+          const before = this.compactFrom.get(id);
+          this.compactFrom.delete(id);
+          const after = before !== undefined && this.held !== undefined && this.held < before ? this.held : undefined;
+          sink.notice(this.compacting ? "Codex compacted the conversation." : "Codex compacted the conversation to make room.", key, { compact: { state: "done", by, ...(before ? { before } : {}), ...(after ? { after } : {}) } });
+        } else {
+          this.compactFrom.set(id, this.held);
+          sink.notice("Compacting the conversation…", key, { compact: { state: "working", by } });
           sink.heard?.();
         }
         return;

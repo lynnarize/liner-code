@@ -35,7 +35,7 @@ import { useEvery } from "./mirror";
 import { InstaboxMark } from "./colour-logos";
 import { useLinks } from "./settings/env-links";
 import { useBox } from "./settings/InstaboxParts";
-import { elsewhere, rests, sleeps } from "./settings/instabox-words.ts";
+import { apartWords, elsewhere, rests, sleeps } from "./settings/instabox-words.ts";
 import { ADD_ENV_KEY, envAgentLabel, envFact, envStart, envWho, homeRefusal, workingOn, oneEach } from "./settings/environments.ts";
 import "./settings/environments.css";
 import { canName } from "./at-bots.ts";
@@ -682,7 +682,7 @@ function EnvRow({ c, link, threads, now, on, onPick }: { c: Computer; link?: Ssh
   if (box)
     return (
       <span className="lc-home-env">
-        <Row title={c.name} disabled={elsewhere(box)} note={elsewhere(box) ? box.why : sleeps(box) ? ((rests(box) && box.why) || "Asleep. Sending wakes it.") : `Instabox · keeps going with the ${os.machine} closed`} keepNote={sleeps(box) || elsewhere(box)} icon={<InstaboxMark size={16} />} end={working ? `${working} working` : undefined} on={on} onPick={onPick} />
+        <Row title={c.name} disabled={elsewhere(box) || Boolean(box.apart)} note={elsewhere(box) ? box.why : box.apart ? apartWords(box.apart, os.here).line : sleeps(box) ? ((rests(box) && box.why) || "Asleep. Sending wakes it.") : `Instabox · keeps going with the ${os.machine} closed`} keepNote={sleeps(box) || elsewhere(box) || Boolean(box.apart)} icon={<InstaboxMark size={16} />} end={working ? `${working} working` : undefined} on={on} onPick={onPick} />
       </span>
     );
   const { fact, dim } = envFact(c, link, working, now);

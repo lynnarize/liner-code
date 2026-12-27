@@ -5,15 +5,15 @@
   quarters it is amber and says so in words.
 */
 import { useEffect, useState, type CSSProperties, type SyntheticEvent } from "react";
-import type { ContextUse, SessionInfo, Thread } from "@contracts";
+import type { CompactPick, ContextUse, SessionInfo, Thread } from "@contracts";
 import { rpc } from "./engine";
 import { compact, modelLabel } from "./model";
 import { compactsOn, contextWarns } from "./composer-rules";
-import { compactNote, compactsWords, contextRows } from "./context-use";
+import { compactMenu, compactNote, compactsWords, contextRows, towardsCompact } from "./context-use";
 import { EffortMoved, useCompact } from "./DetailsParts";
 import { useEngine } from "./engine";
-import { I } from "./icons";
-import { MenuFoot, Pop, PopFact, PopSay, PopTitle, Row, Sep } from "./ui";
+import { MenuFoot, Pop, PopFact, PopSay, PopTitle, Row, Sep, SubMenu } from "./ui";
+import { toast } from "@liner/components/toast/toast";
 
 /** How full, as the thread itself carries it, in percent; undefined until the tool has said. */
 export const contextPct = (t: Pick<Thread, "usage">) => (t.usage.contextTokens && t.usage.contextWindow ? Math.min(100, Math.round((t.usage.contextTokens / t.usage.contextWindow) * 100)) : undefined);
@@ -24,7 +24,8 @@ export function ContextPill({ thread, model, still }: { thread: Thread; model?: 
   const [info, setInfo] = useState<SessionInfo | null>(null);
   const ask = (e: SyntheticEvent) => void (e.currentTarget.contains(e.target as Node) && rpc("thread.info", { id: thread.id }).then(setInfo, () => {}));
   if (pct === undefined) return null;
-  const warn = contextWarns(pct);
+  // Of the way to where the tool compacts, which is short of the whole: "soon" is about that.
+  const warn = contextWarns(towardsCompact(thread.usage));
   const face = (
     <>
       {warn && (
@@ -70,7 +71,9 @@ function ContextPop({ thread, model, from, close }: { thread: Thread; model?: st
   // Until the tool's own answer is in, and when it has none: the total the session carries, with no parts made up for it.
   const use: ContextUse = info?.context ?? { used: thread.usage.contextTokens ?? 0, max: thread.usage.contextWindow ?? 0, parts: [] };
   const { rows, known, free, pct } = contextRows(use);
-  const auto = compactsWords(use);
+  // The row says where it compacts once it can be picked there.
+  const pick = info?.compactPick;
+  const auto = pick ? undefined : compactsWords(use);
   const width = (n: number) => (use.max > 0 ? `${Math.min(100, (n / use.max) * 100)}%` : "0%");
   return (
     <>
@@ -90,10 +93,30 @@ function ContextPop({ thread, model, from, close }: { thread: Thread; model?: st
       {(!info || compactsOn(info.provider)) && (
         <>
           <Sep />
-          <Row title="Compact now" icon={<I.shrink size={16} />} note={compactNote({ running, used: use.used })} keepNote={Boolean(info) && (running || use.used <= 0)} disabled={running || compacting || !info || use.used <= 0} onPick={() => (compactNow(), close())} />
+          {pick && <CompactAt thread={thread} pick={pick} used={use.used} onInfo={setInfo} />}
+          {pick?.waits && <MenuFoot>Changes once its background work ends.</MenuFoot>}
+          <Row title="Compact now" note={compactNote({ running, used: use.used })} keepNote={Boolean(info) && (running || use.used <= 0)} disabled={running || compacting || !info || use.used <= 0} onPick={() => (compactNow(), close())} />
         </>
       )}
       <EffortMoved thread={thread} />
     </>
+  );
+}
+
+/** Where the session's tool sums up older messages by itself, picked for every session on its model (thread.compactAt). No icon on it or on Compact now under it: the value is what the row is for, and it needs that room. */
+function CompactAt({ thread, pick, used, onInfo }: { thread: Thread; pick: CompactPick; used: number; onInfo: (i: SessionInfo) => void }) {
+  const said = pick.at !== undefined ? compact(pick.at) : pick.auto ? `Auto, at ${compact(pick.auto.at)}` : "Auto";
+  const put = (at: number | null) => void rpc("thread.compactAt", { id: thread.id, at }).then(onInfo, (e: Error) => void toast.error(e.message));
+  return (
+    <SubMenu title="Auto-compact" value={said} note="For every session on this model" label={`Auto-compact at: ${said}. Change it`}>
+      {(done) => (
+        <>
+          {compactMenu(pick, used).map((c) => (
+            <Row key={c.at ?? "auto"} title={c.at === undefined ? "Auto" : compact(c.at)} note={c.now ? "Would compact now" : c.unfit ? "Doesn't fit this model now" : undefined} keepNote={c.now || c.unfit} end={c.at === undefined && c.size !== undefined ? compact(c.size) : undefined} on={c.on} first={c.on} disabled={c.off} onPick={() => (done(), c.on || put(c.at ?? null))} />
+          ))}
+          <MenuFoot>Lower uses less of your limits, but sums up older messages sooner.</MenuFoot>
+        </>
+      )}
+    </SubMenu>
   );
 }

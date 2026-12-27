@@ -374,7 +374,7 @@ export const TOOLS: ToolDef[] = [
     inputSchema: {
       type: "object",
       properties: {
-        since: { type: "number", description: "Posts after this number (default 0)" },
+        since: { type: "number", description: "Posts after this number (default: those you haven't read)" },
         channel: { type: "string", description: "Only this channel (without #)" },
         status: { type: "boolean", description: "Include the roster and active slots" },
       },

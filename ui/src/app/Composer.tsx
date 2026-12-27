@@ -56,10 +56,10 @@ import { useKeyCatch } from "./VaultCatch";
 import { draftRead, draftSaves } from "./kept";
 import { cameBack, wentOut, type DraftPlace } from "./draft-back.ts";
 import { setEnterMode, useEnterMode } from "./enter-mode.ts";
-import { BOX_WORDS, boxTall, boxTurn, coldCompact, commandIconOf, commandsAsk, enterRow, mentionAt, pasteAttaches, skillsFor, stashKeyOf, steersHere, stepRow, suggestionShown, tabRow, takesSuggestion } from "./composer-rules";
+import { BOX_WORDS, boxTall, boxTurn, coldCompact, coldHere, commandIconOf, commandsAsk, enterRow, mentionAt, pasteAttaches, skillsFor, stashKeyOf, steersHere, stepRow, suggestionShown, tabRow, takesSuggestion } from "./composer-rules";
 import { Speed } from "./Speed";
 import { ContextPill, contextPct } from "./ContextPop";
-import { Connections, SidekickContext, ToolPreset, useCompact } from "./DetailsParts";
+import { Connections, SidekickContext, ToolPreset, useCompactBeside } from "./DetailsParts";
 import { BranchMenu } from "./Env";
 import { prefersReducedMotion } from "@liner/lib/spring";
 import { botsFor, botsNamed, canName, handOut, handWords, keepWords, wordsFor } from "./at-bots";
@@ -1246,7 +1246,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   // The messages whose Send-now is on its way: a held shortcut or a second press must not send one twice.
   const sendingNow = useRef(new Set<string>());
   const sendNow = (q: QueuedMessage) => {
-    if (!thread) return;
+    if (!thread || thread.compacting) return;
     if (sendingNow.current.has(q.id)) return;
     const at = queue.findIndex((x) => x.id === q.id);
     if (at < 0) return;
@@ -1351,8 +1351,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     return () => window.removeEventListener("keydown", onKey);
   }, [thread?.id]);
 
-  // Compact, for the box's Compact now once the cache runs out: pressed as the details card's Compact is (one press at a time). Every tool takes it but the Demo.
-  const { compactNow } = useCompact(thread);
+  // Compact, for the box's Compact now once the cache runs out: beside the chat, so you can go on writing. Every tool takes it but the Demo.
+  const compaction = useCompactBeside(thread);
   const tool = splitModel(model).provider;
   /** The session's tool by its own name ("Demo", "Codex CLI"), for what it can't do. */
   const toolName = providers.find((p) => p.id === tool)?.label ?? coder.name;
@@ -1366,7 +1366,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     const t = setTimeout(() => tick((n) => n + 1), Math.min(cacheUntil - Date.now() + 500, 2 ** 31 - 1));
     return () => clearTimeout(t);
   }, [cacheUntil]);
-  const cold = variant === "session" && Boolean(thread) && !busy && coldCompact({ provider: tool, cacheUntil, seen: coldSeen, now: Date.now(), contextTokens: usage?.contextTokens });
+  const markNow = useEngine((s) => (thread?.status === "waiting" ? (s.items[thread.id] ?? NO_TURN).findLast((x): x is Extract<Item, { kind: "turn" }> => x.kind === "turn")?.status : undefined));
+  const cold = variant === "session" && Boolean(thread) && !busy && coldHere({ paused: Boolean(bot?.paused), status: thread?.status, mark: markNow }) && coldCompact({ provider: tool, saved: thread?.providerSession, cacheUntil, seen: coldSeen, now: Date.now(), contextTokens: usage?.contextTokens });
 
   useEffect(() => onText?.(text), [text]);
 
@@ -1691,7 +1692,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const enterMode = canSteer && !bot ? mode : "queue";
   const comparing = !editing && !turning && compare.length > 0;
   const sendSay = handed.length ? `Send to ${handed.map((b) => b.name).join(", ")}` : editing ? "Save it in its place" : comparing ? `Send to ${compare.length + 1} models` : "Send";
-  const sendTitle = handed.length || editing || comparing || !turning ? `${sendSay} (Enter)` : bot ? `Send: ${bot.name} reads it next (Enter)` : enterMode === "queue" ? "Send: it waits for this turn to end (Enter)" : "Send: read at the turn's next step (Enter)";
+  const sendTitle = compaction.going && !handed.length && !editing && !comparing ? "Send: it goes once the conversation is compacted (Enter)" : handed.length || editing || comparing || !turning ? `${sendSay} (Enter)` : bot ? `Send: ${bot.name} reads it next (Enter)` : enterMode === "queue" ? "Send: it waits for this turn to end (Enter)" : "Send: read at the turn's next step (Enter)";
   const sendButton = <SendButton ready={ready && !bot?.paused && !handed.some((b) => b.paused) && !caught.holds} disabled={(Boolean(editing) && !ready) || Boolean(bot?.paused) || (ready && handed.some((b) => b.paused)) || (caught.holds && !(turning && !editing))} className={halting && turning ? "lc-halting" : undefined} stop={turning && !editing ? { title: halting ? "Stopping" : "Stop (Esc)", from: turnFrom, onStop: () => (halt(), field.current?.focus()) } : undefined} label={sendSay} title={sendTitle} onSend={() => void send(enterMode)} />;
   const pills = useRef<HTMLSpanElement>(null);
   // Primary Queue vs Steer segmented toggle while a turn is active, replacing a hidden-only menu.
@@ -1831,9 +1832,15 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               {toolName} can't take a message mid-turn: queued
             </span>
           )}
+          {/* Only what was sent since: messages Stop kept for you stay kept after it. */}
+          {thread?.compacting && q.at >= thread.compacting.at && (
+            <span className="lc-queued-why" title="The conversation is being compacted: it goes as soon as that ends">
+              after compacting
+            </span>
+          )}
           {/* Mid-turn, sending now is a steer: with a tool that can't take one it would only queue the message again, at the end.
               Nor with no internet, where the card over the box has Send anyway for all that waits, nor while the session is on a
-              server of yours: it goes once the session is back (trips.ts). */}
+              server of yours: it goes once the session is back (trips.ts). Nor while the conversation is compacted, which it waits for. */}
           {q.once && (
             <span className="lc-queued-why" title="Only this message runs on it">
               on {[shortName(modelLabel(q.once.model, providers)), q.once.effort && levelName(effortsFor(q.once.model, providers).list.find((e) => e.id === q.once!.effort)?.label ?? "")].filter(Boolean).join(" ")}
@@ -1845,7 +1852,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             </span>
           )}
           {/* One for another model can't go into this turn either. */}
-          {!(busy && q.once) && (!busy || thread?.steers) && !q.offline && !thread?.lives && (
+          {!(busy && q.once) && (!busy || thread?.steers) && !q.offline && !thread?.lives && !thread?.compacting && (
             <button type="button" className="lc-btn l-focus" data-size="sm" title={busy ? "Steer it into this turn now" : "Send it now"} onClick={() => sendNow(q)}>
               Send now
             </button>
@@ -1903,18 +1910,31 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         addFiles(e.dataTransfer.files);
       }}
     >
-      <Unfold open={cold}>
-        <div className="lc-cold" role="status">
-          <I.clock size={14} />
-          <span className="lc-cold-t">The cache has expired: this message re-reads {compact(usage?.contextTokens ?? 0)} tokens</span>
-          {/* The Session card's own words for the same act. */}
-          <button type="button" className="lc-cold-go l-focus" onClick={compactNow}>
-            Compact now
-          </button>
-          <button type="button" className="lc-ib l-focus" aria-label="Dismiss" title="Dismiss" onClick={() => setColdSeen(cacheUntil)}>
-            <I.close size={16} />
-          </button>
-        </div>
+      {/* The offer, and in its place how it goes once taken: the box stays yours to write in meanwhile. Closing, it is drawn as it was (Unfold). */}
+      <Unfold open={cold || compaction.going}>
+        {compaction.going ? (
+          <div className="lc-cold" role="status">
+            <StateMark state="working" size={14} />
+            <span className="lc-cold-t">
+              <b>Compacting in the background</b> <span>You can keep writing.</span>
+            </span>
+            <button type="button" className="lc-cold-go l-focus" disabled={compaction.stopping} onClick={compaction.stop}>
+              {compaction.stopping ? "Stopping" : "Stop"}
+            </button>
+          </div>
+        ) : (
+          <div className="lc-cold" role="status">
+            <I.clock size={14} />
+            <span className="lc-cold-t">The cache has expired: this message re-reads {compact(usage?.contextTokens ?? 0)} tokens</span>
+            {/* The Session card's own words for the same act. The caret goes back to the box, as its button goes. */}
+            <button type="button" className="lc-cold-go l-focus" onClick={() => (compaction.start(), field.current?.focus({ preventScroll: true }))}>
+              Compact now
+            </button>
+            <button type="button" className="lc-ib l-focus" aria-label="Dismiss" title="Dismiss" onClick={() => setColdSeen(cacheUntil)}>
+              <I.close size={16} />
+            </button>
+          </div>
+        )}
       </Unfold>
 
       {variant === "session" && <DockPlace dock={dock} ask={ask} />}

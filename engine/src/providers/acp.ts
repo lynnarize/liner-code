@@ -11,8 +11,8 @@ import { open as openFile, stat, mkdir } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep, win32, type PlatformPath } from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import { ACCESS, ACCESS_NAMES } from "../../../contracts/src/index.ts";
-import type { Access, AgentStep, CommandInfo, EffortInfo, ModelInfo, PlanEntry, ProviderId, ProviderInfo, Question, ToolKind } from "../../../contracts/src/index.ts";
+import { ACCESS, ACCESS_NAMES, compactsFrom } from "../../../contracts/src/index.ts";
+import type { Access, AgentStep, CommandInfo, EffortInfo, ModelInfo, PlanEntry, ProviderId, ProviderInfo, Question, ToolKind, Usage } from "../../../contracts/src/index.ts";
 import { randomBytes } from "node:crypto";
 import { ANSI, below, closesOnExit, endAll, jsonLines, killTree, marked, markedPids, markFile, marking, noEscapes, processes, RUN_ENV, run, spawn, stillGit, tailLines, THREAD_ENV, threadMark, versionOf, which, type Mark, type Proc } from "../exec.ts";
 import { VERSION } from "../version.ts";
@@ -2278,7 +2278,7 @@ class AcpSession implements ProviderSession {
     // of yours may be raised with the process running, and your commits there keep their hooks and their signing.
     const o = this.o;
     const looks = o.access === "read" && Boolean(o.botWork || o.chat || o.scan || o.ephemeral || o.sidekick || o.swarm);
-    const env = { ...this.o.env, ...this.o.secrets, ...stillGit(this.o.env, !looks, this.o.cwd), ...(this.holding.held ? heldEnv(this.ownTool()) : this.opencode && this.o.access !== "full" ? OPENCODE_STILL : {}), [RUN_ENV]: this.mark.value };
+    const env = { ...this.o.env, ...this.o.secrets, ...stillGit(this.o.env, !looks, this.o.cwd), ...(this.holding.held ? heldEnv(this.ownTool()) : this.opencode && this.o.access !== "full" ? OPENCODE_STILL : {}), ...(this.known.compacts && o.compactAt ? { [this.known.compacts]: String(o.compactAt) } : {}), [RUN_ENV]: this.mark.value };
     const held = this.agyHeld();
     this.noted = new Set(held && existsSync(agyNotes(held)) ? readdirSync(agyNotes(held)) : []);
     // Known for one of Liner Code's until its process is gone, so what a start right after finds of it isn't somebody else's.
@@ -3177,6 +3177,14 @@ class AcpSession implements ProviderSession {
     if (this.own?.state === "running") this.ownHeard(u);
   }
 
+  /** The size of its model's context as it says it, and where it compacts when it was told where (AcpSpec.compacts). With nothing told, only it knows where. */
+  private sized(size: unknown): Pick<Usage, "contextWindow" | "compactAt" | "modelWindow"> {
+    const window = Number(size) || undefined;
+    const at = this.known.compacts ? this.o.compactAt : undefined;
+    if (!window || !at) return { contextWindow: window };
+    return { contextWindow: Math.min(at, window), compactAt: compactsFrom("antigravity", at, window), ...(window > at ? { modelWindow: window } : {}) };
+  }
+
   /**
     An update with no turn of Liner Code's open. From an agent whose turns can begin by themselves (AcpSpec.detaches), words, a
     thought, a step or a plan begin one: it is offered to the runtime, which runs it as "carries on by itself" (now, or once the
@@ -3190,8 +3198,8 @@ class AcpSession implements ProviderSession {
     // kept for a turn the agent began by itself is shown with it instead.
     if (u.sessionUpdate === "usage_update" && (!had || had.state === "dropping")) {
       const contextTokens = Number(u.used) || undefined;
-      const contextWindow = Number(u.size) || undefined;
-      if (contextTokens !== undefined || contextWindow !== undefined) this.o.onUsage?.({ contextTokens, contextWindow });
+      const sized = this.sized(u.size);
+      if (contextTokens !== undefined || sized.contextWindow !== undefined) this.o.onUsage?.({ contextTokens, ...sized });
     }
     if (had) {
       if (had.state === "pending") had.buf.push(u);
@@ -3433,7 +3441,7 @@ class AcpSession implements ProviderSession {
       const cost = (u.cost as { amount?: number } | undefined)?.amount;
       const step = cost != null && this.spent != null && cost >= this.spent ? cost - this.spent : undefined;
       if (cost != null) this.spent = cost;
-      sink.usage({ contextTokens: Number(u.used) || undefined, contextWindow: Number(u.size) || undefined, ...(step !== undefined ? { costUsd: step } : {}) });
+      sink.usage({ contextTokens: Number(u.used) || undefined, ...this.sized(u.size), ...(step !== undefined ? { costUsd: step } : {}) });
     }
   }
 
@@ -3957,7 +3965,7 @@ class AcpSession implements ProviderSession {
       }
       // OpenCode's /compact ends with nothing said, and its count says only what the compaction itself used: the timeline says it was done.
       if (compacting && this.opencode && !signal.aborted && (r.stopReason === "end_turn" || r.stopReason === undefined)) {
-        sink.notice("OpenCode compacted the conversation.");
+        sink.notice("OpenCode compacted the conversation.", undefined, { compact: { state: "done", by: "person" } });
         // Its summary keeps the work, not what it was set up with: the soul, the level, its tools' names and the connections it
         // hasn't go again with the next message, as at the start of a session.
         this.soulSent = this.worded = false;
@@ -4143,9 +4151,10 @@ class AcpSession implements ProviderSession {
     }
   }
 
-  async update(o: Pick<OpenOptions, "model" | "effort" | "access">) {
+  async update(o: Pick<OpenOptions, "model" | "effort" | "access" | "compactAt">) {
     // A change of level that hands the agent other connections reopens it: ACP gives a session its servers as it starts or loads.
-    const reopen = this.owed || o.model !== this.o.model || this.handed(o).length !== this.handed().length;
+    // So does another place to compact, which it is told as it starts.
+    const reopen = this.owed || o.model !== this.o.model || ("compactAt" in o && o.compactAt !== this.o.compactAt) || this.handed(o).length !== this.handed().length;
     const effort = o.effort !== this.o.effort && !reopen;
     const was = this.o.access;
     Object.assign(this.o, o);
@@ -4486,6 +4495,8 @@ type Known = {
   killAfterMs?: number;
   tagged?: boolean;
   noWrites?: boolean;
+  /** The variable that tells it where to compact (AcpSpec.compacts). */
+  compacts?: string;
   refusal?: string;
   /** The words it ends a failed turn with, as if it were done, and what the timeline says then. */
   failedWords?: RegExp;
@@ -4633,6 +4644,8 @@ export type AcpSpec = {
   tagged?: boolean;
   /** Liner Code doesn't offer to write files for it, so it keeps to its own edits with their diffs. */
   noWrites?: boolean;
+  /** The variable that tells it where to compact a long conversation by itself, in tokens (OpenOptions.compactAt): it stands over nothing of the person's while none is picked. */
+  compacts?: string;
   /** What a `refusal` stop means for it, as the timeline says it. */
   refusal?: string;
   /** The words it ends a turn that failed with, as though it were done, and what the timeline says then. */
@@ -4838,7 +4851,7 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
             },
           }
         : undefined;
-      const known: Known = { label, own: held, bots: Boolean(spec.botsFrom), httpUnsaid, levels: o.chat ? CHAT_MODES : spec.modes, unasked: spec.unasked, gate, systemPrompt: spec.systemPrompt, endsWork: spec.endsWork, waits: spec.waitsFrom ? () => versionAtLeast(ran, spec.waitsFrom!) : undefined, quietMs: spec.quietMs && (DEV_WAITS.quietMs ?? spec.quietMs), hintMs: spec.hintMs && (DEV_WAITS.hintMs ?? spec.hintMs), killAfterMs: spec.killAfterMs, tagged: spec.tagged, noWrites: spec.noWrites, refusal: spec.refusal, failedWords: spec.failedWords, failed: spec.failed, serviceSaid: spec.serviceSaid, noModel: spec.noModel, detaches: spec.detaches };
+      const known: Known = { label, own: held, bots: Boolean(spec.botsFrom), httpUnsaid, levels: o.chat ? CHAT_MODES : spec.modes, unasked: spec.unasked, gate, systemPrompt: spec.systemPrompt, endsWork: spec.endsWork, waits: spec.waitsFrom ? () => versionAtLeast(ran, spec.waitsFrom!) : undefined, quietMs: spec.quietMs && (DEV_WAITS.quietMs ?? spec.quietMs), hintMs: spec.hintMs && (DEV_WAITS.hintMs ?? spec.hintMs), killAfterMs: spec.killAfterMs, tagged: spec.tagged, noWrites: spec.noWrites, compacts: spec.compacts, refusal: spec.refusal, failedWords: spec.failedWords, failed: spec.failed, serviceSaid: spec.serviceSaid, noModel: spec.noModel, detaches: spec.detaches };
       return new AcpSession({ ...o, env: isOpenCode ? { ...env, ...opencodeEnv(o.cwd, env, Boolean(o.mcp), o.scan ? OPENCODE_SCAN_DENIED : []) } : env, dirs: isOpenCode ? [...(o.dirs ?? []), opencodeOutputs(o.env)] : o.dirs }, cmd, spec.login, isOpenCode, id, known);
     },
   };
@@ -4900,6 +4913,8 @@ export const grok = acpProvider("grok", { label: "Grok Build", cmd: ["grok", "ag
 */
 /** A bot's chat works in agy's default mode: its plan mode tells the model to plan, and holds nothing the chat's own folder doesn't. */
 const CHAT_MODES: Partial<Record<Access, string>> = { read: "default" };
+/** The first version whose ACP hears where to compact (AGY_CLI_AUTO_COMPACT_OVERRIDE): its own list of changes says so for 1.5.32, and seen on 1.6.4. Before, only its terminal did. */
+export const AGY_COMPACT_FROM = "1.5.32";
 /** Antigravity as Liner Code drives it, for a test to start from with shorter waits. */
 export const ANTIGRAVITY: AcpSpec = {
   label: "Antigravity CLI",
@@ -4926,6 +4941,7 @@ export const ANTIGRAVITY: AcpSpec = {
   hintMs: 60_000,
   tagged: true,
   noWrites: true,
+  compacts: "AGY_CLI_AUTO_COMPACT_OVERRIDE",
   // It stops a turn this way only when Google says the quota is used up.
   refusal: "Antigravity stopped: the quota for this period looks used up (that's how it reports one). See /usage in agy, or try again later.",
   // Seen on 1.5.6 for Google's 429 RESOURCE_EXHAUSTED (QUOTA_EXHAUSTED): an ordinary end, and only this in its answer.

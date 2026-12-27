@@ -5,7 +5,7 @@
   no second column. Who works is said by its model's logo and by words, never by a mark that moves: that is the session's own.
 */
 import { agentState, type AgentStep, type FileChange, type Item } from "../../../contracts/src/index.ts";
-import { isSwarm, type SwarmGather, type SwarmMember, type SwarmPost, type SwarmSnapshot } from "../../../contracts/src/swarm.ts";
+import { isSwarm, type SwarmGather, type SwarmMax, type SwarmMember, type SwarmPost, type SwarmSnapshot } from "../../../contracts/src/swarm.ts";
 import { roleJob, roleSaid } from "./agent-rows.ts";
 import { LANG, tr } from "./lang.ts";
 
@@ -109,8 +109,18 @@ const sentencesOf = (text: string): string[] => text.split(/(?<=[.!?])\s+|\n+/).
 export function memberJob(m: SwarmMember, swarm: Pick<SwarmSnapshot, "plan" | "members">): string {
   const named = namedJob(m, swarm);
   if (named) return named;
-  const others = new Set(swarm.members.flatMap((o) => (o.name === m.name || o.name === "coordinator" ? [] : sentencesOf(o.brief))));
-  return sentencesOf(m.brief).find((s) => !others.has(s)) || roleSaid(m);
+  const said = saidBy(swarm.members);
+  return sentencesOf(m.brief).find((s) => said.get(s) === 1) || roleSaid(m);
+}
+/** In how many members' briefs each sentence stands. Counted once for a snapshot: asked anew for each of a hundred members, it read every brief a hundred times. */
+const counts = new WeakMap<readonly SwarmMember[], Map<string, number>>();
+function saidBy(members: readonly SwarmMember[]): Map<string, number> {
+  let n = counts.get(members);
+  if (n) return n;
+  n = new Map();
+  for (const m of members) if (m.name !== "coordinator") for (const s of new Set(sentencesOf(m.brief))) n.set(s, (n.get(s) ?? 0) + 1);
+  counts.set(members, n);
+  return n;
 }
 /** "@chart" in a Swarm, where they go by name; its role in a Teamwork. */
 export const memberName = (m: Pick<SwarmMember, "name" | "role">, swarmMode: boolean) => (m.name === "coordinator" ? LEAD : swarmMode ? `@${m.name}` : roleSaid(m) || `@${m.name}`);
@@ -230,6 +240,20 @@ export const barOf = (t: Team): JobKind[] =>
   counted(t)
     .map((r) => r.kind)
     .sort((a, b) => PIECE[a] - PIECE[b]);
+/** The most agents that have a piece of the bar each. Past it the pieces are as wide as the gaps between them, and the bar a row of dots. */
+const PIECES_MAX = 12;
+/** The bar as it is drawn: a piece for each agent, and in a crowd one for all that stand alike, as wide as they are many. */
+export function barParts(t: Team): { kind: JobKind; n: number }[] {
+  const all = barOf(t);
+  if (all.length <= PIECES_MAX) return all.map((kind) => ({ kind, n: 1 }));
+  const parts: { kind: JobKind; n: number }[] = [];
+  for (const kind of all) {
+    const last = parts.at(-1);
+    if (last && PIECE[last.kind] === PIECE[kind]) last.n++;
+    else parts.push({ kind, n: 1 });
+  }
+  return parts;
+}
 
 /** The most rows of agents at work the list shows: past it the rest are counted in the folded line, so a crowd never fills the page. */
 export const SHOWN_MAX = 6;
@@ -311,8 +335,8 @@ export function whoLine(r: JobRow, now: number, o: { role?: boolean; bare?: bool
   return { who: [r.who, o.role ? r.role : ""].filter(Boolean).join(" · "), how };
 }
 
-/** "Two work at once", at the panel's foot. */
-export const atOnce = (n: number): string => ["One works at once", "Two work at once", "Three work at once", "Four work at once"][Math.max(1, Math.min(4, n)) - 1];
+/** "Two work at once", at the panel's foot; on Auto the lead finds how many. */
+export const atOnce = (n: SwarmMax): string => n === "auto" ? "As many as the job needs" : ["One works at once", "Two work at once", "Three work at once", "Four work at once"][Math.max(1, Math.min(4, n)) - 1];
 
 /* ---------- What is ready, right under Changes ---------- */
 

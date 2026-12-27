@@ -4,17 +4,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { InstaboxAccount, InstaboxBox, InstaboxState } from "../../contracts/src/instabox.ts";
+import type { InstaboxAccount, InstaboxBox, InstaboxOther, InstaboxState } from "../../contracts/src/instabox.ts";
 import { INSTABOX_IDLE_SEC } from "../../contracts/src/instabox.ts";
-import { BOTS_WARN, botsWhy, boxFoot, boxLine, boxName, boxOf, boxState, deleteLine, firstForm, fixFor, freshName, fullLine, lateLine, priceLine, takesBots, warnBots, withBoxes, withStays } from "../../ui/src/app/settings/instabox-words.ts";
+import { apartWords, BOTS_WARN, botsWhy, boxFoot, boxLine, boxName, boxOf, boxState, deleteLine, endsBots, endsLine, firstForm, fixFor, forgetKeys, freshName, fullLine, halfWay, idleHint, keysGiven, lateLine, makeWords, otherLine, priceLine, SHARED_OPEN, sizeWords, specWords, takesBots, warnBots, withBoxes, withStays, yoursLine } from "../../ui/src/app/settings/instabox-words.ts";
 import { lineState } from "../../ui/src/app/settings/environments.ts";
 import { forgetGoneWords, serverLine } from "../../ui/src/app/bots/server-words.ts";
+import { LINERS } from "../../ui/lang/collect.ts";
 
 const ui = (p: string) => readFileSync(fileURLToPath(new URL(`../../ui/src/app/${p}`, import.meta.url)), "utf8");
 const pro: InstaboxAccount = { by: "key", tier: "pro", staysOn: true, sizes: ["small", "medium", "large"], at: 0 };
 const free: InstaboxAccount = { by: "key", tier: "free", staysOn: false, sizes: ["medium"], max: 1, have: 0, at: 0 };
-const box = (o: Partial<InstaboxBox> = {}): InstaboxBox => ({ id: "m_1", name: "cloud", size: "medium", staysOn: false, stands: "awake", computerId: "c1", serverId: "s1", setUp: true, createdAt: 0, ...o });
-const state = (account: InstaboxAccount | undefined, boxes = [box()]): InstaboxState => ({ ...(account ? { account } : {}), boxes, signIn: false });
+const box = (o: Partial<InstaboxBox> = {}): InstaboxBox => ({ id: "m_1", name: "cloud", size: "medium", spec: { vcpus: 4, memMiB: 8192 }, staysOn: false, stands: "awake", computerId: "c1", serverId: "s1", setUp: true, createdAt: 0, ...o });
+const state = (account: InstaboxAccount | undefined, boxes = [box()]): InstaboxState => ({ ...(account ? { account } : {}), boxes, others: [], signIn: false });
+const other = (o: Partial<InstaboxOther> = {}): InstaboxOther => ({ id: "m_2", name: "mine", spec: { vcpus: 4, memMiB: 8192 }, stands: "asleep", staysOn: false, ...o });
 
 test("The price under New computer is worked out from Instabox's list prices: by the hour while it sleeps, by the month when it stays on, and free on the free plan.", () => {
   assert.equal(priceLine("pro", "medium", false), "About 3.4¢ an hour while awake.");
@@ -38,7 +40,7 @@ test("A plan that has all the computers it allows says so in place of Make it, a
   assert.match(fullLine({ ...free, have: 1 })!, /allows 1 computer/);
   assert.match(fullLine({ max: 5, have: 5 })!, /allows 5 computers/);
   assert.equal(fullLine({ have: 9 }), undefined);
-  assert.match(ui("settings/Instabox.tsx"), /actions: full \? \(\s*<SmallButton onClick=\{openHome\}>Open Instabox<\/SmallButton>/);
+  assert.match(ui("settings/Instabox.tsx"), /\) : full \? \(\s*<SmallButton onClick=\{openHome\}>Open Instabox<\/SmallButton>/);
 });
 
 test("Bots on a free account's Instabox computer are warned about, and only there: not on a paid one, not on a server of one's own, and not where the account isn't known.", () => {
@@ -105,7 +107,7 @@ test("One of another account says so with the way out, takes no bot and no press
   assert.match(page, /elsewhere\(b\) && lives\.length \? ELSEWHERE_FORGET/);
   assert.match(page, /month !== undefined && !elsewhere\(b\) && <FactRow title="Used this month"/, "the cost is another account's");
   assert.match(page, /b\.stands !== "gone" && !elsewhere\(b\) && <ActionRow title="Delete the computer"/);
-  assert.match(ui("Home.tsx"), /disabled=\{elsewhere\(box\)\} note=\{elsewhere\(box\) \? box\.why/);
+  assert.match(ui("Home.tsx"), /disabled=\{elsewhere\(box\) \|\| Boolean\(box\.apart\)\} note=\{elsewhere\(box\) \? box\.why : box\.apart \? apartWords\(box\.apart, os\.here\)\.line/, "nor one whose sessions run for another computer");
 });
 
 test("When making one stops there is one thing to do, and a computer that was made all the same is always said to be in the list.", () => {
@@ -134,7 +136,7 @@ test("Delete is off while bots live there and says who, and it and Forget each a
   const page = ui("settings/Instabox.tsx");
   assert.match(page, /onAct=\{\(\) => del\.press\(\(\) => run\("instabox\.delete"/);
   assert.match(page, /disabled=\{lives\.length > 0 \|\| Boolean\(doing\)\}/);
-  assert.match(page, /onAct=\{\(\) => forget\.press\(\(\) => run\("instabox\.forget"/);
+  assert.match(page, /forget\.press\(\(\) => drop\(\)\)/);
   assert.match(page, /It stays in your Instabox account, and is still billed\./);
 });
 
@@ -187,12 +189,152 @@ test("The free plan is said to rest after some hours of work with no fixed numbe
 });
 
 test("A computer Instabox made after Stop is told of once in a toast and on its card, with what it costs, until its page is opened.", () => {
-  assert.equal(lateLine({ size: "medium", staysOn: true }, pro), "Instabox made it after you pressed Stop. About $25 a month, on Instabox’s bill.");
-  assert.equal(lateLine({ size: "medium", staysOn: false }, pro), "Instabox made it after you pressed Stop. About 3.4¢ an hour while awake.");
-  assert.equal(lateLine({ size: "medium", staysOn: false }, undefined), "Instabox made it after you pressed Stop.");
+  assert.equal(lateLine({ spec: { vcpus: 4, memMiB: 8192 }, staysOn: true }, pro), "Instabox made it after you pressed Stop. About $25 a month, on Instabox’s bill.");
+  assert.equal(lateLine({ spec: { vcpus: 4, memMiB: 8192 }, staysOn: false }, pro), "Instabox made it after you pressed Stop. About 3.4¢ an hour while awake.");
+  assert.equal(lateLine({ spec: { vcpus: 4, memMiB: 8192 }, staysOn: false }, undefined), "Instabox made it after you pressed Stop.");
   const parts = ui("settings/InstaboxParts.tsx");
   assert.match(parts, /filter\(\(id\) => !told\.includes\(id\)\)/);
   assert.match(ui("App.tsx"), /<InstaboxLate \/>/);
   assert.match(ui("settings/Computers.tsx"), /x\.box\?\.late \? "Made after you stopped"/);
   assert.match(ui("settings/Instabox.tsx"), /if \(late\) void rpcMac\("instabox\.seen", \{ id: b\.id \}\)/);
+});
+
+test("With a computer there that isn't in the list yet, the card and the pop-up are about that one: it opens on them, also right after connecting, and making another is under them only while the plan has room.", () => {
+  const page = ui("settings/Computers.tsx");
+  assert.match(page, /!account \? "Connect" : theirs \? "Use yours" : m\.machines\.some\(\(x\) => x\.box\) \? "Make another" : "Make one"/);
+  const dialog = ui("settings/Instabox.tsx");
+  assert.match(dialog, /!s\?\.account \? "connect" : s\.others\.length \? "yours" : "new"/);
+  assert.match(dialog, /const toStart = \(\) => \(getState\(\)\.instabox\?\.others\.length \? \([^\n]*setMode\("yours"\)\) : toForm\(\)\);/);
+  assert.match(dialog, /if \(box\) finish\(box\);\s*else toStart\(\);/, "after connecting");
+  assert.match(dialog, /yours: \{ actions: full \? null : <SmallButton onClick=\{toForm\}>Make a new one<\/SmallButton> \}/);
+  // One press on it, by the person alone, and the warning about bots on the free plan as New computer has it, which stops nobody.
+  assert.equal(dialog.match(/rpcMac\("instabox\.use"/g)?.length, 1);
+  assert.match(dialog, /const use = \(id: string\) => \(setUsing\(id\), start\(\(\) => rpcMac\("instabox\.use", \{ id \}\)\)\);/);
+  assert.match(dialog, /disabled=\{Boolean\(busy\) \|\| Boolean\(o\.why\)\} onClick=\{\(\) => onUse\(o\.id\)\}>\s*Use it/);
+  assert.equal(dialog.match(/\{a\.tier === "free" && <BotsFree onOwn=\{onOwn\} \/>\}/g)?.length, 2, "as in New computer");
+});
+
+test("New computer on a full plan is no dead end: it goes to the one that can be added, or on with the one whose set-up stopped.", () => {
+  const dialog = ui("settings/Instabox.tsx");
+  assert.match(dialog, /actions: full && others\.length \? \(\s*<SmallButton main onClick=\{toStart\}>\s*Use yours\s*<\/SmallButton>\s*\) : full && half \? \(\s*<SmallButton main [^>]*onClick=\{\(\) => finish\(half\.id\)\}>\s*Finish setting up/);
+  assert.equal(halfWay([box(), box({ id: "m_3", setUp: undefined })])?.id, "m_3");
+  for (const stands of ["making", "gone", "elsewhere", "error"] as const) assert.equal(halfWay([box({ setUp: undefined, stands })]), undefined, stands);
+});
+
+test("A size of the person's own is said as it is, on its row, its page and in what it costs, and stays the pick until they change it.", () => {
+  assert.equal(specWords({ vcpus: 6, memMiB: 12_288 }).short, "6 cores, 12 GB");
+  assert.equal(specWords({ vcpus: 1, memMiB: 1536 }).short, "1 core, 1.5 GB");
+  assert.deepEqual(sizeWords("medium"), { cores: "4 cores", memory: "8 GB memory", short: "4 cores, 8 GB" });
+  assert.equal(otherLine(other({ spec: { vcpus: 16, memMiB: 32_768 } })), "16 cores, 32 GB · Asleep");
+  assert.equal(priceLine("pro", { vcpus: 16, memMiB: 32_768 }, false), "About 13.6¢ an hour while awake.");
+  const page = ui("settings/Instabox.tsx");
+  assert.match(page, /value=\{b\.size \?\? "own"\}/);
+  assert.match(page, /b\.size \? \[\] : \[\{ value: "own" as const, label: specWords\(b\.spec\)\.short \}\]/);
+  assert.match(page, /size !== "own" && size !== b\.size && box\("instabox\.size"/);
+  // And how long it waits is what it was set to, not what one made here gets.
+  assert.equal(idleHint(undefined), `After ${INSTABOX_IDLE_SEC / 60} minutes`);
+  assert.equal(idleHint(600), "After 10 minutes");
+  assert.equal(idleHint(60), "After 1 minute");
+});
+
+test("The steps, the title and what is said when it stops are those of a computer that was there already: woken, added and in the list, never made.", () => {
+  assert.equal(makeWords("make", "this Mac"), "Making the computer");
+  assert.equal(makeWords("make", "this Mac", true), "Waking the computer");
+  assert.equal(makeWords("install", "this Mac", true), makeWords("install", "this Mac"));
+  assert.match(ui("settings/Instabox.tsx"), /run\.there \? `Adding \$\{run\.name\}` : `Making \$\{run\.name\}`/);
+  for (const kind of ["account", "card", "limit", "busy", "package", "other"] as const) assert.equal(fixFor({ kind, message: "x", boxId: "m_1" }, "mine", true).made, "mine is in your list. Finish it later, or forget it there.");
+  assert.match(ui("settings/Instabox.tsx"), /\{problem\?\.command && <CommandBox text=\{problem\.command\} \/>\}/, "the line to run there, with Copy");
+  assert.match(yoursLine(1, undefined), /what is on it stays as it is\.$/);
+  assert.match(yoursLine(3, undefined), /the one you pick/);
+  assert.match(yoursLine(1, true), /other people’s too\. Pick one that is yours\./);
+});
+
+test("Deleting a computer the person made themselves says that the whole of it goes.", () => {
+  assert.equal(deleteLine([], true), "The whole computer goes, with all you have on it. This can’t be undone.");
+  assert.equal(deleteLine(["Keel"], true), "Keel lives there. Move it home first.");
+  assert.match(ui("settings/Instabox.tsx"), /\{deleteLine\(lives, b\.yours\)\}/);
+});
+
+test("The ways to add a computer share their lines, so buttons, links and Soon stand level whatever a card's note or menu is.", () => {
+  const css = ui("settings/computers.css");
+  assert.match(css, /\.lc-ways > \.lc-node \{[^}]*grid-row: span 5;\s*grid-template-rows: subgrid;/);
+  assert.match(css, /\.lc-ways-b \{[^}]*place-items: center;/);
+  const page = ui("settings/Computers.tsx");
+  // Five parts in each, there or not: an icon, a name, a note, the button's place and the link's.
+  assert.match(page, /<small>\{note\}<\/small>\s*<span className="lc-ways-b">\{children\}<\/span>\s*<span className="lc-ways-f">\{link\}<\/span>\s*<\/div>/);
+  assert.equal(page.match(/<WayCard\b/g)?.length, 3);
+  assert.equal(page.match(/\blink=\{/g)?.length, 3);
+  // The card of a picture elsewhere is as it was.
+  assert.match(ui("settings/pictures.css"), /\.lc-node \{\s*display: flex;/);
+});
+
+test("The classes of the Instabox screens are no other screen's: one that was the Inbox's too would have changed both.", () => {
+  const classes = (css: string) => new Set([...css.matchAll(/\.(lc-ibx-[\w-]+)/g)].map((m) => m[1]));
+  const inbox = classes(ui("inbox.css"));
+  assert.deepEqual([...classes(ui("settings/instabox.css"))].filter((c) => inbox.has(c)), []);
+});
+
+test("Why one can't be used, and why its set-up stopped, are the engine's words, so the window says them in its own language.", () => {
+  for (const field of ["InstaboxBox.why", "InstaboxOther.why", "InstaboxProblem.message", "InstaboxAccount.error", "InstaboxStep.fact"]) assert.match(field, LINERS);
+  assert.doesNotMatch("InstaboxBox.name", LINERS, "a name stays as it is");
+  // What its page answered comes by way of a field of the pop-up, where the build can't follow it.
+  assert.match(ui("settings/Instabox.tsx"), /const refused = tr\(useEngine\(\(s\) => s\.instabox\?\.signInError\)\);/);
+});
+
+test("A GPU and the day a computer deletes itself are said on its row and its page, a price only where there is no GPU to add, and a bot is never sent to one without a word", () => {
+  const spec = { vcpus: 8, memMiB: 16_384, gpus: 1, gpuType: "l4" };
+  assert.equal(specWords(spec).short, "8 cores, 16 GB, L4 GPU");
+  assert.equal(specWords({ ...spec, gpus: 2 }).short, "8 cores, 16 GB, 2 L4 GPUs");
+  assert.equal(specWords({ ...spec, gpuType: undefined }).short, "8 cores, 16 GB, 1 GPU");
+  for (const stays of [true, false]) assert.match(priceLine("pro", spec, stays), /^Billed by Instabox [^\d]*A GPU costs more\.$/);
+  assert.equal(priceLine("pro", { vcpus: 8, memMiB: 16_384 }, false), priceLine("pro", "large", false));
+  const now = new Date(2026, 11, 27, 10).getTime();
+  assert.match(endsLine(new Date(2026, 11, 27, 14, 20).getTime(), now), /^Deletes itself at .*20/);
+  assert.match(endsLine(new Date(2027, 0, 3, 14, 20).getTime(), now), /^Deletes itself on .*3.* at .*20/);
+  assert.match(endsBots("mine", new Date(2027, 0, 3, 14, 20).getTime(), now), /^mine deletes itself on .*, with every bot there\.$/);
+  const page = ui("settings/Instabox.tsx");
+  assert.match(page, /a\.tier !== "free" && <small>\{priceLine\(a\.tier, o\.spec, o\.staysOn\)\}<\/small>/);
+  assert.match(page, /o\.endsAt !== undefined && <small data-tone="warn">\{endsLine\(o\.endsAt\)\}/);
+  assert.match(page, /b\.endsAt !== undefined && !still && <FactRow title=\{endsLine\(b\.endsAt\)\}/);
+  assert.match(page, /disabled=\{!can \|\| Boolean\(b\.spec\.gpus\)\}/);
+  assert.match(ui("bots/MoveBot.tsx"), /\{dir === "to" && <BotsEnd serverId=\{serverId\} \/>\}/);
+  assert.match(ui("bots/NewBot.tsx"), /\{!edit && home !== herePlace && <BotsEnd serverId=\{home\} \/>\}/);
+  assert.match(ui("settings/Computers.tsx"), /\{hasBots && <BotsEnd serverId=\{bots\.value \|\| undefined\} \/>\}/);
+});
+
+test("One that runs another computer's sessions is taken over by one press that says what it ends, in the pop-up and on its page, and one that lost touch is linked again.", () => {
+  const fix = fixFor({ kind: "taken", message: "Another computer uses it for sessions.", boxId: "m_1" }, "mine", true);
+  assert.deepEqual(fix, { line: "Another computer uses it for sessions.", made: "Use it here, and that one can’t any more. What is on it stays.", label: "Use it here", do: "take" });
+  const dialog = ui("settings/Instabox.tsx");
+  assert.match(dialog, /finish\(problem\.boxId!, fix\.do === "take"\)/);
+  assert.match(dialog, /rpcMac\("instabox\.finish", \{ id, \.\.\.\(take \? \{ take: true as const \} : \{\}\) \}\)/);
+  assert.match(dialog, /b\.apart && !still && <ActionRow title=\{apartWords\(b\.apart, os\.here\)\.line\}/);
+  assert.match(ui("settings/Computers.tsx"), /rpcMac\("instabox\.finish", \{ id: b\.id, \.\.\.\(b\.apart === "taken" \? \{ take: true as const \} : \{\}\) \}\)/);
+  assert.match(ui("settings/Computers.tsx"), /x\.box\?\.apart \? apartWords\(x\.box\.apart, os\.here\)\.short/);
+  assert.equal(apartWords("taken", "this Mac").action, "Use it here");
+  assert.deepEqual([apartWords("lost", "this Mac").line, apartWords("lost", "this Mac").action], ["It isn’t linked to this Mac any more.", "Link it again"]);
+  assert.deepEqual(fixFor({ kind: "gone", message: "x", boxId: "m_1" }, "mine", true), { line: "x", made: "Forget it in your list.", label: "Close", do: "none" });
+});
+
+test("Forget says which keys the computer was given and what becomes of them, and wakes one that sleeps only by a press that says so.", () => {
+  const keys = keysGiven({ endpoints: ["ep1", "gone"], opencodeGo: true }, [{ id: "ep1", label: "My endpoint" }]);
+  assert.deepEqual(keys, ["My endpoint", "gone", "your OpenCode Go key"]);
+  assert.equal(forgetKeys(["A"], false, false), "Forget also removes what it was given: A.");
+  assert.equal(forgetKeys(["A", "B"], true, true), "It sleeps, so what it was given stays on it: A and B.");
+  assert.match(forgetKeys(["A"], true, false), /^What it was given stays on it: A\. .*revoke these at each provider too\.$/);
+  const leaving = ui("settings/Instabox.tsx").slice(ui("settings/Instabox.tsx").indexOf("export function BoxLeaving"));
+  assert.match(leaving, /const wakes = kept && sleeps\(b\) && !rests\(b\);/);
+  assert.match(leaving, /onClick=\{sured\(\(\) => drop\(true\)\)\}>\s*Wake it and remove them/);
+  assert.equal(leaving.match(/drop\(true\)/g)?.length, 1);
+  assert.match(leaving, /onAct=\{\(\) => \(keys\.length \? setSure\(performance\.now\(\)\) : forget\.press\(\(\) => drop\(\)\)\)\}/);
+  assert.match(ui("settings/Instabox.tsx"), /o\.keys && <small data-tone="warn">Your keys are still on it: /);
+});
+
+test("In a workspace with others, using a computer there or making one says that they may be able to open it, but for one Instabox says is private.", () => {
+  assert.match(SHARED_OPEN, /People in your workspace may be able to open it/);
+  assert.equal(otherLine(other({ private: true }), true), "4 cores, 8 GB · Asleep · Only you can open it");
+  assert.equal(otherLine(other({ private: true })), "4 cores, 8 GB · Asleep");
+  const page = ui("settings/Instabox.tsx");
+  assert.match(page, /a\.shared && others\.some\(\(o\) => !o\.private\) && <p className="lc-ibx-p">\{SHARED_OPEN\}/);
+  assert.equal(page.match(/\{SHARED_OPEN\}/g)?.length, 2, "before Use it, and in New computer");
 });

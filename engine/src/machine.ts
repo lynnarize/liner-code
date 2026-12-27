@@ -12,6 +12,9 @@ import { run, RUN_ENV, THREAD_ENV } from "./exec.ts";
 
 const win = process.platform === "win32";
 const GB = 1024 ** 3;
+/** Under this much free the disk is short whatever its size, and nothing more is laid out on it by itself (swarm.ts: a worker's worktree). */
+const DISK_LOW = 5 * GB;
+export const diskLow = (l: Pick<MachineLoad, "diskFreeBytes" | "diskTotalBytes">) => l.diskTotalBytes > 0 && l.diskFreeBytes < DISK_LOW;
 
 /**
   The first thing short enough to warn about, memory before disk before the processors: memory when less than 8% or 1 GB is
@@ -25,7 +28,7 @@ export function loadWarn(l: Omit<MachineLoad, "warn">): MachineLoad["warn"] {
 export function shortOf(l: Omit<MachineLoad, "warn">): NonNullable<MachineLoad["warn"]>[] {
   const out: NonNullable<MachineLoad["warn"]>[] = [];
   if (l.memTotalBytes > 0 && (l.memFreeBytes < GB || l.memFreeBytes / l.memTotalBytes < 0.08)) out.push("memory");
-  if (l.diskTotalBytes > 0 && (l.diskFreeBytes < 5 * GB || l.diskFreeBytes / l.diskTotalBytes < 0.05)) out.push("disk");
+  if (l.diskTotalBytes > 0 && (l.diskFreeBytes < DISK_LOW || l.diskFreeBytes / l.diskTotalBytes < 0.05)) out.push("disk");
   if (l.cpus > 0 && l.load1 > l.cpus * 1.5) out.push("cpu");
   return out;
 }
@@ -65,7 +68,7 @@ export async function machineLoad(home = homedir()): Promise<MachineLoad> {
 }
 
 /** "1.1 GB", "16 GB", "640 MB". */
-const size = (bytes: number) => {
+export const size = (bytes: number) => {
   const gb = bytes / GB;
   return gb >= 10 ? `${Math.round(gb)} GB` : gb >= 1 ? `${Math.round(gb * 10) / 10} GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
 };

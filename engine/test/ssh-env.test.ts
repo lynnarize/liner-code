@@ -364,6 +364,54 @@ test("Forgetting an SSH environment keeps its tunnel a moment for the forget to 
   }
 });
 
+test("A server that was paired with another computer since keeps that one's socket and pairing: the line of this Mac's is not put in their place, and says why", async () => {
+  const r = rig();
+  try {
+    const { computerId } = await pairThroughDoor(r);
+    const lh = join(r.fake.remoteHome, ".liner-headless");
+    r.computers.setSsh(computerId, { target: "devbox", socket: join(lh, "mac.sock") });
+    mkdirSync(lh, { mode: 0o700 });
+    const paired = (id: string, more: object = {}) => writeFileSync(join(lh, "pairing.json"), `${JSON.stringify({ to: `unix:${join(lh, "mac.sock")}`, computerId: id, key: "lcc_x", ...more }, null, 2)}\n`);
+    paired("c_theirs");
+    writeFileSync(join(lh, "mac.sock"), "theirs");
+    await r.envs.start();
+    await until(() => r.envs.isTaken(computerId), 5000, "it to be found");
+    assert.equal(r.envs.linkStates()[computerId].error, "Another computer uses devbox for sessions.");
+    assert.equal(readFileSync(join(lh, "mac.sock"), "utf8"), "theirs");
+    assert.equal(r.fake.tunnels().length, 0);
+    assert.deepEqual(await r.envs.pairing("devbox"), { id: "c_theirs", away: false });
+    assert.equal(await r.envs.letGo(computerId, "devbox"), true, "nothing of this Mac's is there to take off");
+    assert.ok(existsSync(join(lh, "pairing.json")));
+    // Turned away by the other one it is nobody's, and this Mac's line comes up again by itself.
+    paired("c_theirs", { unpaired: "Turned away." });
+    await until(() => r.fake.tunnels().length, 5000, "the tunnel");
+    assert.equal(r.envs.isTaken(computerId), false);
+  } finally {
+    r.envs.stop();
+  }
+});
+
+test("A computer in the list paired again keeps its id, its name and what it may use: its old key opens nothing, and its numbering starts afresh", async () => {
+  const r = rig();
+  try {
+    const { computerId, key } = await pairThroughDoor(r);
+    r.computers.update(computerId, { name: "My own", access: "edits" });
+    const port = r.envs.doorPort()!;
+    const push = (k: string, epoch: string, seq: number) => fetch(`http://127.0.0.1:${port}/computers/v1/events`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${k}` }, body: JSON.stringify({ epoch, events: [{ seq, event: { type: "x" } }] }) });
+    assert.deepEqual(await (await push(key, "one", 40)).json(), { ack: 40 });
+    const res = await fetch(`http://127.0.0.1:${port}/computers/v1/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: r.computers.pairCode("ignored", computerId), name: "x" }) });
+    const again = (await res.json()) as { computerId: string; key: string };
+    assert.equal(again.computerId, computerId);
+    assert.notEqual(again.key, key);
+    assert.deepEqual(r.computers.list().map((c) => [c.id, c.name, c.access]), [[computerId, "My own", "edits"]]);
+    assert.equal((await push(key, "one", 41)).status, 401);
+    assert.deepEqual(await (await push(again.key, "two", 1)).json(), { ack: 1 });
+    assert.equal(r.computers.list()[0].twoCopiesAt, undefined);
+  } finally {
+    r.envs.stop();
+  }
+});
+
 test("A server's home is used for the tunnel's socket only as a plain absolute path short enough for one", () => {
   assert.equal(socketOf("/home/me"), "/home/me/.liner-headless/mac.sock");
   assert.equal(socketOf("/Users/me/"), "/Users/me/.liner-headless/mac.sock");

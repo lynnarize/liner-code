@@ -18,9 +18,12 @@ const value = (block: string, property: string) => block.match(new RegExp(`(?:^|
 
 test("A scan's message box stands on the paper, so nothing scrolled up shows through the strip over it or the line under it", () => {
   const css = sheet("security/scan.css");
-  // What scrolls up under the box ends on the paper before the box's row and the tab over it.
-  const foot = blocks(css, ".lsc-scan .lc-thread-foot > .lc-compose");
-  assert.ok(foot.some((b) => (value(b, "background") ?? "").includes("var(--lc-paper)")), "the scan's box has no ground of the paper under it, so the chat shows through the strip over it");
+  // What scrolls up under the box ends on the paper before the box's row and the tab over it. Since 2026-12-27 every foot has that ground
+  // (app.css), and the scan's and a fix's own copies of it are gone: with both, the box stood 14 lower for nothing.
+  const ground = blocks(sheet("app.css"), ".lc-thread-foot::before");
+  assert.ok(ground.some((b) => (value(b, "background") ?? "").includes("var(--lc-paper)")), "the foot has no ground of the paper under it, so the chat shows through the strip over the box");
+  assert.doesNotMatch(css, /\.lc-thread-foot > [^{]*\{[^}]*background:/, "the scan paints a second ground");
+  assert.match(app("security/ScanSession.tsx"), /className="lc-thread-foot"/, "the scan's box isn't in a foot, so it has no ground");
   // The line under the box (where it runs, the context) had no ground either: a scan has none.
   assert.ok(blocks(css, ".lsc-scan .lc-under").some((b) => value(b, "display") === "none"), "the line under a scan's box is still drawn, with nothing under its words");
   // The Finished strip in the tray is gone: a scan that has ended says how it went in the result card in the chat.
@@ -28,8 +31,7 @@ test("A scan's message box stands on the paper, so nothing scrolled up shows thr
   assert.doesNotMatch(scan, /isScan && scan && finished \? \(/, "a finished scan still puts a status strip over its box");
   assert.doesNotMatch(scan, />\s*Open the findings\s*</, "the old Finished strip's Open the findings is still there");
   assert.match(scan, /<Result scan=\{scan\}/, "a finished scan has no result card to say how it went");
-  // A fix is the session view with Security's class on it: its box stands on the paper too.
-  assert.ok(blocks(css, ".lsf-fix .lc-thread-foot > .lc-compose").some((b) => (value(b, "background") ?? "").includes("var(--lc-paper)")), "a fix's box has no ground of the paper under it");
+  // A fix is the session view with Security's class on it.
   assert.match(scan, /className: "lsf-fix"/, "a fix's session view doesn't carry Security's class, so its foot rules don't reach it");
 });
 

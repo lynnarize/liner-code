@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Item } from "../../contracts/src/index.ts";
 import type { SwarmMember, SwarmSnapshot } from "../../contracts/src/swarm.ts";
-import { atOnce, barOf, cameIn, canPause, cardShows, foldedSays, folderInTheWay, groupsOf, jobOf, kindOf, listed, noFiles, onePress, postText, postTo, putAway, readyOf, restWords, sentTeam, SHOWN_MAX, stepWords, teamOf, teamSays, timeSaid, toldOthers, whoLine, writtenSoFar, type Sent } from "../../ui/src/app/team-list.ts";
+import { atOnce, barOf, barParts, cameIn, canPause, cardShows, foldedSays, folderInTheWay, groupsOf, jobOf, kindOf, listed, noFiles, onePress, postText, postTo, putAway, readyOf, restWords, sentTeam, SHOWN_MAX, stepWords, teamOf, teamSays, timeSaid, toldOthers, whoLine, writtenSoFar, type Sent } from "../../ui/src/app/team-list.ts";
 import { agentClock, nextChange } from "../../ui/src/app/agent-clock.ts";
 
 /** The line under a job, as a row draws its two pieces. */
@@ -236,6 +236,32 @@ test("An agent's row has its model's logo and words, never a mark that moves: th
   assert.equal((crew.match(/<StateMark /g) ?? []).length, 2);
   assert.match(crew, /\{now \? <StateMark state="working" size=\{16\} label="Working" \/> : <Icon size=\{16\} \/>\}/);
   assert.match(app("team-list.css"), /\.lc-squad-job:not\(\[data-k="run"\], \[data-k="ask"\]\) > \.lc-squad-sign \{\s*opacity: 0\.4;/, "one that waits or has finished keeps its logo in full");
+});
+
+test("A crowd's bar is a few long pieces, never a row of dots, and up to twelve have a piece each", () => {
+  const twelve = [...Array.from({ length: 5 }, (_, i) => over(`d${i}`)), ...Array.from({ length: 7 }, (_, i) => at(`w${i}`, 1))];
+  assert.deepEqual(barParts(teamOf(snap(twelve), [])).map((p) => p.n), Array(12).fill(1));
+  const forty = [...Array.from({ length: 9 }, (_, i) => over(`d${i}`)), ...Array.from({ length: 20 }, (_, i) => at(`w${i}`, 1)), m("off", { state: "stopped" }), ...Array.from({ length: 10 }, (_, i) => m(`q${i}`, { state: "queued" }))];
+  const t = teamOf(snap(forty), []);
+  assert.deepEqual(barParts(t).map((p) => [p.kind === "stop" ? "ring" : p.kind, p.n]), [["tick", 9], ["run", 20], ["ring", 11]], "those drawn alike aren't one piece");
+  assert.equal(teamSays(t).words, "9 of 40 done");
+  assert.match(app("TeamRow.tsx"), /flexGrow: p\.n/);
+});
+
+test("On Auto the panel says as many as the job needs, or that the rest wait for memory, and Auto stands first where it is changed", () => {
+  assert.equal(atOnce("auto"), "As many as the job needs");
+  assert.equal(atOnce(3), "Three work at once");
+  const crew = app("Crew.tsx");
+  assert.match(crew, /swarm\.auto \? "auto" : swarm\.maxActive/);
+  assert.match(crew, /\["auto", 1, 2, 3, 4\]/);
+  assert.match(crew, /swarm\.short \? "The rest wait for free memory" : atOnce\(most\)/);
+  const settings = app("Agentic.tsx");
+  assert.match(settings, /<Heads name="Workers at once" most=\{4\} value=\{workers\.value\} onPick=\{workers\.set\} onAuto=/);
+  // The most it holds is not what starts with other apps open: the figure for now stands beside it where it is clearly less, and is read once.
+  assert.match(settings, /room\.now < room\.most \* 0\.75 \? `The lead adds as many as the job needs\. This \$\{machine\} can run up to about \$\{room\.most\}, now about \$\{room\.now\}\.` : /);
+  assert.equal(settings.match(/rpc\("machine\.load"/g)?.length, 1);
+  assert.doesNotMatch(settings, /setInterval|In a Swarm/);
+  assert.match(settings, /<Heads name="Readers at once" most=\{8\} value=\{readers\.value\} onPick=\{readers\.set\} \/>/, "Readers at once stays as it was");
 });
 
 test("Nobody lands an agent's work by hand, and no memory, slots or hibernation are on screen", () => {

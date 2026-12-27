@@ -36,6 +36,10 @@
   "ui/src/app/DeleteSession.tsx": [
    "e7004d8 r.kept 1"
   ],
+  "ui/src/app/Home.tsx": [
+   "cce8e8b box.why 1",
+   "cce8e8b box.why 2"
+  ],
   "ui/src/app/InboxWaits.tsx": [
    "65539f3 landing.why 2"
   ],
@@ -78,6 +82,7 @@
   "ui/src/app/Timeline.tsx": [
    "10e40e1 effortsFor(h.to, providers).list.find((e) => e.id === h.effort)?.label 1",
    "3b33c00 it.text 2\tItem.text<\"notice\">",
+   "3b4b183 it.text 1\tItem.text<\"notice\">",
    "3ddb16d f.label 1",
    "3f3ea42 it.message 1",
    "3f3ea42 it.text 1\tItem.text<\"notice\">",
@@ -116,7 +121,8 @@
    "7f8c9fd r.title 1\tAwayView.rows.title"
   ],
   "ui/src/app/bots/BotChat.tsx": [
-   "39a8c6a it.message 1"
+   "39a8c6a it.message 1",
+   "62b4d3b box.why 1"
   ],
   "ui/src/app/bots/BotPlaces.tsx": [
    "890bb7b s.fact 1",
@@ -159,6 +165,7 @@
    "fbcefc6 it.title 1"
   ],
   "ui/src/app/bots/ServerPage.tsx": [
+   "1e25072 box.why 1",
    "2d5e514 link.error 1"
   ],
   "ui/src/app/bots/ThinksWith.tsx": [
@@ -388,6 +395,18 @@
   "ui/src/app/settings/Archive.tsx": [
    "9b2a144 d.value.kept 1"
   ],
+  "ui/src/app/settings/Computers.tsx": [
+   "ac1f23f m.box.why 1"
+  ],
+  "ui/src/app/settings/Instabox.tsx": [
+   "23dc760 s.instabox?.account?.error 1",
+   "3d26902 s.instabox?.signInError 1",
+   "464b7c1 o.why 1",
+   "464b7c1 o.why 2",
+   "464b7c1 o.why 3",
+   "c1de91d s.fact 1\tInstaboxStep.fact",
+   "c1de91d s.fact 2\tInstaboxStep.fact"
+  ],
   "ui/src/app/settings/LinerMcp.tsx": [
    "00bb2d4 s.tunnel.note 2",
    "0527b5b c.fix 1",
@@ -438,6 +457,11 @@
    "898dba8 p.message 1",
    "bb0d1fe link.error 1",
    "f2e0d48 p.message 1"
+  ],
+  "ui/src/app/settings/instabox-words.ts": [
+   "3562d8b b.why 2",
+   "c833e5f p.message 1",
+   "d44f049 b.why 2"
   ],
   "ui/src/app/settings/upkeep.ts": [
    "1576e49 it.name 1",
@@ -1546,7 +1570,7 @@
    "ecac0b9 now 1"
   ],
   "ui/src/app/settings/Instabox.tsx": [
-   "8784feb Delete 1"
+   "2b4de38 Delete 1"
   ],
   "ui/src/app/settings/LinerMcp.tsx": [
    "916a395 {0} s 1",

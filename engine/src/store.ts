@@ -11,7 +11,7 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, closeSync, copyFileSync, existsSync, fchmodSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
-import { APP_CHANGES, APP_SLUG, endpointRef, NO_PROJECT, tripOpen, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
+import { APP_CHANGES, APP_SLUG, endpointRef, NO_PROJECT, SWARM_MAX_DEFAULT, swarmMaxOf, tripOpen, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
 import type { BotPlan, BotTalk, ConnectedApp, Access, AgentProfile, Bot, BotAsk, BotFolder, BotGroup, BotRoutine, BotTask, BotWait, EngineEvent, Item, LimitWindow, ModelPicks, Project, ProviderId, Settings, SidebarGroup, Thread, Trip, UsageRecord, WakeRun } from "../../contracts/src/index.ts";
 import { readFile } from "node:fs/promises";
 import { Streams, UNCHECKED, type Hider } from "./vault-hide.ts";
@@ -477,7 +477,7 @@ export class Store {
       agents: saved.agents?.length ? saved.agents : defaultAgents(),
       // Read as it was saved; `toPairs` below moves what's from before pairs, and only then is it on pairs: a save before
       // that (the moves above it) mustn't mark it moved. A fresh install has nothing to move, so it's on pairs at once.
-      settings: { ...defaultSettings, ...(!saved.settings ? { pairVersion: 1 } : beforeModes ? fromWorkStyle(saved.settings) : saved.settings) } as Settings,
+      settings: { ...defaultSettings, ...(!saved.settings ? { pairVersion: 1, swarmVersion: 1 } : beforeModes ? fromWorkStyle(saved.settings) : saved.settings) } as Settings,
       groups: saved.groups ?? [],
       // A state.json from before bots has none.
       bots,
@@ -536,6 +536,15 @@ export class Store {
         console.error(`[store] the sessions didn't move to pairs (${e instanceof Error ? e.message : String(e)}); they'll be tried again on the next start`);
       }
     }
+    // Turning a team on used to write down on the session how many run at once as the setting was then, though nobody had picked it
+    // there, and a change of the setting never reached it. One that says the default, or what the setting says now, goes by the setting
+    // again; any other number was somebody's choice, and stays.
+    if (saved.settings && !saved.settings.swarmVersion) {
+      const now = swarmMaxOf(this.state.settings.swarmMaxActive);
+      for (const t of this.state.threads) if (t.swarm && (t.swarm.maxActive === SWARM_MAX_DEFAULT || t.swarm.maxActive === now)) delete t.swarm.maxActive;
+      // Written with whatever is saved next: until then the same start moves them the same way.
+      this.state.settings = { ...this.state.settings, swarmVersion: 1 };
+    }
     // Written down at once, so what came back is in state.json again whatever happens next. With no room for it the engine starts all
     // the same, and it is tried again by itself.
     if (back || moved || (botless && left.length)) this.saveByItself();
@@ -569,6 +578,14 @@ export class Store {
     for (const t of this.state.threads) if (t.doing) t.doing = undefined;
     // What only reads (a bot's chat, say) still does where an older version, for which it was a session like any, let it do more.
     for (const t of this.state.threads) if (heldRead(t)) t.access = "read";
+    // So did a compaction beside the chat: nothing of it carries on, and the message box offers it again. What was sent while it went only
+    // waited for it, so it is marked to go by itself, as what waited for a line is, and isn't held as a queue found on starting up is.
+    for (const t of this.state.threads)
+      if (t.compacting) {
+        const since = t.compacting.at;
+        if (t.queue?.some((q) => q.at >= since)) t.queue = t.queue.map((q) => (q.at >= since ? { ...q, offline: true as const } : q));
+        delete t.compacting;
+      }
     // So did the tool that could take a message mid-turn: no turn runs, so nothing offers Steer.
     for (const t of this.state.threads) if (t.steers) delete t.steers;
     // And a steer it couldn't take only waits in the queue now, like any message: its row stops saying why.
@@ -1096,6 +1113,19 @@ export class Store {
     if (!doing) delete next.doing;
     this.state.threads[i] = next;
     this.emit({ type: "thread", thread: next });
+  }
+  /**
+    A compaction beside the chat began or ended (Thread.compacting), with what its end changes. The person sees a session at rest, so it
+    doesn't move in the sidebar (updatedAt).
+  */
+  setCompacting(id: string, compacting: Thread["compacting"], more: Partial<Pick<Thread, "cacheUntil" | "usage">> = {}) {
+    const i = this.state.threads.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    const next: Thread = { ...this.state.threads[i], ...more, compacting };
+    for (const k of ["compacting", "cacheUntil"] as const) if (next[k] === undefined) delete next[k];
+    this.state.threads[i] = next;
+    this.emit({ type: "thread", thread: next });
+    this.save();
   }
   /**
     A session's usage (Thread.usage), as each report of a turn comes in. It changes often, so like setDoing it is only sent to

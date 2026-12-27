@@ -149,10 +149,32 @@ test("A long count of lines is written in groups of three wherever it is shown, 
 
 test("A switch to another tool is one centred grey line between two hairlines, and it is the only such line: what agents sent back is not", () => {
   const app = sheet("app.css");
-  assert.equal(one(app, ".lc-switched-h::before", "height"), "0.5px", "it isn't a hairline");
-  assert.equal(one(app, ".lc-switched-h::before", "background"), "var(--lc-line2)");
+  assert.equal(one(app, ".lc-parted::before", "height"), "0.5px", "it isn't a hairline");
+  assert.equal(one(app, ".lc-parted::before", "background"), "var(--lc-line2)");
   assert.doesNotMatch(sheet("sent-back.css"), /::before|::after|justify-content: center/);
-  assert.equal(one(app, ".lc-switched-h", "font-size"), "12px");
+  assert.equal(one(app, ".lc-parted", "font-size"), "12px");
+  assert.match(fn(src("Timeline.tsx"), "Switched"), /className="lc-parted lc-switched-h l-focus"/, "the switch doesn't take the line's look");
+});
+
+test("What the next message hands to another tool, and a compaction, are that same line: centred, the hairlines giving way first in a narrow chat and the words then wrapping, uncut", () => {
+  const [app, timeline] = [sheet("app.css"), src("Timeline.tsx")];
+  for (const part of ["Ahead", "Compacted"]) assert.match(fn(timeline, part), /<p className="lc-parted"[^>]*>\s*<span className="lc-parted-w">/, `${part} is not on the line`);
+  // It is said, not pressed: only the switch, which has a note to read, is a button.
+  for (const part of ["Ahead", "Compacted"]) assert.doesNotMatch(fn(timeline, part), /<button/);
+  assert.equal(one(app, ".lc-parted::before", "flex"), "1 1 0", "the hairline keeps its room while the words are squeezed");
+  assert.equal(one(app, ".lc-parted::before", "min-width"), "16px");
+  assert.equal(one(app, ".lc-parted-w", "flex-wrap"), "wrap");
+  assert.equal(one(app, ".lc-parted-w", "justify-content"), "center");
+  for (const on of [".lc-parted", ".lc-parted-w"]) for (const p of ["overflow", "text-overflow", "white-space"]) assert.equal(one(app, on, p), undefined, `${on} cuts its words`);
+});
+
+test("A tool that makes room by itself says so on its line while its turn goes, and nothing is left of one that was cut short", () => {
+  const line = fn(src("Timeline.tsx"), "Compacted");
+  assert.match(line, /if \(c\.state === "working" && !running\) return null;/);
+  assert.match(line, /<StepMark state="working" size=\{14\} \/>\s*<span>\{c\.by === "auto" \? "Making room in the background" : "Compacting the conversation"\}<\/span>/);
+  assert.doesNotMatch(line, /danger|warn|role="alert"/, "a compaction looks like an error");
+  // A saved line with only words stays the plain line it was.
+  assert.match(src("Timeline.tsx"), /it\.kind === "notice" && it\.compact\)/);
 });
 
 test("The ask is a card of its own over the message box with an amber edge, its answers from the left with the main one first, and the box under it the way to say something else", () => {

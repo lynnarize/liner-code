@@ -124,7 +124,7 @@
   }
 }
 
-/* How many at once: a robot each, dim past the number. */
+/* How many at once: a robot each, dim past the number. Auto stands before them as a word, and with it on every robot is dim. */
 .lc-crw {
   display: flex;
   gap: 2px;
@@ -148,6 +148,21 @@
 .lc-crw > button[data-on] {
   color: var(--l-ink);
   opacity: 1;
+}
+.lc-crw > .lc-crw-auto {
+  align-self: center;
+  width: auto;
+  height: 32px;
+  margin-right: 4px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: var(--lc-t-read);
+  opacity: 1;
+}
+.lc-crw > .lc-crw-auto[aria-checked="true"] {
+  background: var(--l-wash-2);
+  color: var(--l-ink);
+  font-weight: 600;
 }
 @media (hover: hover) {
   .lc-crw > button:hover {

@@ -8,7 +8,7 @@
   A card opens its computer's page: how it is reached (over SSH, which this Mac set up and keeps a tunnel to, or paired with a code, which calls this
   Mac through Liner MCP's listener) and the Liner Code it runs, who lives there, which of your keys it may use, whether a bot may answer asks, and
   Forget. The engine holds the rest (engine/src/computers.ts, ssh-env.ts, servers.ts).
-  A computer made at Instabox (Instabox.tsx) is one of these too: its card has Instabox's mark, and its page can wake it, let it sleep, resize and delete it.
+  A computer at Instabox (Instabox.tsx), made here or there, is one of these too: its card has Instabox's mark, and its page can wake it, let it sleep, resize and delete it.
 */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Access, Bot, BotServer, Computer, Endpoint, EndpointProtocol, GoKeySource, InstaboxBox, McpReach } from "@contracts";
@@ -34,10 +34,10 @@ import { ActionRow, ChoiceRow, FactRow, Mono, OpenRow, Picture, Row, Section, Sm
 import { strayWords } from "../trip-card";
 import { AddEnvironment, type Way } from "./AddEnvironment";
 import { useLinks } from "./env-links";
-import { ADD_ENV_KEY, cardFoot, oneEach, envState, factsLine, isBehind, lineState, serverState, workingHere, workingOn } from "./environments.ts";
+import { ADD_ENV_KEY, cardFoot, REVOKE, oneEach, envState, factsLine, isBehind, lineState, serverState, workingHere, workingOn } from "./environments.ts";
 import { AccountMenu, BoxBots, BoxLeaving, BoxNow, BoxRows, InstaboxDialog } from "./Instabox";
-import { BotsFree, useWarnBots } from "./InstaboxParts";
-import { boxFoot, boxState, elsewhere, isSetUp, withBoxes } from "./instabox-words.ts";
+import { BotsEnd, BotsFree, useWarnBots } from "./InstaboxParts";
+import { apartWords, boxFoot, boxState, elsewhere, isSetUp, keysGiven, withBoxes } from "./instabox-words.ts";
 import { calm, fail, NONE, save } from "./shared";
 import "./pictures.css";
 import "./computers.css";
@@ -125,6 +125,8 @@ export function ComputersPlace() {
     return () => clearInterval(t);
   }, [known]);
   const run = useEngine((x) => x.instabox?.run);
+  // Computers the person has there that aren't in the list yet: those come before making another.
+  const theirs = useEngine((x) => (x.instabox?.others.length ?? 0) > 0);
   // Home's place chip asks for a computer's part for sessions as it opens Settings here (environments.ts ADD_ENV_KEY): taken once.
   useEffect(() => {
     const asked = sessionStorage.getItem(ADD_ENV_KEY);
@@ -135,8 +137,8 @@ export function ComputersPlace() {
   const dialog = adding && <AddEnvironment start={adding.way} target={adding.target} use={adding.use} onClose={() => setAdding(null)} onOpenEnv={(id) => onOpen(id)} />;
   const toOwn = () => setAdding({ way: "ssh" });
   const making = instabox && <InstaboxDialog onClose={() => setInstabox(false)} onOwn={toOwn} onOpenBox={(id) => onOpen(id)} />;
-  // One whose set-up stopped is gone on with where making one is shown.
-  const finish = (b: InstaboxBox) => void rpcMac("instabox.finish", { id: b.id }).then(() => setInstabox(true), fail);
+  // One whose set-up stopped is gone on with where making one is shown, and so is one that has to be linked again. Its page said that another computer's sessions there end by it.
+  const finish = (b: InstaboxBox) => void rpcMac("instabox.finish", { id: b.id, ...(b.apart === "taken" ? { take: true as const } : {}) }).then(() => setInstabox(true), fail);
   // One forgotten while its page was open (here or in another window) is no page: back to the picture.
   // By any of its ids: one made at Instabox gets its parts while its page is open.
   const machine = open ? m.machines.find((x) => x.id === open || x.server?.id === open || x.box?.id === open) : undefined;
@@ -162,31 +164,42 @@ export function ComputersPlace() {
       </Section>
       <Section title="Add a computer" anchor="add">
         <Picture className="lc-ways">
-          <WayCard icon={<InstaboxMark size={30} />} name="Instabox" note="A computer in the cloud, made for you">
+          <WayCard icon={<InstaboxMark size={30} />} name="Instabox" note="A computer in the cloud, made for you" link={account && <AccountMenu account={account} />}>
             {run && !run.done ? (
               <SmallButton main={!run.problem} onClick={() => setInstabox(true)}>
                 {run.problem ? "See what stopped" : "See how it goes"}
               </SmallButton>
             ) : (
-              <SmallButton main={!account} onClick={() => setInstabox(true)}>
-                {account ? (m.machines.some((x) => x.box) ? "Make another" : "Make one") : "Connect"}
+              <SmallButton main={!account || (theirs && !m.machines.some((x) => x.box))} onClick={() => setInstabox(true)}>
+                {!account ? "Connect" : theirs ? "Use yours" : m.machines.some((x) => x.box) ? "Make another" : "Make one"}
               </SmallButton>
             )}
-            {account && <AccountMenu account={account} />}
           </WayCard>
-          <WayCard icon={<I.server size={24} />} name="Your own server" note="One you already have, over SSH">
+          <WayCard
+            icon={<I.server size={24} />}
+            name="Your own server"
+            note="One you already have, over SSH"
+            link={
+              <button type="button" className="lc-ways-l l-focus" title={`For one you can’t reach over SSH, such as the computer a cloud bot runs on: it calls ${os.here} with a one-time code`} onClick={() => setAdding({ way: "code" })}>
+                Or pair with a code
+              </button>
+            }
+          >
             <SmallButton onClick={() => setAdding({ way: "ssh" })}>
               Add over SSH
             </SmallButton>
-            <button type="button" className="lc-ways-l l-focus" title={`For one you can’t reach over SSH, such as the computer a cloud bot runs on: it calls ${os.here} with a one-time code`} onClick={() => setAdding({ way: "code" })}>
-              Or pair with a code
-            </button>
           </WayCard>
-          <WayCard icon={<I.cloud size={24} />} name="Liner Cloud" note="Nothing to set up">
+          <WayCard
+            icon={<I.cloud size={24} />}
+            name="Liner Cloud"
+            note="Nothing to set up"
+            link={
+              <button type="button" className="lc-ways-l l-focus" onClick={() => openPlace("plan")}>
+                See plans
+              </button>
+            }
+          >
             <Tag tone="muted">Soon</Tag>
-            <button type="button" className="lc-ways-l l-focus" onClick={() => openPlace("plan")}>
-              See plans
-            </button>
           </WayCard>
         </Picture>
       </Section>
@@ -199,15 +212,16 @@ export function ComputersPlace() {
 /** How often Instabox is asked how its computers stand while this page is up. */
 const LOOK_EVERY_MS = 20_000;
 
-/** One way to add a computer, as a card: its icon in a round, its name, what it is, and its button or when it comes. */
-const WayCard = ({ icon, name, note, children }: { icon: ReactNode; name: string; note: string; children: ReactNode }) => (
+/** One way to add a computer, as a card: its icon in a round, its name, what it is, its button or when it comes, and a link under that. Each part is always there, as the cards share their lines (computers.css). */
+const WayCard = ({ icon, name, note, link, children }: { icon: ReactNode; name: string; note: string; link?: ReactNode; children: ReactNode }) => (
   <div className="lc-node">
     <span className="lc-node-i" aria-hidden>
       {icon}
     </span>
     <b>{name}</b>
     <small>{note}</small>
-    {children}
+    <span className="lc-ways-b">{children}</span>
+    <span className="lc-ways-f">{link}</span>
   </div>
 );
 
@@ -279,7 +293,7 @@ function Map({ m, onOpen }: { m: ReturnType<typeof useMachines>; onOpen: (id: st
               </span>
             )}
             <button type="button" className="lc-map-c l-focus" data-now={start === x.id || undefined} data-off={line === "off" || undefined} title={s.tip} aria-label={[x.name, start === x.id ? "New work starts here" : "", x.box ? s.word : "", lives.length ? joinNames(lives.map((b) => b.name)) : "", says].filter(Boolean).join(", ")} onClick={() => onOpen(x.id)}>
-              <Inside small={many} picture={x.box ? <><Server /><InstaboxMark size={22} /></> : <Server />} name={x.name} first={start === x.id} stands={x.box && s.word} wrong={twice ? "Look at its key" : x.box?.late ? "Made after you stopped" : x.box && !isSetUp(x.box) && x.box.stands !== "making" && x.box.id !== making ? "Not set up yet" : undefined} lives={lives} foot={says} />
+              <Inside small={many} picture={x.box ? <><Server /><InstaboxMark size={22} /></> : <Server />} name={x.name} first={start === x.id} stands={x.box && s.word} wrong={twice ? "Look at its key" : x.box?.late ? "Made after you stopped" : x.box?.apart ? apartWords(x.box.apart, os.here).short : x.box && !isSetUp(x.box) && x.box.stands !== "making" && x.box.id !== making ? "Not set up yet" : undefined} lives={lives} foot={says} />
             </button>
           </span>
         );
@@ -312,6 +326,7 @@ function ByHand({ list, servers, hasBots, onOwn }: { list: Computer[]; servers: 
       {list.length > 0 && <ChoiceRow title="New sessions" note="Where they start." words="new sessions run on default" value={sessions.value} options={[here, ...list.map((c) => ({ value: c.id, label: c.name }))]} onPick={sessions.set} back={sessions.back} />}
       {hasBots && servers.length > 0 && <ChoiceRow title="New bots" note="Where they live." words="new bots live on default" value={bots.value} options={[{ ...here, hint: "While it is open" }, ...servers.map((s) => ({ value: s.id, label: s.name, hint: `Also with ${os.here} closed` }))]} onPick={bots.set} back={bots.back} />}
       {hasBots && warn && <BotsFree onOwn={onOwn} />}
+      {hasBots && <BotsEnd serverId={bots.value || undefined} />}
       {/* Paired and nothing picked yet, it says so: they run here until you pick, and picking anything answers it. */}
       {list.length > 0 && <ChoiceRow title="From other apps" note={apps.value === "ask" ? "The bot asks you in its chat." : asked === undefined ? "Not picked yet, so they run here." : "Sessions another app starts."} words="sessions apps start through liner mcp run on ask me each time" value={apps.value} options={[{ value: "mac", label: os.Here }, ...list.map((c) => ({ value: c.id, label: c.name })), { value: "ask", label: "Ask me each time" }]} onPick={apps.set} back={apps.back} />}
     </>
@@ -385,8 +400,6 @@ function reachSaid(outside: boolean, reach: McpReach | undefined) {
   return reach === "tailscale" ? `It calls ${os.here} through Tailscale.` : reach === "cloudflare" ? `It calls ${os.here} through Cloudflare.` : reach === "own" ? `It calls ${os.here} at your own address.` : `Only from ${os.here}: no way in from the internet.`;
 }
 
-/** Said with Forget, the first time and once it's done: what a computer could still have a copy of, and that only you can revoke it. */
-const REVOKE = "Forget stops it fetching them again. If you think that computer was misused, revoke these at each provider too.";
 /** A key used from two places within this long is still news. */
 const TWO_COPIES_MS = 24 * 3600_000;
 
@@ -451,7 +464,7 @@ function MachinePage({ m, stands, lives, hasBots, now, onAdd, onOwn, onFinish }:
       )}
 
       {c && <MayUse c={c} update={update} />}
-      {box ? <BoxLeaving box={box} server={server} lives={lives.map((b) => b.name)} /> : c && <Forget c={c} sure={sure} setSure={setSure} />}
+      {box ? <BoxLeaving box={box} computer={m.computer} server={server} lives={lives.map((b) => b.name)} /> : c && <Forget c={c} sure={sure} setSure={setSure} />}
     </>
   );
 }
@@ -504,7 +517,7 @@ function MayUse({ c, update }: { c: Computer; update: Update }) {
 */
 function Forget({ c, sure, setSure }: { c: Computer; sure: number | null; setSure: (at: number | null) => void }) {
   const endpoints = useEngine((x) => x.settings.endpoints) ?? NONE;
-  const held = [...c.endpoints.map((id) => endpoints.find((e: Endpoint) => e.id === id)?.label ?? id), ...(c.opencodeGo ? ["your OpenCode Go key"] : [])];
+  const held = keysGiven(c, endpoints);
   const heldLine = held.length ? `It was given ${listed(held)}. ${REVOKE}` : "It was given no keys.";
   // The second click of a double-click lands where Forget it has just come up, and never counts (confirm.ts). It waits as long as the list takes to read.
   const press = () => confirmPress(sure, performance.now(), undefined, Infinity) === "do" && forget();

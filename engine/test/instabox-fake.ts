@@ -5,7 +5,8 @@
   waking, pausing, resizing and deleting a machine, certificates, leases, desktop links and the sign-in. It keeps what matters here as it
   is there: an Idempotency-Key makes a change once, reads wake nothing, a certificate, an exec and a lease wake a machine that paused by
   itself (each such wake is written down in `woken`), and one the person paused comes back by `resume` alone. Every request is kept whole,
-  so a test can look for the key in it, and `next` lets a test answer one call another way.
+  so a test can look for the key in it, and `next` lets a test answer one call another way. `there` puts a machine in the account that
+  nobody asked for here, as one made on Instabox's own page is.
 
   `instaboxRig()` is that API with a machine behind it: this Mac's Servers, SshEnv, Computers and Instabox as main.ts joins them, and an `ssh`
   that takes our config (`-F`), checks that the certificate, the key and the known hosts are there, and runs the remote command here in the
@@ -26,6 +27,8 @@ import { fakeSsh, tarball } from "./ssh-env-fake.ts";
 import { fakeServerSsh, Owner, standInPackage, until } from "./servers-fake.ts";
 
 export const KEY = "ibk_test_0123456789abcdefSECRET";
+/** A second key of the first account's. */
+export const SAME_KEY = "ibk_same_0123456789abcdefSECRET";
 /** Another account's key: its workspace is another, and sees none of the first one's machines. */
 export const OTHER_KEY = "ibk_other_0123456789abcdefSECRET";
 const str = (b: Buffer | string) => {
@@ -43,25 +46,27 @@ export const certFor = (publicKey: string) => {
   return `ssh-ed25519-cert-v01@openssh.com ${Buffer.concat([str("ssh-ed25519-cert-v01@openssh.com"), str(randomBytes(32)), str(pk), Buffer.alloc(40)]).toString("base64")} fake`;
 };
 
-export type Machine = { id: string; name: string; state: string; vcpus: number; memMiB: number; autoSuspendAfterSeconds: number | null; metadata: Record<string, string>; cooldownUntil: string | null; auto?: boolean; leases: Set<string>; /** The workspace it is in (org_1, the first key's, where unset). */ org?: string; /** How many looks it takes until it is ready for a connection once it runs. */ slow?: number };
+export type Machine = { id: string; name: string; state: string; vcpus: number; memMiB: number; autoSuspendAfterSeconds: number | null; metadata: Record<string, string>; cooldownUntil: string | null; auto?: boolean; leases: Set<string>; /** The workspace it is in (org_1, the first key's, where unset). */ org?: string; /** How many looks it takes until it is ready for a connection once it runs. */ slow?: number; /** Why a check of Instabox's own locked it, with cooldownUntil. */ cooldownReason?: string; createdAt: string; /** What else its answer says: a template, a CI job, a Mac's lease. */ more?: Record<string, unknown> };
 export type Call = { method: string; path: string; headers: IncomingMessage["headers"]; body: string; at: number };
 type Answer = { status?: number; body?: unknown; headers?: Record<string, string>; raw?: string; /** The call is done and its answer never comes. */ drop?: "before" | "after"; hang?: true; /** Its answer comes this much later (ms). */ late?: number };
 
-export async function fakeInstabox(o: { tier?: string; onState?: (m: Machine) => void; /** How a machine is really reached, for a real ssh (instabox-real-ssh.test.ts). */ connect?: (m: Machine, publicKey: string) => Record<string, unknown> } = {}) {
+export async function fakeInstabox(o: { tier?: string; /** Where it listens, for one an app started by hand asks (LINER_INSTABOX_URL); any free port where unset. */ port?: number; onState?: (m: Machine) => void; /** How a machine is really reached, for a real ssh (instabox-real-ssh.test.ts). */ connect?: (m: Machine, publicKey: string) => Record<string, unknown> } = {}) {
   const machines = new Map<string, Machine>();
   const calls: Call[] = [];
   const done = new Map<string, { status: number; body: unknown }>();
   const next: { match: (c: Call) => boolean; answer: Answer | ((c: Call) => Answer) }[] = [];
   const woken: string[] = [];
   const signIn = { codes: new Map<string, { challenge: string; redirect: string }>(), access: "", refresh: "", n: 0 };
-  const me = { tier: o.tier ?? "pro", cardRequired: false, max: 500 as number, month: 1.84, /** A key may change a size. */ resizes: true };
+  const me = { tier: o.tier ?? "pro", cardRequired: false, max: 500 as number, month: 1.84, /** A key may change a size. */ resizes: true, /** The key may only read. */ readOnly: false, /** What kind of workspace it is, and the most machines one page of its list has. */ kind: "personal", page: 100 };
   let made = 0;
+  let theirs = 0;
   const set = (m: Machine, state: string) => {
     m.state = state;
     if (state !== "running") m.leases.clear();
     o.onState?.(m);
   };
-  const shape = (m: Machine) => ({ id: m.id, orgId: m.org ?? "org_1", name: m.name, state: m.state, desiredState: m.state, spec: { vcpus: m.vcpus, memMiB: m.memMiB, persistentDiskGiB: 20 }, autoSuspendAfterSeconds: m.autoSuspendAfterSeconds, metadata: m.metadata, cooldownUntil: m.cooldownUntil, runtime: { ready: m.state === "running" && !((m.slow ?? 0) > 0 && m.slow!--) }, revision: 1, ...(m.auto ? { autoSuspendedAt: new Date().toISOString() } : {}) });
+  const shape = (m: Machine) => ({ id: m.id, orgId: m.org ?? "org_1", name: m.name, state: m.state, desiredState: m.state, spec: { vcpus: m.vcpus, memMiB: m.memMiB, persistentDiskGiB: 20 }, autoSuspendAfterSeconds: m.autoSuspendAfterSeconds, metadata: m.metadata, cooldownUntil: m.cooldownUntil, ...(m.cooldownReason ? { cooldownReason: m.cooldownReason } : {}), createdAt: m.createdAt, template: { id: "agent-browser", version: "1", digest: "sha256:0" }, runtime: { ready: m.state === "running" && !((m.slow ?? 0) > 0 && m.slow!--) }, revision: 1, ...(m.auto ? { autoSuspendedAt: new Date().toISOString() } : {}), ...m.more });
+  const rests = (m: Machine) => err(409, "machine_cooldown", { retryAfterSeconds: 600, ...(m.cooldownReason ? { reason: m.cooldownReason } : {}) });
   const err = (status: number, code: string, more: Record<string, unknown> = {}) => ({ status, body: { error: { code, message: `${code} said the server`, requestId: "r", retryable: false, operationId: null, ...more } } });
   /** Changes take this long where a test says, queued and then running as they do there, and the next one ends as `fails` says. */
   const pace = { ms: 0, fails: undefined as undefined | { code: string; message?: string; retryAfterSeconds?: number } };
@@ -91,7 +96,7 @@ export async function fakeInstabox(o: { tier?: string; onState?: (m: Machine) =>
   /** What uses a machine: wakes one that paused by itself, refuses one that is off or paused by hand. */
   const use = (m: Machine, by: string) => {
     if (m.state === "running") return undefined;
-    if (m.cooldownUntil && Date.parse(m.cooldownUntil) > Date.now()) return err(409, "machine_cooldown", { retryAfterSeconds: 600 });
+    if (m.cooldownUntil && Date.parse(m.cooldownUntil) > Date.now()) return rests(m);
     if (m.state !== "suspended" || !m.auto) return err(409, "machine_not_running");
     woken.push(by);
     m.auto = false;
@@ -111,23 +116,27 @@ export async function fakeInstabox(o: { tier?: string; onState?: (m: Machine) =>
     }
     if (p === "/oauth/revoke") return { status: 200 };
     const signed = c.headers.authorization === `Bearer ${signIn.access}` && signIn.access;
-    if (c.headers["x-api-key"] !== KEY && c.headers["x-api-key"] !== OTHER_KEY && !signed) return err(401, "invalid_key");
+    if (![KEY, SAME_KEY, OTHER_KEY].includes(String(c.headers["x-api-key"])) && !signed) return err(401, "invalid_key");
     const org = c.headers["x-api-key"] === OTHER_KEY ? "org_2" : "org_1";
     const mine = [...machines.values()].filter((m) => (m.org ?? "org_1") === org);
-    if (p === "/v1/me") return { status: 200, body: { login: "ana", name: "Ana", userId: 1, org: { id: org, kind: "personal", name: "Ana", tier: me.tier }, alwaysOnAllowed: me.tier !== "free", allowedSpecs: sizes(), ...(me.cardRequired ? { cardRequired: true } : {}) } };
+    if (p === "/v1/me") return { status: 200, body: { login: "ana", name: "Ana", userId: 1, org: { id: org, kind: me.kind, name: "Ana", tier: me.tier }, alwaysOnAllowed: me.tier !== "free", allowedSpecs: sizes(), ...(me.cardRequired ? { cardRequired: true } : {}) } };
     if (p === "/v1/usage") return { status: 200, body: { machines: mine.length, limits: { maxMachines: me.tier === "free" ? 1 : me.max, unlimited: [] }, cost: { costUSD: me.month } } };
     if (p.startsWith("/v1/operations/")) return ops.has(p.split("/")[3]) ? { status: 200, body: opOf(p.split("/")[3]) } : err(404, "not_found");
     if (p === "/v1/machines" && c.method === "GET") {
       const [k, ...v] = (url.searchParams.get("metadata") ?? "").split(":");
-      return { status: 200, body: { machines: mine.filter((m) => !k || m.metadata[k] === v.join(":")).map(shape) } };
+      const from = Number(url.searchParams.get("cursor") ?? 0);
+      const to = from + Math.min(me.page, Number(url.searchParams.get("limit") ?? 50));
+      const all = mine.filter((m) => !k || m.metadata[k] === v.join(":"));
+      return { status: 200, body: { machines: all.slice(from, to).map(shape), nextCursor: to < all.length ? String(to) : null } };
     }
+    if (me.readOnly && c.method !== "GET") return err(403, "missing_scope");
     const key = c.headers["idempotency-key"] as string | undefined;
     if (p === "/v1/machines" && c.method === "POST") {
       if (!key) return err(400, "bad_request");
       const b = JSON.parse(c.body) as Record<string, never>;
       if (me.cardRequired) return err(403, "card_required");
       if (mine.some((m) => m.name === b.name)) return err(409, "operation_conflict");
-      const m: Machine = { id: `m_${"abcdefghijklmnopqrstuvwxyz".slice(0, 25)}${"abcdefghijkl"[made++]}`, name: b.name, state: "running", vcpus: b.vcpus, memMiB: b.memMiB, autoSuspendAfterSeconds: b.autoSuspendAfterSeconds || null, metadata: b.metadata, cooldownUntil: null, leases: new Set(), org };
+      const m: Machine = { id: `m_${"abcdefghijklmnopqrstuvwxyz".slice(0, 25)}${"abcdefghijkl"[made++]}`, name: b.name, state: "running", vcpus: b.vcpus, memMiB: b.memMiB, autoSuspendAfterSeconds: b.autoSuspendAfterSeconds || null, metadata: b.metadata, cooldownUntil: null, leases: new Set(), org, createdAt: new Date().toISOString() };
       machines.set(m.id, m);
       set(m, "creating");
       return op(m, "create", "running");
@@ -166,7 +175,7 @@ export async function fakeInstabox(o: { tier?: string; onState?: (m: Machine) =>
       return { status: 200, body: shape(m) };
     }
     if (what === "resume" || what === "start") {
-      if (m.cooldownUntil && Date.parse(m.cooldownUntil) > Date.now()) return err(409, "machine_cooldown", { retryAfterSeconds: 600 });
+      if (m.cooldownUntil && Date.parse(m.cooldownUntil) > Date.now()) return rests(m);
       m.auto = false;
       return op(m, what, "running", what === "resume" ? "resuming" : "starting");
     }
@@ -201,7 +210,7 @@ export async function fakeInstabox(o: { tier?: string; onState?: (m: Machine) =>
       send(r);
     });
   });
-  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  await new Promise<void>((ok) => server.listen(o.port ?? 0, "127.0.0.1", ok));
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   return {
     url,
@@ -218,6 +227,13 @@ export async function fakeInstabox(o: { tier?: string; onState?: (m: Machine) =>
     /** The machine pauses by itself, as it does with nothing going on. */
     idle: (m: Machine) => ((m.auto = true), set(m, "suspended")),
     set,
+    /** A machine of the account's own, from before: made on Instabox's page, not here. */
+    there: (as: Partial<Machine> = {}) => {
+      const m: Machine = { id: `m_${"theirstheirstheirstheirst".slice(0, 25)}${"abcdefghijklmnopqrstuvwxyz"[theirs++]}`, name: "mine", state: "running", vcpus: 4, memMiB: 8192, autoSuspendAfterSeconds: 1800, metadata: {}, cooldownUntil: null, leases: new Set(), createdAt: new Date(Date.now() - 86_400_000 + theirs * 1000).toISOString(), ...as };
+      machines.set(m.id, m);
+      o.onState?.(m);
+      return m;
+    },
     of: (method: string, re: RegExp) => calls.filter((c) => c.method === method && re.test(c.path)),
     close: () => (server.closeAllConnections(), server.close()),
   };
@@ -281,7 +297,7 @@ process.on("SIGTERM", () => { child.kill("SIGTERM"); process.exit(0); });
   mkdirSync(join(f.liner), { recursive: true, mode: 0o700 });
   writeFileSync(join(f.liner, "tools.json"), JSON.stringify([{ id: "claude", label: "Claude Code", installed: true }, { id: "codex", label: "Codex", installed: true }]));
   const servers = new Servers({ home, env, move: mac, emit: (e) => store.emit(e), zone: "UTC", package: async () => pkg, log, waits: { rpcMs: 3000, upMs: 8000, pollMs: 100, pingMs: o.pingMs ?? 200 }, get route() { return boxes?.route; } });
-  const make = () => new Instabox({ home, env, keys, emit: (e) => store.emit(e), servers: () => servers, environments: () => environments, computers: () => computers, working: () => working, unfinished: () => working || unfinished, livesOn: () => o.livesOn?.() ?? 0, paused: () => paused, packs: async () => o.packs !== false, log, now: o.now, waits: { tickMs: 100, lookMs: 200, restMs: 200, useMs: 1000, lingerMs: 500, leadMs: 500, againMs: 50, upMs: 6000, ...o.waits } });
+  const make = () => new Instabox({ home, env, keys, emit: (e) => store.emit(e), servers: () => servers, environments: () => environments, computers: () => computers, working: () => working, unfinished: () => working || unfinished, livesOn: () => o.livesOn?.() ?? 0, given: (id) => (computers.list().find((c) => c.id === id)?.endpoints ?? []).map((e) => store.settings.endpoints?.find((x) => x.id === e)?.label ?? e), paused: () => paused, packs: async () => o.packs !== false, log, now: o.now, waits: { tickMs: 100, lookMs: 200, restMs: 200, useMs: 1000, lingerMs: 500, leadMs: 500, againMs: 50, upMs: 6000, ...o.waits } });
   boxes = make();
   const cleanup = () => {
     boxes.stop();
@@ -312,4 +328,19 @@ process.on("SIGTERM", () => { child.kill("SIGTERM"); process.exit(0); });
       return until(() => ((r) => (r?.done || r?.problem ? r : undefined))(state().run), 60_000, "the run to end");
     },
   };
+}
+
+/** Another Mac of the person's, or of someone in their workspace, against the same API and the same machine: a home, lists and lines of its own. */
+export function secondMac(r: Awaited<ReturnType<typeof instaboxRig>>) {
+  const home = realpathSync(mkdtempSync(join(r.f.root, "second-")));
+  const store = new Store(home);
+  const logs: string[] = [];
+  const log = (l: string) => void logs.push(l);
+  let boxes: Instabox;
+  const computers = new Computers({ store, key: () => undefined, door: () => ({ on: false, port: 0 }), env: { HOME: home }, pack: tarball(home, VERSION), inboxWaitMs: 500, waits: (id) => boxes.waitsFor(id) });
+  const environments = new SshEnv({ computers, store, env: r.env, log, get route() { return boxes?.route; } });
+  const pkg = standInPackage(home, "0.0.1");
+  const servers = new Servers({ home, env: r.env, move: new Owner(join(home, "owner.json"), "the other Mac"), emit: (e) => store.emit(e), zone: "UTC", package: async () => pkg, log, waits: { rpcMs: 3000, upMs: 8000, pollMs: 100, pingMs: 200 }, get route() { return boxes?.route; } });
+  boxes = new Instabox({ home, env: r.env, keys: new Map([["instabox", KEY]]), emit: (e) => store.emit(e), servers: () => servers, environments: () => environments, computers: () => computers, working: () => false, livesOn: () => 0, packs: async () => true, log, waits: { tickMs: 100, lookMs: 200, restMs: 200, useMs: 60_000, lingerMs: 500, leadMs: 500, againMs: 50, upMs: 6000 } });
+  return { boxes, computers, environments, servers, store, logs, state: () => boxes.state(), stop: () => (boxes.stop(), environments.stop(), servers.stop()) };
 }

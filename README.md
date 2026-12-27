@@ -302,14 +302,16 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   there and on its bill; Liner Code buys nothing and changes no plan. You paste a key you made there, which is tried
   once before it is kept in your keychain with the others, or sign in on its page in your browser, where that is offered (what that opens
   is sealed in Vault). It goes to `api.instabox.sh` and nowhere else: not to the computer, an agent or a bot. Make it is the one press that
-  makes a computer, and one whose answer is lost is never made twice. Liner Code then copies itself onto it, as onto a server of yours, and
+  makes a computer, and one whose answer is lost is never made twice. A computer you made there yourself is listed here too, by its name, its
+  size and how it stands, and nothing touches it until you press Use it, which wakes it. Liner Code then copies itself onto it, as onto a server of yours, and
   your sessions and bots there go over SSH through Instabox's gateway, with an SSH key of Liner Code's own (yours in `~/.ssh` is never read
   or used) and a certificate Instabox signs for an hour at most. While you have one, Instabox is asked every minute or so whether it is awake,
-  and, as you open its settings here, what your plan allows and what the month cost. A computer that sleeps is woken only by what you press or
+  and, as you open its settings here, what your plan allows, what the month cost and which computers you have there. A computer that sleeps is woken only by what you press or
   write, and by a bot's routine that is due there while this Mac is awake; nothing else Liner Code does wakes one or keeps one awake. What a bot's chat there
   last showed is kept on this Mac, in a folder only your account reads, so you can read it while it sleeps. Instabox holds the computer, and so
   what your agents and bots keep on it: your project's files there, their chats, and the sign-ins you make there. Forget leaves it in your
-  account, where it goes on being billed; Delete removes it and its files for good. Disconnect takes the account off this Mac.
+  account, where it goes on being billed, and takes the keys you gave it off it if it is awake (one that sleeps keeps them, and Liner Code
+  says which); Delete removes it and its files for good. Disconnect takes the account off this Mac.
 - **OpenCode runs as a local server.** Liner Code starts `opencode serve` on 127.0.0.1 and talks
   to it over HTTP; the sessions in Liner Code share that one process, which stops a minute after the
   last one closes. Its model traffic goes to its providers as before.
@@ -645,7 +647,10 @@ useful line. One of your agents can run alone instead.
   of the lead's context, so the lead's model never pays for them.
 - **You see when the cache runs out.** The composer shows when Claude's prompt cache for the
   session is likely to run out (an hour after the last turn on a plan, five minutes with an API
-  key); past it a long thread is read again at full price.
+  key); past it a long thread is read again at full price. **Compact now** there sums it up beside
+  the chat while you go on writing. Settings › General › Compact before the cache expires does that
+  by itself for a long session you left, just before its cache runs out. It is off until you turn it
+  on: a summary loses some detail, and it uses your plan even if you never come back.
 - **Small things go to the quickest model.** Commit messages, pull request text and Reviewer
   decides (ALLOW or ASK for one step) run on Haiku or a mini model, not the session's own.
 - **Checks have a limit.** At most 2 fix rounds by default (3 at most); after that it's yours.

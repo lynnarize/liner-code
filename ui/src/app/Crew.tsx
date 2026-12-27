@@ -14,7 +14,7 @@
 */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { toast } from "@liner/components/toast/toast";
-import { SWARM_SELF_TURNS_MAX, agentState, bareTitle as bare, isPair, isSwarm, type AgentProfile, type AgentStep, type FileChange, type Item, type PairShare, type PlanEntry, type ProviderInfo, type SwarmMember, type SwarmPost, type SwarmSnapshot, type Thread } from "@contracts";
+import { SWARM_SELF_TURNS_MAX, agentState, bareTitle as bare, isPair, isSwarm, type AgentProfile, type AgentStep, type FileChange, type Item, type PairShare, type PlanEntry, type ProviderInfo, type SwarmMax, type SwarmMember, type SwarmPost, type SwarmSnapshot, type Thread } from "@contracts";
 import { getState, rpc, threadOf, useEngine, useItemsWhere, useSwarm } from "./engine";
 import { I, ModelMark, StateMark, StepMark, type StepState } from "./icons";
 import { bridge } from "./bridge";
@@ -1323,7 +1323,8 @@ function SwarmSurface({ thread, swarm, items, view, onView }: { thread: Thread; 
   const at: TeamView = view === "board" && !swarmMode ? "all" : view;
   const label = swarmMode ? "Swarm" : "Teamwork";
   const views: [TeamView, string][] = [["all", "Agents"], ...(swarmMode ? ([["board", "Board"]] as [TeamView, string][]) : []), ["worktrees", "Worktrees"]];
-  const atMost = (close: () => void) => [1, 2, 3, 4].map((v) => <Row key={v} title={atOnce(v)} on={swarm.maxActive === v} onPick={() => (close(), void rpc("swarm.config", { threadId: thread.id, maxActive: v }).catch(fail))} />);
+  const most: SwarmMax = swarm.auto ? "auto" : swarm.maxActive;
+  const atMost = (close: () => void) => (["auto", 1, 2, 3, 4] as const).map((v) => <Row key={v} title={atOnce(v)} on={most === v} onPick={() => (close(), void rpc("swarm.config", { threadId: thread.id, maxActive: v }).catch(fail))} />);
   return (
     <>
       <PaneHead
@@ -1357,7 +1358,7 @@ function SwarmSurface({ thread, swarm, items, view, onView }: { thread: Thread; 
                 <>
                   {!swarmMode && <Row title="Add an agent" icon={<I.plus size={16} />} onPick={() => (close(), onView("add"))} />}
                   {swarmMode && (
-                    <SubMenu title="How many at once" icon={<I.agents size={16} />} value={String(swarm.maxActive)} label="How many agents work at once">
+                    <SubMenu title="How many at once" icon={<I.agents size={16} />} value={most === "auto" ? "Auto" : String(most)} label="How many agents work at once">
                       {() => atMost(close)}
                     </SubMenu>
                   )}
@@ -1403,7 +1404,8 @@ function SwarmSurface({ thread, swarm, items, view, onView }: { thread: Thread; 
             </PaneNote>
           )}
           <div className="lc-squad-foot">
-            <span>{atOnce(swarm.maxActive)}</span>
+            {/* Why the rest wait, where it is this computer's doing and not the lead's. */}
+            <span>{swarm.short ? "The rest wait for free memory" : atOnce(most)}</span>
             {swarmMode ? (
               <button type="button" className="lc-squad-pill l-focus" onClick={() => onView("add")}>
                 Add an agent

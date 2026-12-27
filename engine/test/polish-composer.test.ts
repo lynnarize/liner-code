@@ -185,7 +185,7 @@ test("A queued steer the tool couldn't take says so on its row, an edited row is
   const composer = code("Composer.tsx");
   assert.match(composer, /\{q\.unsteered && \(\s*<span className="lc-queued-why"[^>]*>\s*\{toolName\} can't take a message mid-turn: queued\s*<\/span>/, "the row doesn't say why the steer waits");
   assert.doesNotMatch(composer, /lc-queued-tag|>Editing</, "a queued message being edited is announced twice");
-  assert.match(composer, /\{!\(busy && q\.once\) && \(!busy \|\| thread\?\.steers\) && !q\.offline && !thread\?\.lives && \(\s*<button type="button" className="lc-btn l-focus" data-size="sm" title=\{busy \? "Steer it into this turn now" : "Send it now"\} onClick=\{\(\) => sendNow\(q\)\}>\s*Send now/, "Send now isn't the app's small button, or offers a steer the tool can't take");
+  assert.match(composer, /\{!\(busy && q\.once\) && \(!busy \|\| thread\?\.steers\) && !q\.offline && !thread\?\.lives && !thread\?\.compacting && \(\s*<button type="button" className="lc-btn l-focus" data-size="sm" title=\{busy \? "Steer it into this turn now" : "Send it now"\} onClick=\{\(\) => sendNow\(q\)\}>\s*Send now/, "Send now isn't the app's small button, or offers a steer the tool can't take");
   const css = sheet("app.css");
   // A head row inside the box's card since One card (2026-12-14): a wash on the row would poke out past the card's corner, so
   // the row being edited keeps the card's fill, its words go fainter (they are in the box now) and its Edit stays pressed.

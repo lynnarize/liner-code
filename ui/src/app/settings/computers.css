@@ -208,18 +208,31 @@ button.lc-map-c {
   display: none;
 }
 
-/* The ways to add one: three cards, each with its button or when it comes at one height. */
+/* The ways to add one: three cards whose five lines (icon, name, what it is, button, link) are the picture's own, so a longer note in one of them,
+   or a card with no link, moves no button out of line. */
 .lc-ways {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: 4px 16px;
 }
 .lc-ways > .lc-node {
-  justify-content: flex-start;
+  display: grid;
+  grid-row: span 5;
+  grid-template-rows: subgrid;
+  align-items: start;
+  justify-items: center;
   padding: 32px 14px 22px;
 }
-.lc-ways > .lc-node > :is(.lc-btn, .lc-badge) {
+/* One that only says when it comes stands in the middle of the buttons' line. */
+.lc-ways-b {
+  display: grid;
+  align-self: stretch;
+  place-items: center;
+  min-height: 30px;
   margin-top: 14px;
+}
+.lc-ways-f {
+  min-height: 29px;
 }
 .lc-ways-l {
   margin-top: 6px;
@@ -240,6 +253,9 @@ button.lc-map-c {
 @container lc-st-page (max-width: 640px) {
   .lc-ways {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .lc-ways > .lc-node + .lc-node {
+    margin-top: 12px;
   }
 }
 

@@ -79,3 +79,56 @@ export function listedLimit(entry: unknown): ModelLimit | undefined {
   const output = size(o.top_provider, OUTPUT) ?? size(o, OUTPUT);
   return { context: Math.floor(context), ...(output ? { output: Math.floor(output) } : {}) };
 }
+
+/*
+  Where a tool sums up a long conversation by itself, and where it can be told to ("Auto-compact at" in the context pop-up). Each tool
+  has its own way, seen on the versions named here against a fake service (docs/BACKEND.md has the table). A tool that isn't here has no
+  way that Liner Code can use, so nothing is offered for it.
+*/
+export type CompactTool = "claude" | "codex" | "opencode" | "antigravity";
+/** What a model holds, in tokens: `works`, the size its tool keeps to by itself, and `most`, all the model can take, which may be more. */
+export type ModelHolds = { works: number; most: number };
+
+/** What Claude Code keeps free of the window it is given before it compacts (2.1.358: a window of 400,000 compacts at 367,000, one of 1,000,000 at 967,000). */
+const CLAUDE_FREE = 33_000;
+/** The part of its window Codex compacts at by itself, and the most it can be told to (0.180: with 490,000 of 500,000 asked for, it compacted at 450,000 all the same). */
+const CODEX_MOST = 0.9;
+/** What Antigravity keeps free of a model's window for its answer, however high it is told to compact (1.6.4: at 983,040 of 1,048,576). */
+const AGY_FREE = 65_536;
+/** The steps offered under the whole window, those that are clearly less than it. None is under 100,000, the least Claude Code takes: a tool's own instructions fill some 20,000 before your first word. */
+const STEPS = [500_000, 400_000, 300_000, 200_000, 150_000, 100_000];
+const STEPS_SHOWN = 4;
+
+/** Where OpenCode compacts (2.6.7): the window less what its settings keep free (`compaction.buffer`, in tokens or as "15%"); with nothing said, less 15 % of it, or 16,000 where that is more. */
+export function opencodeAt(window: number, buffer?: number | string): number {
+  const free = typeof buffer === "string" ? Math.round((window * Number.parseFloat(buffer)) / 100) : buffer;
+  return window - (free !== undefined && free < window ? free : Math.max(Math.floor(window * 0.15), window >= 32_000 ? 16_000 : 0));
+}
+
+/** Where a tool really compacts when it is told `at`, for a model that holds `most`: the whole window leaves room for an answer. */
+export function compactsFrom(tool: CompactTool, at: number, most: number): number {
+  if (tool === "claude") return Math.min(at, most) - CLAUDE_FREE;
+  if (tool === "codex") return Math.min(at, Math.floor(most * CODEX_MOST));
+  if (tool === "antigravity") return Math.min(at, most - AGY_FREE);
+  return opencodeAt(most, opencodeFree(at, most));
+}
+/** What OpenCode is told to keep free of a model's window to compact at `at`: at the whole of it, room for the longest answer. */
+export const opencodeFree = (at: number, window: number) => (at >= window ? OUTPUT_MOST : window - at);
+/** Where it compacts with nothing said, for a tool whose own rule is known. Antigravity's is its service's, and it doesn't say. */
+export function compactsAuto(tool: CompactTool, holds: ModelHolds): number | undefined {
+  if (tool === "claude") return holds.works - CLAUDE_FREE;
+  if (tool === "codex") return Math.floor(holds.works * CODEX_MOST);
+  return tool === "opencode" ? opencodeAt(holds.works) : undefined;
+}
+/** The window its tool says it works to, for the meter: Codex keeps a twentieth of a model's for itself (0.180: 475,000 of 500,000). */
+export const windowSaid = (tool: CompactTool, works: number) => (tool === "codex" ? Math.floor(works * 0.95) : works);
+/**
+  What it can be told, the largest first: the whole window where that is later than the tool's own (always for Claude Code, whose Auto
+  may be another by tomorrow), then the steps under it. None for a model too small to have a step.
+*/
+export function compactChoices(tool: CompactTool, holds: ModelHolds): number[] {
+  const steps = STEPS.filter((n) => n <= holds.most * CODEX_MOST && compactsFrom(tool, n, holds.most) > 0).slice(0, STEPS_SHOWN);
+  if (!steps.length) return [];
+  const whole = tool === "claude" || compactsFrom(tool, holds.most, holds.most) > (compactsAuto(tool, holds) ?? 0);
+  return [...(whole ? [holds.most] : []), ...steps];
+}

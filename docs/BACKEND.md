@@ -343,17 +343,35 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   refused there, and a group chat or a seat has no pin). Pinning takes a bot out of its folder, putting it in one unpins it, and a
   deleted bot leaves it. All of it is this computer's list: it holds for a bot that lives on a server too, and a move carries
   none of it either way. No agent tool reaches any of it. Event: `bot.folders`, the whole list.
-  A bot whose card of suggested teammates waits (`bot_propose`) has `Bot.teamAsk` until it is answered, as one that offers a skill
-  has `skillAsk`: its row, its face, Inbox and the Dock count both as a question it asks, without reading its chat.
+  A bot whose card asks which model a new bot should think with (`bot_make`) has `Bot.makeAsk`, the names on it, until it is answered,
+  as one that offers a skill has `skillAsk`: its row, Inbox and the Dock count both as a question it asks, without reading its chat.
+  `Bot.teamAsk` says the same of a card of suggested bots from before (`botproposal`).
 - **The main bot, and what bots' sessions run on** (`bot-main.ts`, `bot-main-tools.ts`, rules in
   `contracts/src/bot-models.ts`). One bot at most is `Bot.main`, made by the first-time page (`bots.create` with `main`) or
   by the person's press on another (`bots.makeMain`), and black and white while it is (`tintBefore` keeps its colour). Its
   chat's MCP server runs with `LINER_BOT=main` and has three tools more: `bot_name` (only in a turn with the person's own
-  words), `bot_propose` (a `botproposal` card; `bots.answerProposal`, the person's Make, makes the bots, all or none; a draft with
-  a `role` is made from that ready-made role as `bots.create` with `role` is, and one that looks like a role and names none is
-  sent back to the bot with the role's id) and
-  `bot_projects` (a card where the person ticks `Bot.folders`, the projects it may start work in). A bot's first turn, its
-  hello, has the press that makes the bot as its yes (`bots.create` from New bot, the first-bot page or the main bot's card): it
+  words), `bot_make` (makes a new bot the person asks for) and
+  `bot_projects` (a card where the person ticks `Bot.folders`, the projects it may start work in).
+  `bot_make` works only in a turn the person's own words began, four bots at most. It puts one `botmake` card, `asking`, with a draft
+  for each: its name, face and limit, and its whole job, which the person reads as its About. Nothing is made before
+  `bots.pickModel`: the pick checks all of it again and makes the bots on that model, all or none (`makeAll`), with no `askOnce`; with
+  no pick it drops the card. A name taken meanwhile leaves it asking, a card from an earlier message goes on asking for the bots a newer one doesn't name, and the calls of one turn
+  share a card. `rev` goes up as what an asking card says changes, and a pick with another `rev`, or with none where the card has one, is
+  refused. A bot the person said not now to while the turn still goes isn't asked about again in it. As the engine starts, an asking card
+  whose bots were all saved just before it stopped is put as `made`.
+  Where the person's own words of that turn name the model (`theirWords`, without the bot's own question that they answer; `modelSaid`)
+  and it can start now, the bots are made at once and the card is put as `made`; words that fit a model of another tool too are asked
+  about, but for the maker's own tool. A draft with a `role` is made from that ready-made role as `bots.create` with `role` is, and one that
+  looks like a role and names none is sent back to the bot with the role's id. A new bot may work where its maker may (`Bot.folders`),
+  only reads where its maker only reads, and until the person has written to it has one piece of work and writes to no other bot
+  (`BotMain.unmet`; its routines are left out).
+  After the pick the maker has one short turn that says it is done, with no tool (`BotMain.tell`, given by `deliver`, also after a
+  restart between the two). One that ended before a word goes again as that same turn (`saidNothing`): after a restart, Pause all, a
+  limit's reset or the internet's return by itself, and after a failure with Try again. Where it can't start, the next turn hears of the
+  pick (`noteFor`); on another computer none does, as the bots stayed (`BotMain.movable`). `bots.answerProposal` still answers the cards
+  of suggested bots an older version put (`botproposal`). How an About is written is said in the maker's words (`bot-words.ts` `aboutLine`).
+  A bot's first turn, its hello, has as its yes the press that makes the bot (`bots.create` from New bot or the first-bot page, the
+  pick on a bot's card), or the words that asked for it and named its model: it
   goes at once, or stays owed (`Bot.owesHello`, kept over a restart) while its tool isn't here or signed in, there is no internet or
   bots are paused, and after it failed or met a usage limit. An owed one goes by itself, once, as that changes (`bots.ts` `owed`), one
   that failed only when something about its tool, key or model did, one that met a limit after the reset, where the tool named one, and
@@ -872,13 +890,14 @@ Say `git: "pressed"` only where the person pressed commit, push, pull or land, a
   `tempPlace`, `readableOutside`). Keys and git's own folder are never among those, and an ask to reach them, or to
   write elsewhere outside, still comes to you, as `SECURITY_MODEL.md` says. Liner's own key places count among them: a
   headless home whole, the desktop's key files in `~/.liner-code`, and `/proc/<pid>/{environ,cmdline,mem,maps}`.
-- Codex runs a command it judges read-only inside its own sandbox without asking, but at Edits it asks about every command
-  (0.179.0): there `runtime.ts` answers for one that only reads, by the rule Auto reads by. On a Mac, below Full access, the engine
+- Codex runs a command it judges read-only inside its own sandbox without asking. On a Mac, below Full access, the engine
   hands each Codex thread two permission profiles (`codex-keys.ts`, in thread/start's `config`, with `default_permissions`
   naming the one it opens under, which Codex needs to run a turn) and picks one on every turn
-  (`permissions`): they read and write as Codex's read-only and workspace-write sandboxes did, with the places that hold keys
-  and sign-ins closed to reading, so such a read fails in Codex's sandbox, or comes to you when Codex asks to step out of
-  it. Codex on Windows or Linux, or one that doesn't take profiles, keeps the old sandbox.
+  (`permissions`): at Auto one that writes as Codex's workspace-write sandbox did, at the other levels one that only reads, where a
+  command asks for what it does beyond that. Both close the places that hold keys and sign-ins to reading, so such a read fails in
+  Codex's sandbox, or comes to you when Codex asks to step out of it. Codex on Windows or Linux, or one that doesn't take profiles,
+  keeps the old sandbox, and at Edits and Reviewer decides asks about every command: there `runtime.ts` answers for one that only
+  reads, by the rule Auto reads by.
 - Snapshots go through a **throwaway git index**: your staging area is never touched, and undo
   writes files back without changing what's staged.
 

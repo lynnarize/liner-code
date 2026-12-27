@@ -289,7 +289,7 @@ const isInfo = (d: unknown): d is ProviderInfo => {
   to ask; and a tool gone since the list was saved then fails in its own words, as one gone mid-session does.
   defaultStart (thread.create) and limited() (usage.limits) read the look too.
 */
-const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "agent.commands", "usage.limits", "bots.create", "bots.hello", "bots.answerProposal", "bots.importMake", "telegram.try"]);
+const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "agent.commands", "usage.limits", "bots.create", "bots.hello", "bots.pickModel", "bots.answerProposal", "bots.importMake", "telegram.try"]);
 
 /** An output longer than this is sent cut when a session opens (loadedCopy). */
 export const LOAD_OUTPUT_MAX = 4096;
@@ -1747,7 +1747,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "search.messages": ({ query, limit }) => search.messages(typeof query === "string" ? query : "", Math.min(Number(limit) || 10, 50)),
     "search.files": ({ query, limit }) => search.files(typeof query === "string" ? query : "", Math.min(Number(limit) || 8, 50)),
     "thread.carryOn": async ({ id, model }) => (runtime.swarm.personSpoke(id), await ensureWorktree(id), await runtime.carryOn(id, model), null),
-    "thread.tryAgain": async ({ id }) => (runtime.swarm.personSpoke(id), await ensureWorktree(id), await runtime.tryAgain(id), null),
+    // A bot's turn that says it made another one goes again as that turn, not as a "Continue" (bot-main.ts).
+    "thread.tryAgain": async ({ id }) => (x.bots?.main?.tellsAgain(id) ? null : (runtime.swarm.personSpoke(id), await ensureWorktree(id), await runtime.tryAgain(id), null)),
     "thread.sendAnyway": async ({ id }) => (await ensureWorktree(id), await runtime.sendAnyway(id), null),
     "net.online": ({ online }) => (runtime.net.tell(online === true), null),
     "thread.send": ({ id, text, files, mode, anchor, design, shown: said, once, about, reply: answers }) => {
@@ -2930,6 +2931,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "bots.update": (p) => botsOf().update(p),
     "bots.hello": (p) => botsOf().sayHello(p),
     "bots.makeMain": (p) => botsOf().main.make(p),
+    "bots.pickModel": (p) => botsOf().main.pickModel(p),
     "bots.answerProposal": (p) => botsOf().main.answer(p),
     "bots.answerModel": (p) => botsOf().main.answerModel(p),
     "bots.undoJob": (p) => botsOf().undoJob(p),

@@ -1,5 +1,5 @@
 /*
-  A bot's settings over the whole window (BotSettings.tsx): the top row, the band in the bot's colour, its face and name, the tabs, and one
+  A bot's settings over its chat (BotSettings.tsx), on the same sheet beside the lists: the top row, the band in the bot's colour, its face and name, the tabs, and one
   column 752 wide. What stands in the column is the bots' own cards (settings.css, bot-page.css, safety.css), drawn here in one shape: a
   grey name over a card with corners of 16, and rows whose icons and words stand under each other from card to card.
 */
@@ -7,10 +7,11 @@
   --lc-bsp-bar: 52px;
   --lc-bsp-band: 106px;
   --lc-bk-hair: linear-gradient(var(--lc-hair) 0 0);
-  position: fixed;
+  /* The chat's own box, corners and edge: it goes with the lists' edge as that is dragged, hidden or shown. Over all of the chat, and
+     under what stands over the sheet, which is stacked by itself (app.css .lc-paper). */
+  position: absolute;
   inset: 0;
-  /* Under Settings (40), which can open over it, and every menu, tip and notice; over the lists and the sheet. */
-  z-index: 39;
+  z-index: 30;
   outline: none;
   background: var(--lc-paper);
   /* A page's own way in at Full (app.css); at Quick it is there at once (look.ts entering). */
@@ -43,10 +44,19 @@ html[data-motion="quick"] .lc-bsp[data-closing] {
   gap: 8px;
   height: var(--lc-bsp-bar);
   box-sizing: border-box;
-  padding: 0 12px 0 max(16px, calc(var(--lc-lights-x, 0px) + 12px), calc((100% - 752px) / 2 + 14px));
+  padding: 0 12px 0 max(16px, var(--lc-bsp-in, 0px), calc((100% - 752px) / 2 + 14px));
   transition:
+    padding-left var(--lc-list-ms) var(--lc-ease-settle),
     background-color 160ms ease,
     box-shadow 160ms ease;
+}
+/* With the lists hidden the window's four buttons stand at the row's start, as over any page (app.css .lc-top), and in a bot's own window
+   its lights do, on a sheet that starts 8 in. */
+.lc-app:not([data-sidebar]) .lc-bsp {
+  --lc-bsp-in: var(--lc-wb-in);
+}
+.lc-app.lc-solo .lc-bsp {
+  --lc-bsp-in: calc(var(--lc-lights-x, 0px) + 4px);
 }
 .lc-bsp-bar[data-under] {
   background: var(--lc-paper);
@@ -283,7 +293,7 @@ html[data-motion="quick"] .lc-bsp[data-closing] {
 .lc-bsp-col .lc-bs-form > .lc-bs-in {
   padding-inline: 14px;
 }
-/* A row whose choice is a few words side by side: in a narrow window the choice goes under the words. */
+/* A row whose choice is a few words side by side: on a narrow sheet the choice goes under the words. */
 .lc-bsp-pick {
   margin: 0;
   gap: 8px 12px;
@@ -291,7 +301,7 @@ html[data-motion="quick"] .lc-bsp[data-closing] {
 .lc-bsp-pick > .lc-bs-ic {
   margin-right: -4px;
 }
-@media (max-width: 560px) {
+@container lc-session (max-width: 560px) {
   .lc-bsp-pick {
     flex-wrap: wrap;
   }

@@ -10,7 +10,9 @@ import type { Bot, BotTask, Item, ProviderInfo, Settings, Thread } from "../../c
 import { helloSpent, neverSpoke } from "../../contracts/src/index.ts";
 import { asleepWords, firstModel, firstRunRow, firstTool, limitWords, wakeTools, wakeWords } from "../../ui/src/app/bots/first-run.ts";
 import { answerFailed, answersFrom, answersOf, askButtons, firstAnswers, firstPage, foldersAfter, foldersWith, goneNote, leavePage, letterOf, madeNames, pageAfter, partialOf, pickedOf, pressOn, profileTasks, questionRows, SKIP_PAGE, SKIPPED, whoLine, workGroups, workHead, workLine, writeOn } from "../../ui/src/app/bots/page-words.ts";
+import { madeNow, modelRows, putAgain } from "../../ui/src/app/bots/make-bots.ts";
 import { botLine, botState } from "../../ui/src/app/bots/words.ts";
+import { dropSecond } from "../../ui/src/app/ask-text.ts";
 
 const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
 const models = [
@@ -148,9 +150,128 @@ test("A bot whose work waits for your yes says so in its row and its face, as a 
 test("The profile lists what waits for you first, then what is going, then what came back newest first", () => {
   const list = [task({ id: "old", state: "done", endedAt: 5 }), task({ id: "new", state: "failed", endedAt: 9 }), task({ id: "go", state: "working" }), task({ id: "ask", state: "line", createdAt: 3, ask: { why: "every", want: SONNET, usual: SONNET } }), task({ id: "helper", helper: true })];
   assert.deepEqual(profileTasks(bot(), list).map((t) => t.id), ["ask", "go", "new", "old"]);
-  assert.equal(whoLine(bot(), "Leads big jobs"), "Leads big jobs · Claude Code");
-  assert.equal(whoLine(bot({ main: true }), "Anything"), "Your main bot");
-  assert.equal(whoLine(bot({ onBackup: { model: "@codex:gpt-5.5", since: 1, why: "plan" } }), "Leads big jobs"), "Leads big jobs · Codex for now", "on its backup it says the tool it runs on now");
+  assert.equal(whoLine(bot()), "Claude Code", "what it does stands whole under About");
+  assert.equal(whoLine(bot({ main: true })), "Your main bot");
+  assert.equal(whoLine(bot({ onBackup: { model: "@codex:gpt-5.5", since: 1, why: "plan" } })), "Codex for now", "on its backup it says the tool it runs on now");
+});
+
+test("About is the first part of a bot's profile, its whole job with its lines kept, eight of them until Show more, and Edit opens where it is written", () => {
+  const page = ui("bots/BotPage.tsx");
+  const work = page.slice(page.indexOf("function WorkTab("), page.indexOf("function SessionRow("));
+  assert.ok(work.indexOf("<AboutPart ") > 0 && work.indexOf("<AboutPart ") < work.indexOf("<Part "), "something stands over it");
+  const about = page.slice(page.indexOf("function AboutPart("), page.indexOf("function WorkTab("));
+  assert.match(about, /const job = bot\.job\.trim\(\);/, "it is cut or put in other words");
+  assert.match(about, /\{job \|\| "Getting to know its job"\}/);
+  assert.match(about, /!bot\.lives && \(\s*<button [^\n]*onClick=\{\(\) => openBotPart\(bot\.id, "about"\)\}>\s*Edit/);
+  // The button is there only when there is more than shows, so also not on a job made shorter while all of it was open.
+  assert.match(about, /setLong\(el\.scrollHeight > ABOUT_PX \+ 1\)/);
+  assert.match(about, /\{long && \(\s*<button [^\n]*aria-expanded=\{all\}[^\n]*\s*\{all \? "Show less" : "Show more"\}/);
+  const css = /\.lc-pf-about > p \{([^}]*)\}/.exec(ui("bots/bot-page.css"))![1];
+  assert.match(css, /white-space: pre-wrap;/);
+  assert.equal(Number(/line-height: (\d+)px;/.exec(css)![1]) * 8, 8 * Number(/const ABOUT_PX = 8 \* (\d+);/.exec(page)![1]), "the cut goes through a line");
+});
+
+/* ---------- The bots it makes ---------- */
+
+const model = (id: string, more: object = {}) => ({ id, label: id, description: "", ...more });
+const rowsOf = (suggested: { agent: string; effort?: string }, providers: ProviderInfo[], maker?: { agent: string; effort?: string }, keys: string[] = []) => modelRows({ suggested, maker, providers, keys }).map((r) => `${r.pick.agent.slice(1)}${r.pick.effort ? ` ${r.pick.effort}` : ""}${r.same ? " =" : ""}`);
+const codex = tool({ id: "codex", label: "Codex", models: [model("gpt-a"), model("gpt-b", { isDefault: true })] as ProviderInfo["models"] });
+const code = tool({ id: "opencode", label: "OpenCode", models: [model("go/kimi")] as ProviderInfo["models"] });
+const deep = tool({ id: "opencode.api-deepseek" as ProviderInfo["id"], label: "DeepSeek", models: [model("v4")] as ProviderInfo["models"] });
+
+test("The card of bots being made offers the suggested model first, then one of each other tool or endpoint that is ready here, three at most", () => {
+  assert.deepEqual(rowsOf(OPUS, [tool(), codex, code, deep], OPUS), ["claude:claude-opus-5-5 =", "codex:gpt-b", "opencode:go/kimi", "opencode.api-deepseek:v4"]);
+  assert.equal(rowsOf(OPUS, [tool(), codex, code, deep, tool({ id: "opencode.api-kimi" as ProviderInfo["id"] })]).length, 4);
+  // Same as the bot that makes them is the same model at the same effort.
+  assert.deepEqual(rowsOf({ ...OPUS, effort: "high" }, [tool()], OPUS)[0], "claude:claude-opus-5-5 high");
+  assert.deepEqual(rowsOf({ ...OPUS, effort: "high" }, [tool()], { ...OPUS, effort: "high" })[0], "claude:claude-opus-5-5 high =");
+  // Another account of a tool that is there already is the same tool, whose models stand there.
+  assert.deepEqual(rowsOf(OPUS, [tool(), tool({ id: "claude.work" as ProviderInfo["id"], account: "Work" }), codex]), ["claude:claude-opus-5-5", "codex:gpt-b", "claude:claude-sonnet-5-5", "codex:gpt-a"]);
+});
+
+test("With few tools here the card's rows go on with the next models of the same tool, never an older one nor one that is there already", () => {
+  const four = tool({ models: [model("a"), model("b", { isDefault: true }), model("c", { legacy: true }), model("d"), model("e")] as ProviderInfo["models"] });
+  assert.deepEqual(rowsOf({ agent: "@claude:b" }, [four]), ["claude:b", "claude:d", "claude:e", "claude:a"], "from the one after it, round to the first");
+  assert.deepEqual(rowsOf({ agent: "@claude:b" }, [four, code]), ["claude:b", "opencode:go/kimi", "claude:d", "claude:e"]);
+  assert.deepEqual(rowsOf({ agent: "@claude:only" }, [tool({ models: [model("only")] as ProviderInfo["models"] })]), ["claude:only"]);
+});
+
+test("A tool that isn't here, isn't signed in or can't run a bot has no row on the card, the suggested model's own too", () => {
+  const out = tool({ signedIn: false });
+  assert.deepEqual(rowsOf(OPUS, [out, codex]), ["codex:gpt-b", "codex:gpt-a"]);
+  assert.deepEqual(rowsOf(OPUS, [out, codex], undefined, ["anthropic"]), ["claude:claude-opus-5-5", "codex:gpt-b", "claude:claude-sonnet-5-5", "codex:gpt-a"], "a key of its maker's signs it in");
+  assert.deepEqual(rowsOf(OPUS, [tool(), { ...codex, signedIn: false }, { ...code, available: false }, { ...deep, supports: { ...deep.supports, bots: false } }]), ["claude:claude-opus-5-5", "claude:claude-sonnet-5-5"]);
+  assert.deepEqual(rowsOf(OPUS, []), [], "Another model is under it still, whose picker says how to add a tool");
+});
+
+test("Once made, the card is a line that names each bot as it is called now, and one deleted since keeps the name it was made with", () => {
+  const made = [{ id: "b1", name: "Scout" }, { id: "b2", name: "Gull" }, { id: "b3", name: "Mast" }];
+  assert.deepEqual(madeNow(made, [bot({ name: "Scout the second" }), bot({ id: "b3", name: "Mast", retired: 5 })]).map((x) => [x.name, x.bot?.id]), [["Scout the second", "b1"], ["Gull", undefined], ["Mast", undefined]]);
+  const card = ui("bots/MakeCard.tsx");
+  assert.match(card, /style=\{\{ "--lc-who": markColour\(b\.face\.tint\) \} as CSSProperties\} aria-label=\{`Open \$\{name\}'s chat`\}/);
+  assert.match(card, /<span key=\{id\}>\{name\}<\/span>/);
+});
+
+test("A card another one took the place of says nothing, so Not now never stands over the same bot being made, and one you said Not now to says so", () => {
+  const card = (id: string, state: string, ...names: string[]) => ({ kind: "botmake", id, turn: 1, at: 1, state, drafts: names.map((name) => ({ name })) }) as unknown as Item;
+  // "with Haiku", typed while the card asked: it is dropped, and the bot is made at once.
+  assert.deepEqual([...putAgain([card("a", "dropped", "Scout"), text("t", 1), card("b", "made", "scout")])], ["a"]);
+  // Two cards took its two bots.
+  assert.deepEqual([...putAgain([card("a", "dropped", "Scout", "Quill"), card("b", "made", "Quill"), card("c", "asking", "Scout")])], ["a"]);
+  assert.deepEqual([...putAgain([card("a", "dropped", "Scout", "Quill"), card("b", "made", "Quill")])], [], "Scout wasn't made");
+  assert.deepEqual([...putAgain([card("a", "made", "Scout"), card("b", "dropped", "Scout")])], [], "an older card says nothing of a newer one");
+});
+
+test("Where the bots can't be made the card says why at its foot and goes on asking, and a bot put on it a moment ago isn't made by a press meant for the others", () => {
+  const card = ui("bots/MakeCard.tsx");
+  assert.match(card, /\.catch\(\(e: unknown\) => \(setPressed\(null\), setFailed\(e instanceof Error \? e\.message : String\(e\)\)\)\);/);
+  assert.match(card, /<span className="lc-bk-fail" role="alert">\s*\{failed\}/);
+  assert.doesNotMatch(card, /toast/, "a notice goes by itself, and the card would stand there with no word of why");
+  // The bot changes an open card in place (bot_make called again): its moments start anew, and no bot is kept by its place alone.
+  assert.match(card, /const now = JSON\.stringify\(\[it\.id, it\.drafts\.map\(\(d\) => \[d\.name, d\.job\]\)\]\);/);
+  // And so does a row that is another model now, as a tool came or went: the refusal's words stay through that.
+  assert.match(card, /const fresh = useFreshPress\(JSON\.stringify\(\[now, rows\.map\(\(r\) => said\(r\.pick\)\)\]\)\);\s*useEffect\(\(\) => setFailed\(""\), \[now\]\);/);
+  // The row that was pressed is known by its model and not by its letter, which another one may have by then.
+  assert.match(card, /<button key=\{said\(pick\)\}[^\n]* data-picked=\{pressed === said\(pick\) \|\| undefined\}[^\n]* onClick=\{\(e\) => answer\(e, said\(pick\), pick\)\}>/);
+  assert.match(card, /it\.drafts\.map\(\(d\) => \(\s*<Draft key=\{d\.name\} d=\{d\} \/>/);
+});
+
+test("The second click of a double one never answers the card that moved up under the pointer, whatever card that is", () => {
+  const at = new EventTarget();
+  /** Whether a click was dropped on its way in. `detail`: which one of a double it is. */
+  const click = (detail: number) => !at.dispatchEvent(Object.defineProperty(new Event("click", { cancelable: true }), "detail", { value: detail }));
+  assert.equal(click(2), false, "a double click of its own is left alone");
+  dropSecond(at);
+  assert.equal(click(2), true, "Not now twice made the next card's bot");
+  assert.equal(click(3), true);
+  assert.equal(click(1), false, "the next first click is meant");
+  assert.equal(click(2), false, "and so is the second one after it");
+  const card = ui("bots/MakeCard.tsx");
+  const answer = card.slice(card.indexOf("const answer = "), card.indexOf("return (", card.indexOf("const answer = ")));
+  // Before anything is sent, and by what counts clicks: a key's press has none.
+  assert.match(answer, /if \(e\.detail > 1\) return;[\s\S]*dropSecond\(\);[\s\S]*rpc\("bots\.pickModel"/);
+});
+
+test("Turned down, the card gives the keyboard back to the row that was pressed, with its letters, unless you went elsewhere meanwhile", () => {
+  const card = ui("bots/MakeCard.tsx");
+  assert.match(card, /from\.current = card\.current\?\.contains\(document\.activeElement\) \? \{ el: e\.currentTarget, letters: lettersOn\(card\.current\) \} : null;/);
+  const back = card.slice(card.indexOf("const from = useRef"), card.indexOf("}, [failed]);"));
+  assert.match(back, /if \(at && at !== document\.body && !card\.current\?\.contains\(at\)\) return;/);
+  assert.match(back, /was\.el\.isConnected && !was\.el\.disabled \? was\.el : [^\n]*\?\.focus\(\{ preventScroll: true \}\);\s*if \(was\.letters && card\.current\) giveLetters\(card\.current\);/);
+});
+
+test("No bot is made but by a row's press or the button that names the model, and a press meant for what stood there before isn't one", () => {
+  const card = ui("bots/MakeCard.tsx");
+  assert.equal(card.match(/rpc\("bots\./g)?.length, 1);
+  assert.deepEqual([...card.matchAll(/answer\((e, [^\n]*?)\)\}/g)].map((m) => m[1]).sort(), ['e, ""', "e, OWN, mine", "e, said(pick), pick"], "something else on the card makes them");
+  assert.match(card, /\{\.\.\.fresh\} className="lc-bk lc-bk-q lc-bk-make"/);
+  // What was picked in the picker only stands on its row until the button is pressed.
+  assert.doesNotMatch(card.slice(card.indexOf("<ModelPicker"), card.indexOf("</Pop>")), /answer\(/);
+  // All of what each will be told can be read before.
+  assert.match(card, /<p className="lc-bk-job">\{d\.job\}<\/p>/);
+  // In the look of its question: no amber, and the letters press the rows.
+  assert.doesNotMatch(card, /tone="warn"|amber/);
+  assert.match(ui("bots/BotChat.tsx"), /it\.kind === "botmake" \? <MakeCard it=\{it\} threadId=\{chat\.id\} bot=\{bot\} again=\{remade\.has\(it\.id\)\} away=\{Boolean\(bot\.lives\)\} \/>/);
 });
 
 test("Ticking a project off makes the list yours, so a project added later isn't let in by itself", () => {

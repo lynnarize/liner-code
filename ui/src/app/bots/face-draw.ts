@@ -15,13 +15,13 @@ import { SHAPE_META, SHAPE_PATH, shapeOf, TINT_GLOW, tintOf, type FaceState, typ
 
 /** What a face looks like, apart from its size: `dark` is the app's look (the panel's rim is lighter there), `tiny` the small drawing. */
 export type FaceDraw = { face: Partial<BotFace> | undefined; state: FaceState; style: FaceStyle; dark: boolean; tiny: boolean };
-/** One picture of a face. `base` is under the rest; `eyes` blink; `flap` is the sticker's corner, over the eyes; c1 to c3 are the running dots; `badge` is the sparkle. */
-export type LayerKey = "base" | "eyes" | "flap" | "c1" | "c2" | "c3" | "badge";
+/** One picture of a face. `base` is under the rest; `eyes` blink; `flap` is the sticker's corner, over the eyes; c1 to c3 are the running dots. */
+export type LayerKey = "base" | "eyes" | "flap" | "c1" | "c2" | "c3";
 export type FaceLayer = { k: LayerKey; svg: string };
 
 /** Under this many pixels a face is the small drawing. */
 export const TINY_UNDER = 22;
-/** The room round the 32 box in each picture, for the shadow, the glow, the sticker's edge and the sparkle: a picture cuts off what is past its edge. */
+/** The room round the 32 box in each picture, for the shadow, the glow and the sticker's edge: a picture cuts off what is past its edge. */
 export const PAD = 6;
 
 const f2 = (v: number) => +v.toFixed(2);
@@ -53,7 +53,7 @@ const picture = (...parts: Part[]) => `<svg xmlns="http://www.w3.org/2000/svg" w
 /** How bright each running dot is when nothing moves: they fade to the right. */
 export const DOT_REST = { full: [1, 0.75, 0.5], tiny: [1, 0.6, 0.3] } as const;
 
-function matrix(d: FaceDraw): { base: Part; eyes: Part; dots: Part[]; badge?: Part } {
+function matrix(d: FaceDraw): { base: Part; eyes: Part; dots: Part[] } {
   const { state: st, tiny, dark } = d;
   const shape = SHAPE_PATH[shapeOf(d.face?.shape)];
   const M = SHAPE_META[shapeOf(d.face?.shape)];
@@ -95,21 +95,11 @@ function matrix(d: FaceDraw): { base: Part; eyes: Part; dots: Part[]; badge?: Pa
     `<rect width="32" height="32" fill="url(#l)" clip-path="url(#c)"/>` +
     `<g clip-path="url(#c)"><path d="${shape}" fill="none" stroke="#05040a" stroke-width="${tiny ? 2.4 : 3.2}" opacity=".75" filter="url(#v)"/><path d="${shape}" fill="none" stroke="url(#r)" stroke-width="1.1"/></g>` +
     `<path d="${shape}" fill="none" stroke="${dark ? (tiny ? "#a39dc4" : "#6f6890") : "#0a0910"}" stroke-width="${tiny ? (dark ? 1.7 : 1) : 0.8}" stroke-linejoin="round"/>`;
-  const badge =
-    st !== "needs"
-      ? undefined
-      : {
-          defs: glowF("b", "#2f8cff", tiny ? 0.9 : 1.1, 0.4),
-          body: tiny
-            ? `<circle cx="27" cy="5" r="3.3" fill="#d9eeff" filter="url(#b)"/>`
-            : `<g fill="#bfe2ff" filter="url(#b)">${[[0, 0], [-1, 0], [1, 0], [-2, 0], [2, 0], [0, -1], [0, 1], [0, -2], [0, 2], [-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => `<circle cx="${f2(26.4 + a * 1.12)}" cy="${f2(5.6 + b * 1.12)}" r=".5"/>`).join("")}</g>`,
-        };
   return {
     base: { defs, body },
     eyes: eyes ? { defs: glow("e"), body: `<g fill="${core}" filter="url(#e)"${st === "asleep" ? ' opacity=".6"' : ""}>${eyes}</g>` } : { defs: "", body: "" },
     // Each dot glows by itself, so it can be a picture of its own and fade with its glow.
     dots: run.map((dot, i) => ({ defs: glow(`e${i}`), body: `<g fill="${core}" filter="url(#e${i})">${dot}</g>` })),
-    badge,
   };
 }
 
@@ -118,13 +108,13 @@ const HOLO = ["#ffb8e6", "#cdb8ff", "#a6d8ff", "#b2f3dc", "#ffeca2", "#ffc6e4"];
 /** The black and white bot's sticker is plain silver. */
 const SILVER = ["#f7f7f9", "#dcdde4", "#f4f4f7", "#caccd5", "#eeeff3", "#d5d7de"];
 /** A four-pointed sparkle. */
-const star = (x: number, y: number, r: number, line = ` stroke="${INK}" stroke-width=".42" stroke-linejoin="round"`) => {
+const star = (x: number, y: number, r: number) => {
   const q = r * 0.14;
-  return `<path d="M${f2(x)} ${f2(y - r)}C${f2(x + q)} ${f2(y - q)} ${f2(x + q)} ${f2(y - q)} ${f2(x + r)} ${f2(y)}C${f2(x + q)} ${f2(y + q)} ${f2(x + q)} ${f2(y + q)} ${f2(x)} ${f2(y + r)}C${f2(x - q)} ${f2(y + q)} ${f2(x - q)} ${f2(y + q)} ${f2(x - r)} ${f2(y)}C${f2(x - q)} ${f2(y - q)} ${f2(x - q)} ${f2(y - q)} ${f2(x)} ${f2(y - r)}Z" fill="#fff"${line}/>`;
+  return `<path d="M${f2(x)} ${f2(y - r)}C${f2(x + q)} ${f2(y - q)} ${f2(x + q)} ${f2(y - q)} ${f2(x + r)} ${f2(y)}C${f2(x + q)} ${f2(y + q)} ${f2(x + q)} ${f2(y + q)} ${f2(x)} ${f2(y + r)}C${f2(x - q)} ${f2(y + q)} ${f2(x - q)} ${f2(y + q)} ${f2(x - r)} ${f2(y)}C${f2(x - q)} ${f2(y - q)} ${f2(x - q)} ${f2(y - q)} ${f2(x)} ${f2(y - r)}Z" fill="#fff" stroke="${INK}" stroke-width=".42" stroke-linejoin="round"/>`;
 };
 
 /** `base` is the whole sticker without its eyes, corner and all, so its shadow is the whole sticker's; `flap` is the corner again, to go over the eyes. */
-function sticker(d: FaceDraw): { base: Part; eyes: Part; flap: Part; dots: Part[]; badge?: Part } {
+function sticker(d: FaceDraw): { base: Part; eyes: Part; flap: Part; dots: Part[] } {
   const { state: st, tiny } = d;
   const shape = SHAPE_PATH[shapeOf(d.face?.shape)];
   const M = SHAPE_META[shapeOf(d.face?.shape)];
@@ -155,15 +145,8 @@ function sticker(d: FaceDraw): { base: Part; eyes: Part; flap: Part; dots: Part[
   const foil = `<linearGradient id="h" x1="0" y1="0" x2="1" y2="1">${holo.map((col, i) => `<stop offset="${f2(i / 5)}" stop-color="${col}"/>`).join("")}</linearGradient>`;
   const edge = `<path d="${shape}" fill="none" stroke="#dcdbe4" stroke-width="${tiny ? 3.2 : 3.5}" stroke-linejoin="round"/><path d="${shape}" fill="url(#h)" stroke="#fff" stroke-width="${tiny ? 2.4 : 2.8}" stroke-linejoin="round" paint-order="stroke"/>`;
   const outline = `<path d="${shape}" fill="none" stroke="${INK}" stroke-width="${tiny ? 0.85 : 0.55}" stroke-linejoin="round"/>`;
-  const badge =
-    st !== "needs"
-      ? undefined
-      : {
-          defs: `<linearGradient id="u" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7ec6ff"/><stop offset="1" stop-color="#2f7dff"/></linearGradient>`,
-          body: `<circle cx="26.6" cy="5.6" r="${tiny ? 3.4 : 3.1}" fill="url(#u)" stroke="#fff" stroke-width="${tiny ? 1.3 : 1.1}"/>${tiny ? "" : star(26.6, 5.6, 1.7, "")}`,
-        };
   const none = { defs: "", body: "" };
-  if (tiny) return { base: { defs: shadow + foil, body: `<g filter="url(#s)">${edge}${outline}</g>` }, eyes: { defs: "", body: `<g fill="${INK}">${eyes}</g>` }, flap: none, dots: [], badge };
+  if (tiny) return { base: { defs: shadow + foil, body: `<g filter="url(#s)">${edge}${outline}</g>` }, eyes: { defs: "", body: `<g fill="${INK}">${eyes}</g>` }, flap: none, dots: [] };
 
   // What each part of the full sticker needs: the body's outline (n: the sheet cut at the fold), and the fold's own side (f).
   const cut = (id: string) => `<mask id="${id}" maskUnits="userSpaceOnUse" x="-6" y="-6" width="44" height="44"><rect x="-6" y="-6" width="44" height="44" fill="#fff"/><path d="M${f2(c - 38)} 38L38 ${f2(c - 38)}V38Z" fill="#000"/></mask>`;
@@ -196,7 +179,6 @@ function sticker(d: FaceDraw): { base: Part; eyes: Part; flap: Part; dots: Part[
       body: `<g mask="url(#kf)"><g clip-path="url(#cf)"><g clip-path="url(#f1)"><g transform="translate(-.5 -.5)" opacity=".3" filter="url(#bf)"><g transform="${turn}"><path d="${shape}" fill="#2a2140"/></g></g></g></g></g>${corner("1")}`,
     },
     dots: st === "working" ? [-1, 0, 1].map((n) => ({ defs: "", body: `<circle cx="${f2(c / 2 - 0.9 + n * 1.15)}" cy="${f2(c / 2 - 0.9 - n * 1.15)}" r=".55" fill="${INK}"/>` })) : [],
-    badge,
   };
 }
 
@@ -205,7 +187,7 @@ const resting = (p: Part, i: number, d: FaceDraw): Part => (d.style === "sticker
 
 /**
   A face as pictures, bottom first. One when nothing in it moves; `moves` splits off what does: full eyes that blink while it is
-  awake, the three dots while it works, the sparkle while it needs you.
+  awake, and the three dots while it works. One that needs you says so with its eyes alone and wears no mark (the owner, 2026-12-27).
 */
 export function faceLayers(d: FaceDraw, moves: boolean): FaceLayer[] {
   const p = { flap: { defs: "", body: "" }, ...(d.style === "sticker" ? sticker(d) : matrix(d)) };
@@ -214,12 +196,20 @@ export function faceLayers(d: FaceDraw, moves: boolean): FaceLayer[] {
     return [{ k: "base", svg: picture(p.base) }, { k: "eyes", svg: picture(p.eyes) }, ...over];
   }
   if (moves && p.dots.length) return [{ k: "base", svg: picture(p.base, p.eyes, p.flap) }, ...p.dots.map((dot, i): FaceLayer => ({ k: (["c1", "c2", "c3"] as const)[i], svg: picture(dot) }))];
-  if (moves && p.badge) return [{ k: "base", svg: picture(p.base, p.eyes, p.flap) }, { k: "badge", svg: picture(p.badge) }];
-  return [{ k: "base", svg: picture(p.base, p.eyes, p.flap, ...p.dots.map((dot, i) => resting(dot, i, d)), ...(p.badge ? [p.badge] : [])) }];
+  return [{ k: "base", svg: picture(p.base, p.eyes, p.flap, ...p.dots.map((dot, i) => resting(dot, i, d))) }];
 }
 
 /** The body alone with room round it, for the thin ring of paper round a group's faces (used as a mask, so its colour is the page's). */
 export const ringSvg = (shape: string | undefined) => picture({ defs: "", body: `<path d="${SHAPE_PATH[shapeOf(shape)]}" stroke="#000" stroke-width="3.4" stroke-linejoin="round"/>` });
+
+/**
+  A thin line round the body, following its outline with a gap between them, for the face picked in New bot (as a mask too, so the line is
+  in the page's grey and the gap shows what the face stands on). Clear of the sticker's white edge as well.
+*/
+export const lineSvg = (shape: string | undefined) => {
+  const at = `d="${SHAPE_PATH[shapeOf(shape)]}" stroke-linejoin="round"`;
+  return picture({ defs: `<mask id="o" maskUnits="userSpaceOnUse" x="${-PAD}" y="${-PAD}" width="${32 + 2 * PAD}" height="${32 + 2 * PAD}"><rect x="${-PAD}" y="${-PAD}" width="${32 + 2 * PAD}" height="${32 + 2 * PAD}" fill="#fff"/><path ${at} fill="#000" stroke="#000" stroke-width="5.8"/></mask>`, body: `<path ${at} stroke="#000" stroke-width="7.8" mask="url(#o)"/>` });
+};
 
 /** SVG text as an address an <img> or a mask can take. */
 export const dataUri = (svg: string) => "data:image/svg+xml," + svg.replace(/"/g, "'").replace(/[%#<>]/g, (c) => "%" + c.charCodeAt(0).toString(16));
@@ -236,10 +226,15 @@ export function facePictures(d: FaceDraw, moves: boolean): readonly FacePicture[
   if (!made) drawn.set(key, (made = faceLayers(d, moves).map((l) => ({ k: l.k, src: dataUri(l.svg) }))));
   return made;
 }
-const rings = new Map<string, string>();
-export function ringPicture(shape: string | undefined): string {
-  const s = shapeOf(shape);
-  let made = rings.get(s);
-  if (!made) rings.set(s, (made = `url("${dataUri(ringSvg(s))}")`));
-  return made;
-}
+/** A mask of each body, drawn once and kept. */
+const masks = (draw: (shape: string | undefined) => string) => {
+  const kept = new Map<string, string>();
+  return (shape: string | undefined): string => {
+    const s = shapeOf(shape);
+    let made = kept.get(s);
+    if (!made) kept.set(s, (made = `url("${dataUri(draw(s))}")`));
+    return made;
+  };
+};
+export const ringPicture = masks(ringSvg);
+export const linePicture = masks(lineSvg);

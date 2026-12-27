@@ -29,7 +29,7 @@ test("An ACP agent that is up but never answers its start makes the turn fail, n
     const agent = fakeAgent({ silent: true });
     const s = agent.open();
     const at = Date.now();
-    await assert.rejects(s.turn("hello", recorder().sink, live()), (e: Error) => /^\S*agent didn't answer initialize in a second, so Liner Code stopped it/.test(e.message));
+    await assert.rejects(s.turn("hello", recorder().sink, live()), (e: Error) => /^Fake didn't answer initialize in a second, so Liner Code stopped it/.test(e.message));
     assert.ok(Date.now() - at < 5000, "it waited far past its limit");
     await s.close();
   } finally {

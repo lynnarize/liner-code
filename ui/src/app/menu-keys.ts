@@ -39,11 +39,12 @@ export function typedRow(names: string[], from: number, typed: string): number {
 export const FIRST_FOCUS = "input:not([type='checkbox']):not([type='radio']):not([type='range']):not(:disabled), textarea:not(:disabled), [data-autofocus]";
 
 /**
-  What hasOpenModal (App.tsx) looks for: a dialog, a popup layer, a sheet, or a part that says it is a dialog. Settings'
+  What hasOpenModal (App.tsx) looks for: a dialog, a popup layer, a sheet, a part that says it is a dialog, or a bot's settings, which
+  cover its chat (bots/BotSettings.tsx). Settings'
   pop-up (.lc-st-sheet) is a dialog too, but the app's keys go on working over it, as they did when it was a page: ⌘,
   closes it and ⌘N or ⌘K go somewhere and close it. A dialog opened inside it still holds the keys.
 */
-export const MODAL = "dialog[open], .l-pop.lc-layer, .lc-ao-sheet, [role='dialog']:not(.lc-st-sheet)";
+export const MODAL = "dialog[open], .l-pop.lc-layer, .lc-ao-sheet, .lc-bsp, [role='dialog']:not(.lc-st-sheet)";
 /**
   Whether any of the elements found for MODAL holds the app's keys: one that shows, and is not one of the ask cards left
   over a page (the Browser's, the Device's, a design's comment), which stay up while you work round them. `hidden` on
@@ -52,8 +53,8 @@ export const MODAL = "dialog[open], .l-pop.lc-layer, .lc-ao-sheet, [role='dialog
 */
 export const anyModal = (found: Iterable<{ closest: (selector: string) => unknown; checkVisibility?: () => boolean }>) => [...found].some((el) => !el.closest(".lc-br-ask") && !el.closest("[inert]") && el.checkVisibility?.() !== false);
 /**
-  Those found for MODAL that hold the app's own shortcuts: all but a bot's settings (bots/BotSettings.tsx), which fill the window as a
-  page does. They are in MODAL for what is under them, a chat whose keys wait. A pop-up or a dialog opened from them holds the keys still.
+  Those found for MODAL that hold the app's own shortcuts: all but a bot's settings (bots/BotSettings.tsx), which are a page beside the
+  lists. They are in MODAL for what is under them, a chat whose keys wait. A pop-up or a dialog opened from them holds the keys still.
 */
 export const butPages = <T extends { matches: (selector: string) => boolean }>(found: Iterable<T>): T[] => [...found].filter((el) => !el.matches(".lc-bsp"));
 /** The Settings sheet while it is up (Settings.tsx): one on its way out says data-closing. */

@@ -87,17 +87,17 @@ export const TOOLS: ToolDef[] = [
   {
     name: "browser_open",
     description:
-      "Opens a page of the app you are building in Liner Code's Browser, beside the session, where the person can watch. Either a dev server on this Mac (localhost:5173/settings, or just a port) or an HTML file in the session's folder (index.html, games/snake.html), which needs no server: don't start one for plain HTML. Returns what the page shows, as text, with its controls numbered, and its console errors. After you build or change a web page, open it and check it works before you say it's done.",
+      "Opens a page of the app you are building in Liner Code's Browser, beside the session, where the person can watch: a dev server on this Mac (localhost:5173/settings, or just a port) or an HTML file in the session's folder (games/snake.html), which needs no server: don't start one for plain HTML. Never a page of the web. Returns what the page shows, as text, with its controls numbered, and its console errors. After you build or change a web page, open it and check it works before you say it's done.",
     inputSchema: { type: "object", properties: { url: { type: "string", description: "localhost:<port>/<path>, a port, or an HTML file's path in the session's folder" } }, required: ["url"] },
   },
   { name: "browser_read", description: "What the Browser shows now: its address, title, visible text, its controls numbered for browser_click and browser_type, and recent console errors.", inputSchema: none },
   {
     name: "browser_click",
-    description: "Clicks in the Browser: a control's number from browser_read, the text on a button or link, or a CSS selector. Or a point, with x and y: on a canvas (a game, say), give the canvas as target and the point in its own pixels, as its code draws; without a target, the point is in the page. times clicks again and again, like tapping to play. Returns the page after.",
+    description: "Clicks in the Browser: on target, or at a point, x and y. On a canvas (a game, say), give the canvas as target and the point in its own pixels, as its code draws; without a target, the point is in what shows now, as in browser_screenshot. times clicks again and again, like tapping to play. Returns the page after.",
     inputSchema: {
       type: "object",
       properties: {
-        target: { type: "string", description: "A number from browser_read, visible text, or a CSS selector" },
+        target: { type: "string", description: "A control's number from browser_read, the text on it, or a CSS selector" },
         x: { type: "number", description: "A point to click: across, in the target's pixels (a canvas's own), or the page's" },
         y: { type: "number", description: "A point to click: down" },
         times: { type: "number", description: "How many clicks, up to 20" },
@@ -229,7 +229,7 @@ export const TOOLS: ToolDef[] = [
   ...BOT_TOOLS,
   // And its routines, its waits, and how a turn it woke for by itself ends.
   ...WAKE_TOOLS,
-  // The main bot's own: its name, the bots it suggests, the projects it may work in.
+  // The main bot's own: its name, the bots it makes, the projects it may work in.
   ...MAIN_TOOLS,
   // And its skills and the files the person gave it.
   ...KIT_TOOLS,

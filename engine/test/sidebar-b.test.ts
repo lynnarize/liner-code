@@ -34,10 +34,10 @@ test("Bots and Sessions are lists of their own, each with one scroller under its
 
 // The Bots heading, its fold and its + went with the rail (2026-12-22): Bots is a list of its own under the New bot card, and Inbox's dot says when one asks (rail.test.ts).
 
-test("A bot's row is 54 high with a face of 36, its name and its line in amber while it asks, and the plate when open, and ⌘1 to ⌘9 know it by its data-bot", () => {
-  // Step 2b's drawing: 54 and 36 (they were 46 and 34), and the line's own amber says that it asks, with the word, in place of a tag.
+test("A bot's row is 54 high with a face of 36, its name and its line, in no amber while it asks, and the plate when open, and ⌘1 to ⌘9 know it by its data-bot", () => {
+  // Step 2b's drawing: 54 and 36 (they were 46 and 34), and the line says in a word that it asks, in place of a tag, with a colour for trouble alone (the owner, 2026-12-27).
   assert.match(list, /<BotFace face=\{v\.face\} who=\{v\.id\} state=\{v\.state\} size=\{36\} \/>/);
-  assert.match(list, /data-tone=\{v\.asks \? "warn" : v\.tone\}/);
+  assert.match(list, /data-tone=\{v\.tone\}/);
   assert.match(list, /aria-current=\{v\.open \? "page" : undefined\}/);
   assert.match(list, /ctl\.current\.open\(v\.id\)/);
   // ⌘1 to ⌘9 open the bots while their list is the open one (the rail, 2026-12-22); data-row stays a session's own, which "next that needs you" reads apart.

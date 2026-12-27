@@ -253,7 +253,10 @@ export class Logins {
     const ticket = this.holds!.hold(seen.port, { ...(seen.part !== "password" ? { user: l.user } : {}), ...(seen.part !== "user" ? { password: l.password } : {}) }, () => ((taken = true), this.noteUse(l, now)));
     let did: { user: boolean; password: boolean };
     try {
-      did = await page.fill({ doc: seen.doc, path: seen.path, port: seen.port, ticket });
+      const typed = (await page.fill({ doc: seen.doc, path: seen.path, port: seen.port, ticket })) as typeof did | null | undefined;
+      // The page went, for another or loaded again, before it said what it typed (ui/src/app/browser-page.ts): that is no word that it did.
+      if (!typed) throw new Error("The page loaded again before it said that it was typed.");
+      did = typed;
     } catch (e) {
       if (taken) return { text: `The login of ${l.user} went to the page on ${site}, but the page didn't say it was typed, so it may have been filled. Look with browser_read before you do anything else, and don't ask for it again: ask the person to look at the Browser if the form is still there. You aren't told the password.` };
       return bad(`The login wasn't filled: ${this.vault.hide(e instanceof Error ? e.message : String(e))}`);

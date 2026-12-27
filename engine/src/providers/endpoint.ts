@@ -53,6 +53,11 @@ export const keyHeaders = (url: string, protocol: EndpointProtocol, key: string 
   Sessions with the same settings share one server (opencode-server.ts poolKeyFor): those on one model of one list. One on another
   model, or opened before the list changed, has a server of its own beside it, on the same database, and each ends a minute after
   its last session does.
+
+  A session on an endpoint stays on it (the owner's rule, 2026-12-27): its provider is the only one OpenCode has there, so OpenCode's
+  tools that make pictures and videos, which run on its own service or another provider's, aren't offered, and no title, summary or
+  subagent goes to one. What makes room in the conversation runs on the session's model, whichever the person's settings name for it:
+  without one it could not run at all. What their settings can still put back is closed as the server starts (opencode-server.ts, stayOn).
 */
 export function endpointOptions(e: Endpoint, model: string, key: string | undefined, env: NodeJS.ProcessEnv): { env: NodeJS.ProcessEnv; model: string } {
   const named = [...new Set([...e.models, model])].filter(Boolean);
@@ -68,6 +73,8 @@ export function endpointOptions(e: Endpoint, model: string, key: string | undefi
   const config = {
     provider: { [id]: { npm: PACKAGE[e.protocol], name: e.label, options, models: Object.fromEntries(named.map((m) => [m, modelEntry(e, m)])) } },
     model: `${id}/${model}`,
+    enabled_providers: [id],
+    agent: Object.fromEntries(["compaction", "summary"].map((name) => [name, { model: `${id}/${model}` }])),
     ...(named.some((m) => endpointLimit(e, m).context < SMALL_WINDOW) ? { compaction: { buffer: "15%" } } : {}),
   };
   const { [KEY_VAR]: _had, ...rest } = env;
@@ -152,18 +159,31 @@ export function detectOnce(p: Provider, env: NodeJS.ProcessEnv): Promise<Provide
 /** What an endpoint's refused key reads as: whose key, and where it is put right. Never the service's own words, which may quote part of the key, nor OpenCode's. */
 const refusedWords = (e: Endpoint, keyed: boolean) => (keyed ? `${e.label} refused its key. Check it in Settings, Agent tools.` : `Liner Code has no key for ${e.label} here. Add it again in Settings, Agent tools.`);
 /**
+  OpenCode's word that it hasn't a model, said so that it can be put right; undefined for any other error. The endpoint's own: the
+  settings handed to it always name that, so it is the person's OpenCode settings that leave the provider out, with a list of the
+  providers it may use, which no setting handed over adds to (2.6.7, "Model unavailable: liner_api_x/m-1" at every turn). Another
+  provider's: one of their commands is set to run on it, and a session on an endpoint has that endpoint alone.
+*/
+function leftOut(e: Endpoint, message: string): string | undefined {
+  const model = /^Model unavailable: ([^\s/]+\/\S*[^\s.])/.exec(message)?.[1];
+  if (!model) return undefined;
+  if (!model.startsWith(`${nameOf(e)}/`)) return `This session stays on ${e.label}, so ${model} isn't used here and nothing was sent to it.`;
+  return `OpenCode can't use ${e.label} here. If your own OpenCode settings list the providers it may use (enabled_providers), add ${nameOf(e)} to them.`;
+}
+/**
   A session whose turns say a refused key as that (refusedWords). OpenCode passes on the service's own words ("The API key you
   provided is invalid."), which name neither the service nor the place its key is kept. An empty balance answered with the same
-  status is no refused key, and goes on as it came. `saying`: a turn's sink that says it so.
+  status is no refused key, and goes on as it came, and a model its settings leave out says so (leftOut). `saying`: a turn's sink
+  that says it so.
 */
-const saying = (sink: TurnSink, words: () => string): TurnSink => ({ ...sink, error: (message, o) => (keyRefused(message, o?.status) ? sink.error(words(), { status: o?.status }) : sink.error(message, o)) });
-function keySaid(s: ProviderSession, words: () => string) {
+const saying = (sink: TurnSink, words: () => string, e: Endpoint): TurnSink => ({ ...sink, error: (message, o) => (keyRefused(message, o?.status) ? sink.error(words(), { status: o?.status }) : sink.error(leftOut(e, message) ?? message, o)) });
+function keySaid(s: ProviderSession, words: () => string, e: Endpoint) {
   const turn = s.turn.bind(s);
   s.turn = async (text, sink, ...rest) => {
     try {
-      await turn(text, saying(sink, words), ...rest);
-    } catch (e) {
-      throw e instanceof Error && e.constructor === Error && keyRefused(e.message) ? new Error(words()) : e;
+      await turn(text, saying(sink, words, e), ...rest);
+    } catch (err) {
+      throw err instanceof Error && err.constructor === Error && keyRefused(err.message) ? new Error(words()) : err;
     }
   };
 }
@@ -225,9 +245,9 @@ export function endpointProvider(base: Provider, e: Endpoint, key: () => string 
       const x = endpointOptions(relay ? { ...e, url: relay.url } : e, model, had, o.env);
       const words = () => refusedWords(e, Boolean(had));
       // A turn it begins by itself says it the same.
-      const wake = o.wake && !relay ? (w: WakeTurn) => o.wake!({ ...w, run: (sink, signal) => w.run(saying(sink, words), signal) }) : o.wake;
+      const wake = o.wake && !relay ? (w: WakeTurn) => o.wake!({ ...w, run: (sink, signal) => w.run(saying(sink, words, e), signal) }) : o.wake;
       const s = base.open({ ...o, provider: id, env: x.env, model: x.model, subagents: undefined, ...(wake ? { wake } : {}) });
-      if (!relay) keySaid(s, words);
+      if (!relay) keySaid(s, words, e);
       // OpenCode's server was started with the key and the address there were then: with another of either, the session opens again on
       // a new one before its next turn, resuming. So a key pasted after a refusal reaches the very chat that was refused.
       const stale = s.outdated?.bind(s);

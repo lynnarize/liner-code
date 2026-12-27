@@ -177,22 +177,15 @@
   --lc-bl-on: var(--lc-plate);
 }
 
-/* Asks you, in amber; wrote to you and you haven't looked, in the accent. */
-.lc-bl-dot,
+/* It wrote to you and you haven't looked, in the accent: the only mark a bot wears here beside the main one's star. */
 .lc-bl-new {
   flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
-}
-.lc-bl-dot {
-  background: var(--lc-amber);
-}
-.lc-bl-new {
   background: var(--l-accent);
 }
-.lc-sb-bot-f > .lc-bl-dot,
-.lc-bl-pf > :is(.lc-bl-dot, .lc-bl-new) {
+.lc-bl-pf > .lc-bl-new {
   position: absolute;
   top: 2px;
   right: -1px;

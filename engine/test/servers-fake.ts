@@ -512,8 +512,8 @@ export async function runStandIn(dir: string) {
         else if (method === "state.get") result = { seq: 1, version, threads: [{ id: "th_bot", bot: "b1", updatedAt: 1 }, { id: "th_work", updatedAt: 2, ...(existsSync(join(home, "waiting")) ? { status: "waiting" } : {}) }] };
         else if (method === "thread.load") result = { items: [{ kind: "text", id: "i1", text: "Said before it slept." }], seq: 1 };
         else if (method === "question.answer") result = (rmSync(join(home, "waiting"), { force: true }), { answered: params?.answers ?? null });
-        // One made there, as the engine there makes it: on its list from now on.
-        else if (method === "bots.create") {
+        // One made there, as the engine there makes it: on its list from now on. A pick on a bot's card makes one too.
+        else if (method === "bots.create" || method === "bots.pickModel") {
           const s = owner.read();
           s.bots.b_new = { id: "b_new", name: "Quill" };
           owner.write(s);

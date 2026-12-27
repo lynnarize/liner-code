@@ -152,7 +152,7 @@ export const FACE_STYLES: readonly FaceStyle[] = ["matrix", "sticker"];
 
 /**
   How a bot stands, as its face shows it: awake (it blinks), working (three dots run), asleep (flat dim eyes: paused), needs
-  (uneven eyes looking up and a blue sparkle: it asks you), glad (two arcs: its work came back done).
+  (uneven eyes looking up: it asks you), glad (two arcs: its work came back done).
 */
 export type FaceState = "awake" | "working" | "asleep" | "needs" | "glad";
 

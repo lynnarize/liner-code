@@ -893,14 +893,15 @@ test("A bot made there a moment before its computer paused still stops a delete"
   (r.servers as unknown as { saved: { servers: { bots: unknown[] }[] } }).saved.servers[0].bots = [];
   const bots = r.servers.bots.bind(r.servers);
   (r.servers as { bots: unknown }).bots = async () => Promise.reject(new Error("gone"));
-  await d.rpc("bots.create", { name: "Quill" });
+  await d.rpc("bots.pickModel", { threadId: "th_bot", item: "it_1", pick: { agent: "@claude:claude-opus-5-5" } });
   await wait(200);
   r.api.idle(only(r));
   await r.boxes.asked({ fresh: true });
   await assert.rejects(r.boxes.delete({ id, name: "cloud" }), /may have been made on cloud/);
   await assert.rejects(r.boxes.forget({ id }), /may have been made on cloud/);
   (r.servers as { bots: unknown }).bots = bots;
-  await r.boxes.wake({ id });
+  // The pick on a bot's card is a press of the person's, so it wakes the computer as a message does.
+  assert.equal((await d.rpc("bots.pickModel", { threadId: "th_bot", item: "it_1", pick: { agent: "@claude:claude-opus-5-5" } })).ok, true);
   await until(() => r.servers.connected(serverId!), 10_000, "the line");
   await assert.rejects(r.boxes.delete({ id, name: "cloud" }), /A bot lives on cloud/);
 });

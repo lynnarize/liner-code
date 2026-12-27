@@ -1,8 +1,8 @@
 /* Bots: their faces, their chat, their page, New bot and the work they start. Tokens and the one card look come from app.css. */
 
 /*
-  The face: pictures one over the next (Face.tsx), each with 6 of room round its 32 box for the shadow, the glow and the sparkle,
-  so each stands that far out past the face's own box. Only a picture's opacity or transform ever moves, never what is in it.
+  The face: pictures one over the next (Face.tsx), each with 6 of room round its 32 box for the shadow and the glow, so
+  each stands that far out past the face's own box. Only a picture's opacity or transform ever moves, never what is in it.
 */
 .lc-face {
   position: relative;
@@ -87,9 +87,8 @@ html[data-face-box] .lc-sb-bot-f > .lc-gf {
   mask-repeat: no-repeat;
   mask-size: 100% 100%;
 }
-/* Working: three dots run, for as long as the turn does. Needs you: the sparkle breathes three times as it comes and then stands, since
-   a bot can wait for hours and one that went on had the window drawn 60 times a second all that while. (Awake, it blinks:
-   face-look.ts.) These pictures are only there while faces move (face-draw.ts faceLayers), so with Faces move off, or under reduced
+/* Working: three dots run, for as long as the turn does. (Awake, it blinks: face-look.ts.) A face that waits for you stands still, as a
+   bot can wait for hours and anything that went on would have the window drawn 60 times a second all that while. These pictures are only there while faces move (face-draw.ts faceLayers), so with Faces move off, or under reduced
    motion, there is nothing to animate. */
 @media (prefers-reduced-motion: no-preference) {
   .lc-face > img:is([data-k="c1"], [data-k="c2"], [data-k="c3"]) {
@@ -101,9 +100,6 @@ html[data-face-box] .lc-sb-bot-f > .lc-gf {
   .lc-face > img[data-k="c3"] {
     animation-delay: 0.4s;
   }
-  .lc-face > img[data-k="badge"] {
-    animation: lc-face-ping 1.8s ease-in-out 3;
-  }
 }
 @keyframes lc-face-dot {
   0%,
@@ -112,15 +108,6 @@ html[data-face-box] .lc-sb-bot-f > .lc-gf {
   }
   40% {
     opacity: 1;
-  }
-}
-@keyframes lc-face-ping {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.5;
   }
 }
 

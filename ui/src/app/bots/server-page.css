@@ -61,18 +61,6 @@ html[data-shell="electron"] .lc-srvp-bar[data-hole] {
 .lc-app[data-srv-dim] > .lc-paper {
   z-index: 6;
 }
-/* A bot's settings are up in the frame, and fill the window: the frame does, over the lists. */
-.lc-srvp[data-whole] {
-  position: fixed;
-  inset: 0;
-  height: auto;
-}
-.lc-srvp[data-whole] > .lc-srvp-f {
-  border-radius: 0;
-}
-.lc-app[data-srv-whole] > .lc-paper {
-  z-index: 39;
-}
 /* The server's name in the pill, beside the bot's: a quiet word after it, never pressed. */
 .lc-bc-at {
   display: inline-flex;

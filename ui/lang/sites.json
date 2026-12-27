@@ -139,6 +139,9 @@
    "d0e7ad6 row.part 1",
    "dc56872 it.text 1\tItem.text<\"groupnote\">"
   ],
+  "ui/src/app/bots/MakeCard.tsx": [
+   "32da2f3 level.label 1"
+  ],
   "ui/src/app/bots/MoveCard.tsx": [
    "aa02dfe m.error 1"
   ],
@@ -582,7 +585,7 @@
   "ui/src/app/bots/words.ts": [
    "0581d06 chat.asking?.text 1\tThread.asking.text",
    "40dea3e chat.asking?.text 1\tThread.asking.text",
-   "884cbfb asks.thread.asking?.text 1\tThread.asking.text"
+   "a11c533 asks.thread.asking?.text 1\tThread.asking.text"
   ],
   "ui/src/app/card-live-logic.ts": [
    "64033a7 o.label 1\tQuestion.options.label"
@@ -766,14 +769,14 @@
    "b7cd7d9 edits 1"
   ],
   "ui/src/app/Browser.tsx": [
-   "69718a9 shown 2",
-   "7af96dd shown 1",
-   "88d509f read 1",
-   "a97b7fe read 1",
+   "1b500c4 read 1",
+   "3e92080 read 1",
+   "86da1e5 form 1",
+   "93d34fd fill 1",
+   "a88cd26 shown 1",
    "aba9edd null 1",
-   "b0c787c fill 1",
    "b54fe00 null 1",
-   "e88c41b form 1"
+   "d98e010 shown 1"
   ],
   "ui/src/app/Composer.tsx": [
    "1b00bed demo 2",
@@ -946,7 +949,6 @@
    "9754210 e{0} 1",
    "9c45002 k 1",
    "b6f56cd kf 1",
-   "ce5c971 b 1",
    "fdea883 ke 1"
   ],
   "ui/src/app/bots/faces.ts": [
@@ -1755,9 +1757,8 @@
  },
  "left": {
   "ui/src/app/Browser.tsx": [
-   "6ba799a 5eb0512 1",
-   "8af1d7a 20fcc53 1",
-   "91b6fbc 5167c58 1"
+   "231a9b7 5cb2855 1",
+   "8af1d7a 20fcc53 1"
   ],
   "ui/src/app/Design.tsx": [
    "aeeac78 8268a10 1",

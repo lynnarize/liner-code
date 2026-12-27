@@ -104,25 +104,26 @@ test("The number behind the rail's amber dot is the number of rows under Needs y
   assert.equal(countNeedsYou(state(), NOW), 0);
 });
 
-test("What a bot asks on a card in its chat is one row under Needs you as well: which model its work should use, a skill it offers, the teammates it suggests", () => {
+test("What a bot asks on a card in its chat is one row under Needs you as well: which model its work should use, a skill it offers, what the bots it makes should think with, the teammates it once suggested", () => {
   const ask = task("k", { botId: "cove", state: "line", title: "Fix the login", ask: { why: "stronger" } } as unknown as Partial<BotTask>);
   const s = state({
-    bots: [bot("cove"), bot("pilot", { skillAsk: "Release checklist" }), bot("quill", { teamAsk: true }), bot("keel"), bot("away", { teamAsk: true, lives: { on: "s", name: "harbor", state: "gone" } as unknown as Bot["lives"] })],
-    chats: ["cove", "pilot", "quill", "keel", "away"].map((id) => chat(id)),
+    bots: [bot("cove"), bot("pilot", { skillAsk: "Release checklist" }), bot("quill", { teamAsk: true }), bot("gull", { makeAsk: "Threads X Scout" }), bot("keel"), bot("away", { teamAsk: true, lives: { on: "s", name: "harbor", state: "gone" } as unknown as Bot["lives"] })],
+    chats: ["cove", "pilot", "quill", "gull", "keel", "away"].map((id) => chat(id)),
     botTasks: [ask],
   });
   const rows = inTab(inboxRows(s, {}, NOW), "needs");
-  assert.deepEqual(keys(rows).sort(), ["bot:cove", "bot:pilot", "bot:quill"], "a bot that waits for a press on a card was missing");
+  assert.deepEqual(keys(rows).sort(), ["bot:cove", "bot:gull", "bot:pilot", "bot:quill"], "a bot that waits for a press on a card was missing");
   assert.equal(countNeedsYou(s, NOW), rows.length);
   assert.deepEqual(askingChats(s.chats, s.bots, [], s.botTasks, s.botPlans, stops(s)).map((c) => c.id).sort(), rows.map((r) => r.threadId).sort(), "the Dock's number is another one");
   const says = (id: string) => cardTitle(s.bots.find((b) => b.id === id)!, s.chats.find((c) => c.id === `th_${id}`), s.botTasks, s.botPlans, stops(s));
   assert.equal(says("cove"), "Cove asks: A stronger model?");
   assert.equal(says("pilot"), "Pilot asks: Make “Release checklist” a skill?");
   assert.equal(says("quill"), "Quill asks: Make the bots I suggest?");
+  assert.equal(says("gull"), "Gull asks: Which model for Threads X Scout?");
   assert.equal(says("keel"), undefined);
   // Two things at once are still one row, and a question in its chat is said before a card.
   const both = { ...s, chats: s.chats.map((c) => (c.id === "th_cove" ? ({ ...c, status: "waiting" } as Thread) : c)) };
-  assert.equal(countNeedsYou(both, NOW), 3);
+  assert.equal(countNeedsYou(both, NOW), 4);
   assert.equal(cardTitle(both.bots[0], both.chats[0], both.botTasks, both.botPlans, stops(both)), undefined);
 });
 

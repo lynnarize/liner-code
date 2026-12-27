@@ -1,11 +1,11 @@
 /*
   A bot's profile, beside its chat: its face and name, what it is to you, then Work and Library, and before them Customers while it
-  answers on Telegram (telegram/CustomersTab.tsx). Work: your main bot's
+  answers on Telegram (telegram/CustomersTab.tsx). Work: About, its whole job as it is told it, then your main bot's
   teammates, the sessions it runs or ran and every bot's part of a plan it leads (each opening its session), what you could set up next, its routines and waits
   (BotRoutines.tsx), what its sessions run on (SessionModels.tsx), what it thinks with (ThinksWith.tsx) and where it lives.
-  Library: what its sessions made that you can open. The gear opens the bot's settings over the window (BotSettings.tsx).
+  Library: what its sessions made that you can open. The gear opens the bot's settings over the chat (BotSettings.tsx).
 */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Bot, Thread } from "@contracts";
 import { NewRoutine } from "./NewRoutine";
 import { rpc, useEngine } from "../engine";
@@ -16,7 +16,7 @@ import { wordRead, wordWrite } from "../kept.ts";
 import { KIND_WORD } from "../library-ui";
 import { Unfold } from "../ui";
 import { BotFace } from "./Face";
-import { FoldsAway } from "./leaving";
+import { FoldsAway, useGrow } from "./leaving";
 import { botState, jobLine, liveBots } from "./words";
 import { profileParts, SESSIONS_SHOWN, whoLine, type ProfilePart } from "./page-words";
 import { RoutinesCard } from "./BotRoutines";
@@ -35,7 +35,7 @@ const open = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-sessi
 type Tab = "customers" | "work" | "library";
 const TAB_NAME: Record<Tab, string> = { customers: "Customers", work: "Work", library: "Library" };
 
-export function BotPage({ bot, chat, onClose, sheet, onSettings, customer, onCustomer, onShow }: { bot: Bot; chat: Thread; onClose: () => void; /** Drawn over the chat (a narrow window): it takes the focus as it opens, and Esc closes it. */ sheet?: boolean; /** Opens the bot's settings over the window. */ onSettings: () => void; /** The customer whose chat shows on the Customers tab, asked for there or by a card of the chat. */ customer: string | null; onCustomer: (id: string | null) => void; /** Leads to the card a customer waits on, in the chat. */ onShow: (customer: string) => void }) {
+export function BotPage({ bot, chat, onClose, sheet, onSettings, customer, onCustomer, onShow }: { bot: Bot; chat: Thread; onClose: () => void; /** Drawn over the chat (a narrow window): it takes the focus as it opens, and Esc closes it. */ sheet?: boolean; /** Opens the bot's settings over the chat. */ onSettings: () => void; /** The customer whose chat shows on the Customers tab, asked for there or by a card of the chat. */ customer: string | null; onCustomer: (id: string | null) => void; /** Leads to the card a customer waits on, in the chat. */ onShow: (customer: string) => void }) {
   const shut = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (sheet) shut.current?.focus();
@@ -66,14 +66,14 @@ export function BotPage({ bot, chat, onClose, sheet, onSettings, customer, onCus
       <button ref={shut} type="button" className="lc-ib l-focus lc-pf-x" aria-label="Close" title="Close" onClick={(e) => e.detail < 2 && onClose()}>
         <I.close size={16} />
       </button>
-      <button type="button" className="lc-ib l-focus lc-pf-gear" aria-label={`${bot.name}'s settings`} title="Settings" aria-haspopup="dialog" onClick={onSettings}>
+      <button type="button" className="lc-ib l-focus lc-pf-gear" aria-label={`${bot.name}'s settings`} title="Settings" onClick={onSettings}>
         <I.settings size={16} />
       </button>
       <div className="lc-pf-scroll">
         <div className="lc-pf-who">
           <BotFace face={bot.face} who={bot.id} state={botState(bot, chat, tasks, threads, allPaused, plans, stops)} size={60} />
           <h2>{bot.name}</h2>
-          <p>{whoLine(bot, jobLine(bot.job) || "Getting to know its job", providers)}</p>
+          <p>{whoLine(bot, providers)}</p>
         </div>
         <div className="lc-pf-tabs" role="tablist" aria-label={`${bot.name}'s profile`}>
           {tabs.map((t, i) => (
@@ -110,6 +110,54 @@ function Part({ name, end, folds, children }: { name: string; end?: ReactNode; /
   );
 }
 
+/** Eight lines of a job, as the card shows it at first (bot-page.css .lc-pf-about). */
+const ABOUT_PX = 8 * 19;
+/**
+  Its whole job as it is written, which is what the bot itself is told: eight lines of it, and the rest under Show more, which is there
+  only when there is more. Edit opens its settings where the job is written.
+*/
+function AboutPart({ bot }: { bot: Bot }) {
+  const job = bot.job.trim();
+  const [all, setAll] = useState(false);
+  const [long, setLong] = useState(false);
+  const card = useRef<HTMLDivElement>(null);
+  const words = useRef<HTMLParagraphElement>(null);
+  // Measured, as how many lines it takes goes by the profile's width and the letters.
+  useLayoutEffect(() => {
+    const el = words.current;
+    if (!el) return;
+    const look = () => setLong(el.scrollHeight > ABOUT_PX + 1);
+    look();
+    const ro = new ResizeObserver(look);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [job]);
+  useGrow(() => card.current, String(all));
+  return (
+    <Part
+      name="About"
+      end={
+        !bot.lives && (
+          <button type="button" className="lc-pf-hide l-focus" aria-label="Edit its About" onClick={() => openBotPart(bot.id, "about")}>
+            Edit
+          </button>
+        )
+      }
+    >
+      <div ref={card} className="lc-pf-card lc-pf-about">
+        <p ref={words} data-none={!job || undefined} style={all ? undefined : { maxHeight: ABOUT_PX }}>
+          {job || "Getting to know its job"}
+        </p>
+        {long && (
+          <button type="button" className="lc-pf-row lc-pf-more l-focus" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? "Show less" : "Show more"}
+          </button>
+        )}
+      </div>
+    </Part>
+  );
+}
+
 function WorkTab({ bot }: { bot: Bot }) {
   const bots = useEngine((s) => s.bots);
   const all = useEngine((s) => s.botTasks);
@@ -127,6 +175,7 @@ function WorkTab({ bot }: { bot: Bot }) {
   const suggests = Boolean(bot.main) && !hidden && !bot.lives && (!mates.length || !routines);
   return (
     <>
+      <AboutPart key={bot.id} bot={bot} />
       {!bot.lives && (bot.telegram || bot.telegramAsk) && (
         <Part name="Customers">
           <div className="lc-pf-card">

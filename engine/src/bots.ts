@@ -224,7 +224,7 @@ export class Bots {
   private deferred = new Map<string, string[]>();
   /** Bots waking by themselves: their routines, waits and runs, given turns through the same gate (deliver). */
   readonly wakes: BotWakes;
-  /** The main bot, the bots it suggests, and what a bot's sessions run on (bot-main.ts). */
+  /** The main bot, the bots a bot makes, and what a bot's sessions run on (bot-main.ts). */
   readonly main: BotMain;
   /** All bots paused, a stuck turn, who holds what, and the backup model: each in its own file. */
   readonly pause: BotPause;
@@ -363,9 +363,10 @@ export class Bots {
   /**
     bots.create: the bot, its empty home, its hidden project and its chat, made in one go. With no job, or asked to (`hello`), it
     speaks first, which is one turn of its model: at once, or as soon as it can (owed). `main`: the person's main bot, which asks for its
-    name in that turn. `quiet`: it was brought in from elsewhere, and waits for the person.
+    name in that turn. `quiet`: it was brought in from elsewhere, and waits for the person. `made`: another bot made it (bot-main.ts), as
+    the person just said which model: its sessions don't ask for one, and it speaks once that bot's card says it is made (greets).
   */
-  create(p: { name?: string; face: BotFace; agent: string; effort?: Effort; job?: string; limit?: BotLimit; main?: boolean; hello?: boolean; role?: string }, o: { quiet?: boolean } = {}): Bot {
+  create(p: { name?: string; face: BotFace; agent: string; effort?: Effort; job?: string; limit?: BotLimit; main?: boolean; hello?: boolean; role?: string }, o: { quiet?: boolean; made?: boolean } = {}): Bot {
     const agent = this.checkAgent(p.agent);
     const first = p.main ? this.main.first(agent) : undefined;
     const name = first && !p.name ? first.name! : this.checkName(p.name);
@@ -381,15 +382,18 @@ export class Bots {
     mkdirSync(home, { recursive: true });
     const project: Project = { id: uid("pr"), name, path: home, git: false, kind: "bot", createdAt: now };
     const chat: Thread = { id: uid("th"), projectId: project.id, title: name, agent, ...(p.effort ? { effort: p.effort } : {}), status: "idle", access: "read", review: false, bot: id, turns: 0, usage: emptyUsage(), createdAt: now, updatedAt: now };
-    const bot: Bot = { id, name, face, job, ...(this.checkJob(p.job) ? { jobBy: "you" as const, jobAt: now } : {}), version: 1, agent, ...(p.effort ? { effort: p.effort } : {}), limit, projectId: project.id, threadId: chat.id, ...(first ? { main: true as const, ...(p.name ? {} : { unnamed: true as const }) } : {}), ...(this.store.settings.botDefaults?.askOnce === false ? {} : { askOnce: true as const }), ...(speaks ? { owesHello: true as const } : {}), createdAt: now, updatedAt: now };
+    const bot: Bot = { id, name, face, job, ...(this.checkJob(p.job) ? { jobBy: "you" as const, jobAt: now } : {}), version: 1, agent, ...(p.effort ? { effort: p.effort } : {}), limit, projectId: project.id, threadId: chat.id, ...(first ? { main: true as const, ...(p.name ? {} : { unnamed: true as const }) } : {}), ...(this.store.settings.botDefaults?.askOnce === false || o.made ? {} : { askOnce: true as const }), ...(speaks ? { owesHello: true as const } : {}), createdAt: now, updatedAt: now };
     // The bot last: a crash before it leaves a home no bot names, which start() takes away.
     this.store.putProject(project);
     this.store.putThread(chat);
     this.store.putBot(bot);
     if (p.role !== undefined) this.kit.fromRole(bot.id, p.role);
-    // Its tool may have been signed in, or put in, since the last look at it: that look is asked for now, and its answer starts the hello.
-    if (speaks && !this.deliver(bot.id) && !this.main.ready(agent)) void this.runtime.lookAgain?.().catch(() => {});
+    if (speaks && !o.made) this.greets(bot.id);
     return this.store.bot(bot.id);
+  }
+  /** A new bot's hello, now or as soon as it can (owed). Its tool may have been signed in, or put in, since the last look at it: that look is asked for now, and its answer starts the hello. */
+  greets(id: string) {
+    if (!this.deliver(id) && !this.main.ready(this.store.bot(id).agent)) void this.runtime.lookAgain?.().catch(() => {});
   }
 
   /** A new bot's first turn: a greeting and one question, so its job is asked for in its first message. The main bot asks for its name. */
@@ -404,7 +408,7 @@ export class Bots {
       if (this.runtime.isRunning(chat.id)) return true;
     }
     const went = this.runtime.wakeBot(bot.threadId, {
-      prompt: bot.main && bot.unnamed ? mainHelloPrompt(n) : helloPrompt(bot, n),
+      prompt: bot.main && bot.unnamed ? mainHelloPrompt(n) : helloPrompt(bot, n, this.main.askedFor(bot.id)),
       from: { kind: "wake", botId: bot.id, why: "hello" },
       begins: () => {
         const { owesHello: _o, ...now } = this.store.bot(bot.id);
@@ -1188,6 +1192,8 @@ export class Bots {
     if (this.carryDeferred(b.id)) return true;
     // Its hello is what its chat begins with.
     if (b.owesHello && this.owed(b)) return true;
+    // Then that what the person just picked a model for is made: they pressed, and wait to be told.
+    if (this.main.tell(b)) return true;
     if (this.deliverIn(b, b.threadId, again)) return true;
     // Then what came of its cards about apps, which the person pressed and may wait to hear of.
     if (this.apps.give(b, again)) return true;
@@ -1321,7 +1327,7 @@ export class Bots {
   }
   /** Whether such a turn was for something that is given again whole as the engine starts, so nothing else carries it on. */
   private goesWhole(chatId: string, turn: number) {
-    return this.wentNowhere(chatId, turn) && (this.unheard(chatId, turn).length > 0 || this.apps.gave(chatId, turn) || this.wakes.goesWhole(chatId, turn) || this.helloCut(chatId, turn) || this.lookCut(chatId, turn) !== undefined);
+    return this.wentNowhere(chatId, turn) && (this.unheard(chatId, turn).length > 0 || this.apps.gave(chatId, turn) || this.wakes.goesWhole(chatId, turn) || this.helloCut(chatId, turn) || this.lookCut(chatId, turn) !== undefined || this.main.saidNothing(chatId, turn));
   }
   /** Whether such a turn was the bot's hello, by the turn it was to say it in: a chat nobody ever wrote in may as well have had another bot's message or a card's outcome in it. What the person said into such a turn is told it again with the hello (runtime.ts). */
   private helloCut(chatId: string, turn: number) {
@@ -1370,7 +1376,7 @@ export class Bots {
     if (turn === undefined || this.runtime.personSpoke(chatId)) return false;
     if (this.hearing.has(chatId) || this.asks.turnWas(chatId, turn)) return true;
     const items = this.store.timeline(chatId);
-    return !begun(items, turn) && (this.apps.gave(chatId, turn) || items.some((x) => x.kind === "result" && x.heard === true && x.heardIn === turn));
+    return !begun(items, turn) && (this.apps.gave(chatId, turn) || this.main.saidNothing(chatId, turn) || items.some((x) => x.kind === "result" && x.heard === true && x.heardIn === turn));
   }
 
   /**
@@ -1381,7 +1387,7 @@ export class Bots {
   comesAgain(chatId: string, turn: number): boolean {
     const items = this.store.timeline(chatId);
     if (items.some((x) => x.turn === turn && x.kind === "user" && !x.from)) return false;
-    if (this.asks.owed(chatId, turn) || this.wakes.goesAgain(chatId, turn) || this.helloOut(chatId, turn)) return true;
+    if (this.asks.owed(chatId, turn) || this.wakes.goesAgain(chatId, turn) || this.helloOut(chatId, turn) || this.main.saidNothing(chatId, turn)) return true;
     return !begun(items, turn) && (this.asks.turnWas(chatId, turn) || items.some((x) => x.kind === "result" && x.heardIn === turn));
   }
 
@@ -1545,6 +1551,8 @@ export class Bots {
     this.apps.start();
     // Runs cut by the restart are marked, missed ones joined or skipped, and the schedule ticks (bot-wakes.ts).
     this.wakes.start();
+    // Before any chat is given a turn: which cards wait, and which pick is still to be told of (bot-main.ts).
+    this.main.started();
     for (const id of again) this.asks.freesQueue(id);
     for (const b of store.bots) {
       if (b.retired || b.lives) continue;
@@ -1864,8 +1872,10 @@ export class Bots {
       // something, or keeps in memory what another bot said.
       const answering = chat.room === undefined ? this.asks.answeringIn(chat) : undefined;
       if (answering && !["bot_message", "bot_work", "bot_status", "bot_job", "bot_forget"].includes(tool)) return fail(`${tool} isn't used while you answer ${this.asks.nameOf(answering.from)}: this turn's last words go to it, not to the person. If only the person can settle it, say so in your answer, ending with a line that starts "Unblock:".`);
+      if (chat.room === undefined && this.main.tellsOnly(chat.id)) return fail("This turn only says that it is done, with no tool: one to three short sentences to the person, then end it.");
       switch (tool) {
         case "bot_message":
+          if (this.main.unmet(b)) return fail("The person hasn't written to you yet, so you write to no other bot before they do, and nothing was sent. Say to them what you would ask it, and end your turn.");
           return this.asks.message(chat, args);
         case "bot_plan":
           return this.plans.plan(chat, args);
@@ -1913,7 +1923,7 @@ export class Bots {
           return text("Forgotten. The person sees it and can take it back.");
         }
         case "bot_name":
-        case "bot_propose":
+        case "bot_make":
         case "bot_projects":
           return await this.main.call(chat, b, tool, args);
         case "bot_routine":
@@ -1971,6 +1981,8 @@ export class Bots {
     if (had) return { content: [{ type: "text", text: `That work is already there, so nothing new started: ${this.line(had)}${isEnd(had.state) ? ` To do it again, call bot_work with a new id, such as ${this.nextKey(b, key)}.` : ""}` }] };
     const going = this.asking.get(`${b.id}:${key}`);
     if (going) return going;
+    const early = this.overFirst(b);
+    if (early) return early;
     // One message from another bot starts one piece of work at most, whatever it says.
     const over = this.overOne(answering);
     if (over) return over;
@@ -1995,6 +2007,12 @@ export class Bots {
   private overOne(answering: BotAsk | undefined): McpResult | undefined {
     if (!answering || !this.store.botTasks.some((x) => x.askId === answering.id)) return undefined;
     return { content: [{ type: "text", text: `You started work to answer ${this.asks.nameOf(answering.from)} already: one message starts one piece at most. Answer with what you have.` }], isError: true };
+  }
+
+  /** Why a bot another one made starts no second piece yet, or nothing: what it begins by itself is one, until the person has said a word to it (bot-main.ts unmet). */
+  private overFirst(b: Bot): McpResult | undefined {
+    if (!this.store.botTasks.some((x) => x.botId === b.id && !x.helper && !x.planIn && !x.groupId) || !this.main.unmet(b)) return undefined;
+    return { content: [{ type: "text", text: "The person hasn't written to you yet, and one piece of work is enough to begin with: it is there already, so nothing new started. Say what you began, what came of it or what you need of them, and end your turn." }], isError: true };
   }
 
   private async newWork(b: Bot, key: string, args: Record<string, unknown>, answering?: BotAsk, chain?: Chain): Promise<McpResult> {
@@ -2029,7 +2047,7 @@ export class Bots {
     const left = inFolder ? 0 : await this.uncommitted(project.path);
     const chat = this.store.thread(b.threadId);
     // Looked at again after the waits above: calls made together would each have found none.
-    const over = this.overOne(answering);
+    const over = this.overOne(answering) ?? this.overFirst(b);
     if (over) return over;
     const settled = this.main.settle(this.store.bot(b.id), args.stronger === true);
     // Asked for a stronger model where none is known to be one (OpenCode's and an endpoint's have no order): it hears that, or it would say a stronger one is at it.

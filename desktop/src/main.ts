@@ -700,7 +700,9 @@ const shoot = (url: string, width: number, height: number, looked: boolean) =>
     const before = looked ? await look() : undefined;
     const img = await w.webContents.capturePage();
     if (img.isEmpty()) throw new Error("The page didn't draw.");
-    return { png: img.toPNG().toString("base64"), ...(looked ? { looks: [before, await look()] } : {}) };
+    // At the page's own pixels, as the picture of a Browser on screen is (Browser.tsx): a point on it is the point browser_click takes.
+    const shot = img.getSize().width > width ? img.resize({ width, quality: "good" }) : img;
+    return { png: shot.toPNG().toString("base64"), ...(looked ? { looks: [before, await look()] } : {}) };
   });
 
 /** Rejects after 25 s (under the engine's 30), crashing a renderer stuck in a loop on the way. */

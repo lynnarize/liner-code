@@ -1,6 +1,6 @@
 /*
   Opening one part of a bot's settings from somewhere else: "Add what it knows" in its chat goes straight to Knowledge. The chat
-  opens the settings over the window (onBotPart), and the settings, there already or on their way in, take the part that was asked for
+  opens the settings over itself (onBotPart), and the settings, there already or on their way in, take the part that was asked for
   (takePart, BotSettings.tsx). The pop-up that connects Telegram is asked for the same way (openConnect), wherever something says that it
   isn't finished: the chat has it (ConnectCard.tsx), so there is one of it. No React, so node can test it.
 */

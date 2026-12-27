@@ -123,7 +123,7 @@ test("With messages between bots switched off none is sent, one still on its way
 
 /* What it is offered. */
 
-test("A bot isn't offered what its settings switched off, may suggest new bots only when it is the main one or you said so, and never gets the main bot's other tools", async () => {
+test("A bot isn't offered what its settings switched off, may make new bots only when it is the main one or you said so, and never gets the main bot's other tools", async () => {
   assert.deepEqual([maySuggest({}), maySuggest({ main: true }), maySuggest({ suggests: true }), maySuggest({ main: true, suggests: false })], [false, true, true, false]);
   // The person's apps are offered only while there is an account to reach them by (apps-bots.test.ts), so with none, or where nobody says, all three are left out.
   const apps = ["app_connect", "app_find", "app_use"];
@@ -142,7 +142,7 @@ test("A bot isn't offered what its settings switched off, may suggest new bots o
     const b = await makeBot(e);
     const env = () => tools.serverFor(b.threadId)!.env;
     assert.equal(env()[BOT_ENV], "1");
-    assert.match(said(await e.bots.call(b.threadId, "bot_propose", { bots: [{ name: "Quill", job: "Writes." }] })), /only for the person's main bot, and for one whose settings allow it/);
+    assert.match(said(await e.bots.call(b.threadId, "bot_make", { bots: [{ name: "Quill", about: "Writes." }] })), /only for the person's main bot, and for one whose settings allow it/);
     const v = e.store.bot(b.id).version;
     await e.call("bots.update", { id: b.id, suggests: true, looksUp: false });
     assert.equal(e.store.bot(b.id).version, v + 1, "its next turn opens knowing it");
@@ -156,14 +156,13 @@ test("A bot isn't offered what its settings switched off, may suggest new bots o
     });
     child.kill();
     const names = (JSON.parse(out) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name);
-    assert.ok(names.includes("bot_propose") && names.includes("bot_work"));
+    assert.ok(names.includes("bot_make") && names.includes("bot_work"));
     assert.deepEqual(names.filter((n) => ["bot_name", "bot_projects", "bot_recall", ...apps].includes(n)), []);
-    assert.equal((await e.bots.call(b.threadId, "bot_propose", { bots: [{ name: "Quill", job: "Writes." }] })).isError, undefined);
-    assert.ok(!e.store.bots.some((x) => x.name === "Quill"), "suggesting makes none");
+    assert.match(said(await e.bots.call(b.threadId, "bot_make", { bots: [{ name: "Quill", about: "Writes." }] })), /Only the person has you make a bot/, "it may, but only at their word");
     assert.match(said(await e.bots.call(b.threadId, "bot_name", { name: "Max" })), /only for the person's main bot/);
     await e.call("bots.update", { id: b.id, suggests: false });
     assert.equal(e.store.bot(b.id).suggests, undefined, "off is how any other bot is, so nothing is kept");
-    assert.doesNotMatch(chatSoul(e.store.bot(b.id), { name: (n) => n, memory: [] }), /bot_propose|bot_recall/);
+    assert.doesNotMatch(chatSoul(e.store.bot(b.id), { name: (n) => n, memory: [] }), /bot_make|bot_recall/);
   } finally {
     f.restore();
   }

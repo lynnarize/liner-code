@@ -1,21 +1,23 @@
 /*
-  A bot's own settings, over the whole window: the lists and the chat are under them, out of reach (settings/over-window.ts), and stay
-  as they were. On top a band in the bot's own colour with Share, which opens Share a copy, and the ×; its face on the band's lower
+  A bot's own settings, over its chat and the profile beside it, on the same sheet (the owner, 2026-12-27: up to the left tab and not over
+  it). What they cover is out of reach and stays as it was (BotChat.tsx); the rail and the lists beside them work on, with this bot's row
+  lit, and what is opened there asks them to make way first (settings/over-window.ts). In a bot's own window, which has no lists, they
+  have all of it. On top a band in the bot's own colour with Share, which opens Share a copy, and the ×; its face on the band's lower
   edge, its name with Edit, and whose it is and where it lives. Under that two tabs (settings/Overview.tsx): Settings, whose choices are
   made right there, and Knowledge. What is longer opens as a step in, in the same column, with a back arrow and its name in the top
-  row, and the band makes way for it: Job, Skills, Memory, Files, Telegram, and Tools and keys. For a bot that answers customers on
+  row, and the band makes way for it: About, Skills, Memory, Files, Telegram, and Tools and keys. For a bot that answers customers on
   Telegram, Files is Knowledge (Knowledge.tsx), and Telegram is a part of its own; for any other that row opens the pop-up that connects
   it. A bot that moved to another computer shows them here to read only.
-  Escape goes back one step, and from the page itself closes it, as the × does from anywhere; the focus goes back to what opened it (BotChat.tsx).
+  Escape goes back one step, and from the page itself closes it, as the × does from anywhere, also with the keyboard on a row of the
+  list; the focus goes back to what opened it (BotChat.tsx).
 */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { flushSync } from "react-dom";
 import type { Bot, BotFile, BotKnowledge, BotMemory, BotMemoryChange, BotSkill } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "../engine";
 import { I } from "../icons";
 import { entering } from "../look";
-import { anyModal, MODAL } from "../menu-keys";
 import * as os from "../os";
 import { TabPill } from "../TabPill";
 import { BotFace } from "./Face";
@@ -26,7 +28,7 @@ import { Files } from "./settings/Files";
 import { Knowledge } from "./settings/Knowledge";
 import { Memory } from "./settings/Memory";
 import { KnowledgeTab, SettingsTab } from "./settings/Overview";
-import { holdUnder, LEAVE } from "./settings/over-window";
+import { BACK, escapeBeside, heldOver, LEAVE } from "./settings/over-window";
 import { ShareCopy } from "./settings/ShareCopy";
 import { Skills } from "./settings/Skills";
 import { Telegram } from "./settings/Telegram";
@@ -40,7 +42,7 @@ import "./settings/page.css";
 
 export type Kit = { skills?: BotSkill[]; memory?: { lines: BotMemory[]; changes: BotMemoryChange[] }; files?: BotFile[]; /** Those files with how they stand for customers, and the answers you gave: of a bot that answers customers alone. */ know?: BotKnowledge };
 type Part = BotPart;
-const NAME: Record<Part, string> = { about: "Job", skills: "Skills", memory: "Memory", files: "Files", telegram: "Telegram", tools: "Tools and keys" };
+const NAME: Record<Part, string> = { about: "About", skills: "Skills", memory: "Memory", files: "Files", telegram: "Telegram", tools: "Tools and keys" };
 type Tab = "settings" | "knowledge";
 const TABS: readonly Tab[] = ["settings", "knowledge"];
 const TAB_NAME: Record<Tab, string> = { settings: "Settings", knowledge: "Knowledge" };
@@ -56,8 +58,8 @@ const BAND_LEFT = 54;
 
 /** Whether the focus can go back to what opened the settings: it is still there, shown and in reach. */
 export const canTake = (el: Element | null | undefined): el is HTMLElement => Boolean(el?.isConnected && el !== document.body && !el.closest("[inert]") && el.checkVisibility());
-/** Where the window's lights end, for a server's page, whose frame fills the window while its settings are up (ServerPage.tsx): the shell tells only the window's own page. Undefined there, whose stylesheet has it. */
-const lightsOver = () => (document.documentElement.dataset.framed === undefined ? undefined : window.parent.document.documentElement.style.getPropertyValue("--lc-lights-x") || undefined);
+/** Where the window's lights end, for a server's page in a bot's own window, where they stand on the page (page.css .lc-solo): the shell tells only the window's own page, and that page's stylesheet doesn't reach the frame. Undefined anywhere else, as they stand over the rail there. */
+const lightsOver = () => (document.documentElement.dataset.framed === undefined || !window.parent.document.querySelector(".lc-solo") ? undefined : window.parent.document.documentElement.style.getPropertyValue("--lc-lights-x") || undefined);
 
 /** What it has, read as the settings open and again whenever the engine says it changed (Bot.kitAt, Bot.memoryAt). */
 function useKit(bot: Bot): [Kit, (k: Kit) => void] {
@@ -103,8 +105,6 @@ export function BotSettings({ bot, closing, onClose }: { bot: Bot; /** On its wa
   // Whether what is on the page goes under the top row, which then has a ground of its own.
   const [under, setUnder] = useState(false);
   const look = () => setUnder((scroller.current?.scrollTop ?? 0) > (part ? 0 : BAND_LEFT));
-  // Under it nothing is pressed, reached by Tab or read out, until it leaves.
-  useLayoutEffect(() => (closing || !root.current ? undefined : holdUnder(root.current)), [closing]);
   // At Quick it is there whole in its first frame, as any page of the app is (look.ts).
   useLayoutEffect(() => entering(root.current), []);
   // Into a part the focus goes to its back arrow; back out, to the row it was opened from. Opened, to the page itself.
@@ -147,8 +147,9 @@ export function BotSettings({ bot, closing, onClose }: { bot: Bot; /** On its wa
   const leave = () => (inner.current ? inner.current() : part ? setPart(null) : onClose());
   // The × closes from anywhere, but words that aren't saved are asked about first: then what holds them is still there, with its question.
   // While that stands it is answered there: the way out asked for once more would drop the words with no answer. Says whether they closed.
+  const question = () => root.current?.querySelector<HTMLElement>('.lc-bs-acts[role="alertdialog"] > button:last-child');
   const shut = (): boolean => {
-    const asks = root.current?.querySelector<HTMLElement>('.lc-bs-acts[role="alertdialog"] > button:last-child');
+    const asks = question();
     if (asks) return asks.focus(), false;
     flushSync(() => inner.current?.());
     if (inner.current) return false;
@@ -164,19 +165,25 @@ export function BotSettings({ bot, closing, onClose }: { bot: Bot; /** On its wa
     window.addEventListener(LEAVE, leaves);
     return () => window.removeEventListener(LEAVE, leaves);
   }, [closing]);
-  // Escape with the focus on nothing (what had it is gone): the page hears it all the same, unless something stands over it.
+  // Escape with the focus on nothing (what had it is gone) or on the lists beside it: the page hears it all the same (over-window.ts), and
+  // from the window round a server's page as well. Where their question stands already it is answered there, as for the ×.
   const latest = useRef(leave);
-  latest.current = leave;
+  latest.current = () => {
+    const asks = question();
+    asks ? asks.focus() : leave();
+  };
   useEffect(() => {
     if (closing) return;
     const key = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || e.target !== document.body || document.querySelector(".lc-st-pop") || anyModal([...document.querySelectorAll(MODAL)].filter((el) => el !== root.current))) return;
+      if (root.current?.contains(e.target as Node) || !escapeBeside(e, document)) return;
       e.preventDefault();
       e.stopPropagation();
       latest.current();
     };
+    const back = (e: Event) => heldOver(document) || (e.preventDefault(), latest.current());
     document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
+    window.addEventListener(BACK, back);
+    return () => (document.removeEventListener("keydown", key), window.removeEventListener(BACK, back));
   }, [closing]);
   const walk = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -191,11 +198,11 @@ export function BotSettings({ bot, closing, onClose }: { bot: Bot; /** On its wa
       <span>{lockedLine(bot.name, bot.lives)}</span>
     </p>
   );
-  return createPortal(
+  return (
     <div
       ref={root}
-      role="dialog"
-      aria-modal="true"
+      // No dialog: the lists beside it are in reach.
+      role="region"
       aria-label={`${bot.name}'s settings`}
       tabIndex={-1}
       className="lc-bs lc-bsp"
@@ -203,7 +210,7 @@ export function BotSettings({ bot, closing, onClose }: { bot: Bot; /** On its wa
       data-ink={tintOf(bot.face.tint) === "ink" || undefined}
       data-closing={closing || undefined}
       inert={closing || undefined}
-      style={{ "--lc-bot-tint": tintColour(bot.face.tint), "--lc-bsp-tint": markColour(bot.face.tint), ...(lightsOver() ? { "--lc-lights-x": lightsOver() } : {}) } as CSSProperties}
+      style={{ "--lc-bot-tint": tintColour(bot.face.tint), "--lc-bsp-tint": markColour(bot.face.tint), ...(lightsOver() ? { "--lc-bsp-in": `calc(${lightsOver()} + 4px)` } : {}) } as CSSProperties}
       // A pop-up opened from in here (New routine, Share a copy, Move, Telegram) has its own Escape, which stops here: the page would close with it.
       onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && !e.nativeEvent.isComposing && ((e.target as Element).closest("dialog") ? e.stopPropagation() : (e.preventDefault(), e.stopPropagation(), leave()))}
     >
@@ -276,7 +283,6 @@ export function BotSettings({ bot, closing, onClose }: { bot: Bot; /** On its wa
       </div>
       {connecting && <Connect bot={bot} onClose={() => setConnecting(false)} />}
       {sharing && <ShareCopy bot={bot} skills={kit.skills ?? []} files={kit.files ?? []} onClose={() => setSharing(false)} />}
-    </div>,
-    document.querySelector(".lc-app") ?? document.body,
+    </div>
   );
 }

@@ -25,6 +25,17 @@ test("A bot's row says its question first, even when it is paused or has work go
   assert.equal(botAsks(asking), true);
 });
 
+test("A bot that is making others asks which model for them, in its row and its face, while the card in its chat waits, also when it is paused", () => {
+  assert.deepEqual(botLine(bot({ makeAsk: "Threads X Scout" }), chat(), [task()], { now: NOW }), { text: "Which model for Threads X Scout?", asks: true });
+  assert.equal(botLine(bot({ makeAsk: "Pilot, Keel, Quill", paused: true }), chat(), [], { now: NOW }).text, "Which model for Pilot, Keel and Quill?");
+  assert.equal(botState(bot({ makeAsk: "Quill" }), chat(), []), "needs");
+  assert.equal(botState(bot(), chat(), []), "awake");
+  // Its question in the chat goes first, and one that lives on a server is asked there.
+  assert.equal(botLine(bot({ makeAsk: "Quill" }), chat({ status: "waiting", asking: { text: "Which day?" } } as Partial<Thread>), [], { now: NOW }).text, "Which day?");
+  const away = bot({ makeAsk: "Quill", lives: { on: "s", name: "harbor", state: "gone" } as unknown as Bot["lives"] });
+  assert.deepEqual([botState(away, chat(), []), botLine(away, chat(), [], { now: NOW }).asks], ["awake", undefined]);
+});
+
 test("A paused bot's row says Paused, ahead of the work it has going", () => {
   assert.equal(botLine(bot({ paused: true }), chat(), [task()], { now: NOW }).text, "Paused");
 });
@@ -158,9 +169,9 @@ test("Land is said once: the Landed row has no amber edge and no toast follows",
   assert.match(readFileSync(new URL("../../ui/src/app/bots/bots.css", import.meta.url), "utf8"), /\.lc-tray:has\(> \.lc-tray-head > \.lc-bw-land\[data-done\]\) \{\s*--lc-tray-ring: var\(--lc-card-ring\);/);
 });
 
-test("Its profile says its job once, its menu ends with Delete, its settings change its name and face, and the tool's mark is in its colours", () => {
+test("Its profile says its job once, under About and not beside its name, its menu ends with Delete, its settings change its name and face, and the tool's mark is in its colours", () => {
   // The job, the name and face are settings now, behind the gear (BotSettings.tsx); Pause and Delete are in the chat's ··· menu.
-  assert.match(ui("bots/BotPage.tsx"), /<p>\{whoLine\(bot, jobLine\(bot\.job\) \|\| "Getting to know its job", providers\)\}<\/p>/);
+  assert.match(ui("bots/BotPage.tsx"), /<p>\{whoLine\(bot, providers\)\}<\/p>/);
   assert.match(ui("bots/BotSettings.tsx"), /new CustomEvent\("lc:new-bot", \{ detail: \{ edit: bot\.id \} \}\)/);
   assert.match(ui("bots/BotChat.tsx"), /<Row title=\{`Delete \$\{bot\.name\}…`\} forGood/);
   assert.match(ui("bots/PickChip.tsx"), /<ColourMark kind=\{toolMarkOn\(ref\)\}/);

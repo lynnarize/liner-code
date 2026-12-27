@@ -60,7 +60,9 @@ test("Codex's profiles close every key and sign-in place under home to reading, 
 test("Each level below Full runs under a profile that closes keys, the reading ones under the one that writes nowhere, and Full under none", () => {
   assert.equal(codexProfile("read"), CODEX_READS);
   assert.equal(codexProfile("ask"), CODEX_READS);
-  for (const a of ["edits", "auto", "review"] as const) assert.equal(codexProfile(a), CODEX_WRITES, a);
+  // At Edits and Reviewer decides too a command only reads until it is allowed more.
+  for (const a of ["edits", "review"] as const) assert.equal(codexProfile(a), CODEX_READS, a);
+  assert.equal(codexProfile("auto"), CODEX_WRITES);
   assert.equal(codexProfile("full"), null);
   assert.equal(keepsKeys("darwin"), true);
   assert.equal(keepsKeys("win32"), false, "Codex on Windows refuses to run commands under read limits its sandbox can't hold");
@@ -75,6 +77,15 @@ test("A .env or key file under home is closed everywhere but in the project, who
     assert.ok(closedBy(patterns, closed), `${closed} is closed`);
   for (const open of ["/Users/pat/Projects/shop/.env", "/Users/pat/Projects/shop/api/.env.local", "/Users/pat/Projects/shop/test/fixtures/server.pem", "/Users/pat/Projects/other/README.md", "/Users/pat/notes.txt", "/Users/pat/Projects/shop/src/env.ts"])
     assert.ok(!closedBy(patterns, open), `${open} stays open`);
+});
+
+test("The public list of certificates that pip and conda read before they reach anything stays open, and every other .pem under home closed", () => {
+  const cwd = "/Users/pat/Projects/shop";
+  const fs = (codexProfiles({ cwd, env }) as Record<string, { filesystem: Record<string, unknown> }>)[`permissions.${CODEX_WRITES}`].filesystem;
+  const patterns = Object.keys(fs).filter((k) => /[*?[{]/.test(k));
+  const lib = "/Users/pat/.pyenv/versions/3.13/lib/certifi";
+  for (const open of ["cacert.pem", "CACERT.PEM"]) assert.ok(!closedBy(patterns, `${lib}/${open}`), `${open} stays open`);
+  for (const closed of [".pem", "c.pem", "ca.pem", "cace.pem", "cakey.pem", "cacerts.pem", "mycacert.pem", "cacert.pem.pem", "cacert.key", "server.pem", "CAKEY.PEM"]) assert.ok(closedBy(patterns, `${lib}/${closed}`), `${closed} is closed`);
 });
 
 test("Every other name of a folder on the way to the project is spelled out, so no sibling escapes and the folder itself isn't matched", () => {

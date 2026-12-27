@@ -30,6 +30,7 @@ import type { Bot, BotAsk, BotGroup, BotPlan, BotRoutine, BotTask, Item, MoveBun
 import { emptyUsage, ENDPOINT_TOOL, GROUP_BOTS_MAX, isEndpoint, isOwnProject, membersOf, MOVE_BUNDLE_MAX, MOVE_RUNS_DAYS, planWord, rowKey, SERVER_PROJECTS, splitModel, toolWord } from "../../contracts/src/index.ts";
 import { botDir, botHome, putRawBotMemory, rawBotMemory } from "./bot-memory.ts";
 import { checkWhen, engineZone, nextAt } from "./bot-wakes.ts";
+import { BotMain } from "./bot-main.ts";
 import { livesWords } from "./bot-words.ts";
 import { Apps } from "./apps-composio/service.ts";
 import type { Bots, BotsRuntime } from "./bots.ts";
@@ -361,7 +362,7 @@ export class BotMove {
     for (const t of this.store.threads) if (t.seat !== undefined && groupIds.includes(t.seat) && t.bot !== undefined && botIds.includes(t.bot)) threadIds.add(t.id);
     const threads = this.store.threads.filter((t) => threadIds.has(t.id)).map(({ pinned: _p, ...t }) => t as Thread);
     const items: Record<string, Item[]> = {};
-    for (const t of threads) items[t.id] = this.store.timeline(t.id).filter((x) => !CUSTOMERS.has(x.kind)).map(Apps.movable);
+    for (const t of threads) items[t.id] = this.store.timeline(t.id).filter((x) => !CUSTOMERS.has(x.kind)).map(Apps.movable).map(BotMain.movable);
     const memory: Record<string, unknown> = {};
     for (const b of bots) {
       const m = rawBotMemory(this.store.home, b.id);
@@ -455,7 +456,7 @@ export class BotMove {
     // Only what a bot's chat is made with goes on (bots.ts, bot-groups.ts): no worktree, grant, queue, limit, remote or access of
     // the other side's, so a chat here reads its own home and nothing more, and no turn of it waits to carry on.
     for (const t of b.threads) {
-      const list = (Array.isArray(b.items[t.id]) ? b.items[t.id] : []).filter((x) => !CUSTOMERS.has(x?.kind)).map((x) => (x ? Apps.movable(x) : x));
+      const list = (Array.isArray(b.items[t.id]) ? b.items[t.id] : []).filter((x) => !CUSTOMERS.has(x?.kind)).map((x) => (x ? BotMain.movable(Apps.movable(x)) : x));
       this.store.putTimeline(t.id, list);
       const asking = list.some((x) => x.kind === "question" && x.state === "asking");
       const keep = (k: keyof Thread) => (t[k] !== undefined ? { [k]: t[k] } : {});

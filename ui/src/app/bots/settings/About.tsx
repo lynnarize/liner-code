@@ -1,5 +1,5 @@
 /*
-  Job, in a bot's settings: its job, written straight into its box, with Save once it differs and Undo while there is something
+  About, in a bot's settings: its job, written straight into its box, with Save once it differs and Undo while there is something
   to go back to; its quick asks, the buttons under its message box, which are your own words and send them as such; a fresh start for
   its chat, which keeps the messages but tells it none of them; and what is to come, said as such. How it talks stands on the page
   before this one (Overview.tsx).

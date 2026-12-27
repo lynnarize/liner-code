@@ -7,6 +7,10 @@
 .lc-mainsetup {
   --lc-bk-hair: linear-gradient(var(--lc-hair) 0 0);
 }
+/* Its settings stand over all of it (settings/page.css). */
+.lc-onebot {
+  position: relative;
+}
 .lc-onebot[data-page] .lc-bc-body {
   grid-template-columns: minmax(0px, 1fr) 340px;
 }
@@ -626,8 +630,71 @@ label.lc-bk-own:is(:hover, :focus-within) {
   background: var(--l-wash);
   color: var(--l-ink);
 }
+/* A bot just made, by its name in its own colour. That colour is made for white words on it, so in the dark it is lifted to be read. */
+.lc-bk-who[data-tint] {
+  color: var(--lc-who);
+}
+[data-theme="dark"] .lc-bk-who[data-tint] {
+  color: color-mix(in oklab, var(--lc-who) 58%, var(--l-ink));
+}
 
-/* The bots your main bot suggests, each with its whole job. */
+/* The bots it makes for you, over the question of what they should think with (MakeCard.tsx). */
+.lc-bk-new {
+  margin-bottom: 8px;
+}
+.lc-bk-new:has(+ .lc-bk-ask) {
+  margin-bottom: 14px;
+}
+.lc-bk-nh {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+.lc-bk-nh > b {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--lc-text-chat);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-bk-nh > .lc-bk-link {
+  flex: none;
+}
+/* What it will be told stands under its name, whole: nothing it will do is behind a cut. */
+.lc-bk-ab {
+  padding: 4px 0 6px 42px;
+}
+.lc-bk-mo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lc-bk-mo > .lc-mark {
+  flex: none;
+}
+/* The tool a model runs through, in grey at the row's end. */
+.lc-bk-on {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The row that opens the picker is a row like the others. */
+.lc-pick.lc-bk-opt {
+  display: flex;
+  border: 0 solid transparent;
+  border-block-width: 1px;
+}
+.lc-bk-ch {
+  color: var(--l-ink-3);
+}
+
+/* The bots your main bot suggested, each with its whole job. */
 .lc-bk-team {
   width: 92%;
 }
@@ -1025,6 +1092,24 @@ button.lc-pf-row:hover {
 .lc-pf-none,
 .lc-pf-more {
   color: var(--l-ink-3);
+}
+/* Its job as it is written, lines and lists kept: eight lines of it (BotPage.tsx ABOUT_PX), and all of them once asked for. */
+.lc-pf-about > p {
+  margin: 12px 14px;
+  overflow: hidden;
+  line-height: 19px;
+  color: var(--l-ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lc-pf-about > p[data-none] {
+  color: var(--l-ink-3);
+}
+.lc-pf-about > .lc-pf-more {
+  justify-content: center;
+  min-height: 34px;
+  margin-top: -6px;
+  padding-bottom: 8px;
 }
 .lc-pf-empty {
   margin: 18px 24px;

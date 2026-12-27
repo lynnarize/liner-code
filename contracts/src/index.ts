@@ -1298,7 +1298,15 @@ export type Item =
   /** Your main bot took the name you gave it in the chat (bot_name). */
   | (Base & { kind: "botchange"; what: "name"; before: string; after: string; undone?: boolean })
   /**
-    In the main bot's chat: bots it suggests (bot_propose), as a card with Make and Not now. `made`: the bots your press made, by
+    In a bot's chat: the bots it makes at your word (bot_make), as one card that asks what they should think with; your pick makes them there and
+    then. `suggested`: the model you named when you asked for them, else the one of the bot that makes them. `asking` until you say; `made`, with
+    `pick` and the bots by id and the name each was made with; `dropped` by Not now, or as a newer card names the same bots again. `heard`: the bot
+    was told, with the turn that follows your pick or its next one. `rev`: how often the bot changed the card while it asked, so a press on
+    what it said before makes nothing.
+  */
+  | (Base & { kind: "botmake"; drafts: BotDraft[]; rev?: number; suggested: BotPick; state: "asking" | "made" | "dropped"; pick?: BotPick; made?: { id: string; name: string }[]; heard?: true })
+  /**
+    In the main bot's chat, from before bots made them at once: bots it suggested, as a card with Make and Not now. `made`: the bots your press made, by
     id, and `madeNames` what each was called then, for one deleted since. `heard`: the bot was told the answer, with its next turn.
   */
   | (Base & { kind: "botproposal"; drafts: BotDraft[]; state: "asking" | "made" | "declined"; made?: string[]; madeNames?: string[]; heard?: true })
@@ -2910,7 +2918,9 @@ export type Rpc = {
   "bots.hello": [{ id: string }, null];
   /** You made this bot your main one: its face turns black and white, and the one before gets its colour back. `on` false: it is main no more. */
   "bots.makeMain": [{ id: string; on?: boolean }, Bot];
-  /** Your answer on a card of bots your main bot suggests: `make` are the drafts to make, by their place, with another model where you picked one; none is Not now. */
+  /** What the bots on a card of bot_make should think with, which makes them all, or none where one can't be; each says hello in its own chat. With no `pick`, Not now. */
+  "bots.pickModel": [{ threadId: string; item: string; /** The card as you saw it (`botmake` rev). Refused where the bot changed it since. */ rev?: number; pick?: BotPick }, Bot[]];
+  /** Your answer on a card of bots your main bot suggested, from before bots made them at once: `make` are the drafts to make, by their place, with another model where you picked one; none is Not now. */
   "bots.answerProposal": [{ threadId: string; item: string; make: { at: number; pick?: BotPick }[] }, Bot[]];
   /** Your answer to a piece of work that waits about its model (BotTask.ask): the model you said, or its usual one with none. `always`: this bot uses that model for tricky jobs without asking from now on. */
   "bots.answerModel": [{ taskId: string; pick?: BotPick; always?: boolean }, BotTask];

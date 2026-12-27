@@ -1,6 +1,6 @@
 /*
   Tools and keys, in a bot's settings: which of your add-ons its work gets, which of Vault's keys and logins it may use and when each
-  asks you, and whether it may suggest new bots.
+  asks you, and whether it may make new bots.
   An add-on's switch only takes away: one that is off in Add-ons stays off for it. A key's switch is Vault's own rule for it, the same
   one its page there sets. The chat itself has the apps alone (apps/AppsGroup.tsx, on the page before this one): add-ons and keys are
   for its work, and are used there.
@@ -70,10 +70,10 @@ export function Tools({ bot }: { bot: Bot }) {
             <I.robot size={16} />
           </span>
           <span className="lc-bs-tx">
-            <span className="lc-bs-nm">Suggest new bots</span>
-            <span className="lc-bs-ln">None is made until you press Make</span>
+            <span className="lc-bs-nm">Make new bots</span>
+            <span className="lc-bs-ln">Only when you ask it to, on a model you pick</span>
           </span>
-          <NamedSwitch name={`${bot.name} may suggest new bots`} checked={maySuggest(bot)} onCheckedChange={(suggests) => void rpc("bots.update", { id: bot.id, suggests }).catch(fail)} />
+          <NamedSwitch name={`${bot.name} may make new bots`} checked={maySuggest(bot)} onCheckedChange={(suggests) => void rpc("bots.update", { id: bot.id, suggests }).catch(fail)} />
         </div>
       </section>
     </>

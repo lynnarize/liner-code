@@ -1,6 +1,6 @@
 /*
   What a role brings a bot (contracts/src/bot-roles.ts), as chips that each open what they hold, whole: its skills and its routine,
-  and in New bot its job. The same in New bot and on the card of a bot your main bot suggests, so both show all that Make gives it.
+  and in New bot its job. The same in New bot and on the card of a bot that another one makes for you (MakeCard.tsx), so both show all it will have.
 */
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { BotRole, SkillDraft } from "@contracts";

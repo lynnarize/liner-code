@@ -4,6 +4,7 @@
   carries why it matched, so what the card says came from the check that decided (approval `why`).
 */
 import { READS } from "./reads.ts";
+import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { posix, win32 } from "node:path";
 import { ACCESS_NAMES, type ApprovalWhy, type PermissionRule, type Risk } from "../../contracts/src/index.ts";
@@ -35,7 +36,7 @@ const HIGH: [RegExp, string][] = [
   [/\bgit\s+restore\b(?![^;&|\n]*\s(?:--staged|-S)\b)/, "throws away changes that aren't committed"],
   [new RegExp(String.raw`\bgit\s+restore\b(?=[^;&|\n]*\s(?:${startOf("worktree")}|-W)\b)`), "throws away changes that aren't committed"],
   [/\bgit\s+stash\s+(?:clear|drop)\b/, "throws away stashed changes"],
-  [new RegExp(String.raw`\bgit\s+switch\b[^;&|\n]*\s(?:${startOf("discard-changes")}|-f|${startOf("force")})\b`), "throws away changes that aren't committed"],
+  [new RegExp(String.raw`\bgit\s+switch\b[^;&|\n]*\s(?:${startOf("discard-changes")}|-[qdtm]*f|${startOf("force")})\b`), "throws away changes that aren't committed"],
   [new RegExp(String.raw`\bgit\s+worktree\s+remove\b[^;&|\n]*\s(?:${startOf("force")}|-f)\b`), "removes a worktree with its changes"],
   [/\bfind\b[^;&|\n]*\s['"]?-delete\b/, "deletes files for good"],
   [/\bfind\b[^;&|\n]*\s['"]?-exec(?:dir)?['"]?\s+['"]?rm\b/, "deletes files for good"],
@@ -180,8 +181,15 @@ const ENV_NAME = /(?:^|[^\w.-])([\w.-]*\.env(?:\.[\w.-]+)?)(?![\w.-])/gi;
   `process.env.X` and `import.meta.env`, which a search of the project is full of. The same files as acp.ts's secretFile.
   Named any way the shell or a program could make the name: with quotes in it, as a pattern or a variable that could
   stand for one (patternNamesSecret), .envrc, a search for what reads like a key, or a variable named like one.
+  The answer for the command read last is kept: one ask has it read by the runtime, by Auto's rule and by the card's reasons, and
+  a long file written with a heredoc took longer over that than over all the other checks of its text.
 */
 export function namesSecret(command: string) {
+  if (command !== readLast.command) readLast = { command, names: readsSecret(command) };
+  return readLast.names;
+}
+let readLast = { command: "", names: false };
+function readsSecret(command: string) {
   // The name as written, and as the shell hands it over with its quotes out (`.e""nv` is `.env`).
   for (const text of [command, ...shellWords(command).map(unquoted)]) {
     for (const m of text.matchAll(ENV_NAME)) {
@@ -366,9 +374,10 @@ const SKILL_ROOTS = [".agents/skills", ".claude/skills", ".codex/skills"];
 /**
   What Auto's rule needs besides the command: the platform, the home folder, folders a skill grant counts as inside
   (skillOffer), and `temp`: at Auto, whether a path from the root is really in a temporary folder (acp.ts, tempPlace, which
-  follows links, as this text can't), where Auto writes and runs as in the project.
+  follows links, as this text can't), where Auto writes and runs as in the project. `runs`: the folder the command runs in, where that
+  is known for sure, for the one thing here the text can't say: that a word eslint or prettier could fill in is a file's name there (literalFile).
 */
-export type JudgeOptions = { platform?: NodeJS.Platform; home?: string; inside?: string[]; temp?: (path: string) => boolean };
+export type JudgeOptions = { platform?: NodeJS.Platform; home?: string; inside?: string[]; temp?: (path: string) => boolean; runs?: string };
 
 /**
   What Auto runs without asking on a tool with no safety check of its own (OpenCode and the other ACP tools, Antigravity,
@@ -389,6 +398,31 @@ export function routine(command: string, cwd: string, platform = process.platfor
   return judge(command, cwd, { ...o, platform }).ok;
 }
 
+/** A path a heredoc may write: plain letters, so nothing in it is quoted or filled in. Where it may lead is judge's to say, as for `echo … > path`. */
+const DOC_PATH = String.raw`[A-Za-z0-9_.][A-Za-z0-9_./@+-]*`;
+const DOC = new RegExp(String.raw`^((?:mkdir -p ${DOC_PATH} && )?)cat (?:>(>?) ?(${DOC_PATH}) <<|<<) ?(?:'([A-Za-z_]\w*)'|"([A-Za-z_]\w*)"|([A-Za-z_]\w*))(?: >(>?) ?(${DOC_PATH}))?$`);
+/**
+  A file written with a heredoc and nothing else (`cat > src/a.ts <<'EOF'`), as the same write without its text: `cat > src/a.ts`.
+  The text is data, as an edit's is: the shell hands it to cat as it stands when the end word is quoted, and when it isn't and holds
+  no `$`, backtick or backslash. It ends at the first line that is the end word and nothing more, as bash, zsh, sh and dash read it
+  (seen on each), and nothing may follow that line. A control character isn't read for sure (bash drops a NUL), so one means no.
+*/
+function docWrite(command: string): string | undefined {
+  const [head, ...body] = command.split("\n");
+  const m = DOC.exec(head);
+  // One place to write to, before the end word or after it.
+  if (!m || (m[3] === undefined) === (m[8] === undefined) || /[^\t\n\x20-\x7e\u00a0-\uffff]/.test(command)) return undefined;
+  const end = body.indexOf(m[4] ?? m[5] ?? m[6]);
+  if (end < 0 || body.slice(end + 1).some((l) => l !== "")) return undefined;
+  if (m[6] !== undefined && /[$`\\]/.test(body.slice(0, end).join("\n"))) return undefined;
+  return `${m[1]}cat >${m[2] ?? m[7]} ${m[3] ?? m[8]}`;
+}
+/**
+  A command as far as the places it names go: a file written with a heredoc without its text (docWrite), any other whole. For checks
+  that look each word up on the disk: a file of 2000 lines has 30,000 words, none of them a place, and they held the engine for a second.
+*/
+export const placesOf = (command: string, platform = process.platform) => (platform === "win32" ? undefined : docWrite(command)) ?? command;
+
 /**
   routine() with why it said no, from the check that said it (the approval card's `why`), and the places it found
   outside the project. A no with no `why` has none the text can name.
@@ -402,6 +436,9 @@ export function judge(command: string, cwd: string, o: JudgeOptions = {}): { ok:
   // allowlist below still has to know each part.
   if (rated.risk === "high" || (rated.risk === "medium" && !localMedium(command, platform))) return { ok: false, why: rated.why };
   if (namesSecret(command)) return { ok: false, why: { kind: "level", text: `${ACCESS_NAMES.auto} leaves a command that names a .env file to you` } };
+  // Its text is still rated as a command's above, and read for a .env file's name: only what is asked of a command's words isn't asked of it.
+  const doc = placesOf(command, platform);
+  if (doc !== command) return judge(doc, cwd, o);
   const texts = [command, bareNames(command)];
   const asks = ASKS.find(([r]) => texts.some((c) => r.test(c)));
   if (asks) return { ok: false, why: asks[1] };
@@ -426,11 +463,17 @@ export function judge(command: string, cwd: string, o: JudgeOptions = {}): { ok:
   }
   let scriptSeen = false;
   const outside: string[] = [];
+  // A place is looked up on the disk once, however often it is named: each `//` of a program's text reads as one.
+  const temps = new Map<string, boolean>();
+  const inTemp = (p: string) => {
+    if (!temps.has(p)) temps.set(p, o.temp!(p));
+    return temps.get(p)!;
+  };
   for (const place of [...[...command.matchAll(PLACE)].map((m) => m[1]), ...[...command.matchAll(GLUED)].map((m) => m[1])]) {
     if (SPARE.test(place)) continue;
     // Home is outside unless the project is under it and the path says so in full.
     const written = place.replace(/^(?:~|\$HOME\b|\$\{HOME\})(?=$|[\\/])/, home);
-    if (o.temp && paths.isAbsolute(written) && o.temp(written)) continue;
+    if (o.temp && paths.isAbsolute(written) && inTemp(written)) continue;
     // `~someone` is another person's home.
     if (/^[~$]/.test(written)) return { ok: false, why: { kind: "outside", text: "it names another person's home folder" }, outside: [place] };
     const full = fold(paths.resolve(written));
@@ -441,10 +484,12 @@ export function judge(command: string, cwd: string, o: JudgeOptions = {}): { ok:
       continue;
     }
     outside.push(place);
+    // Two say all there is to say: it asks, the card names the first, and no skill is offered for more than one (skillOffer).
+    if (place !== outside[0]) break;
   }
   if (!outside.length) {
     // All of the above is the floor. What passes it still runs only when every part of it is one the list knows.
-    const why = unknownWhy(command, { platform, paths, fold, root, script, cwd, home, temp: o.temp });
+    const why = unknownWhy(command, { platform, paths, fold, root, script, cwd, home, temp: o.temp, runs: o.runs });
     return why ? { ok: false, why } : { ok: true };
   }
   // Named for what it is: a script an interpreter runs, in its skill's folder when it's one; else the place as written.
@@ -462,7 +507,10 @@ export function judge(command: string, cwd: string, o: JudgeOptions = {}): { ok:
   every word literal. Nothing the shell fills in ($ of any kind, a substitution, a backtick, ~, a bare glob, a brace), no
   redirect but into the folder or /dev/null (and 2>&1), no variable set, no loop or background job, `cd` only into a
   subfolder named literally. Interpreters, shells, wrappers, the network's programs, and settings beyond the project are
-  on no list. Windows's commands, PowerShell's or cmd's, get a shorter list still (windowsWhy).
+  on no list, but for two shapes known whole: node running the project's tests or only reading a file's syntax (nodeWhy), and a
+  look at a page of this computer with curl (localPage). npx stays off it, with an installed tool too: it fetches one that isn't there
+  as it starts and runs it, and what is there when the command is read may be gone by then. Windows's commands, PowerShell's or cmd's,
+  get a shorter list still (windowsWhy).
 */
 
 /** Why Auto left a command it doesn't know to you, by the first thing it didn't know. */
@@ -476,7 +524,7 @@ const PRINTS_KEYS: ApprovalWhy = { kind: "level", text: "it prints the shell's v
 const ELSEWHERE: ApprovalWhy = { kind: "outside", text: "it names a place outside the project" };
 
 /** What the allowlist needs from judge: where the folder is, and the skill script you allowed, if any, in full and folded. */
-type Known = { platform: NodeJS.Platform; paths: typeof posix; fold: (p: string) => string; root: string; script?: string; cwd: string; home: string; temp?: (path: string) => boolean };
+type Known = { platform: NodeJS.Platform; paths: typeof posix; fold: (p: string) => string; root: string; script?: string; cwd: string; home: string; temp?: (path: string) => boolean; runs?: string; /** The folder its parts run in, where that is one and known. */ at?: string };
 
 /** Programs that reach the network or another machine, named for why they ask. */
 const NET_PROGRAMS = /^(?:curl|wget|dig|nslookup|host|ping|nc|ncat|netcat|socat|telnet|ftp|sftp|ssh|scp|rsync|gh|hub|glab|aws|gcloud|gsutil|az|kubectl|helm|terraform|pulumi|vercel|netlify|fly|flyctl|heroku|firebase|wrangler|railway|docker|podman|http|https|xh|ngrok|npx|bunx|pnpx|brew|pip|pip3|pipx|uv|poetry|gem|apt|apt-get|port|invoke-webrequest|invoke-restmethod|iwr|irm)$/;
@@ -569,6 +617,107 @@ function pytestBans(args: string[]) {
 }
 
 /**
+  The flags people use every day with the programs that also have some to delete (`jest --clearCache`, `pytest --basetemp=src`, `tsc -b
+  --clean`), to fetch and run (`eslint --init`, `vitest init`), to send out (`pytest --pastebin`) or to open a port (`vitest --inspectBrk`): each
+  of those was found after a list of what to refuse was thought to be whole, so these are lists of what is known, and any other flag asks.
+  `alone` takes no value (or `=true`, `=false`), `takes` one that is no place (a name, a number, a pattern for names, a rule), `places` a file
+  or a folder, or a module of the project. A name in both `alone` and another may stand without its value. Names as folded: jest, vitest and
+  tsc take `--run-in-band` for `--runInBand`; no program here takes the start of a name but pytest and git, whose starts aren't on the list and ask.
+  `short` the same for the letters of a cluster. `one`: a long name after one dash too (tsc). Seen on eslint 9, prettier 3, jest 29, vitest 5, pytest 9.
+*/
+type Flags = { alone: string; takes: string; places: string; short: [alone: string, words: string, places: string]; one?: true };
+const FLAGS: Record<string, Flags> = {
+  eslint: {
+    alone: "fix fixdryrun quiet cache nocache color nocolor noeslintrc noinlineconfig noerroronunmatchedpattern passonnopatterns reportunuseddisabledirectives nowarnignored noconfiglookup noignore exitonfatalerror debug stats stdin version help",
+    takes: "ext maxwarnings rule ignorepattern env global parseroptions fixtype cachestrategy reportunuseddisabledirectivesseverity concurrency stdinfilename",
+    places: "config format ignorepath outputfile parser plugin printconfig",
+    short: ["vh", "", "cfo"],
+  },
+  prettier: {
+    alone: "check listdifferent cache noconfig noeditorconfig ignoreunknown noerroronunmatchedpattern color nocolor semi nosemi singlequote jsxsinglequote bracketspacing nobracketspacing bracketsameline singleattributeperline withnodemodules requirepragma usetabs version help",
+    takes: "loglevel parser tabwidth printwidth trailingcomma arrowparens prosewrap endofline quoteprops htmlwhitespacesensitivity embeddedlanguageformatting cachestrategy configprecedence stdinfilepath",
+    places: "config ignorepath plugin",
+    short: ["cluhv", "", ""],
+  },
+  jest: {
+    alone: "coverage nocoverage ci noci watch watchall runinband verbose silent passwithnotests bail cache nocache detectopenhandles forceexit onlychanged onlyfailures findrelatedtests updatesnapshot colors nocolors expand listtests logheapusage json version help lastcommit errorondeprecated showconfig nowatchman randomize testlocationinresults debug clearmocks resetmocks restoremocks",
+    takes: "testnamepattern testpathpattern testpathpatterns testpathignorepatterns maxworkers testtimeout selectprojects ignoreprojects shard changedsince seed collectcoveragefrom coveragereporters bail maxconcurrency",
+    places: "config roots rootdir projects outputfile coveragedirectory reporters env testenvironment",
+    short: ["ibofuehv", "tw", "c"],
+  },
+  vitest: {
+    alone: "run watch coverage coverage.enabled nocoverage silent passwithnotests changed update globals nocolor color hideskippedtests allowonly noallowonly version help isolate noisolate fileparallelism nofileparallelism typecheck typecheck.enabled typecheck.only logheapusage clearscreen noclearscreen sequence.shuffle",
+    takes: "testnamepattern reporter project pool maxworkers minworkers testtimeout hooktimeout shard exclude mode bail retry changed coverage.provider coverage.reporter coverage.include coverage.exclude sequence.seed maxconcurrency",
+    places: "config root dir outputfile environment",
+    short: ["uwhv", "t", "cr"],
+  },
+  tsc: {
+    alone: "noemit build watch pretty strict skiplibcheck incremental listfiles listfilesonly listemittedfiles showconfig noemitonerror esmoduleinterop allowsyntheticdefaultimports allowjs checkjs resolvejsonmodule sourcemap inlinesourcemap inlinesources declaration declarationmap emitdeclarationonly removecomments nounusedlocals nounusedparameters noimplicitany noimplicitreturns noimplicitthis noimplicitoverride nofallthroughcasesinswitch nouncheckedindexedaccess exactoptionalpropertytypes strictnullchecks strictfunctiontypes strictbindcallapply strictpropertyinitialization useunknownincatchvariables isolatedmodules verbatimmodulesyntax erasablesyntaxonly allowimportingtsextensions composite diagnostics extendeddiagnostics traceresolution explainfiles preservewatchoutput downleveliteration experimentaldecorators emitdecoratormetadata importhelpers forceconsistentcasinginfilenames version help all init verbose dry force noerrortruncation",
+    takes: "target module moduleresolution lib jsx types newline jsxfactory jsxfragmentfactory jsximportsource customconditions moduledetection",
+    places: "project outdir outfile rootdir rootdirs declarationdir tsbuildinfofile baseurl typeroots",
+    short: ["bwdvhi", "tm", "p"],
+    one: true,
+  },
+  pytest: {
+    alone: "lastfailed lf failedfirst ff newfirst nf stepwise sw exitfirst verbose quiet collectonly co noheader nosummary disablewarnings disablepytestwarnings strictmarkers strictconfig showlocals cov nocov covappend covbranch setupshow fixtures markers version help runxfail fulltrace cacheshow snapshotupdate reusedb benchmarkonly benchmarkskip",
+    takes: "tb maxfail durations durationsmin deselect ignoreglob importmode timeout loglevel logclilevel capture color numprocesses dist asynciomode verbosity show cov covfailunder randomlyseed hypothesisseed ds",
+    places: "rootdir confcutdir junitxml ignore covreport covconfig",
+    short: ["qvxslh", "kmnrW", "c"],
+  },
+  "git switch": { alone: "quiet detach progress noprogress track notrack guess noguess", takes: "create track", places: "", short: ["qdt", "c", ""] },
+  "git branch": { alone: "all remotes verbose quiet list showcurrent merged nomerged contains nocontains column nocolumn color nocolor ignorecase track notrack unsetupstream noabbrev move copy", takes: "sort format pointsat setupstreamto abbrev merged nomerged contains nocontains color column", places: "", short: ["arvqlitmc", "u", ""] },
+};
+const has = (names: string, name: string) => name !== "" && ` ${names} `.includes(` ${name} `);
+
+/**
+  Whether every flag of a program is one FLAGS knows for it, and every word it is given stays in the project: `named`, the words that are no
+  flag's value, and `places`, the values that are a place (as `named` when that isn't given). A value in a word of its own never starts with a
+  dash: read as one here, it would be a flag to the program (`eslint --rule --init`).
+*/
+function flagsWhy(program: string, args: string[], named: (w: string) => boolean = () => true, places = named): ApprovalWhy | undefined {
+  const f = FLAGS[program];
+  for (let i = 0; i < args.length; i++) {
+    const w = args[i];
+    if (w === "--") return args.slice(i + 1).every(named) ? undefined : UNKNOWN;
+    if (!w.startsWith("-") || w === "-") {
+      if (!named(w)) return UNKNOWN;
+      continue;
+    }
+    /** The value at hand, or the next word: undefined when there is none, or it is a flag. */
+    const next = (value?: string) => value ?? (args[i + 1]?.startsWith("-") === false ? args[++i] : undefined);
+    if (w.startsWith("--") || (f.one && w.length > 2)) {
+      const at = w.indexOf("=");
+      const name = (at < 0 ? w : w.slice(0, at)).toLowerCase().replace(/-/g, "");
+      const value = at < 0 ? undefined : w.slice(at + 1);
+      if (has(f.alone, name) && (value === undefined || /^(?:true|false)$/.test(value))) continue;
+      const place = has(f.places, name);
+      if (!place && !has(f.takes, name)) return UNKNOWN;
+      const v = next(value);
+      if (v === undefined || (place && !places(v))) return UNKNOWN;
+      continue;
+    }
+    for (let j = 1; j < w.length; j++) {
+      if (f.short[0].includes(w[j])) continue;
+      const place = f.short[2].includes(w[j]);
+      if (!place && !f.short[1].includes(w[j])) return UNKNOWN;
+      const v = next(w.slice(j + 1).replace(/^=/, "") || undefined);
+      if (v === undefined || (place && !places(v))) return UNKNOWN;
+      break;
+    }
+  }
+  return undefined;
+}
+
+/** pytest: what it always refused (pytestBans, -p but to turn a plugin off), then only the flags known. A word with @ in front is a file of more flags (8.2). */
+function pytestWhy(args: string[]) {
+  const banned = pytestBans(args);
+  if (banned) return banned;
+  // `-p no:cacheprovider`, the one -p let by.
+  const rest = args.filter((w, i) => !/^-p(?:no:.*)?$/.test(w) && args[i - 1] !== "-p");
+  return flagsWhy("pytest", rest, (w) => !w.startsWith("@"), (w) => !w.includes(":") || /^(?:html|xml|json|lcov|annotate|term|term-missing):[\w.-][\w./-]*$/.test(w));
+}
+
+/**
   The programs on the list and what each allows. Paths aren't checked here: judge's floor has already said every place
   named is in the folder, and plainWord that nothing is filled in. Writing programs never write into .git (its hooks and
   its config run code). Each returns why not, or nothing when it knows the command.
@@ -583,8 +732,9 @@ const KNOWN: Record<string, (args: string[], k: Known) => ApprovalWhy | undefine
   mkdir: (a) => writes(a, /^-[pv]+$/, /^-m$/),
   touch: (a) => writes(a, /^-[acmh]+$/, /^-[rtd]$/),
   tee: (a) => writes(a, /^-[ai]+$/),
-  // Copies a file within the folder; a folder's copy (-r, -R, -a) is the floor's to rate.
-  cp: (a) => writes(a, /^-[fnipvlLHP]+$/),
+  // Copies a file within the folder; a folder's copy (-r, -R, -a) is the floor's to rate. Never -P or -l: the first makes a link that leads
+  // elsewhere from where it then stands, the second a second name for the file a link leads to.
+  cp: (a) => writes(a, /^-[fnipvLH]+$/),
   chmod: (a) => {
     const [mode, ...paths] = a;
     if (!mode || !/^(?:[ugoa]*[-+=][rwxX]*(?:,[ugoa]*[-+=][rwxX]*)*|[0-7]{3,4})$/.test(mode) || !paths.length) return UNKNOWN;
@@ -607,17 +757,157 @@ const KNOWN: Record<string, (args: string[], k: Known) => ApprovalWhy | undefine
   },
   // Targets and the flags that only say how; never -f, -C, --eval or a variable set (CC=…, SHELL=… choose what runs).
   make: (a) => (a.every((w) => /^-(?:j\d*|k|s|B|n|q|w)$|^--(?:silent|keep-going|jobs(?:=\d+)?)$/.test(w) || /^[A-Za-z0-9_][\w./-]*$/.test(w)) ? undefined : UNKNOWN),
-  pytest: BANS.pytest,
-  tsc: () => undefined,
-  eslint: () => undefined,
-  vitest: BANS.vitest,
-  jest: () => undefined,
+  pytest: pytestWhy,
+  tsc: (a) => flagsWhy("tsc", a, (w) => !w.startsWith("@")),
+  eslint: (a, k) => flagsWhy("eslint", a, (w) => staysIn(w) || literalFile(w, k)),
+  // Its first word may be a command of its own: `init` fetches and installs.
+  vitest: (a) => BANS.vitest(a) ?? flagsWhy("vitest", a, (w) => w !== "init"),
+  jest: (a) => flagsWhy("jest", a, () => true, (w) => !/[{}]/.test(w)),
+  node: (a) => nodeWhy(a),
+  curl: (a, k) => (localPage(a, k) ? undefined : NETWORK_WHY),
   // Only checking: --write rewrites every file it's given.
-  prettier: (a) => (a.some((w) => /^(?:--check|-c|--list-different|-l)$/.test(w)) && !a.some((w) => w === "-w" || longFlagOf(w, ["write"])) ? undefined : WRITES_WHY),
+  prettier: (a, k) => (a.some((w) => /^-[^-]*w/.test(w) || longFlagOf(w, ["write"])) || !a.some((w) => /^(?:--check|--list-different|-[^-]*[cl][^-]*)$/.test(w)) ? WRITES_WHY : flagsWhy("prettier", a, (w) => staysIn(w) || literalFile(w, k))),
 };
+
+/**
+  node: only `--test` with files or patterns of the project after it, which is what pytest, vitest and `npm test` are here already, and
+  `--check` with one file, which reads its syntax and runs nothing (seen on 24). No other flag beside them: --import, -r and a reporter load code.
+*/
+function nodeWhy([first, ...files]: string[]) {
+  const plain = files.every((w) => w !== "" && !w.startsWith("-")) && fillsInPlainly(files);
+  return plain && (first === "--test" || ((first === "--check" || first === "-c") && files.length === 1)) ? undefined : RUNS_CODE;
+}
+
+/**
+  curl with one address of this computer, by a port no system service has, and flags that only say what to print: a plain GET or HEAD,
+  which is what browser_open does with the same address, unasked. No redirect is followed (-L), nothing is sent or named that a header,
+  a cookie or a file could hold, nothing is written but /dev/null, and the address is written out in letters curl reads as they are. Not
+  where curl would hand it to a proxy (proxied): that is another computer, which then has the address.
+*/
+function localPage(args: string[], k: Known) {
+  let pages = 0;
+  for (let i = 0; i < args.length; i++) {
+    const w = args[i];
+    if (/^-[sSfiI]+$/.test(w) || /^--(?:silent|show-error|fail|include|head)$/.test(w)) continue;
+    if (w === "-o" && args[i + 1] === "/dev/null") i++;
+    else if ((w === "-m" || w === "--max-time" || w === "--connect-timeout") && /^\d{1,3}$/.test(args[i + 1] ?? "")) i++;
+    else if (w === "-w" && /^(?:%\{(?:http_code|time_total|content_type|size_download)\}|\\n|[A-Za-z :=.])+$/.test(args[i + 1] ?? "")) i++;
+    else {
+      const [, host, port] = /^(?:http:\/\/)?(localhost|127\.0\.0\.1):(\d{4,5})(?:[/?][A-Za-z0-9._~/?=&%+,-]*)?$/.exec(w) ?? [];
+      if (!host || !(Number(port) >= 1024 && Number(port) <= 65535) || proxied(host, k)) return false;
+      pages++;
+    }
+  }
+  return pages === 1;
+}
+
+/**
+  Whether curl may send a request for this computer through a proxy (curl 8: it does, for localhost too): one is set for http or for all, and
+  this name isn't among those that go without; or curl has a file of settings of its own, which can name one. Read from the environment the
+  app has, which an agent's commands start with; what a shell's own files set besides isn't known here.
+*/
+function proxied(host: string, k: Known) {
+  const env = process.env;
+  const homes = [env.CURL_HOME && k.paths.join(env.CURL_HOME, ".curlrc"), env.XDG_CONFIG_HOME && k.paths.join(env.XDG_CONFIG_HOME, "curlrc"), k.paths.join(k.home, ".curlrc"), k.paths.join(k.home, ".config", "curlrc")];
+  if (homes.some((f) => f && existsSync(f))) return true;
+  if (!["http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"].some((n) => env[n])) return false;
+  const without = (env.no_proxy ?? env.NO_PROXY ?? "").split(/[\s,]+/);
+  return !without.includes("*") && !without.includes(host);
+}
 
 /** The programs that only read, which alone may name a place the floor counts as nobody's (/tmp): anything else that names a path from the root names one in the folder. */
 const READERS = /^(?:ls|pwd|cat|head|tail|wc|nl|stat|du|diff|cmp|cut|tr|column|basename|dirname|realpath|echo|true|false|which|sleep|grep|egrep|fgrep|rg|find|tree|file|sed|sort)$/;
+
+/** A brace of plain names (`{ts,tsx}`), which can be spelled out (spelledOut): nothing in it is a way up, a path or another pattern. */
+const PLAIN_BRACE = /\{([\w-]+(?:\.[\w-]+)*(?:,[\w-]+(?:\.[\w-]+)*)+)\}/;
+/** A class of one letter (`lin[k]`), which node takes for the letter, a link's name and all, where a real pattern goes through no link (node 26, prettier 3). */
+const ONE_LETTER = /\[([^\]!^\\])\]/;
+/**
+  What node may be given for a test's file. A quoted pattern goes to it as it stands, and `'[.][.]/x'`, `'{..,x}/y'` or `'{/etc,src}/y'` is a
+  place outside that no check of the letters sees (node 26: it ran the file there). So only `*` and `**`, which go down from what stands before
+  them and through no linked folder (node 26), and a plain brace.
+*/
+function fillsInPlainly(args: string[]) {
+  return args.every((w) => {
+    let left = w;
+    while (PLAIN_BRACE.test(left)) left = left.replace(PLAIN_BRACE, "x");
+    return !/[?[\]{}()\\]/.test(left);
+  });
+}
+
+/** What a script's program takes words by that are no place: a test's name, or a pattern for one's path. */
+const NAME_FLAG = /^(?:-t|-g|-k|--grep|--testNamePattern|--test-name-pattern|--testPathPatterns?|--testPathIgnorePatterns)$/;
+/** A group of a pattern: `@(a|b)`, `{a,b}`, `[ab]`, with no other in it. */
+const GROUP = /([@?+*!]?)\(([^(){}[\]]*)\)|\{([^(){}[\]]*)\}|\[([^\]]*)\]/;
+/** What a class may hold: letters as they stand and ranges of letters and digits, never a dot, a slash or "any but". */
+const CLASS = /^(?![!^])(?:\w-\w|[^\]\[\\./-])+$/;
+/** What stands between a group's commas or bars: no dot and no slash, or a name with a dot inside it (`d.ts`). */
+const PIECE = /^(?:[^./\\]*|[\w-]+(?:\.[\w-]+)+)$/;
+/**
+  Whether a word can't be a place outside the project, whichever pattern the program that gets it reads it as (`'src/app/[id]/page.tsx'`,
+  `'src/**\/*.ts?(x)'`, `'app/(shop)/x.tsx'`, `'{"no-console": "error"}'`): no group of it holds a dot or a slash of its own, and with each
+  group that may be empty left out, each `*` standing for nothing and each `*` and `?` for a dot, no `..` comes of it and no path from the root. A
+  folder named as Next names a catch-all (`[...slug]`) is one letter to a pattern, and no way up. Read with its backslashes and without.
+*/
+function staysIn(word: string): boolean {
+  const without = (w: string, group: string, brace: string) => {
+    let left = w.replace(/(^|\/)\[\[?\.{3}[\w-]+\]\]?(?=\/|$)/g, "$1x");
+    for (let m; (m = GROUP.exec(left)); ) {
+      const [all, how, parens, braces, letters] = m;
+      const pieces = (parens ?? braces ?? "x").split(/[,|]/);
+      if (letters !== undefined ? !CLASS.test(letters) : !pieces.every((x) => PIECE.test(x))) return undefined;
+      // Nothing is what it can stand for only with a piece that is nothing, or a sign that says so (`?(x)`).
+      const empty = pieces.includes("") || /^[?*!]$/.test(how ?? "");
+      left = left.slice(0, m.index) + (!empty ? "x" : braces !== undefined ? brace : group) + left.slice(m.index + all.length);
+    }
+    return /[(){}[\]]/.test(left) ? undefined : left.replaceAll("**", "x");
+  };
+  const fromRoot = (w: string) => /^(?:[^=]*=)?[\\/]/.test(w);
+  return [word, word.replace(/\\/g, "")].every((w) => {
+    const [full, bare, root] = [without(w, "x", "x"), without(w, "", ""), without(w, "x", "")];
+    if (full === undefined || bare === undefined || root === undefined) return false;
+    if (fromRoot(root.replace(/[*?]/g, "x")) && !fromRoot(word)) return false;
+    return ![full.replace(/[*?]/g, "x"), bare.replace(/\*/g, "").replace(/\?/g, "x"), bare.replace(/[*?]/g, ".")].some(goesUp);
+  });
+}
+/** Whether what a script is handed stays in the project (staysIn), but for a test's name or a pattern for its path, and pnpm's own pick of packages. */
+const handsOnPlaces = (args: string[]) => args.every((w, i) => NAME_FLAG.test(args[i - 1] ?? "") || NAME_FLAG.test(w.split("=")[0]) || /^(?:--filter|-F)$/.test(args[i - 1] ?? "") || w.startsWith("--filter=") || staysIn(w));
+
+/** A word with its plain braces and its classes of one letter spelled out, as the program that fills them in does: each a place to look at. Over 64, none is. */
+function spelledOut(word: string): string[] | undefined {
+  let out = [word];
+  while (out.some((w) => PLAIN_BRACE.test(w) || ONE_LETTER.test(w))) {
+    out = out.flatMap((w) => {
+      const m = PLAIN_BRACE.exec(w) ?? ONE_LETTER.exec(w);
+      return m ? (m[0].startsWith("{") ? m[1].split(",") : [m[1]]).map((x) => w.slice(0, m.index) + x + w.slice(m.index + m[0].length)) : [w];
+    });
+    if (out.length > 64) return undefined;
+  }
+  return out;
+}
+
+/**
+  Every word of a command and every place it sends to or reads from, as the shell hands them over: for a check that looks at places on the
+  disk (acp.ts, linkedWord; runtime.ts, linksToGit). By the parser the allowlist itself reads with, so the two never split a command in two
+  ways: `echo x>link/a` has no space before its arrow, and `.""./x` is `../x`. Undefined when any of it isn't known, which no such check may let by.
+*/
+export function wordsNamed(command: string): string[] | undefined {
+  const p = parseShell(command);
+  if (!p || p.subst) return undefined;
+  const out: string[] = [];
+  // What echo and printf are given is text, not a place (`printf 'a:..\n' > b`): only where it goes is one.
+  for (const raw of [...p.list.flatMap((x) => (PRINTS.test(plainWord(x.words[0]) ?? "") ? x.words.slice(0, 1) : x.words)), ...p.redirects.filter((r) => r.op !== ">&").map((r) => r.target)]) {
+    const words = plainWord(raw) === undefined ? undefined : spelledOut(plainWord(raw)!);
+    if (!words) return undefined;
+    // As it stands too: most programs take a quoted brace for the letters of a name. And pytest's report after its kind (`xml:cov/a.xml`).
+    out.push(...new Set([plainWord(raw)!, ...words, ...(/^--cov-report=\w+:(.+)$/.exec(words[0])?.slice(1) ?? [])]));
+  }
+  return out;
+}
+
+const PRINTS = /^(?:echo|printf)$/i;
+/** A way up in a word as the program gets it, its quotes out: the floor (UP) reads the letters as written, where `.""./x` has none. */
+const goesUp = (w: string) => /(?:^|[^\w.])\.\.[\\/]|(?:^|[\\/=:,()<>])\.\.$|^-[A-Za-z]+\.\.(?:[\\/]|$)/.test(w);
 
 /** A writing program's words: its flags (alone, or one that takes the next word), then paths, none of them in .git. */
 function writes(args: string[], alone: RegExp, takes?: RegExp) {
@@ -741,6 +1031,8 @@ function gitWhy(args: string[]) {
     if (!(words[0] === "-b" && words.length >= 2 && words.length <= 3 && words.slice(1).every((w) => !w.startsWith("-")))) return CHECKOUT_WHY;
   }
   if (sub === "init" && rest.some((w) => longFlagOf(w, ["bare", "separate-git-dir"]))) return GIT_ELSEWHERE;
+  // Their short flags cluster, and -f, -C, -M and --orphan leave work behind that git can't give back.
+  if (sub === "switch" || sub === "branch") return gitBans([sub, ...rest]) ?? flagsWhy(`git ${sub}`, rest);
   return gitBans([sub, ...rest]);
 }
 
@@ -765,6 +1057,7 @@ const PNPM_FLAGS = /^(?:-r|--recursive|--parallel|--stream|--no-bail|-w|--worksp
 function packagesWhy(pm: "npm" | "pnpm" | "yarn" | "bun", args: string[]) {
   const banned = BANS[pm](args);
   if (banned) return banned;
+  if (args.length === 1 && /^(?:--version|-v)$/.test(args[0])) return undefined;
   const end = args.indexOf("--");
   const own = end < 0 ? args : args.slice(0, end);
   const value = (w: string | undefined) => w !== undefined && w !== "" && !w.startsWith("-") && !posix.isAbsolute(w) && !win32.isAbsolute(w);
@@ -789,6 +1082,8 @@ function packagesWhy(pm: "npm" | "pnpm" | "yarn" | "bun", args: string[]) {
   if (i < 0) return UNKNOWN;
   const sub = own[i];
   const after = own.slice(i + 1);
+  // What is installed: it runs no script.
+  if ((pm === "npm" || pm === "pnpm") && (sub === "ls" || sub === "list") && after.every((w) => /^(?:--depth=\d+|--all|-a|--json)$/.test(w) || /^@?[a-z0-9][\w./-]*$/i.test(w))) return undefined;
   // Bare yarn installs.
   if (sub === undefined) return pm === "yarn" && args.length === 0 ? undefined : UNKNOWN;
   if (/^(?:install|i|ci)$/.test(sub) && (sub !== "ci" || pm === "npm")) return args.slice(i + 1).every((w) => INSTALL_FLAGS.test(w)) ? undefined : SETUP_WHY;
@@ -820,8 +1115,9 @@ function plainWord(raw: string): string | undefined {
       i = end + 1;
     } else {
       if (/[$`\\\u0001*?[\]{}]/.test(ch)) return undefined;
-      if (ch === "~" && (i === 0 || /[=:]/.test(raw[i - 1]))) return undefined;
-      if (ch === "=" && i === 0) return undefined;
+      // zsh reads both at the start of what is there so far, empty quotes or not: `""=node` is the program node, wherever it is.
+      if (ch === "~" && (out === "" || /[=:]/.test(raw[i - 1]))) return undefined;
+      if (ch === "=" && out === "") return undefined;
       out += ch;
       i++;
     }
@@ -846,16 +1142,73 @@ function unknownWhy(command: string, k: Known): ApprovalWhy | undefined {
     const t = plainWord(r.target);
     if (t === undefined) return FILLS_IN;
     if (t === "/dev/null") continue;
+    if (goesUp(t)) return WRITES_WHY;
     // Into the folder only: a path from the root must be in it (the floor let the temporary folders through as places).
     // Or, at Auto, into a temporary folder, by its real path (JudgeOptions.temp).
     if (k.paths.isAbsolute(t) && !k.fold(k.paths.resolve(t)).startsWith(k.root + k.paths.sep) && !k.temp?.(t)) return WRITES_WHY;
     if (r.op === ">" && gitPlace(t)) return GIT_FOLDER;
   }
+  const cds = p.list.filter((x) => plainWord(x.words[0])?.toLowerCase() === "cd");
+  const to = cds.length === 1 && cds[0] === p.list[0] ? plainWord(cds[0].words[1] ?? "") : undefined;
+  const at = k.runs === undefined || (cds.length > 0 && !to) ? undefined : to ? k.paths.join(k.runs, to) : k.runs;
   for (const x of p.list) {
-    const why = simpleWhy(x.words, k);
+    const why = simpleWhy(x.words, { ...k, at });
     if (why) return why;
   }
-  return undefined;
+  return placesAfterLinks(p) ? UNKNOWN : undefined;
+}
+
+const PACKAGERS = /^(?:npm|pnpm|yarn|bun)$/;
+/** A flag that names a place to write to or to work in, by the programs on the list that have one. */
+const PLACE_FLAG = /^(?:-C|-o|-p|-r|--?coverprofile|--?(?:project|outDir|outFile|declarationDir|tsBuildInfoFile|rootDirs?)|--(?:prefix|dir|roots?|output-file|outputFile|coverageDirectory|junit-?xml|cov-report|target-dir|manifest-path))(?:=(.*))?$/i;
+/** What of tsc's words is no folder: its settings at the top of the project, the project itself, or a yes or no. */
+const TSC_HERE = /^(?:\.|true|false|(?:\.\/)?[\w-][\w.-]*\.json)$/;
+/**
+  The places a part of a command goes into, makes or writes to. Not one it only reads, nor one whose code or tests it runs as the project's own
+  (`eslint .`, `vitest run src`, `tsc -p tsconfig.json`): those go wherever the project's files lead, with a link that came or without. But tsc
+  writes beside the file or the settings it is given, and jest its snapshots under the root it is given (`tsc l/a.ts`, `jest --rootDir=l`, seen).
+*/
+function goesTo(name: string, args: string[]): string[] {
+  const words = args.filter((w) => !w.startsWith("-"));
+  const flagged = args.flatMap((w, i) => {
+    const m = PLACE_FLAG.exec(w);
+    return m ? [m[1] ?? args[i + 1] ?? ""] : /^-[Co]./.test(w) ? [w.slice(2)] : [];
+  });
+  if (/^(?:cd|mkdir|touch|tee|chmod|node)$/.test(name) || (name === "eslint" && args.some((w) => /^--fix(?:=true)?$/i.test(w)))) return [...words, ...flagged];
+  if (name === "tsc") return [...args.filter((w, i) => !w.startsWith("-") && !has(FLAGS.tsc.takes, (args[i - 1] ?? "").replaceAll("-", "").toLowerCase())), ...flagged].filter((w) => !TSC_HERE.test(w));
+  if (name === "cp") return words.slice(-1);
+  if (name === "git") return words[0] === "init" ? words.slice(1) : [];
+  return flagged;
+}
+/**
+  Whether a command goes to a place after a part that may have put a link there: the places are looked at on the disk before any of it runs
+  (runtime.ts, ledBy), when the link isn't there yet. git writes another branch's files, or a stash's or those it stashed away, with their links
+  (`git switch other && cd l && make`), and npm links a dependency that package.json names by its folder, in node_modules alone. In two steps it
+  is seen. A folder made (`mkdir -p`) counts too: it would be made outside, and nothing there says where.
+*/
+function placesAfterLinks(p: Parsed) {
+  const inModules = (w: string) => /(?:^|[\\/=])node_modules(?:[\\/]|$)/i.test(w);
+  // Where an arrow stands among the parts isn't kept, so each counts as after.
+  const arrows = p.redirects.filter((r) => r.op === ">" && r.target !== "/dev/null").map((r) => plainWord(r.target) ?? "");
+  let git = false;
+  let modules = false;
+  for (const x of p.list) {
+    const [name, ...args] = x.words.map((w) => plainWord(w) ?? "");
+    const n = name.toLowerCase();
+    const to = git || modules ? goesTo(n, args).filter((w) => w !== ".") : [];
+    if (git ? to.length : to.some(inModules)) return true;
+    git ||= n === "git" && bringsFiles(args);
+    modules ||= PACKAGERS.test(n) && (args.length === 0 || args.some((w) => /^(?:install|i|ci)$/.test(w)));
+  }
+  return git ? arrows.length > 0 : modules && arrows.some(inModules);
+}
+/** git's commands on the list that write files another branch or a stash has, or the last commit where they were changed: not a new branch made from where it stands. */
+function bringsFiles(args: string[]) {
+  const [sub, ...rest] = args.filter((w) => w !== "--no-pager" && w !== "--no-optional-locks");
+  const names = rest.filter((w) => !w.startsWith("-"));
+  if (sub === "switch") return names.length > (rest.some((w) => /^(?:-[a-zA-Z]*[cC]|--c[a-z-]*)$/.test(w)) ? 1 : 0) || rest.includes("-");
+  if (sub === "checkout") return names.length > 1;
+  return sub === "stash" && !/^(?:list|show)$/.test(rest[0] ?? "");
 }
 
 /** One simple command's words, raw: the skill script you allowed, `cd` into a subfolder, or a program KNOWN knows. */
@@ -868,6 +1221,10 @@ function simpleWhy(words: string[], k: Known): ApprovalWhy | undefined {
   const [first, ...args] = plain as string[];
   // A program by its path (`./git`, `/tmp/x/npm`) is whatever that file is.
   if (!first || /[\\/]/.test(first)) return UNKNOWN;
+  if (!PRINTS.test(first) && args.some(goesUp)) return ELSEWHERE;
+  if (PACKAGERS.test(first.toLowerCase()) && !handsOnPlaces(args)) return UNKNOWN;
+  // A path from the root behind a sign that isn't looked behind below: in a list, after a kind (`xml:/x`), or as a file's address. Not one of the web.
+  if ((PACKAGERS.test(first.toLowerCase()) || Object.hasOwn(FLAGS, first.toLowerCase()) || /^(?:node|go|cargo)$/i.test(first)) && args.some((w) => /[,;]\/|:\/(?!\/)|(?:^|[=,;])file:/i.test(w))) return ELSEWHERE;
   // A path from the root, as a word, a flag's value (`--rulesdir=/tmp/x`) or glued to a short flag, is in the folder, unless the program only reads.
   if (!READERS.test(first.toLowerCase()) && k.platform !== "win32") {
     for (const w of args) {
@@ -885,11 +1242,24 @@ function simpleWhy(words: string[], k: Known): ApprovalWhy | undefined {
   return programWhy(first.toLowerCase(), args, k);
 }
 
+/**
+  eslint and prettier take a word that is a file's name for that file, whatever else it could mean (`app/(..)photo/[id]/page.tsx`), where it is
+  known which folder the command runs in: the one its tool said, or the one a `cd` at its start goes to from there.
+*/
+const literalFile = (word: string, k: Known) => k.at !== undefined && isFile(k.paths.join(k.at, word));
+const isFile = (path: string) => {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+};
+
 /** A program named bare, by its name in lower case, with its words: what KNOWN says, or why it's on no list. */
 function programWhy(name: string, args: string[], k: Known): ApprovalWhy | undefined {
   // Into a subfolder, never git's own (`cd .git && printf … > config`: what's written next lands in it).
   if (name === "cd") return args.length !== 1 || args[0].startsWith("-") || k.paths.isAbsolute(args[0]) || /^[A-Za-z]:/.test(args[0]) ? UNKNOWN : intoGit(args[0]) ? GIT_FOLDER : undefined;
-  if (/^python[\d.]*$|^py$/.test(name) && args[0] === "-m" && args[1] === "pytest") return pytestBans(args.slice(2));
+  if (/^python[\d.]*$|^py$/.test(name) && args[0] === "-m" && args[1] === "pytest") return pytestWhy(args.slice(2));
   const known = Object.hasOwn(KNOWN, name) ? KNOWN[name] : undefined;
   if (known) return known(args, k);
   if (name === "env" || name === "printenv" || name === "set" || name === "export" || name === "declare") return PRINTS_KEYS;
@@ -1463,6 +1833,8 @@ export function parseShell(command: string): Parsed | undefined {
         return;
       } else if (ch === "(") fail();
       else if (ch === "<" || ch === ">") {
+        // zsh's pattern for a number (`<->`, `<1-9>`), which any other shell reads as two arrows.
+        if (/^<\d*-\d*>/.test(s.slice(i, i + 40))) fail();
         // Its file descriptor, when the word before is one digit written right up to it (2>).
         const fd = words.length && /^\d$/.test(words[words.length - 1]) && /\d/.test(s[i - 1] ?? "") ? words.pop()! : "";
         let op = ch;
@@ -1474,6 +1846,8 @@ export function parseShell(command: string): Parsed | undefined {
           i++;
         }
         while (s[i] === " " || s[i] === "\t") i++;
+        // zsh's forced redirect (`>!~/.zshrc`, `>>! .git/config`): the ! is part of the arrow there and of the file's name in every other shell.
+        if (s[i] === "!") fail();
         const target = token();
         if (!target) fail();
         // Thrown away, or the errors joined to what it prints: neither writes anything.

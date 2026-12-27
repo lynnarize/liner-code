@@ -66,7 +66,7 @@ test("Below Full, a project's own hooks and .mcp.json servers are held back unti
     const o = made[0].options;
     assert.equal(without(o), true, "none of its files are read, whatever they hold");
     assert.equal(settingsOf(o).disableAllHooks, undefined, "your own hooks stay on");
-    assert.deepEqual((settingsOf(o).permissions as { deny?: string[] }).deny, ["Bash(curl:*)"], "what it says closer still holds");
+    assert.deepEqual((settingsOf(o).permissions as { deny?: string[] }).deny, ["EnterWorktree", "ExitWorktree", "Bash(curl:*)"], "what it says closer still holds, beside what no session is offered");
     assert.match(told(o), /# CLAUDE\.md\n\nUse tabs\./, "and its CLAUDE.md is told");
     assert.ok((settingsOf(o).permissions as { ask?: string[] }).ask?.length, "Liner Code's own ask rules stay");
     assert.equal((o.env as Record<string, string>).CLAUDE_CODE_IGNORE_PERSISTED_TRUST, undefined, "the project's allow rules aren't dropped as well");
@@ -452,7 +452,7 @@ test("A held project's own deny and ask rules still hold: they go in Claude Code
     await until(() => made[0]?.sent.length === 1, "your message went");
     const set = settingsOf(made[0].options);
     assert.equal(without(made[0].options), true);
-    assert.deepEqual(set.permissions, { ask: [...LINER_ASKS, "Bash(npm publish:*)"], deny: ["Bash(curl:*)"] });
+    assert.deepEqual(set.permissions, { ask: [...LINER_ASKS, "Bash(npm publish:*)"], deny: ["EnterWorktree", "ExitWorktree", "Bash(curl:*)"] });
     assert.equal(set.disableAutoMode, "disable");
     await (made[0].options.canUseTool as Ask)("Bash", { command: "npm publish --dry-run" }, { signal: new AbortController().signal, toolUseID: "t1", decisionReasonType: "rule", matchedAskRule: { source: "flagSettings" } });
     assert.equal(cards[0].risk, "high", "the project's ask rule wants you, whatever the level");
@@ -462,7 +462,7 @@ test("A held project's own deny and ask rules still hold: they go in Claude Code
     const full = claude.open(opts({ cwd, access: "full" }));
     await oneTurn(made, full, asking(() => null).sink, 1);
     assert.equal(without(made[1].options), false);
-    assert.deepEqual(settingsOf(made[1].options).permissions, { ask: LINER_ASKS }, "at Full its files say all that themselves");
+    assert.deepEqual(settingsOf(made[1].options).permissions, { ask: LINER_ASKS, deny: ["EnterWorktree", "ExitWorktree"] }, "at Full its files say all that themselves");
     full.close();
   } finally {
     restore();

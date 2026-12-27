@@ -56,9 +56,10 @@ export const sdk = { query, getSessionMessages };
   handed over before a turn goes without them, a stopped turn has to say it ended, and Claude Code
   has to list your ask rules while a step waits on them. A steer waits `steer` after a command or
   agent began before moving it to the background (Claude Code takes about three seconds to register
-  it as a task it can move), and asks again every `steerEvery` for `steerFor` while it can't yet.
+  it as a task it can move), and asks again every `steerEvery` for `steerFor` while it can't yet. `land`: how long a turn kept open for an
+  agent's ask alone waits, once that is answered, for the step it was about (counted).
 */
-export const waits = { open: 90_000, link: 30_000, stop: 4_000, rules: 3_000, settle: 10_000, steer: 3_000, hooks: 1_500, steerEvery: 1_000, steerFor: 15_000 };
+export const waits = { open: 90_000, link: 30_000, stop: 4_000, land: 3_000, rules: 3_000, settle: 10_000, steer: 3_000, hooks: 1_500, steerEvery: 1_000, steerFor: 15_000 };
 
 /** The calls Claude Code can move to the background (its Ctrl+B): a command and a subagent. */
 const MOVABLE = new Set(["Bash", "PowerShell", "Agent", "Task"]);
@@ -671,7 +672,7 @@ const planless = (o: Pick<OpenOptions, "botWork" | "scan" | "ephemeral" | "sidek
   Claude Code's own tools Read only leaves to its own rules: they read, ask, keep its lists, or send an agent whose steps are held as
   the rest. Any other, one a later Claude Code brings too, comes to Liner Code (holdStep). WebFetch and WebSearch ask as they always did.
 */
-const READ_TOOLS = new Set(["Read", "NotebookRead", "Grep", "Glob", "LS", "ToolSearch", "AskUserQuestion", "ExitPlanMode", "TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TaskOutput", "TaskStop", "BashOutput", "KillShell", "ListAgents", "Skill", "WebFetch", "WebSearch", "ReportFindings", "ListMcpResourcesTool", "ReadMcpResourceTool", "StructuredOutput"]);
+const READ_TOOLS = new Set(["Read", "NotebookRead", "Grep", "Glob", "LS", "ToolSearch", "AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "CronList", "TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TaskOutput", "TaskStop", "BashOutput", "KillShell", "ListAgents", "Skill", "WebFetch", "WebSearch", "ReportFindings", "ListMcpResourcesTool", "ReadMcpResourceTool", "StructuredOutput"]);
 /** Claude Code's tools that list and read what an MCP server offers to read: it asks nobody before them. */
 const MCP_READS = ["ListMcpResourcesTool", "ReadMcpResourceTool", "ReadMcpResourceDirTool"];
 /**
@@ -687,11 +688,13 @@ const SHOW_PS = /^\s*(?:Get-(?:Content|ChildItem|Item|ItemProperty|Location|Date
   Whether Read only leaves a step to Claude Code's own rules: one of READ_TOOLS, an agent that gets no worktree of its own, one of
   Liner's tools that doesn't write (liner-tools.ts), and a command known to only read (reads.ts, onlyReads; a PowerShell line by its
   commands). Everything else, another server's tools too, comes to Liner Code. `walled`: its commands run behind the wall. `plan`: this is the file it writes its plan to. `cwd`: the folder its shell is in. `apart`:
-  an agent of this kind gets a worktree by its own file, or isn't known here (agentApart).
+  an agent of this kind gets a worktree by its own file, or isn't known here (agentApart). `own`: a message goes to an agent this session
+  sent, whose steps are held as its own are, and not to another session.
 */
-export function readStep(name: string, input: Record<string, unknown>, o: { plan?: (path: string) => boolean; apart?: (kind: string) => boolean; cwd?: string; walled?: boolean } = {}) {
+export function readStep(name: string, input: Record<string, unknown>, o: { plan?: (path: string) => boolean; apart?: (kind: string) => boolean; own?: (to: unknown) => boolean; cwd?: string; walled?: boolean } = {}) {
   if (name === "Write" || name === "Edit" || name === "MultiEdit") return typeof input.file_path === "string" && Boolean(o.plan?.(input.file_path));
   if (name === "Agent" || name === "Task") return input.isolation === undefined && !o.apart?.(typeof input.subagent_type === "string" ? input.subagent_type : "general-purpose");
+  if (name === "SendMessage") return Boolean(o.own?.(input.to));
   if (name.startsWith("mcp__liner__")) return !writes(name.slice("mcp__liner__".length)) && !(name === "mcp__liner__design_node" && input.html !== undefined);
   if (name === "Bash") return typeof input.command === "string" && onlyReads(input.command, o.cwd, undefined, { walled: o.walled });
   if (name === "PowerShell") return typeof input.command === "string" && !/[>&`@$({]|::/.test(input.command) && input.command.split(/[;|\r\n]+/).every((x) => SHOW_PS.test(x));
@@ -829,6 +832,56 @@ export const CHAT_DENIED = [...SIDE_DENIED, "Bash", "Task", "Agent", "Workflow",
 export const BOT_DENIED = ["CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger", "ReportFindings", "EnterWorktree", "ExitWorktree"];
 export const BOT_SKILLS_OFF = ["schedule", "loop"];
 export const BOT_ENV_OFF = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", CLAUDE_CODE_SILENT_TURN_REMINDER: "0", CLAUDE_CODE_TODO_REMINDER_MODE: "off" };
+/**
+  What a sidekick and a team's worker don't get of Claude Code's own. Agents and workflows: the lead waits on it, and nobody would see
+  theirs (Claude Code 2.1.322 offers Workflow beside Agent). With no agents of its own, a message could only go to another Claude session
+  on this computer (2.1.358, seen). A plan waits for a yes nobody gives in a brief, and its model stays in plan mode. And a turn a schedule
+  or a wakeup begins isn't run for it (runtime.ts, wake), though the tool says it will be.
+*/
+const HELPER_DENIED = ["Task", "Agent", "Workflow", "SendMessage", "ListAgents", "EnterPlanMode", "ExitPlanMode", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger"];
+/** The same for a team's coordinator, an ordinary session but for its agents, which are the team's. */
+const LEAD_DENIED = ["Task", "Agent", "Workflow", "SendMessage", "ListAgents"];
+/**
+  Claude Code's own worktrees, off in every session by a rule of its flag settings, which takes the tool from its agents too (2.1.358, seen).
+  One is made inside the project's folder and the session moves there, so all it changes from then on is one line of the turn's changes
+  (".claude/worktrees/one"), with nothing to look at or take back, and at Manual it asked nobody first. Liner Code starts a session in a
+  worktree of its own. The way out stays for a conversation that is resumed, which may stand in one from before.
+*/
+const worktreesOff = (resumed: boolean) => ["EnterWorktree", ...(resumed ? [] : ["ExitWorktree"])];
+/** Claude Code's tools that run a command in a shell, by its `command`. A Monitor's is held to the same rules as Bash's (2.1.358, seen). */
+const SHELLS = new Set(["Bash", "PowerShell", "Monitor"]);
+/** Those of them the wall's shell runs (wall.ts): a Monitor's command goes through it as Bash's does (2.1.358, seen). */
+const WALLED = new Set(["Bash", "Monitor"]);
+/** The tool Claude Code's rules name a command by: Bash's hold for a Monitor's too. */
+const ruledAs = (name: string) => (name === "Monitor" ? "Bash" : name);
+/** Said to the model for a step Read only refuses with no turn open to say it in (runtime.ts says it in one). */
+const READ_ONLY = "This session is Read only, so Liner Code refused this step without asking anyone. Don't try to change files or run commands that change anything; read, and say what you would change instead.";
+/** Said for a Monitor at Read only, whatever its command: it works on after the turn, and what it prints begins turns of their own. */
+const NO_MONITOR = "This session is Read only, and Monitor isn't there at that level. Run a command that only reads with Bash instead.";
+/** Why a message to another session is asked about below Full, on its card. */
+const OTHER_SESSION = "This goes to another Claude session on this computer, which acts on it at its own level.";
+/**
+  What Claude Code says of a message from another session that it didn't hand to its model: held back, or let go of undelivered (its system
+  message peer_message_hold, which the SDK's types leave out; 2.1.358, seen, with no turn running too).
+*/
+type PeerHold = { subtype: "peer_message_hold"; hold_id?: string; state?: string; cause?: string; outcome?: string; from_name?: string };
+/** That in words for the person, `name` who sent it; undefined for what needs none. `full`: the session has Full access, which is why Liner Code has it held (peersWait). */
+export function peerHeld(m: PeerHold, full: boolean, name = m.from_name?.trim()): string | undefined {
+  const by = name ? `, ${name},` : "";
+  if (m.state === "dropped" && m.outcome === "expired") return `The message that another Claude session on this computer${by} sent this session was never delivered, and has expired.`;
+  // With no cause it only waits for room among those that came before it, and is delivered then.
+  if (m.state !== "held" || m.cause === undefined) return undefined;
+  const why = full
+    ? "this session has Full access"
+    : m.cause === "mode-mismatch"
+      ? "that session runs without asking, and this one asks"
+      : m.cause === "no-mode-asserted"
+        ? "that session didn't say whether it asks before it acts"
+        : m.cause === "explicit-setting" || m.cause === "invalid-setting"
+          ? "Claude Code's setting crossSessionInbound holds such messages back"
+          : undefined;
+  return `Another Claude session on this computer${by} sent this session a message. It wasn't delivered${why ? `: ${why}` : ""}.`;
+}
 /** What a Liner Security scan doesn't get of Claude Code's own (OpenOptions.scan): what reaches past the project, or spawns. */
 export const SCAN_DENIED = ["WebFetch", "WebSearch", "Agent", "Task", "Workflow", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "EnterWorktree", "ExitWorktree", "RemoteTrigger"];
 /** Just a model, for an app (plain): every built-in that reaches this Mac, denied by rule as well as left out. */
@@ -842,7 +895,7 @@ const PLAIN_DENIED = ["Read", "Glob", "Grep", "LS", "Bash", "Edit", "MultiEdit",
 */
 export const LINER_ASKS = ["Bash(rm:*)", "Bash(rmdir:*)"];
 /** Is this step asked about by Liner Code's own rules (LINER_ASKS) alone, as Claude Code says it matched one? */
-const linerAsk = (name: string, command: unknown) => typeof command === "string" && askRuleNames(LINER_ASKS, name, command);
+const linerAsk = (name: string, command: unknown) => typeof command === "string" && askRuleNames(LINER_ASKS, ruledAs(name), command);
 
 /** A command near enough as a shell reads it: no quotes or escapes, one space between words. */
 const plainCommand = (s: string) => s.replace(/["'\\]/g, "").replace(/\s+/g, " ").trim();
@@ -866,7 +919,7 @@ export function askRuleNames(rules: string[], tool: string, command: string) {
 
 /** What kind of thing a Claude Code tool does, for its icon and risk. */
 function kindOf(name: string): ToolKind {
-  if (name === "Bash" || name === "BashOutput" || name === "KillShell") return "exec";
+  if (SHELLS.has(name) || name === "BashOutput" || name === "KillShell") return "exec";
   if (name === "Read" || name === "NotebookRead") return "read";
   if (name === "Edit" || name === "MultiEdit" || name === "NotebookEdit") return "edit";
   if (name === "Write") return "write";
@@ -889,7 +942,7 @@ const TOOL_SOURCES: [RegExp, string, ContextSource["group"]][] = [
   [/^(?:Read|NotebookRead|LS)$/, "Files read", "files"],
   [/^(?:Edit|MultiEdit|Write|NotebookEdit)$/, "Edits", "files"],
   [/^(?:Grep|Glob)$/, "Searches", "files"],
-  [/^(?:Bash|BashOutput|KillShell|KillBash)$/, "Commands", "runs"],
+  [/^(?:Bash|PowerShell|Monitor|BashOutput|KillShell|KillBash)$/, "Commands", "runs"],
   [/^WebFetch$/, "Web pages", "web"],
   [/^WebSearch$/, "Web searches", "web"],
   [/^mcp__liner__(?:browser|server)_/, "Browser", "web"],
@@ -1000,7 +1053,9 @@ function titleOf(name: string, input: Record<string, unknown>, cwd: string): { t
   };
   switch (name) {
     case "Bash":
-      return { title: short(input.description || input.command) };
+    case "PowerShell":
+    case "Monitor":
+      return { title: short(input.description || input.command || name) };
     case "Read":
       return { title: `Read ${said(input.file_path)}`, path: rel(input.file_path) };
     case "Edit":
@@ -1019,6 +1074,8 @@ function titleOf(name: string, input: Record<string, unknown>, cwd: string): { t
     case "Task":
     case "Agent":
       return { title: `${subagentName(String(input.subagent_type ?? "general-purpose"))}: ${short(input.description || "a task", 60)}` };
+    case "SendMessage":
+      return { title: `Message ${short(input.to, 40)}${input.summary ? `: ${short(input.summary, 60)}` : ""}` };
     case "TodoWrite":
       return { title: "Update the plan" };
     case "TaskCreate":
@@ -1152,6 +1209,9 @@ class Inbox implements AsyncIterable<SDKUserMessage> {
 }
 
 
+/** A word of the main thread's, not of an agent it sent: with none of your turns running, one shows a turn of Claude Code's own has begun. */
+const rootWord = (m: SDKMessage) => (m.type === "assistant" || m.type === "stream_event" || m.type === "user") && !m.parent_tool_use_id;
+
 class ClaudeSession implements ProviderSession {
   private q: Query | null = null;
   private inbox = new Inbox();
@@ -1183,6 +1243,8 @@ class ClaudeSession implements ProviderSession {
   private streamId: string | null = null;
   /** Whether this turn showed any answer text, so a result whose words never came another way still shows them. */
   private said = false;
+  /** What the main thread wrote since its last step's result (planSaid). */
+  private wrote = "";
   private access: Access;
   /** Auto runs as Edits on its own here: an API endpoint's said so when it opened, or Claude Code said its check can't run. */
   private noAuto: boolean;
@@ -1238,6 +1300,10 @@ class ClaudeSession implements ProviderSession {
   private ran = false;
   /** A process Stop gave up on, being ended (cut): the next process waits for it to be gone. */
   private cutting: Promise<void> | null = null;
+  /** The agents this session sent, by the id Claude Code gave each as it started, and by name: SendMessage goes on with one by either, ended too. A process that was started again knows none from before. */
+  private crew = new Set<string>();
+  /** The messages from other sessions said to be held back or let go of, by hold and state: each is said once. */
+  private heldSaid = new Set<string>();
   /** Tasks Stop ended: their notifications are expected, and wake nothing. */
   private hushed = new Set<string>();
   /** Notifications of those since the last turn of yours: what Claude Code would wake to tell about. */
@@ -1247,8 +1313,8 @@ class ClaudeSession implements ProviderSession {
     by itself about it. Held for that turn once the runtime runs it, or for your next turn.
   */
   private idle: SDKMessage[] = [];
-  /** A turn Claude Code began by itself, offered to the runtime and not run yet. */
-  private waking: { pending: boolean } | null = null;
+  /** A turn Claude Code began by itself, offered to the runtime and not run yet; or one for an agent's ask alone, until its main thread begins one (`began`). */
+  private waking: { pending: boolean; began: boolean } | null = null;
   /** The running turn is one Claude Code began by itself: no message of ours ends it. */
   private woke = false;
   /** A stopped turn we let go of before Claude Code said it ended: what's left of it is dropped. */
@@ -1291,6 +1357,12 @@ class ClaudeSession implements ProviderSession {
   private attached = new Set<string>();
   /** Asks made while a turn Claude Code began waits to run: each gets that turn's sink, or null if it never does. */
   private holds = new Set<(sink: TurnSink | null) => void>();
+  /** Asks of Claude Code's not answered yet, a step's or a server's form (counted). */
+  private asks = 0;
+  /** The turn has nothing of Claude Code's main thread left to wait for: it ends once those asks are answered (over). */
+  private ends = false;
+  /** Steps of agents just answered in such a turn, by call: it ends once their results are here (counted). */
+  private landing = new Map<string, () => void>();
   /** An effort update() couldn't apply: the next turn calls it again. */
   private owed = false;
   /** What the next turn says about that: nothing runs when update() does, so there's no turn to say it on then. */
@@ -1355,7 +1427,25 @@ class ClaudeSession implements ProviderSession {
 
   /** Whether a step of this session is one Read only leaves to Claude Code's own rules (readStep). */
   private readsAt(name: string, input: Record<string, unknown>, cwd = this.o.cwd) {
-    return readStep(name, input, { cwd, walled: this.walled(), ...(this.o.side || planless(this.o) ? {} : { plan: (path) => planFile(path, this.o.env, this.o.cwd) }), apart: (kind) => agentApart(kind, this.o) });
+    return readStep(name, input, { cwd, walled: this.walled(), ...(this.o.side || planless(this.o) ? {} : { plan: (path) => planFile(path, this.o.env, this.o.cwd) }), apart: (kind) => agentApart(kind, this.o), own: (to) => this.isCrew(to) });
+  }
+
+  /**
+    At Full, a message from another Claude session waits and isn't acted on. Claude Code delivers one between two sessions that both ask
+    or both don't, and holds the rest back by itself; but Liner Code's Full runs in a mode it takes for one that asks, so a message from a
+    session at Manual, or one in a terminal, was acted on there with nobody asked (2.1.358, seen). At every other level its own rule and
+    your setting stand. Told to the running process and not as it starts, since what is given there can't be taken back (null leaves it as
+    it was, 2.1.358), and this goes with the level. Where you refuse such messages outright, that is stricter and stays; a project's
+    refusal holds over this by itself. Its agents' words to each other aren't such messages.
+  */
+  private async peersWait(q: Query, wait: boolean) {
+    if (wait && field(readJson(join(configDir(this.o.env, this.o.cwd), "settings.json")), "crossSessionInbound") === "refuse") return;
+    await q.applyFlagSettings({ crossSessionInbound: wait ? "hold" : null });
+  }
+
+  /** Whether a message goes to an agent of this session's. Any other name may be another session's, which picks its own. */
+  private isCrew(to: unknown) {
+    return typeof to === "string" && this.crew.has(to);
   }
 
   /**
@@ -1375,12 +1465,19 @@ class ClaudeSession implements ProviderSession {
     if (this.o.bareApi && input.tool_name === "Read" && /\.pdf$/i.test(String((input.tool_input as { file_path?: unknown } | undefined)?.file_path ?? "")))
       return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: NO_PDF } };
     if (!this.onlyLooks()) {
+      // Another Claude session on this computer takes the message as a request and works on it at its own level, with nobody asked at either
+      // end: a session at Manual had one at Full run a command (2.1.358, seen). "main" is an agent's own way to answer who sent it.
+      const to = (input.tool_input as { to?: unknown } | undefined)?.to;
+      if (input.tool_name === "SendMessage" && this.access !== "full" && !this.isCrew(to) && !(to === "main" && input.agent_id !== undefined)) {
+        this.heldSteps.add(input.tool_use_id);
+        return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: OTHER_SESSION } };
+      }
       if (!this.keyAtAuto(input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>, cwd)) return {};
       this.heldSteps.add(input.tool_use_id);
       return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: "Auto in Liner Code leaves reading a key to the person." } };
     }
     // No command runs there without the wall, one that reads as only reading neither.
-    if (input.tool_name === "Bash" && wallKind() !== "none") {
+    if (WALLED.has(input.tool_name) && wallKind() !== "none") {
       const up = this.wall?.still(true);
       const other = up && (this.pastWall || ![this.wall!.shell, undefined].includes(await usesShell(this.q)));
       if (!up || other) return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: other ? OTHER_SHELL : NO_WALL } };
@@ -1419,7 +1516,7 @@ class ClaudeSession implements ProviderSession {
       const one = /^[\w./@+*?\\-]*$/.test(w) || (/^[\w./@+ -]*$/.test(w) && existsSync(resolve(cwd, w)));
       return (!one && /[/~$\\]/.test(w) && keyPlace(w)) || (one && (keyPlace(w) || (!/[*?\\]/.test(w) && secretFile(w))) && leaves(w, cwd, [this.o.cwd]));
     };
-    if (name === "Bash" || name === "PowerShell") return typeof input.command === "string" && shellWords(input.command).some(names);
+    if (SHELLS.has(name)) return typeof input.command === "string" && shellWords(input.command).some(names);
     if (!["Read", "NotebookRead", "Grep", "Glob", "LS"].includes(name)) return false;
     // A search of home, or of a folder it is in, prints lines of the keys there.
     if (name === "Grep" && typeof input.path === "string" && inFolder(resolve(cwd, input.path.replace(/^~(?=$|[\\/])/, homedir())), homedir()) && !inFolder(this.o.cwd, homedir())) return true;
@@ -1449,7 +1546,7 @@ class ClaudeSession implements ProviderSession {
     // skills, MCP servers or subagents; the Skill tool refused too.
     // What a side chat, a sidekick or a scan may not use, said once for both lists below.
     const botLike = Boolean(o.chat || o.botWork);
-    const denied = [...new Set([...(o.chat ? CHAT_DENIED : o.side ? SIDE_DENIED : o.sidekick || o.swarm ? ["Task", "Agent", "Workflow"] : []), ...(o.scan ? SCAN_DENIED : []), ...(botLike ? BOT_DENIED : []), ...(o.bareApi ? ["WebSearch"] : [])])];
+    const denied = [...new Set([...(o.chat ? CHAT_DENIED : o.side ? SIDE_DENIED : o.sidekick ? HELPER_DENIED : o.swarm ? LEAD_DENIED : []), ...(o.scan ? SCAN_DENIED : []), ...(botLike ? BOT_DENIED : []), ...(o.bareApi ? ["WebSearch"] : [])])];
     const sealed: Partial<Options> = o.sealed && !o.plain ? { settingSources: [], skills: [], plugins: [], strictMcpConfig: true, agents: undefined, disallowedTools: [...new Set([...denied, "Skill"])] } : {};
     const plain: Partial<Options> = o.plain ? { tools: [], settingSources: [], settings: { permissions: { deny: PLAIN_DENIED } }, mcpServers: undefined, agents: undefined, permissionMode: "default", disallowedTools: ["mcp__*"], systemPrompt: o.soul, thinking: { type: "disabled" } } : {};
     // Below Full, the project's own hooks and .mcp.json servers wait for you to trust the folder (claude-trust.ts). Sealed and
@@ -1492,14 +1589,12 @@ class ClaudeSession implements ProviderSession {
       // settings come before the person's and the project's, so neither turns it back on. Nor does a skill's own text run commands
       // as it loads there (!`…` in it): those pass every rule and hook of Claude Code's by (2.1.354, seen).
       // Fast only as this session has it on: Claude Code run by an app takes it from here alone, never from the person's own settings (2.1.358, seen).
-      settings: { ...(o.effort === "ultracode" ? { ultracode: true } : {}), ...(o.fast ? { fastMode: true } : {}), ...(closer.autoOff ? { disableAutoMode: "disable" as const } : {}), ...bots, ...(Object.keys(vars).length ? { env: vars } : {}), ...(this.boxed && this.onlyLooks() ? { sandbox: { enabled: false } } : {}), useAutoModeDuringPlan: false, disableSkillShellExecution: this.skillsStill(this.access), permissions: { ask: [...LINER_ASKS, ...closer.ask], ...(closer.deny.length ? { deny: closer.deny } : {}) } },
+      settings: { ...(o.effort === "ultracode" ? { ultracode: true } : {}), ...(o.fast ? { fastMode: true } : {}), ...(closer.autoOff ? { disableAutoMode: "disable" as const } : {}), ...bots, ...(Object.keys(vars).length ? { env: vars } : {}), ...(this.boxed && this.onlyLooks() ? { sandbox: { enabled: false } } : {}), useAutoModeDuringPlan: false, disableSkillShellExecution: this.skillsStill(this.access), permissions: { ask: [...LINER_ASKS, ...closer.ask], deny: [...worktreesOff(Boolean(o.resume)), ...closer.deny] } },
       thinking: { type: "adaptive", display: "summarized" },
       permissionMode: this.mode(this.access),
       tools: this.readers ? OFFERED_TO_READ : undefined,
       // Read only's own hold, whatever Claude Code would let by there (holdStep). Not for just a model, which has no tools.
       hooks: o.plain ? undefined : { PreToolUse: [{ hooks: [(input) => this.holdStep(input)] }], ...(wall && wallKind() !== "none" ? { PostToolUse: [{ matcher: "Bash", hooks: [(input) => this.ranStep(input)] }], PostToolUseFailure: [{ matcher: "Bash", hooks: [(input) => this.ranStep(input)] }] } : {}) },
-      // A sidekick sends no agents of its own: the lead waits on it, and nobody would see theirs. Workflow runs a script of agents
-      // (Claude Code 2.1.322 offers it beside Agent), so it goes too.
       disallowedTools: denied.length ? denied : undefined,
       includePartialMessages: true,
       agents: o.subagents && Object.keys(o.subagents).length ? o.subagents : undefined,
@@ -1522,8 +1617,13 @@ class ClaudeSession implements ProviderSession {
       ...(o.chat ? { strictMcpConfig: true } : {}),
       canUseTool: async (name, input, ask) => {
         const { signal, toolUseID, decisionReason, suppressAlwaysAllowRule, mcpServer } = ask;
-        const sink = this.sink ?? (await this.wakeSink(signal));
-        if (!sink) return { behavior: "deny", message: "The turn has ended." };
+        // An agent in the background, as Claude Code sends each unless told not to (2.1.358), works on after the turn that sent it, and
+        // its steps are asked about as ever: what needs nobody is answered with no turn open, and what needs you gets one (wakeSink).
+        // Both were refused with "The turn has ended.", at Full too. A step of the main thread waits for its own turn. What you stopped
+        // gets no answer but that.
+        const far = ask.agentID !== undefined;
+        let sink = this.sink ?? (far ? null : await this.wakeSink(signal));
+        if (!sink && (!far || this.draining || this.closed || this.hushed.has(ask.agentID!))) return { behavior: "deny", message: "The turn has ended." };
         // Just a model has no tools; should one turn up all the same, it's never used.
         if (o.plain) return { behavior: "deny", message: "You have no tools here: answer from what you were given." };
         // Your own ask rule wants a person's answer, whatever would answer for you here (the SDK says so of
@@ -1538,6 +1638,8 @@ class ClaudeSession implements ProviderSession {
         }
         // The agent asks you to choose: shown as a question card, answered in its input.
         if (name === "AskUserQuestion" && Array.isArray(input.questions)) {
+          sink ??= await this.wakeSink(signal, true);
+          if (!sink) return { behavior: "deny", message: "The turn has ended." };
           const questions = (input.questions as { question: string; header?: string; options?: { label: string; description?: string }[]; multiSelect?: boolean }[]).map((q) => ({
             question: q.question,
             header: q.header,
@@ -1550,7 +1652,9 @@ class ClaudeSession implements ProviderSession {
         }
         // A plan, at the end of plan mode: shown to approve.
         if (name === "ExitPlanMode") {
-          const plan = String(input.plan ?? "");
+          sink ??= await this.wakeSink(signal, true);
+          if (!sink) return { behavior: "deny", message: "The turn has ended." };
+          const plan = String(input.plan ?? "").trim() ? String(input.plan) : await this.planSaid();
           const title = planTitle(plan);
           const answer = await sink.propose(title, plan, signal).catch((): { approve: boolean; note?: string; plan?: string } => ({ approve: false }));
           if (!answer.approve) return { behavior: "deny", message: answer.note ? `Change the plan: ${answer.note}` : "The user didn't approve the plan. Ask what to change." };
@@ -1571,7 +1675,13 @@ class ClaudeSession implements ProviderSession {
         const stood = this.stoodIn.get(toolUseID) ?? o.cwd;
         // Full access acts, except where the guard says the step can't be undone. Never in a side chat, which only reads at any level.
         if (this.access === "full" && !this.lowering && !this.o.side && !forced && !(this.o.guard && isDestructive(command))) return { behavior: "allow", updatedInput: input };
-        const kind = kindOf(name);
+        if (name === "Monitor" && this.access === "read" && !this.o.side) return { behavior: "deny", message: NO_MONITOR };
+        // Refused by the level alone, so no turn is opened to say so.
+        if (!sink && this.access === "read" && !this.o.side && !name.startsWith("mcp__") && !this.readsAt(name, input, stood)) return { behavior: "deny", message: READ_ONLY };
+        sink ??= await this.wakeSink(signal, true);
+        if (!sink) return { behavior: "deny", message: "The turn has ended." };
+        // A monitor of a web address has no command: it isn't one to rate or to name a rule by.
+        const kind = name === "Monitor" && !command ? "other" : kindOf(name);
         const { title, path } = titleOf(name, input, o.cwd);
         const fields: { label: string; value: string }[] = [];
         if (command) fields.push({ label: "Command", value: command });
@@ -1579,6 +1689,7 @@ class ClaudeSession implements ProviderSession {
         // A search names its folder as a file field too, so Auto can tell where it reads (runtime.ts, autoLets).
         else if ((name === "Grep" || name === "Glob" || name === "LS") && typeof input.path === "string" && input.path) fields.push({ label: "File", value: input.path });
         if (typeof input.url === "string") fields.push({ label: "URL", value: input.url });
+        if (name === "SendMessage") fields.push({ label: "To", value: String(input.to ?? "") }, { label: "Message", value: String(input.message ?? "") });
         if (!fields.length) fields.push({ label: "Input", value: short(JSON.stringify(input), 240) });
         fields.push({ label: "Runs in", value: o.cwd });
         // Why Claude Code asks, which can carry its terminal's colours.
@@ -1601,7 +1712,7 @@ class ClaudeSession implements ProviderSession {
             // Claude Code's own web tools, by their exact names: an MCP server's tools are mcp__server__tool.
             // At Read only a step of its own that isn't known to only read is refused, not offered on a card (runtime.ts readForbids).
             ...(!name.startsWith("mcp__") && !this.readsAt(name, input, stood) ? { changes: true as const } : {}),
-            ...(kind === "exec" && name === "Bash" && this.walled() ? { walled: true as const } : {}),
+            ...(kind === "exec" && WALLED.has(name) && this.walled() ? { walled: true as const } : {}),
             ...(stood !== o.cwd ? { cwd: stood } : {}),
             ...(name === "WebSearch" ? { web: "web search" as const } : name === "WebFetch" ? { web: "web fetch" as const } : {}),
           },
@@ -1609,7 +1720,7 @@ class ClaudeSession implements ProviderSession {
         );
         // Refused by the level with no card (Read only): its own sentence, as it is. (answer.level)
         // In a side chat the yes to a command that may write is yours, given on its card: that one runs outside the wall, once.
-        const past = answer.allow && name === "Bash" && this.onlyLooks() && wallKind() !== "none" && !onlyReads(command, stood, undefined, { walled: true }) ? this.wall?.yes(command) : undefined;
+        const past = answer.allow && kind === "exec" && WALLED.has(name) && this.onlyLooks() && wallKind() !== "none" && !onlyReads(command, stood, undefined, { walled: true }) ? this.wall?.yes(command) : undefined;
         return answer.allow ? { behavior: "allow", updatedInput: past === undefined ? input : { ...input, command: past } } : { behavior: "deny", message: answer.level && answer.reason ? answer.reason : answer.reason ? `The user said no, and asks instead: ${answer.reason}` : "The user said no to this step." };
       },
       onElicitation: (request, { signal }) => this.elicit(request, signal),
@@ -1620,11 +1731,15 @@ class ClaudeSession implements ProviderSession {
       ...sealed,
       ...plain,
     };
+    const { canUseTool: decide, onElicitation: form } = options;
+    options.canUseTool = (name, input, ask) => this.counted(ask.toolUseID, () => decide!(name, input, ask));
+    options.onElicitation = (request, how) => this.counted(undefined, () => form!(request, how));
     this.seen = o.resume ? null : { input: 0, output: 0, cache: 0, cost: 0 };
     this.asked = options.permissionMode;
     this.q = sdk.query({ prompt: this.inbox, options });
     this.marks.set(this.q, own);
     this.owns.push(own);
+    if (this.access === "full" && !o.plain) void this.peersWait(this.q, true).catch(() => {});
     if (!this.watch && process.platform !== "win32") {
       this.watch = setInterval(() => void this.look(), claudeLooks.every);
       this.watch.unref();
@@ -1663,7 +1778,7 @@ class ClaudeSession implements ProviderSession {
     if (type === "hook" || (!ours && byRule)) return true;
     if (typeof input.command !== "string") return false;
     const rules = await this.askRules();
-    return rules ? askRuleNames(rules, name, input.command) : byRule || type === "subcommandResults";
+    return rules ? rules.includes(name) || askRuleNames(rules, ruledAs(name), input.command) : byRule || type === "subcommandResults";
   }
 
   /** Your ask rules as Claude Code holds them now, from every settings file but the flag settings, Liner Code's own (LINER_ASKS), and a held project's (heldAsks); null when it can't say (one too old to, or that doesn't answer). */
@@ -1683,13 +1798,13 @@ class ClaudeSession implements ProviderSession {
   /**
     A turn Claude Code began by itself can ask for a tool while the runtime is still setting that
     turn up, which takes a git snapshot: the ask waits for it, and shows on it.
-    No sink comes when nothing is about to run: a background
-    subagent asking with no turn of yours open. The SDK hands an ask over ahead of the messages
-    before it, so the words that begin the turn get a moment to arrive.
+    The SDK hands an ask over ahead of the messages
+    before it, so the words that begin the turn get a moment to arrive. No sink comes when nothing is about to run, unless
+    `offer`: an agent in the background asks with no turn of yours open, and a turn is opened for the ask alone.
   */
-  private async wakeSink(signal: AbortSignal): Promise<TurnSink | null> {
+  private async wakeSink(signal: AbortSignal, offer = false): Promise<TurnSink | null> {
     if (!this.waking) await new Promise((r) => setTimeout(r, 50));
-    if (this.sink || !this.waking || signal.aborted) return this.sink;
+    if (this.sink || signal.aborted || (!this.waking && (!offer || this.draining || this.closed))) return this.sink;
     return new Promise((done) => {
       const give = (sink: TurnSink | null) => {
         this.holds.delete(give);
@@ -1699,7 +1814,50 @@ class ClaudeSession implements ProviderSession {
       const drop = () => give(null);
       this.holds.add(give);
       signal.addEventListener("abort", drop, { once: true });
+      if (!this.waking && !this.offerTurn("an agent in the background needs your answer", true)) drop();
     });
+  }
+
+  /**
+    One ask of Claude Code's, counted from when it comes to its answer: a turn doesn't end over an open one (over), or your card would go
+    and an agent it left in the background would hear a no nobody gave. In a turn that only waits for such asks, the step answered is
+    waited for too, a moment (waits.land), so what it writes is among that turn's changes.
+  */
+  private async counted<T>(id: string | undefined, ask: () => Promise<T>): Promise<T> {
+    this.asks++;
+    let left = false;
+    const leave = () => {
+      if (left) return;
+      left = true;
+      if (id) this.landing.delete(id);
+      if (--this.asks) return;
+      if (this.ends) this.finish?.();
+      // Offered a turn that nothing waits for any more.
+      if (this.waking && !this.waking.began) {
+        this.waking.pending = false;
+        this.waking = null;
+      }
+    };
+    try {
+      return await ask();
+    } finally {
+      if (this.ends && id && !this.signal?.aborted) {
+        this.landing.set(id, leave);
+        setTimeout(leave, waits.land).unref();
+      } else leave();
+    }
+  }
+
+  /** Claude Code is done with the turn: it ends, once nothing it asked waits on you any more. */
+  private over() {
+    this.ends = true;
+    if (!this.asks || this.signal?.aborted) this.finish?.();
+  }
+
+  /** What Claude wrote right before it asked to leave plan mode with no plan file: it is told to give its plan in its answer then (2.1.358). The words may still be on their way. */
+  private async planSaid() {
+    await new Promise((r) => setTimeout(r, 50));
+    return this.wrote.trim();
   }
   private release(sink: TurnSink | null) {
     for (const give of [...this.holds]) give(sink);
@@ -1883,6 +2041,12 @@ class ClaudeSession implements ProviderSession {
     if (m.type !== "system") return;
     if (m.subtype === "task_started") {
       this.tasks.set(m.task_id, { description: m.description, toolUseId: m.tool_use_id, type: m.task_type, background: m.is_backgrounded });
+      if (m.task_type === "local_agent") {
+        this.crew.add(m.task_id);
+        // The name its call gave it, which Claude Code finds before another session of that name.
+        const name = m.tool_use_id ? this.tools.get(m.tool_use_id)?.input.name : undefined;
+        if (typeof name === "string" && name) this.crew.add(name);
+      }
       if (m.tool_use_id && this.stopOnStart.delete(m.tool_use_id)) {
         this.hushed.add(m.task_id);
         void this.q?.stopTask(m.task_id).catch(() => {});
@@ -1919,7 +2083,7 @@ class ClaudeSession implements ProviderSession {
       return;
     }
     // An init alone doesn't count: opening a session to resume it may send one before any turn.
-    const root = (m.type === "assistant" || m.type === "stream_event" || m.type === "user") && !m.parent_tool_use_id;
+    const root = rootWord(m);
     // A background task ended, Claude Code began (init) and asks its model: a turn, though its model may take half a minute over its
     // first word. Waited for, that word came after the work was counted as over, and what the agent found reached no one (2.1.357, seen).
     const asks = m.type === "system" && m.subtype === "status" && m.status === "requesting" && this.idle.some((x) => x.type === "system" && x.subtype === "task_notification") && this.idle.some((x) => x.type === "system" && x.subtype === "init");
@@ -1927,6 +2091,7 @@ class ClaudeSession implements ProviderSession {
     const kept = start || m.type === "result" || m.type === "rate_limit_event" || (m.type === "system" && ["init", "task_notification", "api_retry", "status", "compact_boundary", "informational", "model_refusal_fallback", "model_refusal_no_fallback", "local_command_output"].includes(m.subtype));
     if (!kept) return;
     this.idle.push(m);
+    if (start && this.waking) this.waking.began = true;
     if (!start || this.waking) return;
     const notes = this.idle.flatMap((x) => (x.type === "system" && x.subtype === "task_notification" ? [x] : []));
     // Claude Code answering about work you stopped (its notifications came in or after the stopped turn)
@@ -1940,23 +2105,29 @@ class ClaudeSession implements ProviderSession {
       this.draining = m.type !== "result";
       return;
     }
-    const offer = this.o.wake;
-    // Nobody to show it to (a reviewer's one-off read): it stays for the next turn.
-    if (!offer) return;
-    const w = { pending: true };
-    this.waking = w;
     const how = notes.every((x) => x.status === "stopped") ? "stopped" : "finished";
+    this.offerTurn(notes.length ? `${notes.length === 1 ? "a background task" : `${notes.length} background tasks`} ${how}` : undefined);
+  }
+
+  /** Offers the runtime a turn of Claude Code's own, or one `forAsk` alone; false with nobody to show it to (a reviewer's one-off read): what came stays for the next turn. */
+  private offerTurn(why: string | undefined, forAsk = false) {
+    const offer = this.o.wake;
+    if (!offer) return false;
+    const w = { pending: true, began: !forAsk };
+    this.waking = w;
     offer({
-      why: notes.length ? `${notes.length === 1 ? "a background task" : `${notes.length} background tasks`} ${how}` : undefined,
+      why,
       pending: () => w.pending,
       run: (sink, signal) => {
         if (!w.pending) return Promise.resolve();
-        return this.drive(sink, signal, true, () => {});
+        return this.drive(sink, signal, true, () => {}, !w.began);
       },
       cancel: () => {
         if (!w.pending) return;
         w.pending = false;
         this.waking = null;
+        // Only an ask waited: there is no turn to interrupt, which would end every agent in the background with it.
+        if (!w.began) return this.release(null);
         const ended = this.idle.some((x) => x.type === "result");
         this.idle = [];
         this.draining = !ended;
@@ -1964,10 +2135,22 @@ class ClaudeSession implements ProviderSession {
         this.release(null);
       },
     });
+    return true;
   }
 
   private onMessage(m: SDKMessage) {
     this.track(m);
+    // Its session is idle more often than not, and no turn is opened to say it.
+    if (m.type === "system" && (m.subtype as string) === "peer_message_hold") {
+      const hold = m as unknown as PeerHold;
+      const key = `${hold.hold_id}:${hold.state}`;
+      const text = this.heldSaid.has(key) ? undefined : peerHeld(hold, this.access === "full", hold.from_name ? short(this.shown(hold.from_name), 40) : undefined);
+      if (!text) return;
+      this.heldSaid.add(key);
+      if (this.sink) this.sink.notice(text);
+      else this.o.onNotice?.(text);
+      return;
+    }
     // An agent's own word goes on its row whether or not a turn runs.
     if (this.forAgent(m)) return;
     const sink = this.sink;
@@ -1989,6 +2172,11 @@ class ClaudeSession implements ProviderSession {
       return;
     }
     if (!sink) return this.whileIdle(m);
+    // Kept open for an ask alone, the turn is now one Claude Code began by itself in it: that one's result ends it.
+    if (this.ends && rootWord(m)) {
+      this.ends = false;
+      this.woke = true;
+    }
     if (m.type === "system" && m.subtype === "init") {
       sink.session(m.session_id);
       // A query started again (Claude Code stopped between turns) goes on from this session, not the one it opened with.
@@ -2061,6 +2249,7 @@ class ClaudeSession implements ProviderSession {
         if ((ev.delta.type === "text_delta" || ev.delta.type === "thinking_delta") && this.streamId) this.streamed.add(this.streamId);
         if (ev.delta.type === "text_delta") {
           this.said = true;
+          this.wrote += ev.delta.text;
           sink.text(ev.delta.text, blk.key);
         } else if (ev.delta.type === "thinking_delta") {
           // Held: nothing shows of it yet, but the tool is at work.
@@ -2105,6 +2294,7 @@ class ClaudeSession implements ProviderSession {
           this.thought = null;
           if (b.type === "text" && b.text) {
             this.said = true;
+            this.wrote += b.text;
             sink.text(b.text, `${m.uuid}:${i}`);
           }
         });
@@ -2138,6 +2328,7 @@ class ClaudeSession implements ProviderSession {
       const content = m.message.content;
       if (!Array.isArray(content)) return;
       const results = content.filter((b) => typeof b === "object" && b.type === "tool_result");
+      this.wrote = "";
       for (const b of results) {
         if (typeof b !== "object" || b.type !== "tool_result") continue;
         this.open.delete(b.tool_use_id);
@@ -2232,6 +2423,9 @@ class ClaudeSession implements ProviderSession {
       // Said here where the check only failed for now: a session whose Auto can't run was told so as the step was refused (autoGone).
       const unchecked = this.signal?.aborted || this.noAuto ? undefined : uncheckedIn(m);
       if (unchecked) sink.notice(unchecked);
+      // Nothing of yours began it: who did is said, as Claude Code names it only now.
+      const peer = this.woke && m.origin?.kind === "peer" && !m.origin.senderTaskId ? m.origin : undefined;
+      if (peer) sink.notice(`Another Claude session on this computer${peer.name ? `, ${short(peer.name, 40)},` : ""} sent this session a message, and it was answered here${peer.body ? `: “${short(this.shown(peer.body), 160)}”` : "."}`);
       // A refusal or an overload can end a turn another tool could carry on: it says which, so the error offers that.
       const why = this.signal?.aborted ? undefined : whyOf(m, this.failedHow);
       const how = this.failedHow;
@@ -2268,7 +2462,7 @@ class ClaudeSession implements ProviderSession {
       const cut = m.terminal_reason === "aborted_streaming" || m.terminal_reason === "aborted_tools";
       if (this.sent.size && ((m.queued_turn_count ?? 0) > 0 || cut || [...this.queued].some((id) => this.sent.has(id))) && !this.signal?.aborted) return;
       this.answered = sink;
-      this.finish?.();
+      this.over();
     }
   }
 
@@ -2662,14 +2856,16 @@ class ClaudeSession implements ProviderSession {
   /**
     Runs one turn into `sink`: yours (`begin` sends your message), or one Claude Code began by
     itself (`woke`), whose messages so far were held. Anything held from while no turn ran comes
-    first: it happened before this turn.
+    first: it happened before this turn. `forAsk`: it is there for an agent's ask alone (wakeSink), and ends with it.
   */
-  private async drive(sink: TurnSink, signal: AbortSignal, woke: boolean, begin: () => void) {
+  private async drive(sink: TurnSink, signal: AbortSignal, woke: boolean, begin: () => void, forAsk = false) {
     this.sink = sink;
     this.signal = signal;
     this.woke = woke;
     this.draining = false;
     this.said = false;
+    this.wrote = "";
+    this.ends = forAsk;
     if (this.owedNote) sink.notice(this.owedNote, "effort");
     this.owedNote = null;
     // Not carried over from a turn that was stopped before its result: they'd hide this one's failure.
@@ -2694,6 +2890,8 @@ class ClaudeSession implements ProviderSession {
     });
     let late: NodeJS.Timeout | undefined;
     const stop = () => {
+      // Claude Code's main thread is at nothing: no result would come of an interrupt, only what its agents do is there to stop.
+      if (this.ends) return void (this.stopTasks(), this.finish?.());
       // With the SDK's own say of what to take back, which its types leave out (0.3.310).
       const q = this.q as (Query & { interrupt(o?: { cancelQueued: boolean }): Promise<{ cancelled?: string[] } | undefined> }) | null;
       let heard = false;
@@ -2736,6 +2934,8 @@ class ClaudeSession implements ProviderSession {
       if (!signal.aborted) begin();
       // The process that began this turn died before it ran: what it said is all there is.
       if (woke && !this.q) this.finish?.();
+      // Its ask was taken back before the turn ran.
+      if (this.ends && !this.asks) this.finish?.();
       await done;
     } finally {
       // Not left to end the next turn, should that start within the moment.
@@ -2762,7 +2962,7 @@ class ClaudeSession implements ProviderSession {
       this.held = this.thought = null;
       this.sink = null;
       this.signal = null;
-      this.woke = false;
+      this.woke = this.ends = false;
       this.finish = this.fail = null;
     }
   }
@@ -2818,6 +3018,7 @@ class ClaudeSession implements ProviderSession {
       // Only this turn's agents keep its watchdog quiet: one left from an earlier turn isn't this turn at work.
       if (!run || run.sink === this.sink) this.sink?.heard?.();
       if (run && m.type !== "stream_event") this.agentSaid(m, m.parent_tool_use_id, run);
+      if (this.landing.size && m.type === "user" && Array.isArray(m.message.content)) for (const b of m.message.content) if (typeof b === "object" && b.type === "tool_result") this.landing.get(b.tool_use_id)?.();
       return true;
     }
     if (m.type !== "system") return false;
@@ -3017,6 +3218,7 @@ class ClaudeSession implements ProviderSession {
       this.saysNoPdf(files, sink);
       const id = this.inbox.push(this.message(text, files), priority);
       this.sent.add(id);
+      this.ends = false;
       this.steers.set(id, text);
       if (priority === "next") this.queued.add(id);
       return true;
@@ -3173,11 +3375,11 @@ class ClaudeSession implements ProviderSession {
 
   /** Fast switched off and Claude Code not having answered yet: an update waits for it, so a Fast switched on again right after isn't taken off under it. */
   private slowing: Promise<void> | undefined;
-  /** Fast was switched off: Claude Code is told at once, so a turn it begins by itself (a background task ended) isn't billed for it. One that won't take it is dealt with by the next turn's update. */
+  /** Fast was switched off: Claude Code is told at once, so a turn it begins by itself (a background task ended) isn't billed for it. One that won't take it is dealt with by the next turn's update. False and not null, which only takes back what was told to the running process: a session started in Fast went on asking for it, and being billed for it (2.1.358, seen). */
   fastOff() {
     if (!this.o.fast) return Promise.resolve();
     const q = this.q;
-    return (this.slowing = Promise.resolve(q?.applyFlagSettings({ fastMode: null })).then(() => void (this.q === q && (this.o.fast = undefined))));
+    return (this.slowing = Promise.resolve(q?.applyFlagSettings({ fastMode: false })).then(() => void (this.q === q && (this.o.fast = undefined))));
   }
 
   async update(o: Pick<OpenOptions, "model" | "effort" | "access" | "fast">) {
@@ -3235,12 +3437,15 @@ class ClaudeSession implements ProviderSession {
       }
       // Off before the model moves, on after it: Claude Code never runs a turn, or checks a model, at a speed you didn't ask for there.
       // One that doesn't take it throws, and the session opens again with what you asked for (below).
-      if (this.o.fast && !o.fast) await q.applyFlagSettings({ fastMode: null });
+      if (this.o.fast && !o.fast) await q.applyFlagSettings({ fastMode: false });
       if (o.model !== this.o.model) await q.setModel(o.model || undefined);
       if (o.fast && !this.o.fast) await q.applyFlagSettings({ fastMode: true });
       // Held closer before the level goes down, and let go only once it is up.
       if (this.skillsStill(o.access) && !this.skillsStill(this.access)) await q.applyFlagSettings({ disableSkillShellExecution: true });
+      // Messages from other sessions wait before the level is Full, and until it is no more.
+      if (o.access === "full" && this.access !== "full") await this.peersWait(q, true);
       if (o.access !== this.access) await q.setPermissionMode(this.mode(o.access));
+      if (this.access === "full" && o.access !== "full") await this.peersWait(q, false);
       if (this.skillsStill(this.access) && !this.skillsStill(o.access)) void Promise.resolve().then(() => q.applyFlagSettings({ disableSkillShellExecution: false })).catch(() => {});
     } catch {
       // Claude Code refused (auto mode isn't there for this account or model, say). Reopened with it, the turn in hand goes on.

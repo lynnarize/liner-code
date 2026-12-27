@@ -181,7 +181,8 @@ export class BotStuck {
       const { endedAt: _e, held: _h, ...rest } = task;
       this.store.putTask({ ...rest, state: "working", again: (task.again ?? 0) + 1 });
     }
-    if (!this.runtime.goOn?.(t.id, againWords(it))) {
+    // The turn that says a bot is made goes again as it was (bot-main.ts), not as one that carries on.
+    if (!(t.id === b.threadId && this.bots.main.tellsAgain(t.id)) && !this.runtime.goOn?.(t.id, againWords(it))) {
       if (task) this.store.putTask(task);
       throw new Error(`It can't go on now: its session waits for you, is ${outWords(t.agent)}, or was put away.`);
     }

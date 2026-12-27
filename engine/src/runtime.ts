@@ -20,7 +20,7 @@ import type { Endpoint, Access, TurnProblem, AgentRun, AgentStep, ApprovalGrant,
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import { ACCESS_NAMES, agentState, GROUPS_ON, isRemote, keptAnswers, membersOf, sameSender, stillGoes, castOf, clampSubagentMax, clampSwarmMax, doingOf, type DoingCall, nearestEffort, neverFast, pairLevel, rank, runsFast, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, hostedName, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, endpointLimit, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf, WAKE_FRESH_AFTER_MS, WAKE_FRESH_CONTEXT, WAKE_FRESH_TALK_MS, wakeTokens } from "../../contracts/src/index.ts";
 import { capture, changedPaths, changes, isRepo, PATCH } from "./checkpoints.ts";
 import { closesOnExit, holders, killTree, markFile, run, shellOf, spawn, THREAD_ENV } from "./exec.ts";
@@ -46,7 +46,7 @@ import { designNote, type DesignMark } from "./lean.ts";
 import { frameRevs, framesChanged, lookFile } from "./canvas.ts";
 import { memoryNote, titleFrom } from "./memory.ts";
 import { loadLayeredPatch, permissionFor } from "./patches.ts";
-import { commandRisk, hazardOf, judge, leavesMac, namesSecret, outwardOf, riskOf, routine, ruleFor, ruleParts, shellWords, skillOffer } from "./risk.ts";
+import { commandRisk, gitPlace, hazardOf, judge, leavesMac, namesSecret, outwardOf, placesOf, riskOf, routine, ruleFor, ruleParts, shellWords, skillOffer, wordsNamed } from "./risk.ts";
 import { onlyReads } from "./reads.ts";
 import { heldRead, uid, type Store } from "./store.ts";
 import { botMemory } from "./bot-memory.ts";
@@ -138,7 +138,7 @@ type Grant = { kind: GrantKind; label: string; parts: string[]; tool?: boolean }
 type Brief = { abort: AbortController; row: string; taskId: string; liveKey: string; provider: ProviderId; session?: ProviderSession; by?: "row" | "cap" | "agent" | "replaced" };
 /** One ephemeral subagent at work in a thread (subagent.ts): how to stop or steer it, and its mode. */
 type SubagentRun = { abort: AbortController; row: string; taskId: string; mode: "read" | "write"; session?: ProviderSession; by?: "row" | "cap" | "agent" };
-/** An answer to a request; `scope` is where an add-on goes, from its install card. */
+/** An answer to a request; `scope` is where an add-on goes, from its install card; `level`: a no that no person said (the session's level, a rule, a routine's limits), whose words a driver passes on as they are, never as the person's. */
 type Answer = { allow: boolean; reason?: string; scope?: "all" | "project"; level?: boolean };
 /** How long a turn may say nothing before the watchdog says so: longer while one of its commands runs (a build, the tests). */
 export const QUIET_MS = 4 * 60_000;
@@ -223,6 +223,32 @@ const namesKeys = (command: string) => shellWords(command).some((w) => keyPlace(
   and Auto runs that. Such an edit is never Auto's, nor a rule's: it comes to you below Full.
 */
 const editsGit = (fields: { label: string; value: string }[], cwd: string) => fields.some((f) => f.label === "File" && gitInside(cwd, f.value));
+/**
+  The same for a command that writes: whether a word of it leads into git's own folder through a link of the project (`echo … > x/config`,
+  x a link to .git), from the folder it runs in (`at`) and every one a cd takes it to. The allowlist (risk.ts, routine) reads a word by its
+  letters, and refuses .git and a HEAD by those itself, so only a word that is neither as written is followed here (`git reset HEAD` names no file).
+*/
+const linksToGit = (command: string, at: string, cwd: string) => {
+  // One that can't be split for sure is never let by on this account (risk.ts, wordsNamed); on Windows the parser doesn't read its commands.
+  const named = wordsNamed(command) ?? (process.platform === "win32" ? shellWords(command).map((w) => w.replace(/["']/g, "").replace(/^\d*[<>]+/, "")) : undefined);
+  if (!named) return true;
+  const words = named.flatMap((w) => [...new Set([w, w.replace(/^[^=]*=/, ""), w.replace(/^-[A-Za-z]+/, "")])].filter(Boolean)).flatMap((w) => (/^[~$]/.test(w) ? [`./${w}`] : w.includes("\\") ? [w, w.replace(/\\/g, "\\\\")] : [w]));
+  return runWords(at, undefined, words, homedir()).words.some((w) => !gitPlace(relative(cwd, w.at)) && gitInside(cwd, w.at));
+};
+/**
+  Where a command the allowlist let by for its letters leads all the same, through a link of the project: out of it (acp.ts, linkedWord),
+  unless into a temporary folder at Auto (`temp`), or into git's own folder. From the project and from the folder it runs in (`runs`),
+  whose links are others than the project's own. Only the words that name a place are looked up on the disk (risk.ts, placesOf).
+*/
+const ledBy = (command: string, cwd: string, runs: string, temp?: (path: string) => boolean): ApprovalWhy | undefined => {
+  const placed = placesOf(command);
+  for (const at of new Set([cwd, runs])) {
+    const out = linkedWord(placed, at, (p) => inFolder(cwd, p) || Boolean(temp?.(p)));
+    if (out !== undefined) return { kind: "outside", text: `it names ${out}, outside the project` };
+    if (linksToGit(placed, at, cwd)) return { kind: "changes", text: "it reaches into git's own folder, whose hooks and settings run code" };
+  }
+  return undefined;
+};
 /**
   Whether an ask's edit names a file outside `cwd`, once links are followed (acp.ts, inFolder): a swarm worker's worktree keeps
   its changes apart only while it edits inside it, and a link in it can lead into the person's checkout.
@@ -1574,6 +1600,8 @@ export class Runtime {
       // A suggested next message that comes after the turn's answer (Claude Code's comes after its result): the lead's, and not
       // once a later turn of yours has begun, which it would only be wrong for.
       onSuggest: (text) => void (!sidekick && this.live.get(liveKey)?.session === session && !this.turns.has(t.id) && this.store.threads.find((x) => x.id === t.id)?.agent === agentId && this.suggested(t.id, text)),
+      // What it says with no turn open: a line under the last one, and the session stays as it is.
+      onNotice: (text) => void (this.live.get(liveKey)?.session === session && this.store.threads.some((x) => x.id === t.id) && this.store.putItem(t.id, { kind: "notice", id: uid("it"), turn: this.store.thread(t.id).turns, at: Date.now(), text })),
     });
     const live: Live = { session, provider: r.provider, key, links, kit, ...(from ? { from } : {}) };
     // Opened ahead of a thread not made yet: handed to the caller, kept apart from `live` (warmNew), with no idle timer until a thread takes it (adopt).
@@ -3390,7 +3418,7 @@ export class Runtime {
       tool: heard,
       heard,
       plan: () => {},
-      approve: async () => ({ allow: false, reason: "Reviewers only read." }),
+      approve: async () => ({ allow: false, level: true, reason: "Reviewers only read." }),
       ask: async () => null,
       propose: async () => ({ approve: false }),
       // Its own totals so far are what it has reported, so they are both what's seen and what's spent.
@@ -3468,7 +3496,7 @@ export class Runtime {
       reasoning: () => {},
       tool: () => {},
       plan: () => {},
-      approve: async () => ({ allow: false, reason: "You have no tools here: answer from what you were given." }),
+      approve: async () => ({ allow: false, level: true, reason: "You have no tools here: answer from what you were given." }),
       ask: async () => null,
       propose: async () => ({ approve: false }),
       usage: (u, total) => {
@@ -3560,7 +3588,7 @@ export class Runtime {
           // A step at all means it has a tool after all: what it says then isn't used.
           tool: (t) => void (failed ||= `${name} reached for a tool (${t.tool}) while it wrote to a customer, so what it wrote wasn't used.`),
           plan: () => {},
-          approve: async (r) => ((failed ||= `${name} reached for a tool (${r.tool}) while it wrote to a customer, so what it wrote wasn't used.`), { allow: false, reason: "You have no tools here: answer from what you were given." }),
+          approve: async (r) => ((failed ||= `${name} reached for a tool (${r.tool}) while it wrote to a customer, so what it wrote wasn't used.`), { allow: false, level: true, reason: "You have no tools here: answer from what you were given." }),
           ask: async () => null,
           propose: async () => ({ approve: false }),
           usage: (u, total) => {
@@ -3692,7 +3720,7 @@ export class Runtime {
         continue;
       }
       // The level that stopped it, and only what happened: by the time the tool answered, the level may have moved on again.
-      const level = ACCESS_WORDS[now];
+      const level = ACCESS_NAMES[now];
       const why = typeof took === "string" ? `: ${took}` : "";
       // Nothing about the next turn: the level may change again before it (a quick drop and raise), and that turn says its own.
       this.store.putItem(threadId, { kind: "notice", id: uid("it"), turn: this.store.thread(threadId).turns, at: Date.now(), text: `Access went down to ${level} during this turn, which ${this.providerInfo.find((p) => p.id === l.provider)?.label ?? l.provider} can't be held to part-way${why}, so Liner Code stopped the turn.` });
@@ -4876,12 +4904,15 @@ export class Runtime {
     // What leaves by that rule never runs on the allowlist either, which reads a word by its letters only.
     // An echo reads no file: it prints its own words (`echo $HOME`), and a variable named like a key is namesSecret's, above.
     const reader = [...new Set([cwd, runs])].every((at) => onlyReads(command, at, undefined, { walled: req.walled }));
-    const follows = followsLinks(command);
-    const judged = commandParts(command).filter((part) => !/^echo(?=\s|$)/.test(part)).join("\n");
+    // What its text says comes first: that needs no disk, and what it doesn't let by isn't looked up there, word by word, for the same no.
+    if (!reader && !(unjudged && routine(command, cwd, process.platform, { inside: skills, runs, ...(temp ? { temp } : {}) }) && !leavesMac(command))) return false;
+    const placed = placesOf(command);
+    const follows = followsLinks(placed);
+    const judged = commandParts(placed).filter((part) => !/^echo(?=\s|$)/.test(part)).join("\n");
     if ((reader || follows) && outsideWord(runWords(cwd, undefined, commandWords(judged), homedir()), cwd, skills, true, undefined, follows, reader && listsNames(command)) !== undefined) return false;
     // Nor a place the allowlist took as in the project that a link leads out of (`echo … >> keys/authorized_keys`, keys a link
-    // to ~/.ssh), unless it's a temporary folder at Auto (acp.ts, linkedWord).
-    return reader || (unjudged && routine(command, cwd, process.platform, { inside: skills, ...(temp ? { temp } : {}) }) && !leavesMac(command) && linkedWord(command, cwd, temp) === undefined);
+    // to ~/.ssh), unless it's a temporary folder at Auto, nor one that leads into git's own folder (ledBy).
+    return reader || ledBy(command, cwd, runs, temp) === undefined;
   }
 
   /**
@@ -6131,7 +6162,7 @@ export class Runtime {
       },
       approve: (req, sig) => {
         // Too late to ask: a card now would hold the session with nothing left to answer it.
-        if (over) return Promise.resolve({ allow: false, reason: "The turn has ended." });
+        if (over) return Promise.resolve({ allow: false, level: true, reason: "The turn has ended." });
         const now = store.thread(threadId);
         const command = req.fields.find((f) => f.label === "Command")?.value;
         // Read only means it, here as in the tool: in a side chat or Read only, what writes never goes
@@ -6161,7 +6192,7 @@ export class Runtime {
         const matrix = this.ruleFor(now, { command, path: fileField });
         if (matrix?.action === "deny") {
           store.putItem(threadId, { kind: "notice", id: uid("it"), turn, at: Date.now(), text: `Denied “${req.title}” by permission rule (${matrix.rule.kind}: ${matrix.rule.pattern}).` });
-          return Promise.resolve({ allow: false, reason: `Denied by permission rule (${matrix.rule.kind}: ${matrix.rule.pattern}).` });
+          return Promise.resolve({ allow: false, level: true, reason: `Denied by permission rule (${matrix.rule.kind}: ${matrix.rule.pattern}).` });
         }
         // The tool's own web search or fetch, where the person let this computer answer such asks (a headless computer whose bot may answer):
         // allowed without stopping, said in one line on the timeline. Anything else still comes to the card.
@@ -6188,11 +6219,11 @@ export class Runtime {
         const strayed = apart !== undefined && command === undefined && editsOutside(req.fields, apart);
         if (matrix?.action !== "ask" && !held && req.risk !== "high" && !this.unattended.has(threadId) && req.rule && !secret && !strayed && this.ruleAllows(threadId, command, req.rule, req.fields, apart)) return Promise.resolve({ allow: true });
         // Nobody's there to ask.
-        if (held && this.unattended.has(threadId)) return Promise.resolve({ allow: false, reason: "This turn only reads. Leave the change for the person." });
+        if (held && this.unattended.has(threadId)) return Promise.resolve({ allow: false, level: true, reason: "This turn only reads. Leave the change for the person." });
         // A routine runs with nobody watching: it may do what can be undone, never what can't, and
         // nothing that leaves this Mac (a push, a merge, a post): the routine's gate does that, or you do.
         if (this.unattended.has(threadId)) {
-          return Promise.resolve(req.risk === "high" || leavesMac(command ?? "") ? { allow: false, reason: "Routines don't run commands that can't be undone or that reach outside this Mac. Leave it for the person." } : { allow: true });
+          return Promise.resolve(req.risk === "high" || leavesMac(command ?? "") ? { allow: false, level: true, reason: "Routines don't run commands that can't be undone or that reach outside this Mac. Leave it for the person." } : { allow: true });
         }
         const cwd = apart ?? now.worktree?.path ?? store.project(now.projectId).path;
         // At Auto, a temporary folder counts as the project for writes (acp.ts, tempPlace), but never the person's own project
@@ -6236,11 +6267,14 @@ export class Runtime {
               else if (!EDIT_TOOLS.has(req.tool)) level(`${ACCESS_NAMES.auto} asks before tools other than reading and editing`);
             } else if (secret) level(`${ACCESS_NAMES.auto} leaves a command that names ${envFile ? "a .env file" : "a key or a folder of them"} to you`);
             else if (req.unjudged) {
-              const j = judge(command, cwd, { inside: reach.skills, temp: scratch });
+              const runs = resolve(cwd, req.cwd ?? "");
+              const j = judge(command, cwd, { inside: reach.skills, temp: scratch, runs });
               if (!j.ok && j.why) why.push(j.why);
               else if (j.ok) {
                 const out = outwardOf(command);
                 if (out) why.push(out);
+                const led = ledBy(command, cwd, runs, scratch);
+                if (led) why.push(led);
               }
             }
           }
@@ -6277,7 +6311,7 @@ export class Runtime {
           needsYou(req.title);
           return wait(this.approvals, id, sig).finally(() => this.cardLevel.delete(id));
         };
-        // A command that only reads waits on no card at any level: Codex asks about every one at Edits. The same checks as below, and
+        // A command that only reads waits on no card at any level: Codex without its profiles (codex-keys.ts) asks about every one at Edits. The same checks as below, and
         // your own rule that says ask still asks.
         if (!held && (access === "edits" || access === "ask") && matrix?.action !== "ask" && req.risk !== "high" && command !== undefined && onlyReads(command, cwd, undefined, { walled: req.walled }) && !secret && this.autoLets(req, command, cwd, reach.skills, false)) return Promise.resolve({ allow: true });
         // Reviewer decides: reading goes ahead, what can't be undone comes to you, the Reviewer calls the rest.
@@ -6487,9 +6521,6 @@ export class Runtime {
   handed over as liner_<tag> there, the tag new each time agy starts (acp.ts namesNote says the current one), so the tag stays a
   placeholder here too, unless `server` names one.
 */
-/** An access level as the app names it. */
-const ACCESS_WORDS: Record<Access, string> = { read: "Read only", ask: "Ask", edits: "Edits", auto: "Auto", review: "Reviewer decides", full: "Full access" };
-
 export const linerName = (family: string, server = "liner") => (tool: string) => (family === "claude" ? `mcp__liner__${tool}` : family === "opencode" ? `liner_${tool}` : family === "hermes" ? `mcp__editor_liner_<tag>__${tool}` : family === "antigravity" ? `mcp_${server === "liner" ? "liner_<tag>" : server}_${tool}` : tool);
 
 /**
@@ -6672,6 +6703,7 @@ export function handoff(items: Item[], why: "switch" | "fork" | "restart" = "swi
     else if (it.kind === "botchange" && it.what === "answer" && !it.undone) add(it.turn, "(Kept an answer for customers.)");
     else if (it.kind === "botchange" && it.what === "name") add(it.turn, `(You were named ${it.after}.)`);
     else if (it.kind === "botproposal") add(it.turn, `(Suggested these bots to the person: ${it.drafts.map((d) => d.name).join(", ")}, ${it.state === "made" ? "and they pressed Make" : it.state === "declined" ? "and they said not now" : "not answered yet"}.)`);
+    else if (it.kind === "botmake") add(it.turn, `(${((names) => (it.state === "made" ? `Made ${names} for the person, with a chat of its own` : `Asked the person on a card which model ${names} should think with, ${it.state === "asking" ? "not answered yet, so nothing is made" : "and it was dropped, so nothing was made"}`))(it.drafts.map((d) => d.name).join(", "))}.)`);
     // Its cards about the person's apps, so a chat that opens afresh neither asks for the same again nor takes it for done.
     else if (it.kind === "appask") add(it.turn, `(Asked the person on a card for “${it.title}” with ${it.app.name}: ${APP_CARD[it.state]}.)`);
     else if (it.kind === "appoffer") add(it.turn, `(Asked the person on a card for ${it.app.name}: ${it.state === "added" ? "they let you use it" : it.state === "declined" ? "they said not now" : "not answered yet"}.)`);

@@ -85,7 +85,7 @@ test("A card that still waits for you is on the page as the chat opens, however 
     const items = [...talk.filter((x) => x.turn <= 20), { id: "card", turn: 20, at: 1, ...card } as Item, ...talk.filter((x) => x.turn > 20)];
     return drawnOf(items, drawnFrom(items, DRAWN, { upTo: waitsFrom(items, plans as BotPlan[], tasks as BotTask[]) })).some((x) => x.id === "card");
   };
-  for (const kind of ["question", "skilloffer", "botproposal", "appask", "appoffer"]) {
+  for (const kind of ["question", "skilloffer", "botmake", "botproposal", "appask", "appoffer"]) {
     assert.ok(opens({ kind, state: "asking" }), `a ${kind} that waits is off the page`);
     assert.ok(!opens({ kind, state: "declined" }), `the whole chat is drawn for a ${kind} that was answered`);
   }
@@ -96,6 +96,8 @@ test("A card that still waits for you is on the page as the chat opens, however 
   assert.ok(!opens({ ...ask, state: "sent" }));
   const both = [{ id: "old", turn: 5, at: 1, ...ask, state: "replaced" }, { id: "new", turn: 30, at: 2, ...ask, state: "waiting" }] as Item[];
   assert.equal(waitsFrom(both, [], []), 30);
+  // Two cards of bots being made ask side by side: the older one is on the page too.
+  assert.equal(waitsFrom([{ kind: "botmake", id: "a", turn: 5, at: 1, state: "asking" }, { kind: "botmake", id: "b", turn: 30, at: 2, state: "asking" }] as Item[], [], []), 5);
   // A plan before Start, and work that asks which model it may use: on the plan's card, or on its own.
   assert.ok(opens({ kind: "botplan", planId: "p" }, [{ id: "p", state: "asking" }]));
   assert.ok(!opens({ kind: "botplan", planId: "p" }, [{ id: "p", state: "started" }]));

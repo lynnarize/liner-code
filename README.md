@@ -459,9 +459,13 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   A bot you make says hello by itself, which is one short turn on your plan or key: at once, or once its tool
   is signed in or the internet is back. A bot you bring in from elsewhere waits until you wake it or write
   to it. A bot asks you before it uses a stronger model than its usual one, unless you said it
-  needn't, and your main bot, or another you switch that on for, can suggest other bots but never make one:
-  only your press does. A bot can look up older words of its own chat and notes, never another bot's chat,
-  and only when you write to it or a routine of it runs; a turn that looked something up writes to no other bot.
+  needn't. Your main bot, or another you switch that on for, makes a new bot only when you ask it to, and
+  only once you said which model it thinks with, on a card or in your own words. What it tells the new bot of
+  its job, from your words and what it remembers of you, is on the card before you pick and on the new
+  bot's page after. The new bot may begin one piece of work as it says hello, and no more until you write
+  to it, nor does it write to another bot before that; it only reads where the bot that made it only reads.
+  A bot can look up older words of its own chat and notes, never another bot's chat, and only when you write
+  to it or a routine of it runs; a turn that looked something up writes to no other bot.
   What it finds goes to its model's service as the rest of its chat does; you can switch that off.
 - **A bot's skills and files are yours, on this Mac.** A skill is a way of working you wrote, or one the bot
   offered whose whole text you read and saved: a bot can never save one itself. Files you give a bot are
@@ -875,7 +879,9 @@ Models from an API (DeepSeek, Kimi, GLM, OpenRouter, a model in LM Studio or Oll
 OpenCode, pointed at the endpoint, so they get everything it does (files, commands, approvals,
 resume) and Liner Code's own tools (the Browser, designs), with no agent loop of Liner Code's own
 (`engine/src/providers/endpoint.ts`). So an API model needs OpenCode installed, and never touches
-your Claude Code or Codex sign-in. The endpoint is a provider of its own in
+your Claude Code or Codex sign-in. A session on an endpoint stays on it: other providers you set up in OpenCode, and
+OpenCode's own picture and video tools, aren't there, and an agent of yours that names another provider's
+model runs on the session's. The endpoint is a provider of its own in
 `OPENCODE_CONFIG_CONTENT`, by the protocol it speaks:
 
 | The endpoint speaks | OpenCode calls it with | At |

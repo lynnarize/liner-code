@@ -149,8 +149,8 @@ export function linerTitle(tool: string, input: unknown): string {
       return `Offer a routine: ${s(raw.title) || "a routine"}`;
     case "bot_name":
       return "Take its name";
-    case "bot_propose":
-      return "Suggest bots";
+    case "bot_make":
+      return "Make a bot";
     case "bot_projects":
       return "Show your projects";
     case "bot_message":
@@ -204,9 +204,22 @@ export function wordsOnly(r: McpResult): McpResult {
 /** The page browser_open was asked for: url, or the name a model guessed for it (target, like the other browser tools, or path, file…). */
 const urlOf = (args: Record<string, unknown>) => String(args.url ?? args.target ?? args.path ?? args.file ?? args.page ?? args.href ?? "").trim();
 
+/** A page of the web: not this Mac's, whatever its address ends in. */
+const WEB = /^https?:\/\/(?!(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(?:[:/?#]|$))/i;
+const ONLY_HERE = "The Browser opens only pages on this Mac: localhost:<port>/<path>, a port, or an HTML file in this session's folder. For a page of the web use your own web tools, or curl.";
+
+/** The key to press, under the names a model gives it. A space is a key too: cut from the ends of the word, it was no key at all. */
+const keyIn = (a: Record<string, unknown>) => {
+  const k = String(a.key ?? a.keys ?? "");
+  return k.trim() || (k ? "Space" : "");
+};
+
+/** What to act on, as a model names it. */
+const named = (a: Record<string, unknown>) => a.target ?? a.selector ?? a.element ?? a.ref ?? a.control ?? a.label ?? a.number ?? a.index ?? a.n;
+
 /** What to click or type into, under whichever name the model gave it. */
 function targetOf(a: Record<string, unknown>) {
-  const t = a.target ?? a.selector ?? a.element ?? a.ref ?? a.control ?? a.label;
+  const t = named(a);
   if (t === undefined || String(t).trim() === "") throw new Error("Say what to act on: a control's number from browser_read, its text, or a CSS selector, as target.");
   return String(t);
 }
@@ -218,7 +231,8 @@ function clickOf(a: Record<string, unknown>) {
   const y = num(a.y);
   if ((x === undefined) !== (y === undefined) || (x !== undefined && (!Number.isFinite(x) || !Number.isFinite(y)))) throw new Error("Give a point as two numbers, x and y.");
   const point = x !== undefined ? { x, y } : {};
-  const t = a.target ?? a.selector ?? a.element ?? a.ref ?? a.control ?? a.label;
+  // A button's words are its text, which here is nothing else (browser_type's is what to type).
+  const t = named(a) ?? a.text;
   const target = t === undefined || String(t).trim() === "" ? undefined : String(t);
   if (target === undefined && x === undefined) throw new Error("Say what to click: a control's number from browser_read, its text, or a CSS selector, as target; or a point, as x and y (on a canvas, give it as target too).");
   return { ...(target !== undefined ? { target } : {}), ...point, ...repeats(a) };
@@ -366,9 +380,14 @@ export class AgentTools {
   noBrowser?: string;
   /** How long an answer that says the session isn't open there waits for a window that has it. For tests to shorten. */
   lateMs = 8000;
+  /**
+    When a request is said again while no window has let on that it heard it (its stream was down for a moment, as after the engine
+    started again), and when it is given up, for one that changes nothing in the page. For tests to shorten.
+  */
+  unheardMs = { again: [1000, 3000], over: 6000 };
   /** What each session's agent was last told of its page (told). */
   private lastTold = new Map<string, Told>();
-  private waiting = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; late?: NodeJS.Timeout }>();
+  private waiting = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; late?: NodeJS.Timeout; /** Some window has it. */ heard?: boolean; /** The one asked by name does. */ coming?: boolean }>();
   /** Where the engine listens, set once its server is up. */
   url = "";
   private store: Store;
@@ -484,16 +503,24 @@ export class AgentTools {
     }
   }
 
-  /** The app's answer to a Browser request. */
   /**
     The app's answer to a Browser request. More than one window can be listening (the app, and
     its preview in a web browser); one that hasn't got the session says so at once, so that
-    answer waits a few seconds for a window that has it.
+    answer waits a few seconds for a window that has it. Each says that it `heard` before it does anything, and the one asked
+    by name that its answer is `coming`.
   */
   reply(id: string, ok: boolean, value?: unknown, error?: string) {
     const w = this.waiting.get(id);
     if (!w) return;
+    w.heard = true;
+    if (ok && value && typeof value === "object" && (value as { heard?: unknown }).heard === true) {
+      if ((value as { coming?: unknown }).coming !== true) return;
+      w.coming = true;
+      clearTimeout(w.late);
+      return;
+    }
     if (!ok && NOT_HERE.test(error ?? "")) {
+      if (w.coming) return;
       w.late ??= setTimeout(() => {
         if (this.waiting.get(id) !== w) return;
         this.waiting.delete(id);
@@ -526,16 +553,23 @@ export class AgentTools {
   private asked<T>(threadId: string, op: AgentBrowserOp, args: Record<string, unknown>, wait: number): Promise<T> {
     if (this.noBrowser) return Promise.reject(new Error(this.noBrowser));
     const id = uid("ab");
+    // A window too busy to say a word may still do a click it was asked for, so only what does nothing in the page is given up early.
+    const looks = !/^(?:click|type|press|fill)$/.test(op);
     return new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const say = () => this.store.emit({ type: "agent.browser", id, threadId, op, args });
+      const unheard = (f: () => void) => () => void (this.waiting.get(id)?.heard || f());
+      const none = () => {
+        over();
         this.waiting.delete(id);
-        reject(new Error("Liner Code's window didn't answer. Is it open?"));
-      }, wait);
+        reject(new Error("Liner Code's window didn't answer, so nothing can be done in the Browser now: the person may have closed it. browser_open still gives a page's text."));
+      };
+      const timers = [setTimeout(none, wait), ...this.unheardMs.again.map((ms) => setTimeout(unheard(say), ms)), ...(looks ? [setTimeout(unheard(none), Math.min(wait, this.unheardMs.over))] : [])];
+      const over = () => timers.forEach(clearTimeout);
       this.waiting.set(id, {
-        resolve: (v) => (clearTimeout(timer), resolve(v as T)),
-        reject: (e) => (clearTimeout(timer), reject(e)),
+        resolve: (v) => (over(), resolve(v as T)),
+        reject: (e) => (over(), reject(e)),
       });
-      this.store.emit({ type: "agent.browser", id, threadId, op, args });
+      say();
     });
   }
 
@@ -602,7 +636,7 @@ export class AgentTools {
       const path = pagePath(root, url).replace(/[?#].*$/, "");
       return `${path.slice(1)} · ${pageText(readFile(root, path.slice(1)).text, this.hidden)}\n\n(Read from the file; the session isn't open in Liner Code, so its scripts didn't run, and clicking and typing need it open.)`;
     }
-    if (!m) throw new Error("Only pages on this Mac: localhost:<port>/<path>, or an HTML file in this session's folder.");
+    if (!m) throw new Error(ONLY_HERE);
     // localhost, as servesPage() reads it: Node tries ::1 and 127.0.0.1, and Vite on a Mac listens on ::1 alone.
     const r = await fetch(`http://localhost:${m[1]}${m[2] || "/"}`, { signal: AbortSignal.timeout(10000) });
     return `localhost:${m[1]}${m[2] || "/"} answered ${r.status} · ${pageText(await r.text(), this.hidden)}\n\n(Read from the server; the session isn't open in Liner Code, so clicking and typing need it open.)`;
@@ -688,6 +722,7 @@ export class AgentTools {
         case "browser_open": {
           const url = urlOf(args);
           if (!url) return fail("Say which page, as url: localhost:5173/settings, a port, or an HTML file in this folder (index.html).");
+          if (WEB.test(url)) return fail(ONLY_HERE);
           try {
             return text(this.told(threadId, await this.browser<PageRead>(threadId, "open", { url })));
           } catch (e) {
@@ -700,9 +735,9 @@ export class AgentTools {
         case "browser_click":
           return text(this.told(threadId, await this.browser<PageRead>(threadId, "click", await this.aimed(threadId, clickOf(args)))));
         case "browser_press": {
-          const key = String(args.key ?? "").trim();
+          const key = keyIn(args);
           if (!key) return fail("Say which key, as key: Space, Enter, ArrowUp, a letter…");
-          const t = args.target ?? args.selector;
+          const t = named(args);
           return text(this.told(threadId, await this.browser<PageRead>(threadId, "press", await this.aimed(threadId, { key, ...(t ? { target: String(t) } : {}), ...repeats(args) }))));
         }
         case "browser_type":

@@ -115,6 +115,11 @@ export async function sessionMarkdown(store: Store, threadId: string, diff: (fro
       case "botproposal":
         bullet(`- Suggested ${it.drafts.map((d) => d.name).join(", ")}${it.state === "made" ? " (you made them)" : it.state === "declined" ? " (not now)" : ""}`);
         break;
+      case "botmake": {
+        const names = it.drafts.map((d) => d.name).join(", ");
+        bullet(it.state === "made" ? `- Made ${names}` : it.state === "asking" ? `- Asked which model ${names} should think with` : `- Didn't make ${names}`);
+        break;
+      }
       case "botplan":
         bullet("- Showed a plan for several bots");
         break;

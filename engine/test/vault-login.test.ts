@@ -556,6 +556,27 @@ test("a login counts as used from the moment the page has it, and the agent hear
   }
 });
 
+test("a page that goes before it says what it typed is told as one that may have been filled, never as an error of ours", async () => {
+  for (const fetched of [true, false]) {
+    const e = engine();
+    try {
+      e.add("t");
+      e.login();
+      // The page took it up and another one loaded before its answer: the window has none to give (browser-page.ts).
+      e.page.fill = (args) => (fetched && e.take(args), undefined);
+      const r = e.tools.call("t", "browser_login", {});
+      const c = await e.card();
+      e.vault.answer({ threadId: "t", itemId: c.id, how: "once", login: e.vault.view().logins[0].id }, c);
+      const said = e.words(await r);
+      assert.doesNotMatch(said, /Cannot read|undefined/);
+      if (fetched) assert.match(said, /may have been filled\. Look with browser_read before you do anything else, and don't ask for it again/);
+      else assert.match(said, /^The login wasn't filled: The page loaded again/);
+    } finally {
+      e.done();
+    }
+  }
+});
+
 test("a session an outside app started can't ask to sign in", async () => {
   const e = engine();
   try {

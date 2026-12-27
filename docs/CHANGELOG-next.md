@@ -239,3 +239,12 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - A bot's settings open beside your list of bots instead of over the whole window, so you can go from one bot to the next.
 - The running time no longer shows bits of the last second's digits over the new ones.
 - Plan cards have no lines inside, and long line counts read +54,571.
+- An agent can read and use the page in the Browser from its first try. When it can't, it hears the true reason, and it never clicks twice because a page was slow.
+- Models on OpenCode and API keys use Liner Code's Browser. OpenCode's own browser tools, which only work in its desktop app, are no longer offered to them.
+- Your access level holds in more places: nothing an agent asks for or writes after Stop goes through, a yes to read a file no longer lets an agent change it, `.env` files ask below Full access on every tool that asks Liner Code for them, and OpenCode's classifier, which sent text to OpenCode's service without asking, is off.
+- You are asked less often. On OpenCode a step outside your project asks once instead of twice, and Auto no longer asks before writing a file from the shell, looking at a page on your own computer or running the project's tests, folders with brackets in their names included.
+- Auto asks where it didn't on tools with no safety check of their own: before a flag that would delete, fetch, send or open a port, and before a command that leaves your project through a link or a spelling only zsh knows.
+- On a Mac, a command you allow on Codex at Auto or Manual can reach the network, so installs and dev servers work after one yes. Your keys stay closed.
+- Codex shows the agents its newer models send, and says why its sandbox stopped a step.
+- An agent that Claude Code left working in the background goes on after the turn ends, and what it asks reaches you. Below Full access, Claude Code asks you before it messages another Claude session.
+- Antigravity's workflows show their script before you allow them. What you write with a No reaches Antigravity, Hermes and the agents you added with your next message.

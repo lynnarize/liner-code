@@ -122,9 +122,9 @@ export type TurnSink = {
   tool(update: ToolUpdate): void;
   plan(entries: PlanEntry[]): void;
   /**
-    Asks you; resolves with your answer. Rejects if the turn is stopped first. `level`: no card was shown, since the session's
-    access level forbids the step (Read only refuses an edit, or a command that changes things, outright); `reason` is then the
-    sentence for the model, said as it is.
+    Asks you; resolves with your answer. Rejects if the turn is stopped first. `level`: a no that no person said, but the session's
+    access level (Read only refuses an edit, or a command that changes things, outright), a permission rule, a routine's limits, or
+    a turn that is over; `reason` is then the sentence for the model, said as it is and never as the person's words.
   */
   approve(req: ApprovalRequest, signal: AbortSignal): Promise<{ allow: boolean; reason?: string; level?: boolean }>;
   /** Asks you to pick between options; resolves with an answer per question, or null if you skipped. */

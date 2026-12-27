@@ -7,15 +7,16 @@
   it inside the project.
 */
 import { constants, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, type Dirent } from "node:fs";
-import { open as openFile, stat, writeFile, mkdir } from "node:fs/promises";
+import { open as openFile, stat, mkdir } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { dirname, isAbsolute, join, posix, relative, resolve, sep, win32, type PlatformPath } from "node:path";
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep, win32, type PlatformPath } from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { ACCESS, ACCESS_NAMES } from "../../../contracts/src/index.ts";
 import type { Access, AgentStep, CommandInfo, EffortInfo, ModelInfo, PlanEntry, ProviderId, ProviderInfo, Question, ToolKind } from "../../../contracts/src/index.ts";
 import { randomBytes } from "node:crypto";
 import { ANSI, below, closesOnExit, endAll, jsonLines, killTree, marked, markedPids, markFile, marking, noEscapes, processes, RUN_ENV, run, spawn, stillGit, tailLines, THREAD_ENV, threadMark, versionOf, which, type Mark, type Proc } from "../exec.ts";
 import { VERSION } from "../version.ts";
-import { argvLine, commandRisk, gitPlace, isDestructive, literalDollars, QUOTES, ruleFor, shellWords, unwrapped } from "../risk.ts";
+import { argvLine, commandRisk, gitPlace, isDestructive, leavesMac, literalDollars, QUOTES, routine, ruleFor, shellWords, unwrapped, wordsNamed } from "../risk.ts";
 import { onlyReads } from "../reads.ts";
 import { linerTitle } from "../agent-tools.ts";
 import { TOOLS } from "../liner-tools.ts";
@@ -189,17 +190,23 @@ const SECRET = /\.env(?:\.(?!example$).*)?$/i;
   (2.3.0: Tool.snapshot).
 */
 const OPENCODE_ASK = ["read", "glob", "grep", "edit", "bash", "shell", "external_directory", "webfetch", "websearch", "codesearch", "doom_loop"];
-const OPENCODE_NOTES = ["list", "lsp", "question", "skill", "todowrite"];
+export const OPENCODE_NOTES = ["list", "lsp", "question", "skill", "todowrite"];
 /**
-  OpenCode 2's own tools that change things without asking anything at all (2.3.0, its `opencode` namespace: worktree_create
-  ran at Read only with no ask, seen), so an ask rule can't reach them and only a deny, which takes them off its list, can.
-  `?` for the namespace's dot or underscore, whichever it matches by. 2.6.6's schedules are `automation_*`, named one by one so that an
-  MCP server of the person's whose name begins so keeps its tools, and its tools that make and write to other sessions ask nothing
-  either (opencode-server.ts, which says what still clashes).
+  OpenCode 2's own tools that change things or send them out without asking anything at all, so an ask rule can't reach them and only
+  a deny, which takes them off its list, can. The one list for both ways Liner Code drives OpenCode: here over ACP, and on its server
+  (opencode-server.ts). Seen: 2.3.0's worktree_create ran at Read only with no ask; 2.6.6 made a schedule there, which ran its prompt by
+  itself, and its tools that make, write to and stop other sessions of its own ask nothing either, and what those did showed nowhere in
+  Liner Code; 2.6.7's `classify` sends what it is given to a model of OpenCode's own service, at Read only too, whatever model the
+  session is on. And 2.6.7's list of an MCP server's events, which asks but is only for its schedules, so it leads nowhere here.
+  `?` for the namespace's dot or underscore, whichever it matches by. The schedules' tools are named one by one (all six of 2.6.6's): an
+  MCP server of the person's whose name begins with "automation" lost every tool of its own to a wildcard. One called exactly
+  "automation" still loses a tool of its own by any of the six names, which OpenCode gives the same name as its own.
+  A rule finds a tool by the permission it asks under, which is its name unless it says another: 2.6.7's worktree_remove asks as
+  `edit`, so no deny here takes it off the list and its ask is refused instead (opencode-server.ts, handlePermission).
 */
-const OPENCODE_UNASKED = ["cd", "opencode?worktree_*", "opencode?worktree_create", "opencode?worktree_remove", "worktree_*", "opencode?session?*", ...["create", "update", "list", "pause", "resume", "delete"].map((t) => `automation?${t}`), "opencode?schedule_*", "opencode?artifact_*", "opencode?watch_*"];
+export const OPENCODE_UNASKED = ["cd", "classify", "opencode?list_mcp_events", "opencode?worktree_*", "opencode?worktree_create", "opencode?worktree_remove", "worktree_*", "opencode?session?*", ...["create", "update", "list", "pause", "resume", "delete"].map((t) => `automation?${t}`), "opencode?schedule_*", "opencode?artifact_*", "opencode?watch_*"];
 /** What a Liner Security scan doesn't get of OpenCode's own (OpenOptions.scan): what reaches past the project, or spawns. */
-const OPENCODE_SCAN_DENIED = ["webfetch", "websearch", "codesearch", "task"];
+export const OPENCODE_SCAN_DENIED = ["webfetch", "websearch", "codesearch", "task"];
 /** OpenCode 2's names for 1.x's tools, both ways: your deny under either holds under both. */
 export const RENAMED: Record<string, string> = { bash: "shell", shell: "bash", task: "subagent", subagent: "task" };
 /**
@@ -416,7 +423,7 @@ const OWN_START = new Set(["agent_message_chunk", "agent_thought_chunk", "tool_c
 */
 export const OWN_WAITS = { settleMs: 1500, quietMs: 15_000, silentMs: 5 * 60_000, tailMs: 1000 };
 /** A turn the agent began by itself, as AcpSession.own holds it. */
-type Own = { state: "pending" | "running" | "dropping"; buf: Json[]; said: boolean; open: Set<string>; over?: boolean; timer?: NodeJS.Timeout; end?: () => void };
+type Own = { state: "pending" | "running" | "dropping"; buf: Json[]; said: boolean; open: Set<string>; over?: boolean; timer?: NodeJS.Timeout; end?: () => void; /** Asks of it that wait until it shows, or is let go (ask). */ waits?: (() => void)[] };
 /**
   And a model that won't take no. OpenCode goes on after each refusal (continue_loop_on_deny, below), so
   with nobody there to press Stop one that keeps trying would go on for good, where a refusal used to end it.
@@ -938,6 +945,95 @@ function walked(path: string, cwd: string, paths: PlatformPath, files: Files) {
 /** A path with its links followed, or as written when that can't be told (tempPlace has already judged the real one). */
 const realpathOrSelf = (path: string) => realPath(path, pathsOf(process.platform), FILES) ?? path;
 
+/** What stands at a path itself, a link as a link; nothing where there is none, or it can't be looked at. */
+const standing = (path: string) => {
+  try {
+    return lstatSync(path, { throwIfNoEntry: false });
+  } catch {
+    return undefined;
+  }
+};
+/**
+  Whether a place whose links were followed is still that place: no link stands on the way to it now. By looking at each part and not by
+  its letters, which a disk that doesn't tell their case gives another way once a folder is there (`Deep` for the `deep` that was asked about).
+*/
+function still(real: string) {
+  const parts: string[] = [];
+  for (let at = real; dirname(at) !== at; at = dirname(at)) parts.push(at);
+  for (const at of parts.reverse()) {
+    const there = standing(at);
+    if (!there) return true;
+    if (there.isSymbolicLink()) return false;
+  }
+  return true;
+}
+/** A name as a disk that doesn't tell letters' case reads it, whichever way an accent is written. */
+const folded = (path: string) => path.normalize().toLowerCase();
+/** Whether the disk a folder is on takes a name in other letters for the same one: by the folder's own name, on the same disk as what holds it. Not known is a no. */
+function foldsNames(dir: string) {
+  const [there, holds] = [standing(dir), standing(dirname(dir))];
+  const other = join(dirname(dir), [...basename(dir)].map((c) => (c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase())).join(""));
+  if (!there || !holds || there.dev !== holds.dev || dirname(dir) === dir) return false;
+  if (other === dir) return foldsNames(dirname(dir));
+  const same = standing(other);
+  return same?.ino === there.ino && same.dev === there.dev;
+}
+/**
+  Whether two places whose links were followed, one of them some time ago, are one place as their disk sees it. The same letters are.
+  Other letters are only where nothing but case or the way of an accent sets them apart, no link stands on the way to the older one now,
+  and the same file or folder stands at both, as far as anything does; for names that aren't there yet, the disk has to be one that doesn't tell them apart.
+*/
+function samePlace(was: string, now: string) {
+  if (was === now) return true;
+  if (folded(was) !== folded(now) || !still(was)) return false;
+  let named = true;
+  for (let [a, b] = [was, now]; dirname(a) !== a; [a, b] = [dirname(a), dirname(b)]) {
+    const [x, y] = [standing(a), standing(b)];
+    if (x || y) return x?.ino === y?.ino && x?.dev === y?.dev && (named || foldsNames(a));
+    named &&= basename(a) === basename(b);
+  }
+  return false;
+}
+/** Whether a place is among those kept. */
+const among = (places: Iterable<string>, real: string) => [...places].some((p) => samePlace(p, real));
+/** What the agent hears of a place that isn't the one that was judged, or the one the person said yes to. */
+const MOVED = "That path leads somewhere else than when Liner Code looked at it, so nothing was read or written there. Ask again if that is where it should go.";
+/**
+  Opens a place whose links were followed as it was judged. The system follows a path anew each time it is used, so a folder on the way
+  that was a link by then took a write the person said yes to out of the project. None is followed at its end, and what was opened has to
+  be the very file that stands at that place, so nothing between the look and the opening counts either.
+*/
+async function openReal(real: string, flags: number) {
+  if (!still(real)) throw new Error(MOVED);
+  const fh = await openFile(real, flags | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch((e: NodeJS.ErrnoException) => {
+    throw e.code === "ELOOP" ? new Error(MOVED) : e;
+  });
+  try {
+    const opened = await fh.stat();
+    const there = lstatSync(real, { throwIfNoEntry: false });
+    // Windows numbers a file by its handle and by its path each its own way at times: there only the place is looked at again.
+    const other = process.platform !== "win32" && (opened.ino !== there?.ino || opened.dev !== there.dev);
+    if (other || !still(real)) throw new Error(MOVED);
+    return fh;
+  } catch (e) {
+    await fh.close();
+    throw e;
+  }
+}
+/** Writes a text file whole at a place whose links were followed, making the folders on the way. */
+async function writeText(real: string, text: string) {
+  if (!still(real)) throw new Error(MOVED);
+  await mkdir(dirname(real), { recursive: true });
+  const fh = await openReal(real, constants.O_WRONLY | constants.O_CREAT);
+  try {
+    if (!(await fh.stat()).isFile()) throw new Error("That isn't a file Liner Code writes text to.");
+    await fh.truncate(0);
+    await fh.writeFile(text);
+  } finally {
+    await fh.close();
+  }
+}
+
 /** Whether a path is really in a folder, once its links are followed. */
 export function inFolder(folder: string, path: unknown, platform = process.platform, files = FILES) {
   const paths = pathsOf(platform);
@@ -1274,7 +1370,7 @@ const READ_MAX = 8 * 1024 * 1024;
   folder; judged on the file opened, so what's read is what was judged.
 */
 async function readText(path: string) {
-  const fh = await openFile(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  const fh = await openReal(path, constants.O_RDONLY);
   try {
     const info = await fh.stat();
     if (!info.isFile()) throw new Error("That isn't a file Liner Code reads as text.");
@@ -1396,13 +1492,21 @@ export function outsideWord(from: ReturnType<typeof runWords>, cwd: string, dirs
   The first place a command's words name in the project by their letters that leads out of it through a link (`keys/authorized_keys`,
   keys a link to ~/.ssh), from every folder a cd takes it to (runWords): Auto's allowlist (risk.ts, routine) reads a word by its
   letters only, and refuses every place outside the project they name. A redirect's target and a flag's value, after `=` or glued
-  to it, are words too. `ok` is a place it may still reach (a temporary folder at Auto). Undefined when none leads out.
+  to it, are words too, and so is a place written in full that lies in the project by its letters (`<project>/link/a`); any other full
+  one the allowlist has judged. `ok` is a place it may still reach (a temporary folder at Auto). Undefined when none leads out. The words
+  are those the allowlist read (risk.ts, wordsNamed): a command it can't split for sure leads out as far as this can tell.
 */
 export function linkedWord(command: string, cwd: string, ok = (_path: string) => false) {
-  const words = shellWords(unwrapped(command)).flatMap((raw) => {
-    const w = raw.replace(new RegExp(QUOTES, "g"), (_, a?: string, b?: string) => a ?? doubled(b ?? "")).replace(/^\d*[<>]+/, "");
-    return [...new Set([w, w.replace(/^[^=]*=/, ""), ...(/^-[^-]/.test(w) ? flagTails(w) : [])])].filter((c) => c && !isAbsolute(c) && !/^[~$]/.test(c));
-  });
+  const paths = pathsOf(process.platform);
+  const named = wordsNamed(unwrapped(command));
+  if (!named && process.platform !== "win32") return command;
+  const words = (named ?? shellWords(unwrapped(command)).map((raw) => raw.replace(new RegExp(QUOTES, "g"), (_, a?: string, b?: string) => a ?? doubled(b ?? "")).replace(/^\d*[<>]+/, ""))).flatMap((w) =>
+    [...new Set([w, w.replace(/^[^=]*=/, ""), ...(/^-[^-]/.test(w) ? flagTails(w) : [])])]
+      .filter((c) => c && (!isAbsolute(c) || stays(paths.relative(cwd, paths.resolve(c)), paths)))
+      // What the shell handed over is a name as it stands: a ~ or a $ in it is a letter (runWords reads one at a word's start as home or a
+      // variable), and so is a backslash, which runWords would take off (unescaped).
+      .flatMap((c) => (/^[~$]/.test(c) ? (named ? [`./${c}`] : []) : named && c.includes("\\") ? [c, c.replace(/\\/g, "\\\\")] : [c])),
+  );
   const from = runWords(cwd, undefined, words, homedir());
   return from.words.find((w) => !inFolder(cwd, w.at) && !ok(w.at))?.at ?? from.beyond;
 }
@@ -1707,12 +1811,28 @@ export function formContent(fields: ReturnType<typeof formFields>, answers: Reco
   return content;
 }
 
+/**
+  What an agent offers with an ask, by what each option says it does: a yes for this step, a yes the agent keeps for the steps after it,
+  and a no (one for this step where it has one). An option that doesn't say, or names no id to answer with, is never picked.
+*/
+function offersOf(options: unknown) {
+  const all = (Array.isArray(options) ? options : []).filter((o): o is { optionId: string; kind: string } => typeof o?.optionId === "string" && typeof o.kind === "string");
+  const first = (is: (kind: string) => boolean) => all.find((o) => is(o.kind))?.optionId;
+  return { once: first((k) => k === "allow_once"), lasting: first((k) => k !== "allow_once" && k.startsWith("allow")), no: first((k) => k === "reject_once") ?? first((k) => k.startsWith("reject")) };
+}
+/** An ask that is open: the call it is for, and what lets its card go when the agent gives up on it, by taking the request back (`back`) or by ending the call. */
+type OpenAsk = { call?: string; gone: AbortController; back?: boolean };
+
 /** A bot's chat opened on an agent that may not be the bot's: said in words, nothing sent, and its conversation let go. */
 class Unheld extends Error {}
 
 class AcpSession implements ProviderSession {
-  /** Files you allowed this turn, which a write of them needn't ask about again. */
+  /** Files you allowed an edit of this turn, by the place each really was as you did: a write of one needn't ask again, nor be in the project. */
   private granted = new Set<string>();
+  /** The same for the files you allowed it to read. */
+  private opened = new Set<string>();
+  /** Those its own reads ask you about now, with your answer to come. */
+  private reading = new Map<string, Promise<boolean>>();
   /** Steps you've let go outside the project this turn, and the folders each was let reach: the step's own ask needn't say so again for those. */
   private reached = new Map<string, string[]>();
   /** Ends the turn under way and says why, for what OpenCode wouldn't end by itself; only its turns have one. */
@@ -1773,6 +1893,22 @@ class AcpSession implements ProviderSession {
   private noted = new Set<string>();
   /** The steps it asked about this turn. */
   private askedFor = new Set<string>();
+  /** What it asked about this turn, for a step whose ask came under another id than its own (Hermes's): the commands, and the files. */
+  private askedOf = { commands: new Set<string>(), files: new Set<string>() };
+  /** The calls it asked about, as the ask names them: some agents name a call nowhere else, and its row takes that name. */
+  private asCalled = new Map<string, ToolCall>();
+  /** What its row says of a call that got a no this turn and so never ran: agy's own words for it are "user denied permission", whoever said the no, and an order to its model. */
+  private noes = new Map<string, string>();
+  /** Its asks that are open, by the request's id. */
+  private open = new Map<number | string, OpenAsk>();
+  /** Each call you were asked about this turn and hasn't ended: what was asked, and your answer or the wait for it, for the agent that asks twice (agy asks for a workflow's file, then for the workflow). */
+  private answers = new Map<string, { what: string; /** The places it named, as it named them, with where each really was. */ led: { as: string; at: string }[]; /** What the card said. */ said: string[]; answer: Promise<{ allow: boolean; reason?: string; level?: boolean }> }>();
+  /** Stop, or Liner Code, has ended the turn and no other has begun: what the agent goes on to ask for is nobody's. */
+  private halted = false;
+  /** The step an agent took a yes that lasts for at Full access: said once a turn runs below it. */
+  private lasting: string | undefined;
+  /** What was said of steps it took without asking (unasked): once for its commands and once for its edits. */
+  private toldUnasked = new Set<"command" | "edit">();
   /** It has said this turn that Read only refused a step. */
   private readRefused = false;
   /** Liner Code said no to a step this turn (the level, a card, work past the turn): a cancel after it is the agent taking that no. */
@@ -1781,7 +1917,7 @@ class AcpSession implements ProviderSession {
   private spoken = "";
   /** The calls refused this turn as work that would run on after it: they never ran. */
   private kept = new Set<string>();
-  /** What Read only refused in the last turn, for the model to hear at the start of the next (agy ends its turn on a no). */
+  /** What was refused in the last turn, and why, for the model to hear at the start of the next (agy ends its turn on a no). */
   private refusedLast = "";
   /** The access level the model was last told of in this process's conversation: none yet, after every start, resume or load. */
   private told: Access | undefined;
@@ -1940,7 +2076,7 @@ class AcpSession implements ProviderSession {
   /** What the person is told of the connections kept from this session, or "". */
   private heldNotice() {
     const { level, http } = this.held();
-    const bin = this.cmd[0];
+    const bin = this.called;
     const one = (names: string[], a: string, b: string) => (names.length === 1 ? a : b);
     return [
       level.length ? `${one(level, "Your connection", "Your connections")} ${level.join(", ")} ${one(level, "isn't", "aren't")} in this session: ${bin} runs a connection's tools without asking, so Liner Code hands them over only at Full access${this.o.side ? ", and never to a side chat" : ""}.` : "",
@@ -1953,6 +2089,19 @@ class AcpSession implements ProviderSession {
     const all = [...level, ...http];
     if (!all.length) return "";
     return `(Not in this session: ${all.join(", ")}, the person's own ${all.length === 1 ? "connection" : "connections"}.${level.length ? ` You'd call ${level.length === 1 ? "its" : "their"} tools without anyone being asked, so Liner Code hands ${level.length === 1 ? "it" : "them"} over only at Full access.` : ""}${http.length ? ` ${http.join(", ")} ${http.length === 1 ? "is" : "are"} reached at an address, which you don't take.` : ""} If the person asks for ${all.length === 1 ? "it" : "them"}, say so.)`;
+  }
+
+  /** What the timeline calls it: its command, or the name it has in the app for one you added, whose command may be the runner that starts it (npx). */
+  private get called() {
+    return (this.pid.startsWith("acp.") && this.known.label) || this.cmd[0];
+  }
+
+  /**
+    Whether what Read only forbids is refused here, with no card anywhere. Hermes isn't one of these though its mode is set (HERMES_MODES):
+    its asks go to the runtime, as those of an agent you added do, which refuses them in a session and brings them to you in a side chat.
+  */
+  private get holdsRead() {
+    return this.opencode || (this.levels !== undefined && this.pid !== "hermes");
   }
 
   /** The agent's own mode for an access level, where it offers it: none for an agent whose modes Liner Code doesn't know. */
@@ -1996,7 +2145,7 @@ class AcpSession implements ProviderSession {
       this.wanted = need;
       const sink = this.sink;
       if (!sink || this.putBack > 1) return;
-      const bin = this.cmd[0];
+      const bin = this.called;
       if (this.putBack === 1) {
         this.putBack = 2;
         sink.notice(`${bin} left its “${need}” mode by itself again in this turn, so Liner Code puts it back as your next message starts.`);
@@ -2006,7 +2155,7 @@ class AcpSession implements ProviderSession {
       const at = this.o.access;
       const putting: Promise<void> = this.setMode(need).then(
         // The level changed while it went back: the new level's switch found it out of plan and sent nothing, so it's put where that level wants it now.
-        () => (this.o.access !== at ? this.toMode(this.o.access, at).catch(() => {}) : sink.notice(`${bin} left its “${need}” mode by itself, so Liner Code put it back at once, as ${LEVEL_WORDS[this.o.access]} needs.`)),
+        () => (this.o.access !== at ? this.toMode(this.o.access, at).catch(() => {}) : sink.notice(`${bin} left its “${need}” mode by itself, so Liner Code put it back at once, as ${ACCESS_NAMES[this.o.access]} needs.`)),
         () => void (this.o.access === at && sink.notice(`${bin} left its “${need}” mode by itself and didn't go back to it, so Liner Code tries again as your next message starts.`)),
       ).finally(() => {
         if (this.putting === putting) this.putting = undefined;
@@ -2032,13 +2181,13 @@ class AcpSession implements ProviderSession {
     const child = this.child;
     // No process to ask (it ended while starting, or between turns): an answer would never come, and the
     // start or the turn waiting on it would hang for good (as codex-server.ts does).
-    if (!child || !child.stdin.writable) return Promise.reject(new Error(this.said() || `${this.cmd[0]} isn't running.`));
+    if (!child || !child.stdin.writable) return Promise.reject(new Error(this.said() || `${this.called} isn't running.`));
     return new Promise((resolve, reject) => {
       const timer = waitMs
         ? setTimeout(() => {
             if (!this.pending.delete(id)) return;
             const secs = Math.max(1, Math.round(waitMs / 1000));
-            reject(new Unanswered(`${this.cmd[0]} didn't answer ${method} in ${secs === 1 ? "a second" : `${secs} seconds`}, so Liner Code stopped it. Your next message starts it again.`));
+            reject(new Unanswered(`${this.called} didn't answer ${method} in ${secs === 1 ? "a second" : `${secs} seconds`}, so Liner Code stopped it. Your next message starts it again.`));
           }, waitMs)
         : undefined;
       this.pending.set(id, { resolve: (v) => (clearTimeout(timer), resolve(v)), reject: (e) => (clearTimeout(timer), reject(e)), child, nullable });
@@ -2149,7 +2298,7 @@ class AcpSession implements ProviderSession {
     child.stderr.on("data", (d: string) => (this.stderr = (this.o.hide ?? String)(this.stderr + d).slice(-4000)));
     // A process stopped after Stop's wait can still talk while the next one works: what it says is nobody's now.
     // A throw while handling a line is said in the log, not left as an unhandled rejection.
-    jsonLines(child.stdout, (v) => void (this.child === child && this.onMessage(v as Msg).catch((e) => console.error(`${this.cmd[0]} sent a line that couldn't be handled:`, e))));
+    jsonLines(child.stdout, (v) => void (this.child === child && this.onMessage(v as Msg).catch((e) => console.error(`${this.called} sent a line that couldn't be handled:`, e))));
     const fail = (err: Error) => {
       // A process stopped after Stop's wait can end once the next turn has started another: only what was
       // asked of this one fails.
@@ -2219,7 +2368,7 @@ class AcpSession implements ProviderSession {
     // Only what holds for the session's whole life: agy keeps the system prompt it started with across a resume, so the level
     // and the connections it has, which change, go in the conversation instead (turn), each time the model would be wrong.
     // No server name in it: agy keeps the system prompt a session first had across a resume, and the name is new in each process.
-    const append = [this.known.endsWork ? standingNote(this.cmd[0], this.known.tagged ? "liner_<tag>" : this.server) : "", this.o.soul].filter(Boolean).join("\n\n");
+    const append = [this.known.endsWork ? standingNote(this.called, this.known.tagged ? "liner_<tag>" : this.server) : "", this.o.soul].filter(Boolean).join("\n\n");
     // From 1.5.26 agy offers a handed server's tools only through call_mcp_tool unless it is asked not to, and a call of one by the
     // name the model is told here (mcp_<server>_<tool>) is then answered "unknown tool" (seen on 1.6.4). An older one ignores this.
     return { _meta: { antigravity: { systemPrompt: { append }, ...(this.o.mcp ? { eagerMcpServers: [this.server] } : {}) } } };
@@ -2288,7 +2437,7 @@ class AcpSession implements ProviderSession {
         // it starts once more without loading, and the turn says the session was lost (ResumeFailed), so the runtime sends the
         // conversation so far. With nothing to resume, the start after can't come back here.
         if (!s && ended) {
-          if (epoch !== this.epoch) throw new Error(`${this.cmd[0]} was closed while it started.`);
+          if (epoch !== this.epoch) throw new Error(`${this.called} was closed while it started.`);
           this.lost = this.o.resume;
           this.o.resume = undefined;
           // The ended process's close let go of the start under way: this is it now, for whatever waits on one.
@@ -2341,7 +2490,7 @@ class AcpSession implements ProviderSession {
       // No turn to say it in yet: the turn says it once the agent is up.
       this.readThought(s, this.activeModel);
       if (pick) {
-        const r = await this.request(pick.method, pick.params, HANDSHAKE_MS).catch((e) => unanswered(e) ?? void this.notes.push(this.known.noModel?.(this.o.model) ?? `${this.cmd[0]} didn't switch to ${this.o.model}; it runs on its own default.`));
+        const r = await this.request(pick.method, pick.params, HANDSHAKE_MS).catch((e) => unanswered(e) ?? void this.notes.push(this.known.noModel?.(this.o.model) ?? `${this.called} didn't switch to ${this.o.model}; it runs on its own default.`));
         // The model's own thinking levels, which a switch of model can change.
         if (r) {
           this.activeModel = this.o.model && this.o.model !== "default" ? this.o.model : this.activeModel;
@@ -2352,9 +2501,9 @@ class AcpSession implements ProviderSession {
       const held = this.heldNotice();
       if (held) this.notes.push(held);
       // Said where it changes something: what the person's own agy lets through or runs doesn't count here, or, on one that can't be held, does.
-      if (this.laid?.own && setAside(this.o.env, this.o.cwd)) this.notes.push(`Here the access level alone says what ${this.cmd[0]} may do: your own ${this.cmd[0]} allow rules, hooks and plugins don't count, nor do the skills that came with a plugin. Your deny rules, other skills, instructions and MCP servers do.`);
+      if (this.laid?.own && setAside(this.o.env, this.o.cwd)) this.notes.push(`Here the access level alone says what ${this.called} may do: your own ${this.called} allow rules, hooks and plugins don't count, nor do the skills that came with a plugin. Your deny rules, other skills, instructions and MCP servers do.`);
       else if (this.known.own && !this.laid && this.o.access !== "full" && loosened(this.o.env, this.o.cwd))
-        this.notes.push(`Your own ${this.cmd[0]} settings let steps through without asking, and Liner Code can't hold them back here, so the access level may not hold. That needs Antigravity CLI ${AGY_OWN_FROM} or later, on a Mac.`);
+        this.notes.push(`Your own ${this.called} settings let steps through without asking, and Liner Code can't hold them back here, so the access level may not hold. That needs Antigravity CLI ${AGY_OWN_FROM} or later, on a Mac.`);
       // Rules of theirs that hold agy back are never dropped in silence.
       const unread = this.laid?.own ? unreadRules(this.o.env) : [];
       if (unread.length) this.notes.push(`Liner Code can't read ${unread.join(", ")} in your .gemini folder, so no rule in there counts here, one that denies a step included.`);
@@ -2406,7 +2555,7 @@ class AcpSession implements ProviderSession {
       const no = notHeld(laid, this.server, this.commandNames);
       if (!no) return;
       if (no !== "wait") throw no.begun ? new Unheld(no.why) : new Error(no.why);
-      if (!this.child) throw new Error(this.said() || `${this.cmd[0]} isn't running.`);
+      if (!this.child) throw new Error(this.said() || `${this.called} isn't running.`);
       if (Date.now() >= until && laid.own) throw new Error("Antigravity CLI didn't take the settings that hold it to the access level, so nothing was sent. Send your message again.");
       if (Date.now() >= until) throw new Error("The bot's own tools didn't start in Antigravity CLI, so nothing was sent. Send your message again.");
     }
@@ -2465,14 +2614,14 @@ class AcpSession implements ProviderSession {
     const t = this.thought;
     if (!t || !effort || !this.session || t.now === effort) return;
     if (!t.values.includes(effort)) {
-      this.notes.push(`${this.cmd[0]} has no “${effort}” thinking level for this model, so it thinks at its own (${t.now ?? "its default"}).`);
+      this.notes.push(`${this.called} has no “${effort}” thinking level for this model, so it thinks at its own (${t.now ?? "its default"}).`);
       return;
     }
     const r = await this.request("session/set_config_option", { sessionId: this.session, configId: t.id, value: effort }, waitMs).catch((e) => unanswered(e, null));
     if (r) {
       t.now = effort;
       this.readThought(r);
-    } else this.notes.push(`${this.cmd[0]} didn't switch its thinking to ${effort}.`);
+    } else this.notes.push(`${this.called} didn't switch its thinking to ${effort}.`);
   }
 
   /**
@@ -2534,11 +2683,18 @@ class AcpSession implements ProviderSession {
       }
       return this.onUpdate(u);
     }
+    // A request of its own it takes back: its card goes, as an answer would reach nobody.
+    if (m.method === "$/cancel_request") {
+      const asked = this.open.get(params.requestId as number | string);
+      if (asked) (asked.back = true), asked.gone.abort();
+      return;
+    }
     if (m.id === undefined) return;
     // The agent asks us something.
     try {
-      const result = await this.answer(m.method ?? "", params);
-      this.send({ id: m.id, result });
+      const asked: OpenAsk = { gone: new AbortController() };
+      const result = await this.answer(m.method ?? "", params, m.id, asked);
+      this.send(asked.back ? { id: m.id, error: { code: CANCELLED, message: "Request cancelled" } } : { id: m.id, result });
     } catch (e) {
       this.send({ id: m.id, error: { code: e instanceof Unknown ? -32601 : -32603, message: e instanceof Error ? e.message : String(e) } });
     }
@@ -2559,7 +2715,7 @@ class AcpSession implements ProviderSession {
   }
 
   /** Requests from the agent: permission, and file access inside the project. */
-  private async answer(method: string, p: Json): Promise<Json> {
+  private async answer(method: string, p: Json, id: number | string, asked: OpenAsk): Promise<Json> {
     // A bot's chat reads and writes no file for its agent and fills in no form: only leave for one of the bot's tools is an answer (ask).
     if (this.o.chat && method !== "session/request_permission") throw new Unknown(`A bot's chat doesn't handle ${method}.`);
     // What it was handed (your attachments, a long output it saved) it may read too, at every level, as the permission path
@@ -2571,17 +2727,42 @@ class AcpSession implements ProviderSession {
       if (this.o.access !== "auto" || !raw || raw.includes("\0") || !(writes ? this.scratch(raw) : tempPlace(raw, this.o.cwd, false) || readableOutside(raw, this.o.cwd))) return undefined;
       return realpathOrSelf(resolve(this.o.cwd, raw));
     };
-    const inside = (path: unknown) => auto(path, true) ?? resolveContainedPath(this.o.cwd, path);
-    const readable = (path: unknown) => auto(path, false) ?? resolveContainedPath(this.o.cwd, path, this.o.dirs ?? []);
+    // A file outside the project that you let this turn read or edit, when it asked: that very one, by where it really was then, or
+    // your yes would never reach the call that needs it. A link put there since leads elsewhere, and isn't it.
+    const yours = (path: unknown, files: Set<string>) => {
+      const raw = String(path ?? "");
+      const real = raw && !raw.includes("\0") ? realpathOrSelf(resolve(this.o.cwd, raw)) : "";
+      return among(files, real) ? real : undefined;
+    };
+    const inside = (path: unknown) => auto(path, true) ?? yours(path, this.granted) ?? resolveContainedPath(this.o.cwd, path);
+    const readable = (path: unknown) => auto(path, false) ?? yours(path, this.opened) ?? resolveContainedPath(this.o.cwd, path, this.o.dirs ?? []);
     if (method === "fs/read_text_file") {
-      const text = await readText(readable(p.path));
+      const at = readable(p.path);
+      // A .env file asks below Full, as the same read asked for does (ask): it was handed over unasked at every level, Read only included.
+      if (this.o.access !== "full" && (secretFile(at) || secretFile(String(p.path))) && !among(this.opened, at) && !(this.o.dirs ?? []).some((d) => inFolder(d, at))) {
+        if (this.holdsRead && this.o.access === "read") throw new Error("This session is Read only, and a .env file often holds keys, so Liner Code didn't read it. Go on without it, or ask the person for what you need from it.");
+        const { sink, signal } = this;
+        if (!sink || !signal) throw new Error("Nothing can allow this read now.");
+        // Read again while its card stands (two reads at once): your answer is both's.
+        const asking = this.reading.get(at) ?? sink.approve({ tool: "read", title: `Read ${this.rel(at)}`, risk: "low", fields: [{ label: "File", value: this.rel(at) }, { label: "Where", value: this.o.cwd }], unjudged: true }, signal).then((a) => a.allow, () => false);
+        this.reading.set(at, asking);
+        const allowed = await asking;
+        if (this.reading.get(at) === asking) this.reading.delete(at);
+        if (!allowed) throw new Error("You weren't allowed to read this file. Go on without it, or ask the person for what you need from it.");
+        // The yes was for the place the card named, and only if that is where the path still leads.
+        if (!still(at)) throw new Error(MOVED);
+        this.opened.add(at);
+      }
+      const text = await readText(at);
       // Lines count from 1: a line 0 or below is the first, not the last.
       const line = typeof p.line === "number" ? Math.max(0, Math.floor(p.line) - 1) : 0;
       const limit = typeof p.limit === "number" ? p.limit : undefined;
       return { content: line || limit ? text.split("\n").slice(line, limit ? line + limit : undefined).join("\n") : text };
     }
     if (method === "fs/write_text_file") {
-      if (this.o.access === "read") throw new Error("This thread is read only.");
+      if (this.o.access === "read") throw new Error("This session is Read only, so Liner Code wrote nothing. Say what you would change instead.");
+      // Nor for a turn that was stopped, at any level: the agent may work on for a while before it hears of it, and after its turn.
+      if (this.halted) throw new Error("This turn was stopped, so Liner Code writes nothing for it.");
       // A turn the agent began by itself that you stopped writes nothing through Liner Code (ask, its no to what that turn asks).
       if (!this.sink && this.own?.state === "dropping") throw new Error("You stopped this turn, so Liner Code writes nothing for it.");
       const abs = inside(p.path);
@@ -2589,7 +2770,7 @@ class AcpSession implements ProviderSession {
       // into git's own folder asks below Full, high and with no rule, as the same edit asked for does (gitInside).
       const git = this.o.access !== "full" && gitInside(this.o.cwd, abs);
       if (this.agyHeld() && this.o.access !== "full" && startsPrograms(this.o.cwd, abs)) throw new Error("That folder starts programs. Write it with your own tool, which asks.");
-      if ((this.o.access === "ask" || git) && !this.granted.has(abs)) {
+      if ((this.o.access === "ask" || git) && !among(this.granted, abs)) {
         const sink = this.sink;
         const signal = this.signal;
         if (!sink || !signal) throw new Error("Nothing can allow this write now.");
@@ -2598,15 +2779,16 @@ class AcpSession implements ProviderSession {
         const a = await sink.approve({ tool: "edit", title: `Write ${this.rel(abs)}`, risk: git ? "high" : "low", fields, rule: git ? undefined : "Edit", ...why }, signal).catch(() => ({ allow: false }));
         if (!a.allow) throw new Error("You didn't allow this write.");
       }
-      await mkdir(dirname(abs), { recursive: true });
-      await writeFile(abs, String(p.content ?? ""));
+      await writeText(abs, String(p.content ?? ""));
       return {};
     }
     if (method === "session/request_permission" || method === "elicitation/create") {
       this.asking++;
+      this.open.set(id, asked);
       try {
-        return await this.ask(method, p);
+        return await this.ask(method, p, asked);
       } finally {
+        this.open.delete(id);
         this.asking--;
         this.heard = Date.now();
       }
@@ -2615,8 +2797,15 @@ class AcpSession implements ProviderSession {
   }
 
   /** The agent's own asks: a permission, or a form to fill in. */
-  private async ask(method: string, p: Json): Promise<Json> {
+  private async ask(method: string, p: Json, req: OpenAsk): Promise<Json> {
+    // A turn the agent began by itself and that doesn't show yet (own): what it asks for waits till it does, or till it's let go. A
+    // cancel here is no answer to Hermes (gateway_server.py, _answer_permission): its step stood waiting for minutes, with no card.
+    while (!this.sink && this.own?.state === "pending") await new Promise<void>((r) => (this.own!.waits ??= []).push(r));
     if (method === "session/request_permission") {
+      // Stopped, or ended by Liner Code: ACP has every ask of that turn answered "cancelled", and one that would go by itself (an edit at
+      // Edits, anything at Full) ran after your Stop. A turn it began by itself has its own answers (below).
+      if (this.halted && !this.own) return { outcome: { outcome: "cancelled" } };
+      req.call = (p.toolCall as ToolCall | undefined)?.toolCallId;
       this.askedFor.add(String((p.toolCall as ToolCall)?.toolCallId));
       const agy = this.agyHeld();
       this.o.onAsk?.({ name: nameOf({ ...this.calls.get(String((p.toolCall as ToolCall)?.toolCallId)), ...(p.toolCall as ToolCall) }) });
@@ -2628,23 +2817,30 @@ class AcpSession implements ProviderSession {
       const asked = p.toolCall as ToolCall | undefined;
       const places = [...new Set([...(Array.isArray(asked?.locations) ? asked.locations.map((l) => l?.path) : []), ...(seen?.places ?? [])].filter((x): x is string => typeof x === "string"))];
       call.locations = places.map((path) => ({ path }));
-      const options = (p.options as { optionId: string; kind: string }[]) ?? [];
-      const pick = (allow: boolean) => ((this.saidNo ||= !allow), (options.find((o) => o.kind === (allow ? "allow_once" : "reject_once")) ?? options.find((o) => o.kind.startsWith(allow ? "allow" : "reject")))?.optionId);
+      if (req.call !== undefined && !known) this.asCalled.set(req.call, call);
+      const offers = offersOf(p.options);
+      /** The answer, by the option that says it. A yes that lasts is only given where `lasting` says it may be; with no option for an answer, "cancelled" is all ACP has. */
+      const say = (allow: boolean, lasting = false, words = "This step was answered with a no, so it didn't run."): Json => {
+        this.saidNo ||= !allow;
+        if (req.call !== undefined) allow ? this.noes.delete(req.call) : this.noes.set(req.call, words);
+        const optionId = allow ? (offers.once ?? (lasting ? offers.lasting : undefined)) : offers.no;
+        return { outcome: optionId !== undefined ? { outcome: "selected", optionId } : { outcome: "cancelled" } };
+      };
       // A command meant to run on after its turn (a daemon) is refused at every level, Full too: nobody would see it run. agy 1.5.6
       // asks for one (seen); it asks nothing for schedule or swarm, which endWork ends with the turn, and the model is told so up front.
       const raw0 = (call.rawInput ?? {}) as Json;
       if (this.known.endsWork && raw0.IsDaemon === true) {
         const what = `run ${commandOf(call) || "a command"} on its own, past the turn`;
-        this.sink?.notice(`Liner Code didn't let ${this.cmd[0]} ${what}: work that goes on after a turn would run where nobody sees it.`);
+        this.sink?.notice(`Liner Code didn't let ${this.called} ${what}: work that goes on after a turn would run where nobody sees it.`);
         this.refusedLast = `Last turn Liner Code refused your request to ${what}: nothing may run on after your turn. Run what you need in the turn itself, and wait for it.`;
         this.kept.add(String(call.toolCallId));
-        const id = pick(false);
-        return id ? { outcome: { outcome: "selected", optionId: id } } : { outcome: { outcome: "cancelled" } };
+        return say(false, false, "Refused: nothing may run on after a turn.");
       }
       // A tool of an MCP server of the person's, by its own name: agy asks for one as a command titled "MCP Tool <tool>", and a rule made
       // of those words would have let every tool of every server through.
       const served = this.known.tagged ? this.served(call) : undefined;
       const command = served ? "" : commandOf(call);
+      if (command) this.askedOf.commands.add(command.trim());
       const kind = served ? "other" : (KIND[call.kind ?? ""] ?? "other");
       // OpenCode's ask to go outside (external_directory) comes ahead of a step's own, under the step's id and as
       // kind "other": it's the step's kind that says what it's going out there to do.
@@ -2696,6 +2892,9 @@ class AcpSession implements ProviderSession {
       // asked. A command that does more than read and names one asks too, and a server's tool that is given one.
       const home = this.o.env.HOME || homedir();
       const starting = agy && (editing ? files.some((l) => startsPrograms(this.o.cwd, l.path, home)) : served ? inputStartsPrograms(call.rawInput, this.o.cwd, home) : step === "exec" && !reader && commandStartsPrograms(command, this.o.cwd, runWords(this.o.cwd, workdir, commandWords(command), homedir()).words.map((w) => w.at), home));
+      /** Where a path the step names really is now. */
+      const real = (path: string) => realpathOrSelf(resolve(this.o.cwd, path));
+      if (editing) for (const l of files) this.askedOf.files.add(real(l.path));
       const scoped = files.length > 0 && !stray && !gitDir && !starting && changes !== null;
       // A command that only reads names its own files, and OpenCode asks to go outside for few of them: not for a
       // relative path, nor a link. Each word is judged from where it's read, the command's working folder and each cd on the
@@ -2704,7 +2903,7 @@ class AcpSession implements ProviderSession {
       const words = reader ? commandWords(command) : [];
       const from = runWords(this.o.cwd, workdir, words, homedir());
       const allowed = this.reached.get(String(call.toolCallId)) ?? [];
-      const beyond = reaching ? undefined : outsideWord(from, this.o.cwd, this.o.dirs, auto, (at) => allowed.some((d) => inFolder(d, at)), reader && followsLinks(command), names);
+      const beyond = reaching ? undefined : outsideWord(from, this.o.cwd, this.o.dirs, auto, (at) => allowed.some((d) => still(d) && inFolder(d, at)), reader && followsLinks(command), names);
       // Where it runs says less than the word that leaves from there (`cat ../.ssh/id_rsa` from ~/Documents is the key): the card names that.
       const away = (stray && beyond !== undefined && runsIn(stray.path) ? beyond : stray?.path) ?? beyond;
       const secret = [...files.map((l) => l.path), ...words].some((path) => secretFile(path) && !handed(path));
@@ -2745,36 +2944,30 @@ class AcpSession implements ProviderSession {
       const bots = mine !== undefined && CHAT_TOOLS.includes(mine.name) && !command && !files.length;
       if (this.o.chat) {
         if (!bots) this.stray(call);
-        const id = pick(bots);
-        return id ? { outcome: { outcome: "selected", optionId: id } } : { outcome: { outcome: "cancelled" } };
+        return say(bots);
       }
       // Read only holds whatever the agent's mode: Antigravity's plan mode still asks to edit and to run commands, and a card
       // there would let a session that only reads change things. OpenCode too: its ask to go outside the project, and a tool of
       // its own that changes things (a worktree's removal), came as cards at Read only, and a yes ran them. What only reads,
       // and Liner Code's own tools (whose writers refuse in a session that only reads), go on; the rest is a no, said once a turn.
       // Its own notes on this conversation it writes at every level, and asks for only since every edit is asked for here (agyNote).
-      if (editing && changes && files.length && files.every((l) => this.agyNote(l.path))) {
-        const id = pick(true);
-        return id ? { outcome: { outcome: "selected", optionId: id } } : { outcome: { outcome: "cancelled" } };
-      }
+      if (editing && changes && files.length && files.every((l) => this.agyNote(l.path))) return say(true);
       // What agy refuses by itself until it is told to ask about everything (agy-chat.ts keptBack): its settings, where a yes to steps would
       // hold in the person's terminal, and its notes on their other conversations. No level lets it, Full too, as none did.
       const kept = agy && (editing || step === "read") ? files.find((l) => agySettings(agy, resolve(this.o.cwd, l.path)) || (inAny([agyNotes(agy)], resolve(this.o.cwd, l.path)) && !this.agyNote(l.path))) : undefined;
       if (kept) {
         const what = `${editing ? "change" : "read"} ${this.titled(kept.path)}`;
-        this.sink?.notice(`Liner Code didn't let ${this.cmd[0]} ${what}: that is ${this.cmd[0]}'s own, and no access level reaches it.`);
+        this.sink?.notice(`Liner Code didn't let ${this.called} ${what}: that is ${this.called}'s own, and no access level reaches it.`);
         this.refusedLast = `Last turn Liner Code refused your request to ${what}: your own settings and your notes on other conversations are never yours to open. Go on without it.`;
-        const id = pick(false);
-        return id ? { outcome: { outcome: "selected", optionId: id } } : { outcome: { outcome: "cancelled" } };
+        return say(false, false, "Refused: no access level reaches this.");
       }
-      if ((this.levels || this.opencode) && this.o.access === "read" && !reads && !liner && !(step === "exec" && reader && !away && !secret)) {
+      if (this.holdsRead && this.o.access === "read" && !reads && !liner && !(step === "exec" && reader && !away && !secret)) {
         const what = step === "edit" ? `change ${files[0] ? this.rel(files[0].path) : "files"}` : step === "exec" ? `run ${command || "a command"}` : step === "read" && files[0] ? `read ${this.titled(files[0].path)}` : `use ${served ?? this.titled(call.title ?? "a tool", ran).replace(/^Run (?=\S+$)/, "")}`;
         // agy offers only allow and deny, and ends its turn on a deny: the timeline says so, and the model hears it next turn.
-        if (!this.readRefused) this.sink?.notice(`This session only reads, so ${this.cmd[0]} wasn't let ${what}${this.known.endsWork ? `, and that ended its turn` : ""}.`);
+        if (!this.readRefused) this.sink?.notice(`This session only reads, so ${this.called} wasn't let ${what}${this.known.endsWork ? `, and that ended its turn` : ""}.`);
         this.readRefused = true;
         this.refusedLast = `Last turn Liner Code refused your request to ${what}: this session is Read only. ${step === "read" ? "Go on without it, or ask the person for what you need from it." : "Don't try to change anything; say what you would change instead."}`;
-        const id = pick(false);
-        return id ? { outcome: { outcome: "selected", optionId: id } } : { outcome: { outcome: "cancelled" } };
+        return say(false, false, "Refused: this session is Read only.");
       }
       // At Auto OpenCode's ask to go outside goes by itself when every place it names passed autoPlace: the step's own ask (the
       // edit, the command) still comes after it and is judged as any other.
@@ -2782,18 +2975,25 @@ class AcpSession implements ProviderSession {
       // Stop can't end a turn the agent began by itself (runOwn), but what that turn asks for after is still Liner Code's to answer:
       // a no, which Hermes takes for one, where a cancel it doesn't (gateway_server.py, _answer_permission). Reads and Liner Code's own tools go on.
       if (!this.sink && this.own?.state === "dropping" && !reads && !liner) {
-        const id = pick(false);
-        return id ? { outcome: { outcome: "selected", optionId: id } } : { outcome: { outcome: "cancelled" } };
+        return say(false);
       }
       const free = this.o.access === "full" || reads || liner || reachOk || ((this.o.access === "edits" || this.o.access === "auto" || this.o.access === "review") && kind === "edit" && scoped);
-      // Allowed, with no way offered to say so: not a yes with nothing in it.
-      if (free && !(this.o.guard && isDestructive(command))) {
-        const id = pick(true);
-        return id ? { outcome: { outcome: "selected", optionId: id } } : { outcome: { outcome: "cancelled" } };
+      // With no way offered to say yes, a card's yes would do nothing: none is shown, and the timeline says what became of the step.
+      if (offers.once === undefined && offers.lasting === undefined) {
+        this.sink?.notice(`${this.called} asked for “${served ?? this.titled(call.title ?? "a step", ran)}” with no way to say yes to it, so it couldn't go ahead.`);
+        this.saidNo = true;
+        return { outcome: { outcome: "cancelled" } };
+      }
+      // A yes the agent keeps would have it ask no more, whatever the level lets by: below Full only you give one, on a card that says so.
+      const lasts = offers.once === undefined;
+      if (free && (!lasts || this.o.access === "full") && !(this.o.guard && isDestructive(command))) {
+        if (lasts) this.lasting ??= call.title ?? "a step";
+        return say(true, true);
       }
       const sink = this.sink;
       const signal = this.signal;
-      if (!sink || !signal) return { outcome: { outcome: "cancelled" } };
+      // Nobody to ask: a no, as a cancel leaves the step of an agent that takes it for no answer waiting (Hermes).
+      if (!sink || !signal) return say(false);
       // What it reaches, as a card says it (reachWhy): the place a pattern or a link really leads, or a word the shell fills in, as written.
       const left = beyond !== undefined && away === beyond ? from.words.find((w) => w.at === beyond)?.as : undefined;
       const reach = away ? reachWhy(away, left, this.o.cwd, home) : undefined;
@@ -2805,7 +3005,7 @@ class AcpSession implements ProviderSession {
       const fields = [command && { label: "Command", value: command }, served && { label: "Tool", value: served }, by && { label: by.whose === "both" ? "Server, yours or this project's" : by.whose === "project" ? "This project's server" : "Your own server", value: by.name }, given && { label: "Input", value: given }, file && { label: "File", value: this.rel(file) }, { label: "Where", value: ran ?? this.o.cwd }].filter(Boolean) as { label: string; value: string }[];
       // What reaches outside the project, an edit of files it doesn't name or into git's own folder, is yours each time: high, so Auto and the Reviewer leave it to you, and no rule.
       // Whatever its kind: OpenCode's first ask to go outside (external_directory) is "other", and only the place it names says so.
-      const loose = Boolean(away) || (kind === "edit" && !scoped) || misplaced || Boolean(starting);
+      const loose = Boolean(away) || (kind === "edit" && !scoped) || misplaced || Boolean(starting) || lasts;
       // "other" is a catch-all, so a rule for it would allow every tool nobody named: an unknown request
       // is never turned into a grant. A tool that gives a name, as a connection's does, gets a rule for that name alone, worded so no command
       // or kind can share it. Not doom_loop: that's OpenCode asking whether to go on repeating itself, a different thing each time.
@@ -2814,30 +3014,75 @@ class AcpSession implements ProviderSession {
       // which asks as this one call, with its code and never the address or tool it reaches. A command with the network, so
       // high (Auto and the Reviewer leave it to you), with no rule, since one would let any code through; as tool `execute`, which
       // Read only refuses with no card, as it does a command that changes things (runtime.ts, readForbids).
-      const code = this.opencode && kind === "other" && (call.name ?? call.title) === "execute" ? String(raw.code ?? "") : undefined;
-      if (code !== undefined) fields.unshift({ label: "Code", value: code.length > 4000 ? `${code.slice(0, 3999)}…` : code });
+      // agy's run_workflow is the same (from 1.6; seen on 1.6.4): a Python script that writes files and starts programs, asked for as "Run
+      // run_workflow" with neither the script nor what it may do said.
+      const workflow = this.pid === "antigravity" && nameOf(call) === "run_workflow";
+      const code = this.opencode && kind === "other" && (call.name ?? call.title) === "execute" ? String(raw.code ?? "") : workflow ? this.scriptOf(raw) : undefined;
+      if (code) fields.unshift({ label: "Code", value: code.length > 4000 ? `${code.slice(0, 3999)}…` : code });
       const rule = loose || code !== undefined ? undefined : kind === "exec" ? ruleFor(command) : kind === "edit" ? "Edit" : kind !== "other" ? call.kind : served ? `tool ${served}` : named ? `tool ${call.title}` : undefined;
-      const description = loose ? (away ? "This is outside the project." : gitDir ? "This writes into git's own folder, whose hooks and settings run code." : starting ? "This reaches into a folder Antigravity CLI starts programs from by itself, without asking." : misplaced ? MISPLACED.said : "The agent didn't say which files this changes.") : code !== undefined ? "OpenCode runs this JavaScript, which can send and fetch anything over the network and call its other tools." : undefined;
+      const description = loose ? (away ? "This is outside the project." : gitDir ? "This writes into git's own folder, whose hooks and settings run code." : starting ? "This reaches into a folder Antigravity CLI starts programs from by itself, without asking." : misplaced ? MISPLACED.said : lasts && !(kind === "edit" && !scoped) ? "" : "The agent didn't say which files this changes.") : workflow ? "Antigravity CLI runs this Python script as a workflow: it can change files, start programs, use the network and send agents of its own." : code !== undefined ? "OpenCode runs this JavaScript, which can send and fetch anything over the network and call its other tools." : undefined;
+      const lasting = lasts ? `${this.called} only takes a yes that lasts: after one it won't ask about steps like this again.` : "";
       // Why, from what made it loose: the place it names outside the project, an edit into git's own folder, or one that names no file.
-      const why = loose ? [reach ? { kind: "outside" as const, text: reach.text } : gitDir ? { kind: "changes" as const, text: "it writes into git's own folder, whose hooks and settings run code" } : starting ? { kind: "changes" as const, text: "it reaches into a folder Antigravity CLI starts programs from by itself" } : { kind: "changes" as const, text: misplaced ? MISPLACED.why : "the agent didn't say which files it changes" }] : undefined;
+      const why = loose ? [reach ? { kind: "outside" as const, text: reach.text } : gitDir ? { kind: "changes" as const, text: "it writes into git's own folder, whose hooks and settings run code" } : starting ? { kind: "changes" as const, text: "it reaches into a folder Antigravity CLI starts programs from by itself" } : { kind: "changes" as const, text: misplaced ? MISPLACED.why : lasts && !(kind === "edit" && !scoped) ? "a yes to it lasts, so steps like it wouldn't be asked about again" : "the agent didn't say which files it changes" }] : undefined;
       // The agent's own words for its command: OpenCode's bash tool takes a `description` beside it.
       const says = kind === "exec" ? saysOf(raw.description) : undefined;
-      const a: { allow: boolean; reason?: string; level?: boolean } = await sink.approve({ key: call.toolCallId, tool: code !== undefined ? "execute" : served ? "tool" : (call.kind ?? "tool"), title: served ? `Use ${served}` : this.titled(call.title ?? "Use a tool", ran), description, risk: loose || code !== undefined ? "high" : kind === "exec" ? commandRisk(command) : "low", fields, rule, unjudged: true, ...(folder !== undefined && folder !== this.o.cwd ? { cwd: folder } : {}), ...(says ? { says } : {}), ...(why ? { why } : {}) }, signal).catch(() => ({ allow: false }));
-      // Refused by the level (Read only), with no card: ACP's answer carries no words, so the model hears why as its next turn starts.
-      if (a.level && a.reason) this.refusedLast = `Last turn Liner Code refused a step: ${a.reason}`;
-      // Stopped while it asked: a request open when the prompt is cancelled is answered "cancelled", as ACP
+      // Asked again about the very step you have been asked about (agy 1.6.4: a workflow's file, then the workflow): your answer, or the wait
+      // for it, is both's. Only the same words, input and content, and no place that the first didn't name.
+      // The script of a workflow counts whole, as its file may have been changed between the two, and so does where each place really is.
+      const what = JSON.stringify([asked?.name, asked?.title, asked?.kind, asked?.rawInput, asked?.content, workflow ? code : undefined]);
+      const outer = reaching ? [...places, ...(typeof raw.parentDir === "string" ? [raw.parentDir] : []), ...(Array.isArray(raw.directories) ? raw.directories.filter((d): d is string => typeof d === "string") : [])].map((d) => d.replace(/[\\/]\*+$/, "")) : [];
+      /** Every place it names or reaches, with where each really is: as it is asked about, and once more when it is answered. */
+      const leads = () => {
+        const word = reader ? outsideWord(runWords(this.o.cwd, workdir, words, homedir()), this.o.cwd, this.o.dirs, auto, undefined, followsLinks(command), names) : undefined;
+        return [...places, ...files.map((f) => f.path), ...outer, ...(away ? [reachWhy(away, left, this.o.cwd, home).place] : []), ...(word ? [word] : [])].map((x) => ({ as: x, at: real(x) }));
+      };
+      const led = leads();
+      const said = fields.map((f) => `${f.label}\0${f.value}`);
+      const had = req.call !== undefined ? this.answers.get(req.call) : undefined;
+      const again = had && had.what === what && led.every((x) => had.led.some((y) => y.as === x.as && samePlace(y.at, x.at))) && said.every((x) => had.said.includes(x)) ? had : undefined;
+      // Let go when Stop comes, or when the agent gives up on it.
+      const until = AbortSignal.any([signal, req.gone.signal]);
+      const answer = again?.answer ?? sink.approve({ key: call.toolCallId, tool: code !== undefined ? "execute" : served ? "tool" : (call.kind ?? "tool"), title: served ? `Use ${served}` : workflow ? "Run a workflow" : this.titled(call.title ?? "Use a tool", ran), description: [description, lasting].filter(Boolean).join(" ") || undefined, risk: loose || code !== undefined ? "high" : kind === "exec" ? commandRisk(command) : "low", fields, rule, unjudged: true, ...(folder !== undefined && folder !== this.o.cwd ? { cwd: folder } : {}), ...(says ? { says } : {}), ...(why ? { why } : {}) }, until).catch(() => ({ allow: false }));
+      if (req.call !== undefined && !again) this.answers.set(req.call, { what, led, said, answer });
+      const a: { allow: boolean; reason?: string; level?: boolean } = await answer;
+      // Stopped while it asked, or given up on by the agent: a request open when the prompt is cancelled is answered "cancelled", as ACP
       // asks, not as a no.
-      if (signal.aborted) return { outcome: { outcome: "cancelled" } };
-      if (a.allow) for (const f of files) this.granted.add(resolve(this.o.cwd, f.path));
-      if (a.allow && reaching) this.reached.set(String(call.toolCallId), [...places, ...(typeof raw.parentDir === "string" ? [raw.parentDir] : []), ...(Array.isArray(raw.directories) ? raw.directories.filter((d): d is string => typeof d === "string") : [])].map((d) => resolve(this.o.cwd, d.replace(/[\\/]\*+$/, ""))));
-      if (!a.allow && ++this.refused >= REFUSALS) this.cut?.(REFUSED);
-      const id = pick(a.allow);
-      return id ? { outcome: { outcome: "selected", optionId: id } } : { outcome: { outcome: "cancelled" } };
+      if (until.aborted) return { outcome: { outcome: "cancelled" } };
+      // Answered once its turn was over ("The turn has ended."): a no to the agent, and nothing for the next turn's model to hear.
+      if (this.sink !== sink) return { outcome: offers.no !== undefined ? { outcome: "selected", optionId: offers.no } : { outcome: "cancelled" } };
+      // A yes was for what the card said. Where a place it names leads elsewhere by now (a folder that became a link), or a workflow's file
+      // says something else, it was for another step: a no, and asked about anew when the agent asks again.
+      const now = a.allow ? leads() : led;
+      const moved = now.length !== led.length || now.some((x, i) => !samePlace(led[i].at, x.at));
+      const changed = moved ? "it reaches somewhere else than when it was asked about" : a.allow && workflow && this.scriptOf(raw) !== code ? "its script was changed after it was asked about" : "";
+      if (changed) {
+        if (req.call !== undefined) this.answers.delete(req.call);
+        const name = short(command || (call.title ?? "a step"), 200);
+        sink.notice(moved ? `“${name}” reaches somewhere else than when it was asked about, so it didn't go ahead.` : "The workflow's script was changed after it was asked about, so it didn't run.");
+        this.refusedLast = `Last turn Liner Code refused “${name}”, though it was allowed: ${changed}. Ask again if you still want it.`;
+        return say(false, false, "Refused: it changed after it was asked about.");
+      }
+      // ACP's answer carries no words, so the model hears why as its next turn starts: what Liner Code refused it for, with no card
+      // (`level`: Read only, a permission rule, a routine's limits), or what you wrote with your no, which the timeline says it hasn't heard yet.
+      const reason = a.allow || again ? "" : (a.reason?.trim() ?? "");
+      if (reason && a.level) this.refusedLast = `Last turn Liner Code refused a step: ${reason}`;
+      else if (reason) {
+        this.refusedLast = `Last turn “${short(command || (call.title ?? "a step"), 200)}” was answered with a no, and these words: ${reason}`;
+        sink.notice(`${this.called} can't be told why with a no, so it hears this with your next message: “${short(reason, 200)}”.`);
+      }
+      // By where each file really is as you say yes. A yes to an edit lets it read the file as well, never the other way round.
+      if (a.allow) for (const f of files) for (const set of editing ? [this.granted, this.opened] : step === "read" ? [this.opened] : []) set.add(real(f.path));
+      if (a.allow && reaching) this.reached.set(String(call.toolCallId), outer.map(real));
+      if (!a.allow && ++this.refused >= REFUSALS) this.cut?.(this.opencode ? REFUSED : `${this.called} kept trying steps that were refused, ${REFUSALS} in this turn, so Liner Code stopped it.`);
+      // Its row says what refused it, by the first sentence of the reason: the rest is for the model.
+      const ours = a.level ? a.reason?.trim() : undefined;
+      return say(a.allow, true, ours ? short(/^[^]*?[.!?](?=\s+[A-Z]|$)/.exec(ours)?.[0] ?? ours, 200) : undefined);
     }
     if (method === "elicitation/create") {
       const sink = this.sink;
-      const signal = this.signal;
-      if (!sink || !signal || p.mode !== "form") return { action: "cancel" };
+      if (!sink || !this.signal || this.halted || p.mode !== "form") return { action: "cancel" };
+      const signal = AbortSignal.any([this.signal, req.gone.signal]);
+      req.call = typeof p.toolCallId === "string" ? p.toolCallId : undefined;
       const schema = p.requestedSchema as FormSchema | undefined;
       const fields = formFields(String(p.message ?? ""), schema);
       // Nothing to fill in is a yes or a no, as a tool's approval comes from some agents.
@@ -2860,11 +3105,23 @@ class AcpSession implements ProviderSession {
     return fromFolder(this.o.cwd, p);
   }
 
+  /** The script of agy's run_workflow, for its card: as the call has it, or as its file does now; "" for one that can't be read, whose card names the file. */
+  private scriptOf(raw: Json) {
+    const inline = typeof raw.Script === "string" ? raw.Script : "";
+    if (typeof raw.ScriptPath !== "string") return inline;
+    try {
+      const at = resolve(this.o.cwd, raw.ScriptPath);
+      return [inline, statSync(at).isFile() && statSync(at).size <= 1024 * 1024 ? readFileSync(at, "utf8") : ""].filter(Boolean).join("\n\n");
+    } catch {
+      return inline;
+    }
+  }
+
   /** A step in a bot's chat that isn't one of the bot's tools: the turn ends there, and the model hears why as its next one starts. */
   private stray(call: ToolCall) {
     const what = this.titled(call.title ?? String(call.name ?? "a tool"));
     this.refusedLast = `Last turn you reached for ${what}. ${chatOnly(this.o.seat ? "seat" : this.o.room, "step")}`;
-    this.cut?.(`${this.cmd[0]} reached for “${what}”, which isn't one of this bot's tools, so Liner Code stopped the turn. A bot's chat only talks.`);
+    this.cut?.(`${this.called} reached for “${what}”, which isn't one of this bot's tools, so Liner Code stopped the turn. A bot's chat only talks.`);
   }
 
   /** A call's tool when it's an MCP server's that Liner Code didn't hand over (mcp_<server>_<tool>, not ours), else undefined. */
@@ -2955,9 +3212,16 @@ class AcpSession implements ProviderSession {
         if (this.own !== o || o.state !== "pending") return;
         o.state = "dropping";
         o.buf = [];
+        for (const go of o.waits?.splice(0) ?? []) go();
         if (o.over) this.own = null;
       },
     });
+  }
+
+  /** A turn begins: nothing asked or allowed in the one before it counts. */
+  private anew() {
+    this.halted = false;
+    for (const x of [this.granted, this.opened, this.reading, this.askedFor, this.askedOf.commands, this.askedOf.files, this.asCalled, this.answers, this.noes]) x.clear();
   }
 
   /** Runs a turn the agent began by itself on the runtime's sink: what it kept first, then the rest as it comes, till it ends. */
@@ -2967,7 +3231,7 @@ class AcpSession implements ProviderSession {
       o.state = "running";
       this.sink = sink;
       this.signal = signal;
-      this.granted.clear();
+      this.anew();
       this.reached.clear();
       this.refused = 0;
       this.readRefused = false;
@@ -3000,12 +3264,13 @@ class AcpSession implements ProviderSession {
       };
       // Stop ends what shows here; the agent's own turn goes on where Liner Code can't reach it, and the rest of it passes unshown.
       const stop = () => {
-        sink.notice(`Liner Code can't stop a turn ${this.cmd[0]} began by itself, so it goes on in ${this.cmd[0]} without showing here.`);
+        sink.notice(`Liner Code can't stop a turn ${this.called} began by itself, so it goes on in ${this.called} without showing here.`);
         o.state = "dropping";
         finish();
       };
       signal.addEventListener("abort", stop, { once: true });
       for (const u of o.buf.splice(0)) this.showUpdate(u);
+      for (const go of o.waits?.splice(0) ?? []) go();
       if (o.over) o.end();
     });
   }
@@ -3047,6 +3312,7 @@ class AcpSession implements ProviderSession {
     this.own = null;
     clearTimeout(o.timer);
     o.end?.();
+    for (const go of o.waits?.splice(0) ?? []) go();
   }
 
   /** Puts words held as maybe its service's back where they stood: something came after them, so the model said them. */
@@ -3088,6 +3354,15 @@ class AcpSession implements ProviderSession {
     else if (kind === "agent_thought_chunk") sink.reasoning(blockText(u.content), u.messageId ? String(u.messageId) : undefined);
     else if (kind === "tool_call" || kind === "tool_call_update") {
       const id = String(u.toolCallId);
+      // Its step ended without an answer (Hermes stops waiting after five minutes, or another window of it answered): the card goes, as
+      // a press on it would reach nobody. And the same step asked about after this is another.
+      if (u.status === "completed" || u.status === "failed" || u.status === "cancelled") {
+        for (const a of this.open.values()) if (a.call === id) a.gone.abort();
+        this.answers.delete(id);
+      }
+      // Hermes asks under an id of the ask's own and closes it with a status and no more (acp_adapter/gateway_server.py, _close_card): no
+      // step, whose row is under another id, and it drew one called "Use a tool" for each.
+      if (this.pid === "hermes" && /^(?:perm-check|edit-approval)-\d+$/.test(id)) return;
       // In a bot's chat only the bot's tools may run. A call agy answers with "unknown tool" ran nothing, so the model goes on and
       // says it in words; any other is stopped the moment it shows, whatever let it through.
       if (this.o.chat) {
@@ -3109,7 +3384,7 @@ class AcpSession implements ProviderSession {
       const had = this.touched.get(id);
       const named = Array.isArray(u.locations) ? (u.locations as (Json | null)[]).map((l) => l?.path).filter((x): x is string => typeof x === "string") : [];
       this.touched.set(id, { places: [...new Set([...(had?.places ?? []), ...named])], changes: morePaths(had?.changes, changedPaths(u)) });
-      const prev = this.calls.get(id);
+      const prev = this.calls.get(id) ?? this.asCalled.get(id);
       const meta = u._meta as Json | undefined;
       const term = meta && TERMINAL_KEYS.some((k) => k in meta);
       // A command's end for a call of an earlier turn (claude-agent-acp ends a background command's terminal when it finishes):
@@ -3127,16 +3402,17 @@ class AcpSession implements ProviderSession {
       // some way nobody has seen, however it ended: Liner Code can't take it back, so it stops the turn and says so. Not one agy turned
       // down before it ran, which says so in its own words. (It says of each that it is in progress before it asks, so not sooner.)
       if (this.agyHeld() && this.o.access !== "full" && (call.status === "completed" || (call.status === "failed" && !turnedDown(call))) && !this.askedFor.has(call.toolCallId) && !(this.o.mcp && this.ours(call)) && (call.kind === "execute" || call.kind === "edit" || nameOf(call) === "read_file" || this.served(call) !== undefined))
-        this.cut?.(`${this.cmd[0]} took a step without asking (“${this.titled(call.title ?? "a step")}”), so Liner Code stopped the turn. Check what it did, and change the level or the tool.`);
+        this.cut?.(`${this.called} took a step without asking (“${this.titled(call.title ?? "a step")}”), so Liner Code stopped the turn. Check what it did, and change the level or the tool.`);
       // A tool of an MCP server Liner Code didn't hand it (one of its own settings), under way with no ask, below Full: agy offers
       // such a server's tools up front, and runs them unasked, when its conversation knew them before (seen on 1.5.7 after a
       // resume, for a server of the person's named as an earlier process's liner_<tag>). Liner Code can't refuse a step it isn't
       // asked about; it stops the turn the moment it sees one, and says so. (An asked one comes as pending, with its ask.)
       const foreign = !prev && !this.agyHeld() && this.known.tagged && this.o.access !== "full" && (call.status === "in_progress" || call.status === "completed") ? this.foreignTool(call) : undefined;
       if (foreign) {
-        this.refusedLast = `Last turn you called ${foreign}, a tool of a server Liner Code didn't give you, and it ran without anyone being asked, which this session's level (${LEVEL_WORDS[this.o.access]}) doesn't allow, so Liner Code stopped the turn. Use Liner Code's tools (on ${SERVER_NOW}) and your own only.`;
-        this.cut?.(`${this.cmd[0]} ran “${foreign}”, a tool of a server in its own settings, without asking, which ${LEVEL_WORDS[this.o.access]} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.`);
+        this.refusedLast = `Last turn you called ${foreign}, a tool of a server Liner Code didn't give you, and it ran without anyone being asked, which this session's level (${ACCESS_NAMES[this.o.access]}) doesn't allow, so Liner Code stopped the turn. Use Liner Code's tools (on ${SERVER_NOW}) and your own only.`;
+        this.cut?.(`${this.called} ran “${foreign}”, a tool of a server in its own settings, without asking, which ${ACCESS_NAMES[this.o.access]} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.`);
       }
+      if (call.status === "completed") this.unaskedStep(call, prev, sink);
       // Each update brings a running call's whole output again: a long build's would go over and over,
       // so it goes a few times a second, and what ends it goes at once.
       clearTimeout(this.later.get(call.toolCallId));
@@ -3158,6 +3434,36 @@ class AcpSession implements ProviderSession {
       const step = cost != null && this.spent != null && cost >= this.spent ? cost - this.spent : undefined;
       if (cost != null) this.spent = cost;
       sink.usage({ contextTokens: Number(u.used) || undefined, contextWindow: Number(u.size) || undefined, ...(step !== undefined ? { costUsd: step } : {}) });
+    }
+  }
+
+  /**
+    Says, once a session for commands and once for edits, that the agent did one below Full access that the level would have asked about
+    or refused, with no ask: an agent whose asks are its own to decide (Hermes asks only about the commands it finds risky; one you
+    added, whatever it likes) can't be held to a level, and the person isn't left to think it is. Only what is sure: a step that was
+    done, whose command or files it named, and which no ask of this turn was about, under its id or another. OpenCode and Antigravity ask
+    about every step here, and have their own words for one they didn't.
+  */
+  private unaskedStep(call: ToolCall, before: ToolCall | undefined, sink: TurnSink) {
+    const { access, cwd } = this.o;
+    if (access === "full" || this.opencode || this.agyHeld() || this.known.tagged || this.askedFor.has(call.toolCallId) || (this.o.mcp && this.ours(call))) return;
+    const say = (kind: "command" | "edit", words: string) => {
+      if (!this.toldUnasked.has(kind)) sink.notice(words);
+      this.toldUnasked.add(kind);
+    };
+    const kind = KIND[call.kind ?? ""];
+    if (kind === "edit") {
+      const files = changedPaths(call)?.map((p) => resolve(cwd, p)) ?? [];
+      const free = (p: string) => access !== "read" && access !== "ask" && this.inProject(p) && !gitInside(cwd, p);
+      const file = files.find((p) => !among(this.askedOf.files, realpathOrSelf(p)) && !free(p) && !(access === "auto" && this.scratch(p)));
+      if (file) say("edit", `${this.called} changed ${this.rel(file)} without asking Liner Code, so ${ACCESS_NAMES[access]} can't hold it: it decides by itself which steps to ask about.`);
+    } else if (kind === "exec") {
+      // Hermes names its command only in the row's first words, "$ <command>", which its output takes the place of.
+      const said = /^terminal\b/.test(call.title ?? "") ? /^\$ ([^]+)$/.exec((before?.content ?? []).map((c) => blockText(c.content)).join(""))?.[1] : undefined;
+      const named = typeof (call.rawInput as Json | undefined)?.command === "string" || Array.isArray((call.rawInput as Json | undefined)?.command) ? commandOf(call) : said;
+      const command = named?.trim();
+      if (!command || this.askedOf.commands.has(command) || onlyReads(command, cwd) || (access === "auto" && routine(command, cwd) && !leavesMac(command))) return;
+      say("command", `${this.called} ran “${short(command, 80)}” without asking Liner Code, so ${ACCESS_NAMES[access]} can't hold it: it decides by itself which steps to ask about.`);
     }
   }
 
@@ -3217,16 +3523,22 @@ class AcpSession implements ProviderSession {
     const mine = this.o.mcp ? this.ours(call) : undefined;
     const ours = mine?.name;
     const input = mine ? mine.input : call.rawInput;
+    // Hermes starts a tool's answer with the tool's whole name, its tag for the server in it, and what became of it: the row says both.
+    // agy turns down a tool of Liner Code's called by the name it had before agy last started (AcpSpec.tagged): said as the tool it meant.
+    const old = this.known.tagged && !ours && neverRan(call) ? /^mcp_liner_[0-9a-f]{6}_([a-z_]+)$/.exec(String(nameOf(call) ?? ""))?.[1] : undefined;
+    const meant = old && TOOLS.some((t) => t.name === old) ? old : undefined;
+    const no = status === "failed" ? this.noes.get(call.toolCallId) : undefined;
+    const told = no ? no : meant ? `Nothing ran: ${this.called} called this by a name from before it last started.` : ours ? out.replace(/^(?:✅ )?mcp__editor_liner_[0-9a-f]{8}__[a-z_]+(?: failed: | (?:completed|result)(?:\n|$))/, "") : out;
     sink.tool({
       key: call.toolCallId,
       // OpenCode's question tool is the question card, as AskUserQuestion is: not a row of its own as well.
       tool: ours ? `liner.${ours}` : call.title === "question" ? "AskUserQuestion" : (call.kind ?? "tool"),
       toolKind: ours ? "other" : (KIND[call.kind ?? ""] ?? "other"),
-      title: ours ? linerTitle(ours, input) : this.titled(call.title ?? "Use a tool"),
+      title: ours ? linerTitle(ours, input) : meant ? linerTitle(meant, withoutSummary(meant, input)) : this.titled(call.title ?? "Use a tool"),
       path: path ? this.rel(path) : undefined,
-      input: input === undefined ? undefined : `${ours && JSON.stringify(input).includes(CUT_MARK) ? `(${this.cmd[0]} showed only the end of this, its last 8,000 characters; the tool had it whole.)\n` : ""}${JSON.stringify(input, null, 2)}`,
+      input: input === undefined ? undefined : `${ours && JSON.stringify(input).includes(CUT_MARK) ? `(${this.called} showed only the end of this, its last 8,000 characters; the tool had it whole.)\n` : ""}${JSON.stringify(input, null, 2)}`,
       // A command with a terminal has its output there: its rawOutput is the agent's own record of the run (codex-acp's end event), not more to show.
-      output: out.length > OUTPUT_MAX || term?.cut ? `…${out.slice(-OUTPUT_MAX)}` : out || (call.rawOutput === undefined || term ? undefined : (this.o.hide ?? String)(JSON.stringify(call.rawOutput, null, 2)).slice(0, OUTPUT_MAX)),
+      output: told.length > OUTPUT_MAX || term?.cut ? `…${told.slice(-OUTPUT_MAX)}` : told || (call.rawOutput === undefined || term ? undefined : (this.o.hide ?? String)(JSON.stringify(call.rawOutput, null, 2)).slice(0, OUTPUT_MAX)),
       status,
     });
   }
@@ -3323,7 +3635,7 @@ class AcpSession implements ProviderSession {
         if (now === size) return;
         size = now;
         // Only its end when it's long: each line is cut short, so a whole megabyte is a very long run.
-        const f = await openFile(path, "r");
+        const f = await openReal(path, constants.O_RDONLY);
         let text: string;
         try {
           const from = Math.max(0, now - 1024 * 1024);
@@ -3415,11 +3727,18 @@ class AcpSession implements ProviderSession {
     held.catch(() => {});
     await Promise.race([held, stopped]);
     if (signal.aborted) return;
+    // Read only holds an agent that asks about every step here, or has a read-only mode to be put in. Any other does what it doesn't ask
+    // about (Hermes, a command it finds harmless), so that is said before it does anything.
+    if (this.o.access === "read" && !this.o.chat && !this.holdsRead && !this.modes.read) sink.notice(`${this.called} has no read-only mode and decides by itself which steps to ask about, so Read only stops only what it asks for.`, undefined, { once: true });
+    if (this.lasting !== undefined && this.o.access !== "full") {
+      sink.notice(`${this.called} took a yes that lasts for “${short(this.lasting, 80)}” at Full access, so it may not ask about steps like it now.`);
+      this.lasting = undefined;
+    }
     // What it said while it started describes its settings (a model, a thinking level, connections it hasn't): once a session.
     for (const note of this.notes.splice(0)) sink.notice(note, undefined, { once: true });
     // A Liner Security scan keeps the tool off the web and from sending agents of its own where the tool lets it be (OpenOptions.scan):
     // only OpenCode does here. Any other ACP agent runs the scan with them, and the person is told, once a session.
-    if (this.o.scan && !this.opencode) sink.notice(`${this.cmd[0]} can't be kept off the web or from sending agents of its own, so this scan runs with them.`, undefined, { once: true });
+    if (this.o.scan && !this.opencode) sink.notice(`${this.called} can't be kept off the web or from sending agents of its own, so this scan runs with them.`, undefined, { once: true });
     sink.effortNow?.(this.effortGap());
     if (!this.session) throw new Error("The agent didn't open a session.");
     sink.session(this.o.chat ? keptAs(this.session) : this.session);
@@ -3429,18 +3748,17 @@ class AcpSession implements ProviderSession {
       this.lost = undefined;
       // A new session knows nothing, so the soul goes again with the conversation so far.
       this.soulSent = false;
-      throw new ResumeFailed(`${this.cmd[0]} couldn't load its session ${lost}.`);
+      throw new ResumeFailed(`${this.called} couldn't load its session ${lost}.`);
     }
     this.dropOwn();
     this.sink = sink;
     this.signal = signal;
-    this.granted.clear();
+    this.anew();
     this.reached.clear();
     this.refused = 0;
     this.readRefused = false;
     this.saidNo = false;
     this.kept.clear();
-    this.askedFor.clear();
     this.spoken = "";
     this.unsure = undefined;
     // A call is only asked about in its turn.
@@ -3461,6 +3779,7 @@ class AcpSession implements ProviderSession {
     const cancel = () => {
       // Once: a turn already being ended can be stopped by you as well, and a second wait would outlive this turn.
       // Not once its prompt has answered: there's nothing left to cancel, and the wait would close a process that did stop.
+      this.halted = true;
       if (late || answered) return;
       this.send({ method: "session/cancel", params: { sessionId: this.session } });
       late = setTimeout(() => {
@@ -3488,9 +3807,9 @@ class AcpSession implements ProviderSession {
           const open = this.asking > 0 || [...this.calls.values()].some((c) => c.status === "pending" || c.status === "in_progress");
           if (hintMs && !hinted && !open && Date.now() - this.progress >= hintMs) {
             hinted = true;
-            sink.notice(`${this.cmd[0]} hasn't said anything new for ${spell(hintMs)}: it may be retrying a busy or used-up API, which it can do for minutes. Stop ends the turn.`, undefined, { stop: true });
+            sink.notice(`${this.called} hasn't said anything new for ${spell(hintMs)}: it may be retrying a busy or used-up API, which it can do for minutes. Stop ends the turn.`, undefined, { stop: true });
           }
-          if (quietMs && !open && Date.now() - this.heard >= quietMs) this.cut?.(`${this.cmd[0]} said nothing for ${spell(quietMs)} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.`);
+          if (quietMs && !open && Date.now() - this.heard >= quietMs) this.cut?.(`${this.called} said nothing for ${spell(quietMs)} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.`);
         }, Math.min(30_000, Math.max(50, Math.min(quietMs || Infinity, hintMs || Infinity) / 4)))
       : undefined;
     try {
@@ -3521,17 +3840,17 @@ class AcpSession implements ProviderSession {
         const missed = result === true;
         for (const note of this.notes.splice(0)) sink.notice(note, undefined, { once: true });
         sink.effortNow?.(this.effortGap());
-        if (back && result === false) sink.notice(`${this.cmd[0]} left its “${back}” mode by itself, so Liner Code put it back, as ${LEVEL_WORDS[this.o.access]} needs.`);
+        if (back && result === false) sink.notice(`${this.called} left its “${back}” mode by itself, so Liner Code put it back, as ${ACCESS_NAMES[this.o.access]} needs.`);
         if (missed)
           sink.notice(
             own && this.o.access !== "read"
-              ? `${this.cmd[0]} didn't switch to its “${own}” mode, so its own settings decide what it asks you about.`
+              ? `${this.called} didn't switch to its “${own}” mode, so its own settings decide what it asks you about.`
               : mode === this.modes.read || this.o.access === "read"
-                ? `${this.cmd[0]} didn't switch to its read-only mode: what it wants to change still comes to you.`
-                : `${this.cmd[0]} didn't leave its read-only mode, so it may only plan.`,
+                ? `${this.called} didn't switch to its read-only mode: what it wants to change still comes to you.`
+                : `${this.called} didn't leave its read-only mode, so it may only plan.`,
           );
       }
-      if (slow) sink.notice(`${this.cmd[0]} didn't answer a switch of its mode in time, so this turn goes on without it${this.o.access === "read" ? ": what it wants to change still comes to you" : ""}. Liner Code asks again next turn.`);
+      if (slow) sink.notice(`${this.called} didn't answer a switch of its mode in time, so this turn goes on without it${this.o.access === "read" ? ": what it wants to change still comes to you" : ""}. Liner Code asks again next turn.`);
       // The model is told which of the person's connections it doesn't have, and why, when that changes; with Antigravity's
       // system prompt it heard that, and its level, as the session opened, and hears of a change of either here.
       // A /compact goes alone: with its soul in front (the first message of a process, a resumed session's too) the agent took it
@@ -3622,7 +3941,7 @@ class AcpSession implements ProviderSession {
         if (first === "stopped") void reading!.then(counts).catch((e) => console.error("[opencode] a stopped turn's count failed:", e));
         else counts(first);
         // What it started that is still at work ends with the turn (AcpSpec.endsWork), so nothing it began goes on unseen.
-        if (this.known.endsWork) await this.endWork(sink, signal.aborted || Boolean(cut));
+        if (this.known.endsWork) await this.endWork(sink, signal.aborted || Boolean(cut), r?.stopReason === "end_turn" && Boolean(this.known.waits?.()));
       }
       // A turn that was stopped ended before anything could come after words held as maybe its service's: they are said as they came.
       if (signal.aborted || cut || !r || r.stopReason === "cancelled") this.sureOf(sink);
@@ -3634,7 +3953,7 @@ class AcpSession implements ProviderSession {
       // no of Liner Code's the cancel is the agent taking it (OpenCode ends its turn on a refusal): that no was said already.
       if (r.stopReason === "cancelled" && !signal.aborted && !cut) {
         this.settleOpen(sink);
-        if (!this.saidNo) sink.notice(`${this.cmd[0]} cancelled this turn by itself before it finished.`);
+        if (!this.saidNo) sink.notice(`${this.called} cancelled this turn by itself before it finished.`);
       }
       // OpenCode's /compact ends with nothing said, and its count says only what the compaction itself used: the timeline says it was done.
       if (compacting && this.opencode && !signal.aborted && (r.stopReason === "end_turn" || r.stopReason === undefined)) {
@@ -3651,7 +3970,7 @@ class AcpSession implements ProviderSession {
       this.unsure = undefined;
       const service = this.known.serviceSaid;
       if (service && (this.o.chat || this.o.botWork) && (r.stopReason === "refusal" || (failed && service.out.test(failed.said)))) sink.limited(this.known.refusal!);
-      else if (failed) sink.error(`${this.cmd[0]} stopped on an error: ${short(scrub(failed.said.replace(service!.lead, "").trim(), this.o.env), 300)}`);
+      else if (failed) sink.error(`${this.called} stopped on an error: ${short(scrub(failed.said.replace(service!.lead, "").trim(), this.o.env), 300)}`);
       else if (r.stopReason === "refusal") sink.notice(this.known.refusal ?? "The agent declined this one.");
       // agy ends a turn Google refused (a used-up quota, a rate limit: seen for a 429 RESOURCE_EXHAUSTED) as a normal one, with
       // only these words in its answer: said for what it most likely is, without reading its own logs for the reason.
@@ -3691,12 +4010,12 @@ class AcpSession implements ProviderSession {
     the rows of what was still going say stopped, the timeline says what was ended (or, by command, what is still running), and
     so does the model's next turn, which starts agy again on the same session.
   */
-  private async endWork(sink: TurnSink, stopped: boolean) {
+  private async endWork(sink: TurnSink, stopped: boolean, waited: boolean) {
     const calls = [...this.calls.values()];
     const open = calls.filter((c) => c.status === "pending" || c.status === "in_progress");
     // What Liner Code refused never ran.
-    // Nor did what agy turned down itself, and a bot's chat has none of these tools.
-    const background = calls.filter((c) => !this.o.chat && !neverRan(c) && !this.kept.has(c.toolCallId) && !open.includes(c) && (BACKGROUND.test(nameOf(c) ?? "") || (c.rawInput as Json | undefined)?.IsDaemon === true));
+    // Nor did what agy turned down itself, and a bot's chat has none of these tools. What was started and the prompt waited for (`waited`) is done.
+    const background = calls.filter((c) => !this.o.chat && !neverRan(c) && !this.kept.has(c.toolCallId) && !open.includes(c) && ((BACKGROUND.test(nameOf(c) ?? "") && !(waited && !stopped && c.status === "completed" && WAITED.test(nameOf(c) ?? ""))) || (c.rawInput as Json | undefined)?.IsDaemon === true));
     const pid = this.child?.pid;
     // Commands of the turn's that sent something off on its own (`&`, nohup, setsid, a fork): what of that is found by its marker
     // ends below; what isn't found can't be told from what ended, since one that closed every descriptor it was handed (so the
@@ -3749,11 +4068,11 @@ class AcpSession implements ProviderSession {
     const lost = untracked(left);
     const any = open.length + background.length + left.length > 0;
     const running = [...new Set(still.map((p) => short(p.command, 80)))].slice(0, 4).map((c) => `“${c}”`).join(", ");
-    const lead = stopped ? "" : `${this.cmd[0]} left ${list} going after its answer. `;
-    if (still.length) sink.notice(`${lead}Liner Code ended ${this.cmd[0]} and what it started, but this is still running: ${running}. End it yourself if it shouldn't be.`);
+    const lead = stopped ? "" : `${this.called} left ${list} going after its answer. `;
+    if (still.length) sink.notice(`${lead}Liner Code ended ${this.called} and what it started, but this is still running: ${running}. End it yourself if it shouldn't be.`);
     // Nothing is said to run nowhere when a command sent off what can't be found.
-    else if (!stopped) sink.notice(`${lead}Liner Code ended it with the turn${lost.length ? "" : ", so nothing runs where you can't see it"}. Your next message starts ${this.cmd[0]} again where it was.`);
-    else if (left.length || background.length) sink.notice(`Liner Code ended ${list} with ${this.cmd[0]}.`);
+    else if (!stopped) sink.notice(`${lead}Liner Code ended it with the turn${lost.length ? "" : ", so nothing runs where you can't see it"}. Your next message starts ${this.called} again where it was.`);
+    else if (left.length || background.length) sink.notice(`Liner Code ended ${list} with ${this.called}.`);
     if (lost.length) sink.notice(warn(lost));
     if (any || still.length) this.endedLast = `When your last turn ended, ${list} ${named.length > 1 ? "were" : "was"} still going, and Liner Code ended ${named.length > 1 ? "them" : "it"}${still.length ? `, except ${running}, still running` : ""}: nothing runs past a turn here. Run what you need inside the turn and wait for it.`;
     if (lost.length) this.endedLast = [this.endedLast, heard(lost)].filter(Boolean).join(" ");
@@ -3848,6 +4167,8 @@ class AcpSession implements ProviderSession {
     wants is switched to by toMode, and wanted again if that fails.
   */
   private levelMoved() {
+    // A yes was for the level it was asked at: the same step asked about again is judged by this one.
+    this.answers.clear();
     if (this.drifted && this.wanted === this.drifted) this.wanted = undefined;
     this.drifted = undefined;
   }
@@ -3882,10 +4203,10 @@ class AcpSession implements ProviderSession {
     if (this.child && this.session) {
       const switching = this.toMode(access, was);
       // Not landed in time (SWITCH_MS): the turn can't be held to the level, so the runtime stops it, and the next opens at it.
-      if (this.levels && !(await landed(switching))) return `${this.cmd[0]} didn't switch to this level's mode in time`;
+      if (this.levels && !(await landed(switching))) return `${this.called} didn't switch to this level's mode in time`;
     }
-    if (runs) return `${this.cmd[0]} started this project's own files at the level before`;
-    if (will < had) return `${this.cmd[0]} was given your connections as this turn started, and runs their tools without asking`;
+    if (runs) return `${this.called} started this project's own files at the level before`;
+    if (will < had) return `${this.called} was given your connections as this turn started, and runs their tools without asking`;
     if (will > had) this.owed = true;
     return true;
   }
@@ -3994,6 +4315,8 @@ const heard = (id: string, cwd: string, commands: CommandInfo[]) => (HEARD.set(i
 /** What a tool's sessions said of its commands, in this folder first. */
 export const heardCommands = (id: string, cwd: string) => HEARD_IN.get(`${id}\0${cwd}`) ?? HEARD.get(id);
 
+/** What a request its sender took back is answered with (ACP's request cancellation). */
+const CANCELLED = -32800;
 /** A request Liner Code has no answer for: JSON-RPC's "method not found", which agents treat apart from a failure. */
 class Unknown extends Error {}
 /** A turn stopped before its prompt went: nothing to wait for. */
@@ -4148,12 +4471,16 @@ export function readsNamed(command: string) {
 /** What Liner Code knows of one agent's ACP, from its AcpSpec: an agent you added gets none of it. */
 type ServiceSaid = { out: RegExp; wrong: RegExp; lead: RegExp };
 type Known = {
+  /** The name it has in the app. */
+  label?: string;
   levels?: Partial<Record<Access, string>>;
   unasked?: boolean;
   /** Its program, checked before every start (AcpSpec.min): the path to run, or why not, thrown. */
   gate?: (env: NodeJS.ProcessEnv) => Promise<string>;
   systemPrompt?: boolean;
   endsWork?: boolean;
+  /** Its prompt answers only once its background work is done (AcpSpec.waitsFrom). */
+  waits?: () => boolean;
   quietMs?: number;
   hintMs?: number;
   killAfterMs?: number;
@@ -4174,8 +4501,6 @@ type Known = {
   httpUnsaid?: () => boolean;
 };
 
-/** An access level as the timeline names it. */
-const LEVEL_WORDS: Record<Access, string> = { read: "Read only", ask: "Ask", edits: "Edits", auto: "Auto", review: "Reviewer decides", full: "Full access" };
 /** agy's line for a call to the model it's trying again ("⚠ API error (attempt 2): Error 429, …"): no news. */
 const RETRY = /(?:⚠\s*)?API error \(attempt \d+\)[^\n]*/g;
 /** How much of some text isn't a retry's line: its characters other than spaces, once those lines are taken out. */
@@ -4194,6 +4519,8 @@ const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…
 const DETACHES = /(?<![&>|<\d])&(?![&>\d])|\bnohup\b|\bsetsid\b|\bdisown\b|\bdaemon(?:ize)?\b|\bfork\b|detached\s*:\s*true|\.unref\(|\bscreen\s+-[a-zA-Z]*d|\btmux\s+new(?:-session)?\b[^;|&]*\s-d\b|\bstart-stop-daemon\b|\bat\s+now\b|\blaunchctl\s+(?:load|submit|bootstrap)\b|\bsystemd-run\b/;
 /** Antigravity's tools whose work goes on after their call: its subagents, a swarm, a schedule, its tasks. */
 const BACKGROUND = /^(?:invoke_subagent|define_subagent|manage_subagents|swarm|schedule|manage_task)$/;
+/** Those its prompt waits for from the version that does (AcpSpec.waitsFrom): not a swarm, which nobody has looked at. */
+const WAITED = /^(?:invoke_subagent|define_subagent|manage_subagents|schedule|manage_task)$/;
 /** What Antigravity puts before an argument it shows cut to its end. */
 const CUT_MARK = "[Earlier output truncated]";
 /** Each agent's base model ids, as its sessions list them ("gemini-3.8-flash"), for reading `agy models` (agyModels). */
@@ -4218,9 +4545,9 @@ export function onAcpCommands(fn: (provider: ProviderId, cwd: string, commands: 
 export function levelNote(access: Access, server = "liner") {
   const level = {
     read: `Liner Code holds this session to Read only: read files and answer. Editing or writing a file, a command that changes anything, and tools of servers other than ${server} are refused, and a refusal ends your turn, so don't try them: say what you would change instead.`,
-    ask: "Liner Code asks the person before each file edit and each command (Ask). A step they refuse ends your turn.",
-    edits: "File edits inside the project go ahead; Liner Code asks the person before commands (Edits).",
-    auto: "Liner Code's Reviewer answers routine steps and asks the person about the rest (Auto).",
+    ask: `Liner Code asks the person before each file edit and each command (${ACCESS_NAMES.ask}). A step they refuse ends your turn.`,
+    edits: `File edits inside the project go ahead; Liner Code asks the person before commands (${ACCESS_NAMES.edits}).`,
+    auto: "File edits inside the project and routine commands go ahead; Liner Code asks the person about the rest (Auto).",
     review: "Liner Code's Reviewer decides each step you'd ask about (Reviewer decides).",
     full: "File edits and commands go ahead without asking (Full access).",
   }[access];
@@ -4287,6 +4614,11 @@ export type AcpSpec = {
   systemPrompt?: boolean;
   /** What it starts may go on after its prompt answers (AcpSession.endWork): ended with the turn, and with Stop. */
   endsWork?: boolean;
+  /**
+    The first version whose prompt answers only once its subagents, timers and background commands are done, but for daemons: from there on
+    one that ended by itself left none of them going (AcpSession.endWork).
+  */
+  waitsFrom?: string;
   /** A prompt it leaves this long with nothing open ends the turn. */
   quietMs?: number;
   /** A prompt with nothing new from it this long says so on the timeline, once, with Stop beside it. */
@@ -4506,14 +4838,20 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
             },
           }
         : undefined;
-      const known: Known = { own: held, bots: Boolean(spec.botsFrom), httpUnsaid, levels: o.chat ? CHAT_MODES : spec.modes, unasked: spec.unasked, gate, systemPrompt: spec.systemPrompt, endsWork: spec.endsWork, quietMs: spec.quietMs && (DEV_WAITS.quietMs ?? spec.quietMs), hintMs: spec.hintMs && (DEV_WAITS.hintMs ?? spec.hintMs), killAfterMs: spec.killAfterMs, tagged: spec.tagged, noWrites: spec.noWrites, refusal: spec.refusal, failedWords: spec.failedWords, failed: spec.failed, serviceSaid: spec.serviceSaid, noModel: spec.noModel, detaches: spec.detaches };
+      const known: Known = { label, own: held, bots: Boolean(spec.botsFrom), httpUnsaid, levels: o.chat ? CHAT_MODES : spec.modes, unasked: spec.unasked, gate, systemPrompt: spec.systemPrompt, endsWork: spec.endsWork, waits: spec.waitsFrom ? () => versionAtLeast(ran, spec.waitsFrom!) : undefined, quietMs: spec.quietMs && (DEV_WAITS.quietMs ?? spec.quietMs), hintMs: spec.hintMs && (DEV_WAITS.hintMs ?? spec.hintMs), killAfterMs: spec.killAfterMs, tagged: spec.tagged, noWrites: spec.noWrites, refusal: spec.refusal, failedWords: spec.failedWords, failed: spec.failed, serviceSaid: spec.serviceSaid, noModel: spec.noModel, detaches: spec.detaches };
       return new AcpSession({ ...o, env: isOpenCode ? { ...env, ...opencodeEnv(o.cwd, env, Boolean(o.mcp), o.scan ? OPENCODE_SCAN_DENIED : []) } : env, dirs: isOpenCode ? [...(o.dirs ?? []), opencodeOutputs(o.env)] : o.dirs }, cmd, spec.login, isOpenCode, id, known);
     },
   };
 }
 
+/**
+  Hermes's modes say which edits it asks about (acp_adapter/modes.py, 1.0.6): its default one asks about each, and Liner Code answers by
+  the level. Its session keeps the one it was last put in, from another window too, and "accept_edits" or "dont_ask" edited files
+  unasked at Manual and Read only. An older one without them is left as it is.
+*/
+const HERMES_MODES: AcpSpec["modes"] = Object.fromEntries(ACCESS.map((a) => [a, "default"]));
 export const hermes: Provider = {
-  ...acpProvider("hermes", { label: "Hermes", cmd: ["hermes", "acp"], install: "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash", login: "hermes model", detaches: true }),
+  ...acpProvider("hermes", { label: "Hermes", cmd: ["hermes", "acp"], install: "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash", login: "hermes model", detaches: true, modes: HERMES_MODES }),
   // Its limits are in your own config, which Liner Code doesn't change: a sidekick's brief is cut to fit them instead.
   toolWait: (env) => hermesWait(env),
   // OpenCode Go's windows, when Hermes has a Go key: they count for its opencode-go models only. Its .env is
@@ -4581,6 +4919,9 @@ export const ANTIGRAVITY: AcpSpec = {
   unasked: true,
   systemPrompt: true,
   endsWork: true,
+  // Its own list of changes says so for 1.5.15, and seen on 1.6.4: a subagent's six seconds and a timer's twelve were waited out, and the
+  // answer came after what they brought. Taken for left going, each was marked as stopped, the model was told its work had been ended, and agy started again.
+  waitsFrom: "1.5.15",
   quietMs: 15 * 60_000,
   hintMs: 60_000,
   tagged: true,

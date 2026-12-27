@@ -180,7 +180,7 @@ test("An icon set asked for in Indonesian keeps its count and its style, as one 
 
 test("What the Browser refuses is told to an agent in English and to you in the language on screen.", () => {
   const page = built("ui/src/app/Browser.tsx");
-  assert.match(page, /new Refused\("The page didn't answer\. Is its dev server running\?", __t\("The page didn't answer\. Is its dev server running\?"\)\)/);
+  assert.match(page, /new Refused\(`Only pages on this [^`]*`, __tt`Only pages on /);
   assert.match(page, /new Refused\(`Only pages on this \$\{os\.machine\}:/);
   assert.match(readFileSync(join(ROOT, "ui/src/app/agentBrowser.ts"), "utf8"), /error: err instanceof Refused \? err\.told : saidBy\(err\)/);
 });

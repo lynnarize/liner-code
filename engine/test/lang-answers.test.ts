@@ -22,9 +22,10 @@ test("A search word, which holds both languages, never stands in a sentence.", (
 });
 
 test("A sentence of the engine names an access level as the message box does.", () => {
-  // The engine has shorter names for two of them there ("Ask", "Edits"), which alone would read as a question and as changes.
-  for (const [word, level] of [["Ask", "ask"], ["Edits", "edits"], ["Auto", "auto"], ["Read only", "read"]] as const) {
-    const shown = d.words.get(ACCESS_NAMES[level])!;
+  // The engine had shorter names of its own for two of them ("Ask", "Edits"), which the app shows nowhere.
+  for (const level of ["ask", "edits", "auto", "read"] as const) {
+    const word = ACCESS_NAMES[level];
+    const shown = d.words.get(word)!;
     assert.equal(say(`opencode left its “plan” mode by itself, so Liner Code put it back, as ${word} needs.`, "id"), `opencode keluar sendiri dari mode “plan”, jadi Liner Code mengembalikannya, seperti yang dibutuhkan tingkat ${shown}.`);
     assert.match(say(`Access went down to ${word} during this turn, which Claude Code can't be held to part-way, so Liner Code stopped the turn.`, "id"), new RegExp(`^Akses turun ke ${shown} saat`));
   }

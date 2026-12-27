@@ -178,8 +178,9 @@ class CodexSession implements ProviderSession {
     common.push(...execMcp(o));
     // A sidekick sends no agents of its own, as on the app server; a Liner Security scan reads the project and nothing else: no
     // agents of its own, no web search either (OpenOptions.scan).
-    // A bot's chat only talks (OpenOptions.chat): no agents of its own either, and no shell, as on Claude Code.
-    if (o.sidekick || o.scan || o.chat) common.push("-c", "agents.enabled=false", "-c", "features.multi_agent=false");
+    // A bot's chat only talks (OpenOptions.chat): no agents of its own either, and no shell, as on Claude Code. Nor any in a Teamwork
+    // session, whose agents are Liner Code's.
+    if (o.sidekick || o.scan || o.chat || o.swarm) common.push("-c", "agents.enabled=false", "-c", "features.multi_agent=false");
     if (o.chat) common.push("-c", "features.shell_tool=false", "-c", "features.unified_exec=false", "-c", "features.view_image=false", "-c", "features.sleep_tool=false");
 
     // Codex's own goals off, as on the app server: an active goal would keep exec working past the turn's end, where nothing shows it.

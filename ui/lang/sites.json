@@ -769,14 +769,14 @@
    "b7cd7d9 edits 1"
   ],
   "ui/src/app/Browser.tsx": [
-   "69718a9 shown 2",
-   "7af96dd shown 1",
-   "88d509f read 1",
-   "a97b7fe read 1",
+   "1b500c4 read 1",
+   "3e92080 read 1",
+   "86da1e5 form 1",
+   "93d34fd fill 1",
+   "a88cd26 shown 1",
    "aba9edd null 1",
-   "b0c787c fill 1",
    "b54fe00 null 1",
-   "e88c41b form 1"
+   "d98e010 shown 1"
   ],
   "ui/src/app/Composer.tsx": [
    "1b00bed demo 2",
@@ -1757,9 +1757,8 @@
  },
  "left": {
   "ui/src/app/Browser.tsx": [
-   "6ba799a 5eb0512 1",
-   "8af1d7a 20fcc53 1",
-   "91b6fbc 5167c58 1"
+   "231a9b7 5cb2855 1",
+   "8af1d7a 20fcc53 1"
   ],
   "ui/src/app/Design.tsx": [
    "aeeac78 8268a10 1",

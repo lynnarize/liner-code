@@ -18,7 +18,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { Access, ErrorWhy, LimitWindow, PlanEntry, Question } from "../../../contracts/src/index.ts";
-import { rank } from "../../../contracts/src/index.ts";
+import { ACCESS_NAMES, rank } from "../../../contracts/src/index.ts";
 import { below, closesOnExit, endAll, jsonLines, killTree, lstartUtc, markedPids, markFile, marking, noEscapes, RUN_ENV, run, spawn, tailLines, THREAD_ENV, threadMark, which, withCodexPath, type Mark, type Proc } from "../exec.ts";
 import { VERSION } from "../version.ts";
 import { onlyReads } from "../reads.ts";
@@ -26,7 +26,7 @@ import { argvLine, commandRisk, ruleFor, writesDown } from "../risk.ts";
 import { linerTitle } from "../agent-tools.ts";
 import { checkoutOf, gitInside, inFolder, readableOutside, tempPlace } from "./acp.ts";
 import { BARE_BASE, BARE_CONFIG, CHAT_CONFIG, chatServers, codexBare, serversOff } from "./codex-bare.ts";
-import { codexProfile, codexProfiles, keepsKeys } from "./codex-keys.ts";
+import { ACCESS_NOTE, ASKS_BY_NAME, codexProfile, codexProfiles, keepsKeys } from "./codex-keys.ts";
 import { dataUrl } from "./attachments.ts";
 import { askToTrust, codexProjects, heldFor, ownFiles, projectWordsFor } from "./project-files.ts";
 import { LINER_WAIT_SEC, ResumeFailed, saysOf, scrub, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText, type WakeTurn } from "./types.ts";
@@ -61,6 +61,25 @@ export function withExit(out: string | undefined, code: unknown) {
   if (typeof code !== "number" || code === 0) return out;
   const why = code === 127 ? ": a command in it isn't installed here" : code === 126 ? ": a command in it can't run" : code > 128 ? `: stopped by signal ${code - 128}` : "";
   return `${out?.trimEnd() ? `${out.trimEnd()}\n` : ""}[exit ${code}${why}]`;
+}
+
+/** All Codex says of a command its sandbox ended before it had said anything (0.180.0): what the command itself printed reaches only its model. */
+const DENIED = "Command denied by sandbox";
+/** What a command says that was refused by the sandbox, and one that found no network. */
+const REFUSED_HERE = /operation not permitted|\bEPERM\b|denied by sandbox/i;
+const NO_NETWORK = /could not resolve host|could not connect to server|couldn't connect|\bENOTFOUND\b|\bEAI_AGAIN\b|network is unreachable|nodename nor servname|name resolution|failed to lookup address|listen EPERM/i;
+/**
+  A failed command's output with what Codex's sandbox may have had to do with it, for its row: a bare "Operation not permitted" reads as
+  the Mac's word on the person's own files. What a command printed is all there is to go by, and it can print such words itself, so this
+  says what may be and what the level is known to hold (`keys`: under Liner Code's profiles), and keeps the output whole. `yes`: it was
+  allowed, with what it was given by name; one just allowed may have run outside the sandbox, and nothing is said of it.
+*/
+export function heldBack(out: string | undefined, o: { access: Access; keys: boolean; yes?: { given?: { net: boolean } } }) {
+  if (!out || o.access === "full" || (o.yes && !o.yes.given) || !(o.keys || out.trim() === DENIED)) return out;
+  const closed = o.keys ? ", and your keys and sign-ins stay closed" : "";
+  const holds = o.yes ? `a command gets only what its card named${closed}.` : `at ${ACCESS_NAMES[o.access]} a command that wasn't allowed more ${o.access === "read" || o.access === "ask" ? "only reads" : "writes only in the project and temporary folders"}, without the network${closed}.`;
+  const said = o.keys && NO_NETWORK.test(out) && !o.yes?.given?.net ? `This ran without the network, which may be why${o.access === "read" ? "" : ": Codex has to ask for it"}.` : REFUSED_HERE.test(out) ? `Codex's sandbox may have refused part of this: ${holds}` : "";
+  return said ? `${out.trimEnd()}\n[${said}]` : out;
 }
 
 /**
@@ -103,15 +122,56 @@ const agentNameOf = (role: unknown, nickname: unknown) => (typeof role === "stri
 */
 type CodexAgent = { key: string; title: string; status: "running" | "done" | "failed"; agent: NonNullable<ToolUpdate["agent"]>; calls: string[]; said: string; sink: TurnSink };
 
+/** One word as a shell reads it: pieces each quoted its own way, joined, or a plain word with no quotes. Undefined for anything else. */
+const oneWord = (text: string) => {
+  if (/^[\w@%+=:,./-]+$/.test(text)) return text;
+  const pieces = text.match(/'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\['"!]/g);
+  return pieces?.join("") === text ? pieces.map((x) => (x[0] === "'" ? x.slice(1, -1) : x[0] === "\\" ? x[1] : x.slice(1, -1).replace(/\\(["$`\\])/g, "$1"))).join("") : undefined;
+};
 /**
   Codex wraps commands in a login shell: `/bin/zsh -lc "npm test"` reads as `npm test`. One with both kinds of quotes, or a `!`, comes in
-  pieces, each quoted its own way (`"it's done"'! ok'`): read as the shell joins them, or its card shows the wrapping and the rules judge that.
+  pieces, each quoted its own way (`"it's done"'! ok'`), and one of a single word with no quotes (`/bin/zsh -lc make`): read as the shell
+  reads them, or its card shows the wrapping and the rules judge that.
 */
 export const unwrap = (cmd: string) => {
-  const m = /^(?:\S*\/)?(?:ba|z)?sh\s+-l?c\s+(['"][\s\S]*)$/.exec(cmd.trim());
-  const pieces = m?.[1].match(/'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\['"!]/g);
-  return m && pieces?.join("") === m[1] ? pieces.map((x) => (x[0] === "'" ? x.slice(1, -1) : x[0] === "\\" ? x[1] : x.slice(1, -1).replace(/\\(["$`\\])/g, "$1"))).join("") : cmd;
+  const m = /^(?:\S*\/)?(?:ba|z)?sh\s+-l?c\s+([\s\S]+)$/.exec(cmd.trim());
+  return (m && oneWord(m[1])) ?? cmd;
 };
+/** What Codex asks to type into a terminal it has open outside its sandbox (`kind` writeStdin, 0.180.0): it writes it as a command, `write_stdin --session-id 5 'ls'`. A control key reads as `^C`. */
+export const typedIn = (command: string) => {
+  const m = /^write_stdin --session-id \S+ ([\s\S]+)$/.exec(command);
+  return ((m && oneWord(m[1])) ?? command).replace(/[\x00-\x09\x0b-\x1f]/g, (c) => `^${String.fromCharCode(c.charCodeAt(0) + 64)}`).trimEnd();
+};
+
+type Entry = { access?: string; path?: { type?: string; path?: string; pattern?: string } };
+/** Whether everything set in a part of an ask is one of the names known here. Null asks for nothing. */
+const onlyHas = (part: unknown, names: string[]) => part === undefined || part === null || (typeof part === "object" && !Array.isArray(part) && Object.entries(part).every(([k, v]) => v === null || v === undefined || names.includes(k)));
+const listOf = <T>(x: unknown, each: (v: unknown) => v is T) => x === undefined || x === null || (Array.isArray(x) && x.every(each));
+const isText = (x: unknown): x is string => typeof x === "string";
+/** A place in an ask as this knows it: what it may do there, and a path, a pattern or one of Codex's own names for a place. */
+const isEntry = (x: unknown): x is Entry => {
+  const e = x as Entry | null;
+  return Boolean(e) && onlyHas(e, ["access", "path"]) && ["read", "write", "deny"].includes(String(e!.access)) && Boolean(e!.path) && onlyHas(e!.path, ["type", "path", "pattern", "value"]);
+};
+/** What an ask for more access names, for one command or for the rest of a turn: the network, the places, and its card's fields. */
+function accessAsked(asked: unknown) {
+  type Want = { network?: { enabled?: boolean | null } | null; fileSystem?: { read?: string[] | null; write?: string[] | null; entries?: Entry[] | null } | null };
+  const want = (asked && typeof asked === "object" ? asked : {}) as Want;
+  const files = want.fileSystem;
+  // Allow grants what was asked, so nothing asked for goes unseen: with a part that isn't known here, at any depth, all of it is shown.
+  const known = onlyHas(asked, ["network", "fileSystem"]) && onlyHas(want.network, ["enabled"]) && ["boolean", "undefined"].includes(typeof (want.network?.enabled ?? undefined)) && onlyHas(files, ["read", "write", "entries"]) && listOf(files?.read, isText) && listOf(files?.write, isText) && listOf(files?.entries, isEntry);
+  const entries = known ? (files?.entries ?? []) : [];
+  // Codex is moving from the read and write lists to `entries`, which also carry globs and special paths.
+  const named = (e: Entry) => e.path?.path ?? e.path?.pattern ?? JSON.stringify(e.path);
+  // Codex sends a path in both while it moves over: each shows once.
+  const paths = (access: string, old?: string[] | null) => [...new Set([...(known ? (old ?? []) : []), ...entries.filter((e) => e.access === access).map(named)])];
+  const write = paths("write", files?.write);
+  const read = paths("read", files?.read);
+  const net = Boolean(want.network?.enabled);
+  const listed = [...(net ? [{ label: "Network", value: "Access the network" }] : []), ...write.map((x) => ({ label: "Write access to", value: x })), ...read.map((x) => ({ label: "Read access to", value: x })), ...paths("deny").map((x) => ({ label: "No access to", value: x }))];
+  const odd = !known || !listed.length;
+  return { net, write, read, odd, fields: odd ? [...listed, { label: "Asked for", value: JSON.stringify(asked ?? {}) }] : listed };
+}
 
 /**
   Codex's models that reason, from its catalog (codex.ts fills it as it detects Codex): a turn on one
@@ -701,11 +761,13 @@ export class CodexServerSession implements ProviderSession {
   /** You pressed Stop: what starts now is stopped too, and what ends now wakes nothing. Until your next turn. */
   private stopping = false;
   /** The subagents this thread started: the prompt each was given, and its last words. */
-  private kids = new Map<string, { prompt: string; said: string }>();
+  private kids = new Map<string, { prompt: string; said: string; unasked?: string[] }>();
   /** Their rows, by each agent's thread, until each ends: who it is, its steps and counts, kept up whether or not a turn of yours runs. */
   private agents = new Map<string, CodexAgent>();
   /** What Codex said of an agent's thread as it started, its name, when that came before its row. */
   private agentNames = new Map<string, string>();
+  /** The agents Codex's newer models sent (activity), by thread: each one's path, kept once it has ended, as it may be given more. */
+  private paths = new Map<string, string>();
   /** Agents you stopped alone, until they end: an interrupted turn of theirs is their end, where the model that sent one may only have redirected it. */
   private halted = new Set<string>();
   /** What's waiting to wake the parent, if anything is; a subagent finishing meanwhile joins it. */
@@ -726,6 +788,12 @@ export class CodexServerSession implements ProviderSession {
   private profiled: boolean | undefined;
   /** Codex refused the profiles (its managed settings allow only their own), which you're told once: its commands can read keys. */
   private refusedKeys: "unsaid" | "said" | undefined;
+  /** Commands that were allowed and haven't ended, by item, with what they were given by name: undefined for one just allowed, which may run outside the sandbox (heldBack). */
+  private passed = new Map<string, { net: boolean } | undefined>();
+  /** Why Liner Code itself refused steps this turn, each told to Codex's model once (insteadOf). */
+  private refusals = new Set<string>();
+  /** Calls of the person's own servers under way, by item, and whether an ask was tied to each. */
+  private calls = new Map<string, { name: string; args: string; asked?: true }>();
   /** Whether the open thread was started without the project's own Codex files (project-files.ts), and whether there were any. */
   private own = { held: false, some: false };
   private o: OpenOptions;
@@ -813,7 +881,9 @@ export class CodexServerSession implements ProviderSession {
     // A sidekick sends no agents of its own. Both keys are booleans codex-cli 0.167.0 takes (its config load
     // rejects any other type for either): agents.enabled is the one OpenAI documents, features.multi_agent the feature flag.
     // A bot's chat only talks (OpenOptions.chat): no agents of its own either, and no shell nor a picture opened from the disk, as on Claude Code, and no sleep, which would hold its one turn for hours.
-    const alone = { ...(this.o.sidekick || this.o.scan || this.o.chat ? { "agents.enabled": false, "features.multi_agent": false } : {}), ...(this.o.chat ? { "features.shell_tool": false, "features.unified_exec": false, "features.view_image": false, "features.sleep_tool": false } : {}) };
+    // Nor in a Teamwork session, whose agents are Liner Code's (OpenOptions.swarm). And where nobody is there to answer in it (a brief, a
+    // scan, a one-off read), or a bot asks with bot_ask, no question of Codex's own: 0.180.0's is a message that waits for one back.
+    const alone = { ...(this.o.sidekick || this.o.scan || this.o.chat || this.o.swarm ? { "agents.enabled": false, "features.multi_agent": false } : {}), ...(this.o.sidekick || this.o.scan || this.o.chat || this.o.ephemeral ? { "tools.experimental_request_user_input.enabled": false } : {}), ...(this.o.chat ? { "features.shell_tool": false, "features.unified_exec": false, "features.view_image": false, "features.sleep_tool": false } : {}) };
     // A Liner Security scan reads the project and nothing else: no web search either (OpenOptions.scan; Codex's own setting). Nor
     // does a bot's chat, which only talks.
     const inside = this.o.scan || this.o.chat ? { web_search: "disabled" } : {};
@@ -825,15 +895,20 @@ export class CodexServerSession implements ProviderSession {
     // A project's own Codex files (its servers, hooks and rules) wait below Full for the person to trust the folder, and Codex never
     // writes a folder down as trusted in their config.toml by itself: it's told either way (project-files.ts).
     const held = heldFor(this.o.cwd, this.o.access);
-    const words = held ? codexWords(this.o.cwd, this.o.env) : undefined;
+    const project = held ? codexWords(this.o.cwd, this.o.env) : undefined;
     const config = { ...mcp, "features.goals": false, ...alone, ...inside, ...this.o.config, ...bare, ...(effort ? { model_reasoning_effort: effort } : {}), ...codexNoSnapshot(this.o.secrets), projects: codexProjects(this.o.cwd, held, this.o.env) };
     // The profiles that close the places holding keys go with the thread at every level, Full too, so a level lowered later has them;
     // the thread opens under its level's, and at Full under Codex's own full-access profile, so Codex says either way whether it took them.
     const profile = keepsKeys() ? (codexProfile(this.o.access) ?? ":danger-full-access") : null;
     // Liner Code answers every ask itself, at the level you chose: a reviewer set in your Codex config, or kept from a resumed thread,
     // would answer them before Liner Code sees them, and leaving the reviewer out on resume keeps the thread's own.
-    const told = [this.o.soul, words].filter(Boolean).join("\n\n");
-    const settings = (keys: boolean) => ({ cwd: this.o.cwd, approvalPolicy: p.approval, approvalsReviewer: "user", ...(keys && profile ? { permissions: profile } : { sandbox: p.sandbox }), model: codexModel(this.o.model), ...(this.o.bare ? { baseInstructions: BARE_BASE } : {}), developerInstructions: told || null, config: keys && profile ? { ...codexProfiles({ cwd: this.o.cwd, env: this.o.env }), default_permissions: profile, ...config } : config });
+    const told = [this.o.soul, project].filter(Boolean).join("\n\n");
+    // A session that may be allowed more is let ask for it by name, one command at a time, and told how (codex-keys.ts, ASKS_BY_NAME): not
+    // one that only reads for good, which is never asked about.
+    const asks = !(this.o.bare || this.o.chat || this.o.scan || this.o.side || this.o.ephemeral);
+    // Not one begun at Full, which has no sandbox: lowered later, it goes by what Codex itself says of its sandbox then.
+    const words = (keys: boolean) => [told, keys && profile && asks && this.o.access !== "full" ? ACCESS_NOTE : ""].filter(Boolean).join("\n\n");
+    const settings = (keys: boolean) => ({ cwd: this.o.cwd, approvalPolicy: p.approval, approvalsReviewer: "user", ...(keys && profile ? { permissions: profile } : { sandbox: p.sandbox }), model: codexModel(this.o.model), ...(this.o.bare ? { baseInstructions: BARE_BASE } : {}), developerInstructions: words(keys) || null, config: keys && profile ? { ...codexProfiles({ cwd: this.o.cwd, env: this.o.env }), default_permissions: profile, ...(asks ? { [ASKS_BY_NAME]: true } : {}), ...config } : config });
     // The profiles go with a default, the one the thread opens under: Codex takes profiles with none, then ends every turn of the
     // thread with "failed to load workspace requirements" after its retries, whichever profile the turn names.
     // A profile Codex refuses (a managed setting that allows only its own) opens the thread under the old sandbox instead.
@@ -872,7 +947,7 @@ export class CodexServerSession implements ProviderSession {
     // sidekick, a secret's name or the app's language that came since goes into the thread as Liner Code's own word.
     // One it wouldn't take is tried again as the thread next opens.
     if (resumed && this.o.retold && this.o.soul) {
-      const text = `From Liner Code: what you were told at the start has changed. This replaces it.\n\n${told}`;
+      const text = `From Liner Code: what you were told at the start has changed. This replaces it.\n\n${words(keys)}`;
       await this.server.request("thread/inject_items", { threadId: this.thread, items: [{ type: "message", role: "developer", content: [{ type: "input_text", text }] }] }).then(() => void (this.o.retold = undefined), () => {});
     }
     if (!resumed || !this.o.retold) this.o.onTold?.();
@@ -1062,6 +1137,9 @@ export class CodexServerSession implements ProviderSession {
       // A command cut off mid-run never completes here: its pending output isn't left to mark the row running again.
       for (const out of this.outputs.values()) clearTimeout(out.timer);
       this.outputs.clear();
+      this.passed.clear();
+      this.refusals.clear();
+      this.calls.clear();
     }
   }
 
@@ -1079,14 +1157,24 @@ export class CodexServerSession implements ProviderSession {
   }
 
   /**
-    What the person wrote with their no. Codex's answer to an ask has no room for words: its model hears only "rejected by user".
-    So they go into the turn as a word from them, once the no has gone (steer), and one that couldn't is said rather than lost.
+    Why a step was refused. Codex's answer to an ask has no room for words: its model hears only "rejected by user". So they go into the
+    turn once the no has gone (steer). What the person wrote with their no goes as a word from them, and one that couldn't is said rather
+    than lost. A no that no person said (`level`: a permission rule, a routine's limits, Read only) goes as Liner Code's, once a turn for
+    the same reason, so a step tried again and again doesn't fill the turn; one whose turn has ended has nobody to tell, and says nothing.
   */
-  private insteadOf(a: { allow: boolean; reason?: string; level?: boolean }, sink: TurnSink) {
-    const words = a.allow || a.level ? "" : (a.reason?.trim() ?? "");
-    if (!words) return;
+  private insteadOf(a: { allow: boolean; reason?: string; level?: boolean }, sink: TurnSink, p: Json) {
+    const words = a.allow ? "" : (a.reason?.trim() ?? "");
+    if (!words || (a.level && this.refusals.has(words))) return;
+    if (a.level) this.refusals.add(words);
+    // An agent's step: its newer models take no word from outside (0.180.0), so the one that sent it hears whose it was.
+    const kid = typeof p.threadId === "string" && this.thread && p.threadId !== this.thread ? p.threadId : undefined;
+    const step = kid ? `a step of your agent ${this.paths.get(kid) ?? this.agents.get(kid)?.agent.name ?? kid}` : "that step";
+    const text = a.level ? `Liner Code refused ${step}, not the user, whatever Codex says of it: ${words}${/[.!?]$/.test(words) ? "" : "."} Any other step refused for this reason this turn is refused by Liner Code too.` : `The user said no to ${step}, and asks instead: ${words}`;
     setTimeout(async () => {
-      if (!(await this.steer(`The user said no to that step, and asks instead: ${words}`))) sink.notice(`Codex ended its turn before it heard what you asked instead: “${short(words, 200)}”. Send it again.`);
+      // Into this turn only: one that began since has nothing to do with it.
+      if (this.sink === sink && !(a.level && this.stopping) && (await this.steer(text))) return;
+      if (a.level) this.refusals.delete(words);
+      else sink.notice(`Codex ended its turn before it heard what you asked instead: “${short(words, 200)}”. Send it again.`);
     }, 0);
   }
 
@@ -1105,6 +1193,7 @@ export class CodexServerSession implements ProviderSession {
     parent waiting out its timeout (a minute) and never told. Archiving the agent's thread shuts it
     down as close_agent does: the parent's wait returns at once, saying "shutdown", and Codex tells it
     so (codex-cli 0.167.0). A Codex that can't archive one gets the interrupt.
+    On its newer models the parent waits on all the same (0.180.0), and a word to it ends the wait.
   */
   stopAgent(taskId: string) {
     const turnId = this.others.get(taskId);
@@ -1112,7 +1201,8 @@ export class CodexServerSession implements ProviderSession {
     if (!turnId && (a?.agent.state ?? a?.status) !== "running") return false;
     const interrupt = () => (turnId ? this.server.request("turn/interrupt", { threadId: taskId, turnId }) : undefined);
     this.halted.add(taskId);
-    void this.server.request("thread/archive", { threadId: taskId }).catch(interrupt).catch(() => {});
+    const told = () => (this.paths.has(taskId) ? this.steer(`From Liner Code: the user stopped your agent ${this.paths.get(taskId)}. Don't wait for it.`) : undefined);
+    void this.server.request("thread/archive", { threadId: taskId }).catch(interrupt).catch(() => {}).then(told);
     return true;
   }
 
@@ -1372,12 +1462,18 @@ export class CodexServerSession implements ProviderSession {
       this.running.delete(String(item.id));
       this.server.watching(this.running.size > 0);
     }
+    if (item?.type === "mcpToolCall") {
+      if (method === "item/started") this.calls.set(String(item.id), { name: `${item.server}.${item.tool}`, args: JSON.stringify(item.arguments ?? {}) });
+      else if (method === "item/completed") this.calls.delete(String(item.id));
+    }
     // An approval for a subagent's edit comes through this session, so its files are needed here too.
     // Kept only until the item ends: its approval comes before that, never after.
     if (method === "item/started" && item?.type === "fileChange") this.changes.set(String(item.id), this.pathsOf(item));
     else if (method === "item/completed" && item?.type === "fileChange") this.changes.delete(String(item.id));
     if (method === "item/completed" && item?.type === "collabAgentToolCall" && item.tool === "spawnAgent" && own)
       for (const kid of (item.receiverThreadIds as string[] | undefined) ?? []) if (!this.kids.has(kid)) this.kids.set(kid, { prompt: short(item.prompt, 200), said: "" });
+    // One of the newer models' agents, whose task Codex says only by its name (activity).
+    if (method === "item/completed" && item?.type === "subAgentActivity" && item.kind === "started" && own && !this.kids.has(String(item.agentThreadId))) this.kids.set(String(item.agentThreadId), { prompt: String(item.agentPath ?? "").split("/").at(-1)!.replace(/[-_]+/g, " "), said: "" });
     if (!threadId || own) return;
     const kid = this.kids.get(threadId);
     if (method === "item/completed" && kid && item?.type === "agentMessage" && item.text) kid.said = String(item.text);
@@ -1396,10 +1492,11 @@ export class CodexServerSession implements ProviderSession {
     finished, so the result would go unread: the parent gets it as a turn of its own
     (only direct children wake an idle root turn). Not after Stop.
   */
-  private kidEnded(kid: { prompt: string; said: string }, status: string) {
+  private kidEnded(kid: { prompt: string; said: string; unasked?: string[] }, status: string) {
     const offer = this.o.wake;
     if (!offer || this.sink || this.stopping) return;
-    const detail = `Subagent ${status}: ${kid.prompt || "a subagent"}${kid.said ? `\n\nResult:\n${kid.said}` : ""}`;
+    const unasked = kid.unasked?.length ? `\n\nIt also wanted to do this, and the user was never asked, as your turn had ended (it was told they refused, which they didn't):\n${kid.unasked.map((x) => `- ${x}`).join("\n")}\nIf it's still needed, do it yourself now, which asks them.` : "";
+    const detail = `Subagent ${status}: ${kid.prompt || "a subagent"}${kid.said ? `\n\nResult:\n${kid.said}` : ""}${unasked}`;
     if (this.waking?.pending) return void this.waking.details.push(detail);
     const w = { pending: true, details: [detail] };
     this.waking = w;
@@ -1641,7 +1738,9 @@ export class CodexServerSession implements ProviderSession {
         // All of a long command's output is kept to the row's own limit, its end, as while it ran (outputDelta).
         const whole = (it.aggregatedOutput as string | null) ?? undefined;
         const out = whole && this.shown(whole).slice(-20000);
-        sink.tool({ key: id, tool: "shell", toolKind: "exec", title, input, output: done && failed ? withExit(out, it.exitCode) : out, status });
+        const yes = this.passed.has(id) ? { given: this.passed.get(id) } : undefined;
+        if (done) this.passed.delete(id);
+        sink.tool({ key: id, tool: "shell", toolKind: "exec", title, input, output: done && failed ? withExit(heldBack(out, { access: this.o.access, keys: Boolean(this.profiled), yes }), it.exitCode) : out, status });
         return;
       }
       case "fileChange": {
@@ -1652,8 +1751,12 @@ export class CodexServerSession implements ProviderSession {
       case "mcpToolCall": {
         const result = it.result as { content?: { type?: string; text?: string }[] } | null | undefined;
         const said = (result?.content ?? []).map((c) => (c.type === "text" ? c.text : c.type === "image" ? "(an image)" : "")).filter(Boolean).join("\n");
-        const output = (it.error as { message?: string } | null | undefined)?.message ?? (said || undefined);
-        sink.tool({ key: id, tool: `${it.server}.${it.tool}`, toolKind: "other", title: mcpTitle(it.server, it.tool, it.arguments), output: output && this.shown(output).slice(0, 20000), status: !done ? "running" : it.status === "failed" ? "failed" : "done" });
+        const error = (it.error as { message?: string } | null | undefined)?.message;
+        // One that was refused never ran, as a command that was declined didn't (itemStatus): Codex calls both failed, in these words (0.180.0).
+        const never = /requires approval, but approval policy is never/.test(error ?? "");
+        const refused = never || /^user rejected MCP tool call/.test(error ?? "");
+        const output = never ? `This session is ${ACCESS_NAMES.read}, where Codex runs a tool of your own servers only if its server says it only reads.` : refused ? undefined : (error ?? (said || undefined));
+        sink.tool({ key: id, tool: `${it.server}.${it.tool}`, toolKind: "other", title: mcpTitle(it.server, it.tool, it.arguments), output: output && this.shown(output).slice(0, 20000), status: !done ? "running" : refused ? "stopped" : it.status === "failed" ? "failed" : "done" });
         return;
       }
       case "webSearch":
@@ -1662,15 +1765,9 @@ export class CodexServerSession implements ProviderSession {
       case "collabAgentToolCall":
         this.collab(it, sink);
         return;
-      // Which model an agent runs on, once Codex has made it.
-      case "subAgentActivity": {
-        const a = this.agents.get(String(it.agentThreadId));
-        if (a && typeof it.model === "string" && it.model) {
-          a.agent.model = `${this.o.provider ?? "codex"}:${it.model}`;
-          this.agentSays(String(it.agentThreadId));
-        }
+      case "subAgentActivity":
+        this.activity(it, sink);
         return;
-      }
       // A plan written the way Codex's plan mode has it comes out of the message and only here: it reads as what the model said.
       case "plan":
         if (done && it.text) sink.text(String(it.text).trim(), id);
@@ -1721,16 +1818,7 @@ export class CodexServerSession implements ProviderSession {
           sink,
         });
         this.agentSays(kid);
-        // Its name: Codex 0.167.0 tells only the model that sent it (the spawn's output), and says it of the agent's
-        // thread, its nickname or role, when asked.
-        if (name === "Subagent")
-          void this.server.request("thread/read", { threadId: kid, includeTurns: false }).then(
-            (r) => {
-              const t = r.thread as Json | undefined;
-              if (t?.id === kid) this.named(kid, t.agentRole, t.agentNickname);
-            },
-            () => {},
-          );
+        if (name === "Subagent") this.askName(kid);
       }
     }
     // Where Codex says how they stand (a wait that returned, a close), what they said comes with it.
@@ -1742,6 +1830,50 @@ export class CodexServerSession implements ProviderSession {
       const ended = st.status === "completed" ? "done" : st.status === "errored" || st.status === "notFound" ? "failed" : st.status === "shutdown" || (st.status === "interrupted" && this.cut(kid)) ? "stopped" : null;
       if (ended) this.agentEnded(kid, ended);
     }
+  }
+
+  /**
+    What Codex says of an agent on its newer models, which send agents with other tools (multi_agent v2, 0.180.0): no spawnAgent call comes,
+    only this, with the agent's thread and its path ("/root/helper"). Without a row of its own what such an agent did, and what it was
+    refused, stood nowhere. On the older ones it says which model runs the agent, once Codex has made it.
+  */
+  private activity(it: Json, sink: TurnSink) {
+    const kid = String(it.agentThreadId);
+    const model = typeof it.model === "string" && it.model ? `${this.o.provider ?? "codex"}:${it.model}` : undefined;
+    const a = this.agents.get(kid);
+    if (a) {
+      // The model that sent it stopped it: it waits for more, and nothing of it runs.
+      if (it.kind === "interrupted") return this.agentEnded(kid, "stopped");
+      if (!model || a.agent.model === model) return;
+      a.agent.model = model;
+      return this.agentSays(kid);
+    }
+    if (it.kind !== "started" || this.paths.has(kid)) return;
+    this.paths.set(kid, String(it.agentPath ?? ""));
+    this.pathRow(kid, String(it.id), sink, model);
+  }
+
+  /** The row of an agent known by its path: as it is sent off, or as it is given more to do once it had ended (agentWork). Not one you can write to: Codex takes no word for it but its sender's. */
+  private pathRow(kid: string, key: string, sink: TurnSink, model?: string) {
+    const parts = (this.paths.get(kid) ?? "").split("/").filter(Boolean);
+    const task = parts.at(-1)?.replace(/[-_]+/g, " ") || undefined;
+    const parentKey = [...this.agents].find(([k]) => this.paths.get(k) === `/${parts.slice(0, -1).join("/")}`)?.[1].key;
+    const name = this.agentNames.get(kid) ?? "Subagent";
+    this.agentNames.delete(kid);
+    this.agents.set(kid, { key, title: `${name}: ${task ?? "a task"}`, status: "running", agent: { name, task, model, taskId: kid, steps: [], ...(parentKey ? { parentKey } : {}) }, calls: [], said: "", sink });
+    this.agentSays(kid);
+    if (name === "Subagent") this.askName(kid);
+  }
+
+  /** Its name: Codex 0.167.0 tells only the model that sent it (the spawn's output), and says it of the agent's thread, its nickname or role, when asked. */
+  private askName(kid: string) {
+    void this.server.request("thread/read", { threadId: kid, includeTurns: false }).then(
+      (r) => {
+        const t = r.thread as Json | undefined;
+        if (t?.id === kid) this.named(kid, t.agentRole, t.agentNickname);
+      },
+      () => {},
+    );
   }
 
   /** An agent's name, as Codex says it of its thread: its row is named so. */
@@ -1757,6 +1889,8 @@ export class CodexServerSession implements ProviderSession {
   /** An agent's own thread at work, on its row, whether or not a turn runs: its steps, its words, its tokens, its turn's end. */
   private agentWork(method: string, p: Json) {
     const kid = String(p.threadId);
+    // One that had ended and was given more to do: another row, in the turn that asked.
+    if (method === "turn/started" && this.sink && this.paths.has(kid) && !this.agents.has(kid)) this.pathRow(kid, `agent-${String((p.turn as Json | undefined)?.id ?? kid)}`, this.sink);
     const a = this.agents.get(kid);
     if (!a) return;
     if (method === "item/started" || method === "item/completed") {
@@ -1765,6 +1899,7 @@ export class CodexServerSession implements ProviderSession {
       const done = method === "item/completed";
       // An agent it sends off in turn: a row of its own, under this one, in the same turn.
       if (it.type === "collabAgentToolCall") return this.collab(it, a.sink);
+      if (it.type === "subAgentActivity") return this.activity(it, a.sink);
       if (it.type === "agentMessage") {
         if (done && it.text) {
           a.said = String(it.text);
@@ -1842,6 +1977,7 @@ export class CodexServerSession implements ProviderSession {
     }
     this.agents.clear();
     this.agentNames.clear();
+    this.paths.clear();
     this.halted.clear();
   }
 
@@ -1918,6 +2054,25 @@ export class CodexServerSession implements ProviderSession {
     return commandRisk(command) !== "high" && !FORCED_RM.test(command);
   }
 
+  /**
+    An agent that works on after its turn asked, with nobody there to answer. Codex tells it "rejected by user", which nobody said, and
+    takes no word from outside for an agent of its newer models (0.180.0), so the one that sent it hears of it with what it did (kidEnded).
+  */
+  private nobodyAsked(method: string, p: Json) {
+    const kid = this.kids.get(String(p.threadId));
+    if (!kid || this.stopping || !/requestApproval$|elicitation/.test(method)) return;
+    const paths = this.changes.get(String(p.itemId)) ?? [];
+    (kid.unasked ??= []).push(short(p.command ? `run ${unwrap(String(p.command))}` : paths.length ? `edit ${paths.join(", ")}` : (p.message ?? "have more access"), 300));
+  }
+
+  /** A line Codex wants to type into a terminal the person let it open outside its sandbox: shown as what is typed, and never passed along by a rule or as a read, since what is at the other end isn't known. */
+  private async askToType(typed: string, p: Json, sink: TurnSink, signal: AbortSignal): Promise<Json> {
+    // On no row: the terminal's own would read as refused, and only this line is.
+    const a = await sink.approve({ tool: "shell", title: `Type ${short(typed, 60) || "Enter"} in the open terminal`, risk: commandRisk(typed), fields: [{ label: "Types", value: typed || "Enter" }], why: [{ kind: "outside", text: "that terminal runs outside Codex's sandbox" }] }, signal);
+    this.insteadOf(a, sink, p);
+    return { decision: a.allow ? "accept" : "decline" };
+  }
+
   /** Codex asks: a command, an edit, or a question. Each becomes a card and waits for you. */
   private async onRequest(method: string, p: Json): Promise<Json> {
     // A turn you stopped has nothing to ask, here or in the turn after it.
@@ -1928,6 +2083,7 @@ export class CodexServerSession implements ProviderSession {
     const signal = this.signal;
     // No turn to ask in (a subagent still at work after the turn ended): refused, in the shape each method takes.
     if (!sink || !signal) {
+      if (!stopped) this.nobodyAsked(method, p);
       if (method === "item/permissions/requestApproval") return { permissions: {}, scope: "turn" };
       if (method === "execCommandApproval" || method === "applyPatchApproval") return { decision: "abort" };
       if (method === "item/tool/requestUserInput") return { answers: {} };
@@ -1936,23 +2092,43 @@ export class CodexServerSession implements ProviderSession {
     }
     if (method === "item/commandExecution/requestApproval" || method === "execCommandApproval") {
       const command = unwrap(Array.isArray(p.command) ? argvLine(p.command) : String(p.command ?? ""));
+      // Typed into a terminal it was let open outside its sandbox: Codex asks about each line of it, as a command of its own (0.180.0).
+      if (p.kind === "writeStdin") return this.askToType(typedIn(command), p, sink, signal);
+      // Each ask stands for itself, one for the same command again too: Codex asks for a step inside its sandbox and for one outside it in
+      // the same words, and that the sandbox refused the first is only in what it printed, which a program can print itself (0.180.0). So
+      // an earlier yes answers nothing here: it would run a script outside the sandbox twice, or one that was changed since.
       // What it asks beyond the command: a host to reach (with no command at all, for a managed network's
       // ask), or more access for this command. Allow grants it, so it's shown, it's yours to read, and no
       // rule or read-only command passes it along.
       const net = p.networkApprovalContext as { host?: string; protocol?: string } | null | undefined;
-      const more = p.additionalPermissions ? JSON.stringify(p.additionalPermissions) : "";
+      const more = p.additionalPermissions ? accessAsked(p.additionalPermissions) : undefined;
+      const item = p.itemId ? String(p.itemId) : undefined;
+      // Where it runs goes with the ask: a command that only reads in the project may start a program of its own in a folder Codex made
+      // itself (git takes what to run from the folder it stands in), or read a file outside.
+      const cwd = String(p.cwd ?? this.o.cwd);
       const fields = command ? [{ label: "Command", value: command }] : [];
       if (net) fields.push({ label: "Reach", value: `${net.host ?? "the network"}${net.protocol ? ` (${net.protocol})` : ""}` });
-      if (more) fields.push({ label: "More access", value: short(more, 400) });
-      if (p.cwd) fields.push({ label: "Runs in", value: String(p.cwd) });
+      if (more) fields.push(...more.fields);
+      if (p.cwd) fields.push({ label: "Runs in", value: cwd });
       if (p.reason) fields.push({ label: "Why", value: String(p.reason) });
       const extra = Boolean(net || more);
+      // At Ask first and Auto Codex asks about a command that only reads for one reason, to run it outside its sandbox, where it has nothing
+      // more to read. Liner Code passes a read by its words and by what git's settings say at that moment, and a command left running in the
+      // sandbox can change those before git starts (0.180.0, seen: a script it wrote then ran outside). So it's yours, by its form alone.
+      const leaves = !extra && (this.o.access === "ask" || this.o.access === "auto") && onlyReads(command);
       const title = command ? `Run ${short(command, 60)}` : net ? `Let Codex reach ${net.host ?? "the network"}` : "Run a command";
       // Why, from what it asks beyond the command: a host to reach, more access than its sandbox gives.
-      const why = [...(net ? [{ kind: "network" as const, text: `it reaches ${net.host ?? "the network"}` }] : []), ...(more ? [{ kind: "outside" as const, text: "it asks for more access than its sandbox gives" }] : [])];
+      const outside = more?.write.find((x) => !inFolder(this.o.cwd, x) && !tempPlace(x, this.o.cwd, true));
+      const why = [
+        ...(net ? [{ kind: "network" as const, text: `it reaches ${net.host ?? "the network"}` }] : more?.net ? [{ kind: "network" as const, text: "it reaches the network" }] : []),
+        ...(more?.write.some((x) => gitInside(this.o.cwd, x)) ? [{ kind: "changes" as const, text: "it writes into git's own folder, whose hooks and settings run code" }] : []),
+        ...(more && (outside || more.odd || !more.net) ? [{ kind: "outside" as const, text: "it asks for more access than its sandbox gives" }] : []),
+        ...(leaves ? [{ kind: "outside" as const, text: "it asks to run outside Codex's sandbox" }] : []),
+      ];
       const says = command ? saysOf(p.reason) : undefined;
-      const a = await sink.approve({ key: p.itemId ? String(p.itemId) : undefined, tool: "shell", title, description: (p.reason as string | undefined) ?? undefined, risk: extra ? "high" : commandRisk(command), fields, rule: extra ? undefined : ruleFor(command), ...(says ? { says } : {}), ...(why.length ? { why } : {}) }, signal);
-      this.insteadOf(a, sink);
+      const a = await sink.approve({ key: item, tool: "shell", title, description: (p.reason as string | undefined) ?? undefined, risk: extra || leaves ? "high" : commandRisk(command), fields, rule: extra ? undefined : ruleFor(command), ...(cwd !== this.o.cwd ? { cwd } : {}), ...(says ? { says } : {}), ...(why.length ? { why } : {}) }, signal);
+      this.insteadOf(a, sink, p);
+      if (a.allow && item) this.passed.set(item, more ? { net: more.net } : undefined);
       return method === "execCommandApproval" ? { decision: a.allow ? "approved" : "denied" } : { decision: a.allow ? "accept" : "decline" };
     }
     if (method === "item/fileChange/requestApproval" || method === "applyPatchApproval") {
@@ -1973,7 +2149,7 @@ export class CodexServerSession implements ProviderSession {
       const description = [why, p.reason as string | undefined].filter(Boolean).join("\n\n") || undefined;
       const because = stray ? [{ kind: "outside" as const, text: `it changes ${stray}, outside the project` }] : gitDir ? [{ kind: "changes" as const, text: "it writes into git's own folder, whose hooks and settings run code" }] : !paths.length ? [{ kind: "changes" as const, text: "Codex didn't say which files it changes" }] : [];
       const a = await sink.approve({ key: p.itemId ? String(p.itemId) : undefined, tool: "apply_patch", title: `Edit ${paths.slice(0, 3).join(", ") || "files"}`, description, risk: loose ? "high" : "medium", fields: paths.map((x) => ({ label: "File", value: x })).concat(p.grantRoot ? [{ label: "Write access to", value: String(p.grantRoot) }] : []), rule: loose ? undefined : "Edit", ...(because.length ? { why: because } : {}) }, signal);
-      this.insteadOf(a, sink);
+      this.insteadOf(a, sink, p);
       return method === "applyPatchApproval" ? { decision: a.allow ? "approved" : "denied" } : { decision: a.allow ? "accept" : "decline" };
     }
     if (method === "item/tool/requestUserInput") {
@@ -1987,43 +2163,36 @@ export class CodexServerSession implements ProviderSession {
     }
     if (method === "item/permissions/requestApproval") {
       // More access for the rest of the turn: granted as asked, or nothing.
-      const want = (p.permissions ?? {}) as { network?: { enabled?: boolean | null } | null; fileSystem?: { read?: string[] | null; write?: string[] | null; entries?: { access?: string; path?: { path?: string; pattern?: string } }[] | null } | null };
-      // Codex is moving from the read and write lists to `entries`, which also carry globs and special paths.
-      const named = (e: { path?: { path?: string; pattern?: string } }) => e.path?.path ?? e.path?.pattern ?? JSON.stringify(e.path);
-      const entries = want.fileSystem?.entries ?? [];
-      // Codex sends a path in both while it moves over: each shows once.
-      const paths = (access: string, old?: string[] | null) => [...new Set([...(old ?? []), ...entries.filter((e) => e.access === access).map(named)])];
-      const write = paths("write", want.fileSystem?.write);
-      const read = paths("read", want.fileSystem?.read);
-      const listed = [...(want.network?.enabled ? [{ label: "Network", value: "Access the network" }] : []), ...write.map((x) => ({ label: "Write access to", value: x })), ...read.map((x) => ({ label: "Read access to", value: x })), ...paths("deny").map((x) => ({ label: "No access to", value: x }))];
-      const odd = entries.some((e) => e.access !== "write" && e.access !== "read" && e.access !== "deny");
-      // Allow grants what was asked, so nothing asked for goes unseen, even in a shape not known here.
-      const fields = listed.length && !odd ? listed : [...listed, { label: "Asked for", value: JSON.stringify(p.permissions ?? {}) }];
+      const { net, write, read, odd, fields } = accessAsked(p.permissions);
       // Writing outside the project is a step out of its sandbox: yours, not the Reviewer's. A glob or a special path can't be told to be inside.
       // Git's own folder in the project is too (its hooks and settings run code outside the sandbox), and Codex's own settings there:
       // Codex's sandbox keeps both read-only on purpose, so writing them is a step out of it, and so is writing a folder that holds them (gitInside, codexOwn, holdsProject).
       const guarded = (x: string) => gitInside(this.o.cwd, x) || this.codexOwn(x) || this.holdsProject(x);
-      const wide = !listed.length || odd || write.some((x) => /[*?{[]/.test(x) || !inFolder(this.o.cwd, x) || guarded(x));
+      const wide = odd || write.some((x) => /[*?{[]/.test(x) || !inFolder(this.o.cwd, x) || guarded(x));
       // At Auto, more access that only writes in a temporary folder and reads places that hold no secret is granted without a
       // card (acp.ts, tempPlace and readableOutside): never the network, a pattern, or a shape not known here.
       const plain = (x: string) => !/[*?{[]/.test(x);
-      if (this.o.access === "auto" && listed.length && !odd && !want.network?.enabled && write.every((x) => plain(x) && !guarded(x) && (inFolder(this.o.cwd, x) || this.scratch(x))) && read.every((x) => plain(x) && (inFolder(this.o.cwd, x) || tempPlace(x, this.o.cwd, false) || readableOutside(x, this.o.cwd))))
+      if (this.o.access === "auto" && !odd && !net && write.every((x) => plain(x) && !guarded(x) && (inFolder(this.o.cwd, x) || this.scratch(x))) && read.every((x) => plain(x) && (inFolder(this.o.cwd, x) || tempPlace(x, this.o.cwd, false) || readableOutside(x, this.o.cwd))))
         return { permissions: p.permissions ?? {}, scope: "turn" };
       const inGit = write.some((x) => gitInside(this.o.cwd, x));
       const why = [{ kind: "outside" as const, text: "it asks for more access than its sandbox gives" }, ...(inGit ? [{ kind: "changes" as const, text: "it writes into git's own folder, whose hooks and settings run code" }] : [])];
       const a = await sink.approve({ key: p.itemId ? String(p.itemId) : undefined, tool: "permissions", title: "Grant Codex more access", description: (p.reason as string | undefined) ?? undefined, risk: wide ? "high" : "medium", fields, why }, signal);
-      this.insteadOf(a, sink);
+      this.insteadOf(a, sink, p);
       return a.allow ? { permissions: p.permissions ?? {}, scope: "turn" } : { permissions: {}, scope: "turn" };
     }
     if (method === "mcpServer/elicitation/request") {
-      const meta = (p._meta ?? {}) as { codex_approval_kind?: string; tool_params_display?: { display_name?: string; name: string; value: unknown }[] };
+      const meta = (p._meta ?? {}) as { codex_approval_kind?: string; tool_name?: string; tool_params?: unknown; tool_params_display?: { display_name?: string; name: string; value: unknown }[] };
       // Liner Code's own tools only reach this session's Browser, the Simulator and its timeline.
       if (this.o.mcp && p.serverName === "liner") return { action: "accept", content: {}, _meta: null };
       // Another server's tool call asks like any other step; anything else it wants filled in, Liner Code can't show yet.
       if (meta.codex_approval_kind !== "mcp_tool_call") return { action: "decline", content: null, _meta: null };
       const fields = (meta.tool_params_display ?? []).slice(0, 4).map((x) => ({ label: x.display_name || x.name, value: short(typeof x.value === "string" ? x.value : JSON.stringify(x.value), 200) }));
-      const a = await sink.approve({ tool: String(p.serverName), title: String(p.message ?? "Use a tool"), risk: "medium", fields, rule: `${p.serverName}` }, signal);
-      this.insteadOf(a, sink);
+      // Codex doesn't say which call it asks for (0.180.0): the one of that tool that waits, with those arguments, so its row says it was refused.
+      const same = (c: { args: string }) => meta.tool_params === undefined || c.args === JSON.stringify(meta.tool_params ?? {});
+      const key = [...this.calls].find(([, c]) => !c.asked && c.name === `${p.serverName}.${meta.tool_name}` && same(c))?.[0];
+      if (key) this.calls.get(key)!.asked = true;
+      const a = await sink.approve({ ...(key ? { key } : {}), tool: String(p.serverName), title: String(p.message ?? "Use a tool"), risk: "medium", fields, rule: `${p.serverName}` }, signal);
+      this.insteadOf(a, sink, p);
       return { action: a.allow ? "accept" : "decline", content: a.allow ? {} : null, _meta: null };
     }
     throw new Unknown(`Liner Code doesn't answer ${method} yet.`);

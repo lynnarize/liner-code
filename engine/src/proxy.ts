@@ -518,7 +518,15 @@ export class Proxies {
 const PROBE = `(() => {
   if (window.__linerProbe || window.parent === window) return;
   window.__linerProbe = true;
-  const post = (m) => { try { window.parent.postMessage(Object.assign({ __liner: true }, m), "*"); } catch {} };
+  // This page, as loaded now: another one, or the same one loaded again, isn't the one an agent was told of, or a person said yes to.
+  const DOC = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  // Before a page can put a clock of its own in its place.
+  const clock = Date.now.bind(Date);
+  const post = (m) => { try { window.parent.postMessage(Object.assign({ __liner: true, doc: DOC }, m), "*"); } catch {} };
+  // A step later: a message to the app leaves this page only once the step that sent it is over. Not a timer, which a page out of sight has slowed.
+  const steps = [];
+  let bell = null;
+  const soon = (f) => { if (!bell) { bell = new MessageChannel(); bell.port1.onmessage = () => steps.shift()(); } steps.push(f); bell.port2.postMessage(0); };
   const text = (a) => a.map((x) => { if (typeof x === "string") return x; try { return x instanceof Error ? x.stack || x.message : JSON.stringify(x); } catch { return String(x); } }).join(" ");
   // Cut only past the longest value Vault keeps, and marked: what an agent gets of it is cut once values are out (agent-tools.ts told).
   const LONGEST = 34000;
@@ -588,8 +596,6 @@ const PROBE = `(() => {
   // scripts, so one that put its own in their place isn't what reads the answer.
   const bodyOf = Response.prototype.text, parsed = JSON.parse;
   const own = window.parent === window.top;
-  // This page, as loaded now: another one, or the same one loaded again, isn't what the person said yes to.
-  const DOC = Math.random().toString(36).slice(2) + Date.now().toString(36);
   const where = () => location.pathname + location.search + location.hash;
   // The password as it was typed here, to know while a field still holds it. Nothing of the page can reach it in here, and it is never sent.
   let filled = "";
@@ -798,13 +804,19 @@ const PROBE = `(() => {
     if (op === "click" && typeof d.x === "number" && typeof d.y === "number") {
       const it = on(d);
       // On a canvas, the point is in its own pixels (as its code draws), drawn at whatever size the page gives it.
-      const r = it ? it.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
-      const sx = it && it.tagName === "CANVAS" && it.width ? r.width / it.width : 1;
-      const sy = it && it.tagName === "CANVAS" && it.height ? r.height / it.height : 1;
-      const x = r.left + d.x * sx;
-      const y = r.top + d.y * sy;
+      const point = () => {
+        const r = it ? it.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
+        const sx = it && it.tagName === "CANVAS" && it.width ? r.width / it.width : 1;
+        const sy = it && it.tagName === "CANVAS" && it.height ? r.height / it.height : 1;
+        return [r.left + d.x * sx, r.top + d.y * sy];
+      };
+      let [x, y] = point();
+      const off = () => x < 0 || y < 0 || x > innerWidth || y > innerHeight;
+      // Further down the page than what shows: brought into view first, as a control clicked by its name is, then the point itself in something larger than that.
+      if (it && off()) { it.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }); [x, y] = point(); }
+      if (it && off()) { scrollBy({ left: x - innerWidth / 2, top: y - innerHeight / 2, behavior: "instant" }); [x, y] = point(); }
+      if (off()) throw new Error("That point is off the page as it's shown (" + innerWidth + "×" + innerHeight + "): x and y count from the top left of what shows, not of the whole page. Give something further down as target.");
       sends(document.elementFromPoint(x, y));
-      if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) throw new Error("That point is off the page as it's shown (" + innerWidth + "×" + innerHeight + ").");
       await again(d, () => tap(x, y));
       // Where it happened, so the Browser can show the agent's cursor there.
       return { did: "clicked", at: { x: x, y: y } };
@@ -830,11 +842,17 @@ const PROBE = `(() => {
     if (e.source !== window.parent || !e.data || !e.data.__linerCmd) return;
     const c = e.data.__linerCmd;
     if (c === "agent") {
-      Promise.resolve()
-        .then(() => act(e.data.op, e.data))
+      const d = e.data;
+      const go = () => void Promise.resolve()
+        .then(() => act(d.op, d))
         .then((value) => ({ ok: true, value }), (err) => ({ ok: false, error: String((err && err.message) || err) }))
-        .then((r) => post(Object.assign({ kind: "agent", reqId: e.data.reqId }, r)));
-      return;
+        .then((r) => post(Object.assign({ kind: "agent", reqId: d.reqId }, r)));
+      if (!d.until) return go();
+      // A click or keys the Browser stopped waiting for while this page was too busy to hear of them: it told the agent they weren't
+      // done, so they aren't. One taken up in time says so first, for an answer that is long in coming (ui/src/app/browser-page.ts).
+      if (clock() > d.until) return;
+      post({ kind: "agent", reqId: d.reqId, took: true });
+      return soon(go);
     }
     if (c === "back") history.back();
     else if (c === "forward") history.forward();

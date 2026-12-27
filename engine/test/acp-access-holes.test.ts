@@ -175,7 +175,7 @@ test("An agent whose modes Liner Code knows is put back in the level's own mode 
   const sent = agent.read().filter((m) => m.method === "session/set_config_option" || m.method === "session/prompt");
   // Put back inside the turn it left it in, through its mode option.
   assert.deepEqual(sent.map((m) => (m.method === "session/prompt" ? "prompt" : `${m.params?.configId} ${m.params?.value}`)), ["prompt", "mode default", "prompt"]);
-  assert.ok(one.notices.some((n) => /left its “default” mode by itself, so Liner Code put it back at once, as Edits needs/.test(n)), JSON.stringify(one.notices));
+  assert.ok(one.notices.some((n) => /left its “default” mode by itself, so Liner Code put it back at once, as Edits on its own needs/.test(n)), JSON.stringify(one.notices));
   assert.ok(!two.notices.some((n) => /by itself/.test(n)), "said again in the next turn");
 });
 

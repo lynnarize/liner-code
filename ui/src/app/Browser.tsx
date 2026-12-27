@@ -33,6 +33,7 @@ import { Over, PANE_TOOL, PaneButton, PaneDrawer, PaneField, PaneHead, PaneNote,
 import { EXIT_SLACK, MOTION } from "./motion.ts";
 import { elsewhere, runningNote, serverValue, sessionPorts } from "./browser-list.ts";
 import { canBack, canForward, landed, landing, NO_TRAIL } from "./browser-trail.ts";
+import { PageTalk, type Stand } from "./browser-page.ts";
 import { ChoiceChip, SendBox } from "./Composer";
 import * as os from "./os";
 import { locale, tr } from "./lang.ts";
@@ -53,6 +54,8 @@ const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 type Scheme = "system" | "light" | "dark";
 /** How long the agent's pointer takes to glide to a point, before the click lands there. */
 const GLIDE_MS = 380;
+/** How long one thing an agent asks may take here in all: the engine waits 25 s (agent-tools.ts browser), the Browser's own opening included. */
+const ASKED_MS = 21_000;
 /** A page point the agent acted on, and whether it clicked there (the pulse). seq tells one act from the next. */
 type Pointer = { x: number; y: number; click: boolean; seq: number };
 
@@ -190,15 +193,13 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
   const [pointer, setPointer] = useState<Pointer | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const stage = useRef<HTMLDivElement>(null);
-  // The agent at the wheel: the page's answers it waits on, and the loads it waits for.
-  const answers = useRef(new Map<string, (r: { ok: boolean; value?: unknown; error?: string }) => void>());
-  const loads = useRef(new Set<() => void>());
   /** The page whose sign-in form this Browser told the engine of last (its probe's name for it): the only one a login is typed into. */
   const formSeen = useRef("");
   const where = target ? (target.port ?? `files:${thread.id}`) : null;
   const proxy = served && served.at === where ? served.url : null;
-  const now = useRef({ target, logs, proxy, hidden });
-  now.current = { target, logs, proxy, hidden };
+  // Whether the servers and the folder's pages were looked for since this Browser came up, and how often you or the agent opened something.
+  const [looked, setLooked] = useState(false);
+  const chosen = useRef(0);
   const [driving, setDriving] = useState(0);
   // The folder's launch.json servers: run from here, stopped by the engine while no one looks, back when you do.
   const [launch] = useLaunch(thread.id);
@@ -216,6 +217,36 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
   // The launch.json server the page is of: by name once opened from the list, else by the port it runs on.
   // A stopped one keeps the port it last ran on, but no longer claims it: what serves there now (your own npm run dev) is the page.
   const shownServer = target?.port != null ? (servers.find((s) => s.name === target.server) ?? servers.find((s) => s.at === target.port && s.status !== "stopped")) : undefined;
+  const down = shownServer && shownServer.status !== "running" ? { name: shownServer.name, starting: shownServer.status === "starting" } : null;
+  const now = useRef({ target, proxy, hidden, looked, failed, down, nonce });
+  now.current = { target, proxy, hidden, looked, failed, down, nonce };
+  /** How the page in the frame is asked, and when there is one to ask (browser-page.ts). */
+  const talk = useRef<PageTalk>(null!);
+  talk.current ??= new PageTalk(
+    (): Stand => {
+      const n = now.current;
+      // What you or the agent opened stays, whatever the look at the servers finds: there is nothing to wait for.
+      return { turn: n.nonce, looked: n.looked || chosen.current > 0, at: n.target && shown(n.target), file: n.target?.port === null, failed: n.failed, down: n.down, frame: frame.current };
+    },
+    (message, to) => frame.current?.contentWindow?.postMessage(message, to),
+    async (anyway) => {
+      const { target: t, proxy: had } = now.current;
+      if (!t) return false;
+      const { url } = await (t.port === null ? rpc("browser.files", { threadId: thread.id }) : rpc("browser.proxy", { port: t.port }));
+      if (url === had && !anyway) return false;
+      setServed({ at: t.port ?? `files:${thread.id}`, url });
+      setNonce((n) => n + 1);
+      return true;
+    },
+  );
+  // Once what changed is on screen, whoever waits for the page looks again.
+  useEffect(() => talk.current.stir());
+  // Put away in the middle of an agent's look: it hears so now, not once its time is up.
+  useEffect(() => {
+    const line = talk.current;
+    line.open(true);
+    return () => line.open(false);
+  }, []);
 
   /** What could open: the servers on the Mac (the session's first) and the folder's HTML pages. */
   const look = () =>
@@ -252,7 +283,12 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
     const busy = (s: Thread["status"]) => s === "running" || s === "waiting";
     if (was.id === thread.id && (busy(thread.status) || !busy(was.status))) return;
     if (was.id === thread.id && now.current.target?.port === null) cmd("reload");
-    void look().then(({ p, f }) => setTarget((t) => pick(p, f, t)));
+    const before = chosen.current;
+    void look().then(({ p, f }) => {
+      setLooked(true);
+      // What you or the agent opened while it looked stays: a server started a moment ago isn't on the list yet.
+      if (chosen.current === before) setTarget((t) => pick(p, f, t));
+    });
   }, [thread.id, thread.status]);
 
   // The page you're on is remembered as you go, its path too (a link followed in the page), not only the server it's on.
@@ -296,7 +332,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
     const onMsg = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow || !e.data?.__liner) return;
       const d = e.data as { kind: string } & Record<string, unknown>;
-      probed.current = true;
+      talk.current.heard(frame.current!, typeof d.doc === "string" ? d.doc : undefined);
       if (d.kind === "console") addLog({ level: String(d.level), text: String(d.text), at: Number(d.at), n: logSeq++ });
       else if (d.kind === "nav") {
         const path = String(d.path || "/");
@@ -315,9 +351,8 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
         setQuestion("");
       } else if (d.kind === "unpicked") setPicking(false);
       else if (d.kind === "agent") {
-        const done = answers.current.get(String(d.reqId));
-        answers.current.delete(String(d.reqId));
-        done?.({ ok: Boolean(d.ok), value: d.value, error: d.error === undefined ? undefined : String(d.error) });
+        if (d.took) talk.current.took(String(d.reqId));
+        else talk.current.answered(String(d.reqId), { ok: Boolean(d.ok), value: d.value, error: d.error === undefined ? undefined : String(d.error) });
       }
     };
     window.addEventListener("message", onMsg);
@@ -325,12 +360,11 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
   }, [target?.port]);
 
   const cmd = (c: string, extra: Record<string, unknown> = {}) => frame.current?.contentWindow?.postMessage({ __linerCmd: c, ...extra }, "*");
-  // The proxy's own note (nothing answers on that port) has no probe in it to hear a reload: it's loaded afresh instead.
-  const probed = useRef(false);
+  // A page with none of our script in it (one the browser put up itself, another site's) can't hear a reload: it's loaded afresh instead.
   const reload = () => {
     setLogs([]);
     setPicked(null);
-    if (probed.current) cmd("reload");
+    if (talk.current.speaks(frame.current)) cmd("reload");
     else {
       setNonce((n) => n + 1);
       setRetry((n) => n + 1);
@@ -338,61 +372,52 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
   };
   // A reload loses the page's state, so offline goes back to it after load.
   const onLoad = () => {
-    probed.current = false;
+    talk.current.loaded(frame.current!);
     if (offline) cmd("offline", { on: true });
     // The load took the page's picker with it.
     if (picking) cmd("pick");
     cmd("hello");
-    for (const f of loads.current) f();
-    loads.current.clear();
   };
 
   // What an agent asks of the page, through the probe.
   useEffect(() => {
-    // `to`: only a page of this origin hears it, for a login (below); anything else is asked of whatever the frame shows.
-    const page = (op: string, extra: Record<string, unknown> = {}, to = "*") =>
-      new Promise<unknown>((resolve, reject) => {
-        const reqId = Math.random().toString(36).slice(2);
-        const timer = setTimeout(() => {
-          answers.current.delete(reqId);
-          reject(new Refused("The page didn't answer. Is its dev server running?", "The page didn't answer. Is its dev server running?"));
-        }, 8000);
-        answers.current.set(reqId, (r) => (clearTimeout(timer), r.ok ? resolve(r.value) : reject(new Error(r.error))));
-        frame.current?.contentWindow?.postMessage({ ...extra, __linerCmd: "agent", op, reqId }, to);
-      });
-    const loaded = (ms: number) => new Promise<void>((resolve) => {
-      const done = () => (clearTimeout(t), resolve());
-      const t = setTimeout(() => (loads.current.delete(done), resolve()), ms);
-      loads.current.add(done);
-    });
-    const read = async () => {
-      let r = (await page("read")) as Record<string, unknown>;
+    const line = talk.current;
+    const read = async (by: number) => {
+      await line.ready({ by });
+      let r = (await line.ask("read", {}, by)) as Record<string, unknown>;
       // Not laid out yet: the window is in the background, or the frame only just got its size.
-      for (let i = 0; i < 10 && r.laidOut === false; i++) {
+      for (let i = 0; i < 10 && r.laidOut === false && Date.now() < by - 1000; i++) {
         await new Promise((ok) => setTimeout(ok, 300));
-        r = (await page("read")) as Record<string, unknown>;
+        r = (await line.ask("read", {}, by)) as Record<string, unknown>;
       }
       return { ...r, port: now.current.target?.port ?? undefined, errors: book.current.filter((l) => l.level === "error").slice(-10).map((l) => l.text) };
     };
     return onAgentBrowser(thread.id, async (op, args) => {
       if (!args.yours) setDriving(Date.now());
+      const by = Date.now() + ASKED_MS;
       if (op === "open") {
         const a = parseAddress(String(args.url ?? ""));
-        if (!a || "external" in a) throw new Refused(`Only pages on this ${os.machine}: localhost:<port>/<path>, a port, or an HTML file in this session's folder.`, `Only pages on ${os.here}: localhost:<port>/<path>, a port, or an HTML file in this session's folder.`);
+        if (!a || "external" in a) throw new Refused(`Only pages on this ${os.machine}: localhost:<port>/<path>, a port, or an HTML file in this session's folder. For a page of the web use your own web tools, or curl.`, `Only pages on ${os.here}: localhost:<port>/<path>, a port, or an HTML file in this session's folder.`);
         // Asked afresh: the engine may have restarted since, with a new proxy for the port.
         const { url, path } = "file" in a ? await rpc("browser.files", { threadId: thread.id, path: a.file }) : { ...(await rpc("browser.proxy", { port: a.port })), path: a.path };
-        const wait = loaded(15000);
+        const past = { turn: now.current.nonce, frame: frame.current };
+        chosen.current++;
         setPicked(null);
         setLogs([]);
+        setFailed(null);
         setServed({ at: "file" in a ? `files:${thread.id}` : a.port, url });
         setTarget({ port: "file" in a ? null : a.port, path });
         setNonce((n) => n + 1);
-        await wait;
-        await new Promise((r) => setTimeout(r, 400));
-        return read();
+        // One you opened yourself (⌘-click in the Terminal) you see come up: nobody waits to be told what it shows.
+        if (args.yours) return null;
+        await line.ready({ by, past, whole: 15_000 });
+        return read(by);
       }
-      if (op === "read") return read();
-      if (op === "shown") return page("shown", { tags: args.tags });
+      if (op === "read") return read(by);
+      if (op === "shown") {
+        await line.ready({ by });
+        return line.ask("shown", { tags: args.tags }, by);
+      }
       // A login of the person's (engine/src/vault-login.ts): which form the page has, then, after their yes, filling it. Asked only of a
       // page of the server shown here, by its exact address, so one that went elsewhere hears nothing. The window never has the password:
       // it passes a ticket the page fetches it with.
@@ -401,14 +426,15 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
         if (!at || !base) throw new Error("No page is open in the Browser. Open the sign-in page first.");
         if (at.port === null) return { doc: "", path: at.path, part: null };
         if (op === "form") {
-          const seen = (await page("form", { port: at.port }, new URL(base).origin)) as { doc: string };
+          await line.ready({ by });
+          const seen = (await line.ask("form", { port: at.port }, by, new URL(now.current.proxy ?? base).origin)) as { doc: string };
           formSeen.current = seen.doc;
           return { ...seen, port: at.port };
         }
         // Another window of Liner Code has the page that was asked about: it answers (agent-tools.ts reply waits for it).
         if (args.doc !== formSeen.current) throw new Error("That page isn't open in Liner Code here.");
         if (args.port !== at.port) throw new Error("The Browser went to another server since the person said yes, so nothing was typed. Open the sign-in page again and ask once more.");
-        return page("fill", { doc: args.doc, path: args.path, ticket: args.ticket, port: at.port }, new URL(base).origin);
+        return line.ask("fill", { doc: args.doc, path: args.path, ticket: args.ticket, port: at.port }, by, new URL(base).origin);
       }
       if (op === "click" || op === "type" || op === "press") {
         // The agent's pointer glides to where it acts and pulses on a click.
@@ -419,19 +445,24 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
           setPointer((p) => ({ ...at, click: false, seq: (p?.seq ?? 0) + 1 }));
           await new Promise((r) => setTimeout(r, GLIDE_MS));
         };
+        // The page first: with none there, or one that says nothing, the agent hears so and nothing is done.
+        await line.ready({ by });
         if (aimed) await glide(aimed);
-        const answer = (await page(op, args)) as { at?: { x?: unknown; y?: unknown } } | null | undefined;
-        const told = answer?.at && typeof answer.at.x === "number" && typeof answer.at.y === "number" ? { x: answer.at.x, y: answer.at.y } : null;
-        const at = aimed ?? told;
-        if (at && op !== "press") {
-          if (!aimed) await glide(at);
-          setPointer((p) => ({ ...at, click: op === "click", seq: (p?.seq ?? 0) + 1 }));
-        }
-        await new Promise((r) => setTimeout(r, 700));
-        return read();
+        const show = async (said: unknown) => {
+          const answer = said as { at?: { x?: unknown; y?: unknown } } | null | undefined;
+          const told = answer?.at && typeof answer.at.x === "number" && typeof answer.at.y === "number" ? { x: answer.at.x, y: answer.at.y } : null;
+          const at = aimed ?? told;
+          if (at && op !== "press") {
+            if (!aimed) await glide(at);
+            setPointer((p) => ({ ...at, click: op === "click", seq: (p?.seq ?? 0) + 1 }));
+          }
+          await new Promise((r) => setTimeout(r, 700));
+        };
+        return line.does(op, args, by, show, () => read(by));
       }
       if (op === "screenshot") {
         if (!isNative()) throw new Error("Screenshots of the Browser need the Liner Code app; this is its preview in a web browser.");
+        await line.ready({ by, sight: true });
         const f = frame.current?.getBoundingClientRect();
         if (!f) throw new Error("No page is open in the Browser.");
         // Out of sight, the page is drawn again in a window of the shell's own, at the same address and size.
@@ -442,15 +473,17 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
         const own = { width: frame.current!.clientWidth || Math.round(f.width), height: frame.current!.clientHeight || Math.round(f.height) };
         // Once a login was ever filled the engine asks for a look at all the page shows right before the picture and right after it (`look`),
         // by this window in this one answer: each names the page it looked at, and the engine gives the picture only when they agree.
-        const look = args.look ? () => page("shown") : undefined;
+        const look = args.look ? () => line.ask("shown", {}, by) : undefined;
         const before = await look?.();
         const port = at?.port ?? undefined;
         if (away) {
           const drawn = await bridge.shotUrl(base && at ? `${base}${at.path}` : frame.current!.src, own.width, own.height, Boolean(look));
           return { png: drawn.png, port, ...(look ? { looks: [[before, await look()], ...(drawn.looks ? [drawn.looks] : [[{ cut: true }, { cut: true }]])] } : {}) };
         }
-        const drawnSmaller = Math.abs(f.width - own.width) > 1 || Math.abs(f.height - own.height) > 1;
-        const png = await bridge.snapshot({ x: f.left, y: f.top, width: f.width, height: f.height }, drawnSmaller ? own : undefined);
+        // A Mac's screen has two pixels for each of the page's: its picture came twice as wide as the page, and a point an agent took from
+        // it was off the page, or on something else.
+        const otherSize = window.devicePixelRatio !== 1 || Math.abs(f.width - own.width) > 1 || Math.abs(f.height - own.height) > 1;
+        const png = await bridge.snapshot({ x: f.left, y: f.top, width: f.width, height: f.height }, otherSize ? own : undefined);
         return { png, port, ...(look ? { looks: [[before, await look()]] } : {}) };
       }
       throw new Error(`The Browser can't ${op}.`);
@@ -491,6 +524,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
     setPicked(null);
     setLogs([]);
     setFailed(null);
+    chosen.current++;
     setTarget(next);
     if (target && next.port === target.port) {
       setNonce((n) => n + 1);
@@ -506,6 +540,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
     setPicked(null);
     setLogs([]);
     setFailed(null);
+    chosen.current++;
     setTarget({ port: s.at, path: same && target ? target.path : "/", server: s.name });
     if (same) {
       setNonce((n) => n + 1);
@@ -663,6 +698,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
     setPicked(null);
     setLogs([]);
     setFailed(null);
+    chosen.current++;
     setTarget(t);
   };
 

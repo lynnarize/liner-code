@@ -117,12 +117,20 @@ export async function browseTo(threadId: string, url: string) {
 
 /** This window, among several that may have a session open: the engine asks the one that answered before (agent-tools.ts browser). */
 const WINDOW = crypto.randomUUID();
+/** What was asked of this window in the last minute, by its id. */
+const heard = new Set<string>();
 
 export function startAgentBrowser() {
   return onStream((e) => {
     if (e.type !== "agent.browser") return;
+    // Said a second time while no window had let on that it heard it: one is never done twice.
+    if (heard.has(e.id)) return;
+    heard.add(e.id);
+    window.setTimeout(() => heard.delete(e.id), 60_000);
     // In a server's page there is no Browser: a page it names would be this Mac's, and its picture would go to that server.
     if (PLACE) return void rpc("agent.browser.reply", { id: e.id, ok: false, error: NO_BROWSER }).catch(() => {});
+    // Said at once, so the engine doesn't take a page that is long in answering for a window that is closed (agent-tools.ts reply).
+    void rpc("agent.browser.reply", { id: e.id, ok: true, value: { heard: true, ...(e.args.by === WINDOW ? { coming: true } : {}) } }).catch(() => {});
     // A design's picture, for its agent: drawn out of sight by the shell, no Browser needed. A
     // window that can't (the app's preview in a web browser) says so the way an absent one does,
     // so the app's own answer wins when both are open.

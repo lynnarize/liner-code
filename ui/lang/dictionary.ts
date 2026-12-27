@@ -114,6 +114,8 @@ export const LEFT: Left = {
   "ui/src/app/AgentDialog.tsx": ["soul"],
   // What the person says to that tool, and what the bot there is called, stand in that skill too: it waits for these very words.
   "ui/src/app/bots/export-skill.ts": ["EXPORT_SKILL", "EXPORT_ASK", "EXPORT_HELPER"],
+  // What an agent hears of the page in the Browser: why it can't be read, and whether a click was done.
+  "ui/src/app/browser-page.ts": ["*"],
   // What the session's agent is asked from the Design face: it names files, ids and headings, and is one message in one language.
   "ui/src/app/design/BuildTab.tsx": ["buildAsk", "updateAsk", "bringAsk"],
   "ui/src/app/design/Compare.tsx": ["fixAsk"],

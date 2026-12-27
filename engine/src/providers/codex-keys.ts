@@ -6,6 +6,10 @@
   places Liner Code treats as keys for every tool (acp.ts, CREDENTIAL; risk.ts, namesSecret) closed: Codex's Seatbelt refuses the
   read however the command spells it (a pattern, a cd, a link, a script), and a step Codex then asks to take outside its sandbox
   comes as a card, judged as every tool's is. Full access gets no profile: it reads everything, as you chose.
+
+  A place closed this way stays closed to a command the person allowed too, and such a command gets no network unless Codex asks for
+  the network by name (0.180.0, seen: an allowed fetch run with `require_escalated` wrote anywhere and reached nothing, where under
+  Codex's own sandbox it reached what it asked for). So Codex is let ask for named access, one command at a time (ASKS_BY_NAME), and is told how (ACCESS_NOTE).
 */
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -25,6 +29,22 @@ export const keepsKeys = (platform: NodeJS.Platform = process.platform) => platf
 /** The profile a level runs under: none at Full access, which reads everything. */
 export const codexProfile = (access: Access) => (access === "full" ? null : access === "read" || access === "ask" ? CODEX_READS : CODEX_WRITES);
 
+/**
+  Codex's switch that lets a command ask for named access of its own (`with_additional_permissions`: the network, places to write). Off
+  by itself in 0.180.0. It works where Codex decides when to ask (Ask first, Auto); where every command is asked about (Edits, Reviewer
+  decides) Codex refuses such an ask, so an allowed command there has no network at all, and the model is told so (ACCESS_NOTE).
+*/
+export const ASKS_BY_NAME = "features.exec_permission_approvals";
+
+/** What Codex's model is told of the sandbox beside Codex's own words, which say that a step outside it can do anything. The tool's own names, as 0.180.0 has them. */
+export const ACCESS_NOTE = [
+  "Below Full access your commands run in a sandbox with no network, and the person's keys and sign-ins stay closed in it (SSH keys, .npmrc, .netrc, the sign-ins of gh, aws, docker and the like).",
+  "When you know a command needs more, ask the first time you run it rather than after it failed: `sandbox_permissions: \"with_additional_permissions\"`, with `network.enabled` for an install, a fetch or a server that listens on a port, and in `file_system.write` the full paths it writes (the project's `.git` folder for a commit, the package manager's cache for an install).",
+  "`require_escalated` lets a command write anywhere, but gives it no network.",
+  "Where your approval policy is `unless-trusted`, `with_additional_permissions` is refused: use `require_escalated` for a write or a commit, and for the network tell the person that Codex can only be given it at Auto, Manual or Full access. At Full access leave `sandbox_permissions` out.",
+  "The person's yes opens neither the keys nor the sign-ins, so what needs one (git push over SSH, gh, npm publish) fails below Full access: say that, instead of trying another way.",
+].join(" ");
+
 /** Folders of keys and sign-ins under home, closed whole (acp.ts, CREDENTIAL and KEY_FOLDERS). */
 const KEY_FOLDERS = [".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".password-store", "Library/Keychains", "Library/Cookies", ".codex/shell_snapshots", ".config/gh", ".config/gcloud", ".config/op", ".config/hub", ".config/github-copilot", ".config/git/credentials"];
 /** Files of keys and sign-ins under home: the tools' own sign-ins by their files, not their whole homes, and the shells' histories, where tokens get typed. */
@@ -34,8 +54,20 @@ const LINER_KEYS = ["outside.json", "dev-token", "surface-keys", "mcp-apps.json"
 
 /** A name in any case, as a pattern: the Mac's disk doesn't tell `.ENV` from `.env`, and Seatbelt matches by letters. */
 const anyCase = (s: string) => s.replace(/[a-z]/gi, (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`);
+/**
+  Every .pem but one named `cacert.pem`: the public list of who signs the web's certificates, which Python's pip and requests and conda
+  read out of their own folders under home before they reach anything. Spelled a letter at a time, as otherNames is, in either case.
+*/
+const PEMS = (() => {
+  const c = [..."cacert"];
+  const is = c.map((x) => `[${x}${x.toUpperCase()}]`);
+  const out = ["", `[!${c[0]}${c[0].toUpperCase()}]*`];
+  for (let i = 1; i < c.length; i++) out.push(`${is.slice(0, i).join("")}[!${c[i]}${c[i].toUpperCase()}]*`, is.slice(0, i).join(""));
+  out.push(`${is.join("")}?*`);
+  return out.map((x) => `${x}${anyCase(".pem")}`);
+})();
 /** Files that hold keys by their name wherever they are: .env files (risk.ts, namesSecret) and key files (acp.ts, CREDENTIAL). */
-const KEY_NAMES = `{${[".env", ".env.*", "*.env", ".envrc", "id_rsa*", "id_ed25519*", "id_ecdsa*", "id_dsa*", "*.pem", "*.key", "*.p12", "*.pfx", "*.keychain", "*.keychain-db", "*.kdbx"].map(anyCase).join(",")}}`;
+const KEY_NAMES = `{${[...[".env", ".env.*", "*.env", ".envrc", "id_rsa*", "id_ed25519*", "id_ecdsa*", "id_dsa*", "*.key", "*.p12", "*.pfx", "*.keychain", "*.keychain-db", "*.kdbx"].map(anyCase), ...PEMS].join(",")}}`;
 /** What a pattern would read as more than its letters: a name with one of these can't be written into one. */
 const SPECIAL = /[[\]{}*?\\!,]/;
 

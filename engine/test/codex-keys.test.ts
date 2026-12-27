@@ -77,6 +77,15 @@ test("A .env or key file under home is closed everywhere but in the project, who
     assert.ok(!closedBy(patterns, open), `${open} stays open`);
 });
 
+test("The public list of certificates that pip and conda read before they reach anything stays open, and every other .pem under home closed", () => {
+  const cwd = "/Users/pat/Projects/shop";
+  const fs = (codexProfiles({ cwd, env }) as Record<string, { filesystem: Record<string, unknown> }>)[`permissions.${CODEX_WRITES}`].filesystem;
+  const patterns = Object.keys(fs).filter((k) => /[*?[{]/.test(k));
+  const lib = "/Users/pat/.pyenv/versions/3.13/lib/certifi";
+  for (const open of ["cacert.pem", "CACERT.PEM"]) assert.ok(!closedBy(patterns, `${lib}/${open}`), `${open} stays open`);
+  for (const closed of [".pem", "c.pem", "ca.pem", "cace.pem", "cakey.pem", "cacerts.pem", "mycacert.pem", "cacert.pem.pem", "cacert.key", "server.pem", "CAKEY.PEM"]) assert.ok(closedBy(patterns, `${lib}/${closed}`), `${closed} is closed`);
+});
+
 test("Every other name of a folder on the way to the project is spelled out, so no sibling escapes and the folder itself isn't matched", () => {
   const names = otherNames("shop");
   const re = names.map((n) => globRe(n));

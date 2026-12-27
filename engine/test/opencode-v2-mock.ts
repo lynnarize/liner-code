@@ -39,7 +39,8 @@ export async function mockOpenCode(password = "pw-secret") {
     /** Lists the command list gives first, in turn, before `commands`. */
     firstLists: [] as { name: string }[][],
   };
-  const hooks: { prompt?: Hook; steer?: Hook; command?: Hook; interrupt?: Hook } = {};
+  /** `any` sees every request first, answered by the rest when it doesn't. */
+  const hooks: { any?: (r: MockReq, res: ServerResponse) => boolean | void; prompt?: Hook; steer?: Hook; command?: Hook; interrupt?: Hook } = {};
   /** The sessions with a run under way, by the events a test sends. */
   const running = new Set<unknown>();
   const emit = (type: string, data: Json) => {
@@ -93,6 +94,7 @@ export async function mockOpenCode(password = "pw-secret") {
     }
     const body = await read(req);
     requests.push({ method: req.method ?? "GET", path, query: url.search, ...(body !== undefined ? { body } : {}) });
+    if (hooks.any?.(requests.at(-1)!, res)) return;
     const at = /^\/api\/session\/([^/]+)(\/.*)?$/.exec(path);
     const sid = at ? decodeURIComponent(at[1]) : "";
     const rest = at?.[2] ?? "";

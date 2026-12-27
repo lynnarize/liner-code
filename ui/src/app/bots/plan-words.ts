@@ -51,7 +51,7 @@ export function toLand(botId: string, plans: readonly BotPlan[], tasks: readonly
 }
 
 /**
-  What a bot's plan needs of you, for the amber on its face in the lists and wherever else a bot shows that it needs you: `start`
+  What a bot's plan needs of you, for its line in the lists and wherever else a bot shows that it needs you: `start`
   while a plan waits for Start (not once you said Not now), `land` while a finished plan, or one whose rest waits for you, has something to land, else nothing.
   Nothing for a bot that moved to another computer (Bot.lives): its presses are there, and its row here opens it there.
 */

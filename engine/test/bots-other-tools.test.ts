@@ -73,17 +73,19 @@ test("A bot that names a model that isn't there is told those of its own tool fi
     const bot = await e.call<Bot>("bots.create", { main: true, face: { shape: "round", tint: "teal" }, agent: "@claude:claude-opus-5-5" });
     e.runtime.providerInfo = [ALL[0], tool("opencode", "OpenCode", [...Array(60)].map((_, i) => ({ id: `r/m${i}`, label: `M${i}` })).concat({ id: "anthropic/opus", label: "opus" })), ALL[4]];
     e.store.putBot({ ...e.store.bot(bot.id), agent: "@opencode:r/m1" });
-    const ask = async (model: string) => String(((await e.bots.call(bot.threadId, "bot_propose", { bots: [{ name: "Rev", job: "Reviews.", model }] })).content[0] as { text: string }).text);
+    // Asked in a turn the person's words began, as only then it makes one (bots-make.test.ts).
+    e.runtime.personSpoke = () => true;
+    const ask = async (model: string) => String(((await e.bots.call(bot.threadId, "bot_make", { bots: [{ name: "Rev", about: "Reviews.", model }] })).content[0] as { text: string }).text);
+    const last = () => e.store.timeline(bot.threadId).flatMap((x) => (x.kind === "botmake" ? [x] : [])).at(-1);
     const said = await ask("nothing-like-it");
     assert.match(said, /name one of: M0, M1, /);
     assert.match(said, /and \d+ more/);
     assert.equal(said.match(/\bM\d+/g)?.length, 40);
     assert.doesNotMatch(said, /kimi/, "nothing of a tool no bot runs on");
     await ask("opus (Claude Code)");
-    const drafts = e.store.timeline(bot.threadId).flatMap((x) => (x.kind === "botproposal" ? x.drafts : []));
-    assert.equal(drafts.at(-1)?.agent, "@claude:opus");
+    assert.equal(last()?.suggested.agent, "@claude:opus");
     await ask("opus");
-    assert.equal(e.store.timeline(bot.threadId).flatMap((x) => (x.kind === "botproposal" ? x.drafts : [])).at(-1)?.agent, "@opencode:anthropic/opus", "its own tool's, where only the name is said");
+    assert.equal(last()?.suggested.agent, "@opencode:anthropic/opus", "its own tool's, where only the name is said");
   } finally {
     f.restore();
   }
@@ -95,7 +97,7 @@ test("Each tool is called by its own name, yours for an endpoint, and a plan is 
   assert.deepEqual(["claude:a", "codex:a", "opencode:opencode-go/a", "opencode:openrouter/a", "opencode.api-x:a", "opencode:default"].map((a) => planWord(`@${a}`)), ["Claude plan", "ChatGPT plan", "Go plan", undefined, undefined, undefined]);
   assert.equal(planWord("@opencode.voucher:x", "Promo"), "Promo plan", "an endpoint for a plan has the name its reading gives it");
   assert.deepEqual([outWords("@claude:a"), outWords("@opencode.api-x:a"), outWords()], ["out of plan", "at its model's limit", "out of plan"]);
-  assert.equal(whoLine({ agent: "@opencode.api-deepseek:deep-1" }, "Reviews", ALL), "Reviews · DeepSeek");
+  assert.equal(whoLine({ agent: "@opencode.api-deepseek:deep-1" }, ALL), "DeepSeek");
   assert.equal(isEndpoint("opencode.work"), false);
 });
 

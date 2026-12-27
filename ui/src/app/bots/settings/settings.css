@@ -1,5 +1,5 @@
 /*
-  A bot's own settings (BotSettings.tsx and the files here; the page they fill the window with is page.css), the skill card and quick
+  A bot's own settings (BotSettings.tsx and the files here; the page they are, over its chat, is page.css), the skill card and quick
   asks in its chat, Share a copy, and Import bots. One row for all of them: a 28 slot for its icon, a name over a quiet line, and what
   it does at its end.
 */

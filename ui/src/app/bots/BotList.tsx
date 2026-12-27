@@ -3,8 +3,9 @@
   main one wearing a star; then your own folders, each drawn as a project's folder is in Sessions, its icon and name in a colour of
   its own on the same two columns; then No folder; and those you hid, folded
   at the end (list-rules.ts botList has the order, and every bot is in it once). A row is 54 high: a face of 36, its name, and the
-  line under it from words.ts botLine, in amber while it asks you something or its plan needs you, which its face wears a dot for; a blue dot at its end when it wrote and you haven't
-  looked. The open bot stands on the plate the open session has.
+  line under it from words.ts botLine, which says it when it asks you something; a blue dot at its end when it wrote and you haven't
+  looked. One that asks, or whose plan needs you, wears no mark at all, not even that one (the owner, 2026-12-27): its line says it, and
+  Inbox and the rail count it. The open bot stands on the plate the open session has.
   A right-click on a bot, the menu key (Shift F10) or a long press opens what you can do with it: pin it, move it to a folder, mark
   it unread, open it in a window of its own, copy its chat's id, hide it, delete it. The same on a folder of yours renames it,
   moves it up or down among your folders, or deletes it. A new folder is named in place. The list is one part beside the rail and as a pop-up.
@@ -39,7 +40,7 @@ import type { FaceState } from "./faces";
 import { firstRunRow } from "./first-run";
 import { botById, botLine, botState, liveBots } from "./words";
 import { groupFaceList, groupLine, liveGroups } from "./groups";
-import { botList, botMenu, chatOf, folderMoves, HIDDEN, letterRow, newFolderName, NO_FOLDER, rowSays, type ListPart } from "./list-rules";
+import { botList, botMenu, chatOf, folderMoves, HIDDEN, letterRow, newFolderName, NO_FOLDER, rowSays, rowUnread, type ListPart } from "./list-rules";
 import { pauseAllBots } from "./pause-all";
 import { pauseWords } from "./safety-words";
 import { botRows, ofRow, rowOf } from "./server-page";
@@ -111,7 +112,7 @@ function useFold(key: string, first: boolean) {
 }
 
 /** What a row draws, in words of its own: two alike draw nothing anew. */
-type View = { id: string; name: string; face: Face; main: boolean; text: string; tone?: "warn" | "danger"; asks: boolean; /** Its plan waits for Start, or has something to land: an amber dot on its face. */ plan: boolean; unread: boolean; state: FaceState; open: boolean; /** Where a bot that moved away lives. */ there?: string };
+type View = { id: string; name: string; face: Face; main: boolean; text: string; /** Trouble's colour; what it asks has none. */ tone?: "warn" | "danger"; /** It asks you something, for a screen reader. */ asks: boolean; unread: boolean; state: FaceState; open: boolean; /** Where a bot that moved away lives. */ there?: string };
 type Menu = { kind: "bot" | "folder"; id: string; x: number; y: number };
 
 export function BotList({ current, onBot, onFirst, firstOn, now }: { current?: string | null; onBot: (id: string) => void; /** With no bot: opens the page that wakes your main one, and whether that page shows. */ onFirst: () => void; firstOn: boolean; now: number }) {
@@ -199,12 +200,12 @@ export function BotList({ current, onBot, onFirst, firstOn, now }: { current?: s
       // Down on purpose (an Instabox computer nothing uses now) is no trouble to say.
       const link = links[b.lives.on]?.resting ? undefined : links[b.lives.on]?.state;
       const line = frozenLine(b.lives, at, link === undefined ? undefined : link === "connected", moveStopped(moving, ofRow(b.id).id));
-      return { ...base, text: rowSays(line), asks: Boolean(line.asks), plan: false, unread: Boolean(far?.unread) && !line.asks, state: nowFace(at), there: b.lives.state === "gone" ? b.lives.name : undefined };
+      return { ...base, text: rowSays(line), asks: Boolean(line.asks), unread: rowUnread(line, far?.unread), state: nowFace(at), there: b.lives.state === "gone" ? b.lives.name : undefined };
     }
     const line = botLine(b, chat, tasks, { now, pause, holds, bots, plans, threads, talks, routines });
     // A server runs a copy of it as well: said until that copy is held (contracts BotTwice), unless it asks you something.
     const twice = line.asks ? undefined : twiceWords(b.id, servers);
-    return { ...base, text: twice?.text ?? rowSays(line), tone: twice ? twice.tone : line.tone, asks: Boolean(line.asks), plan: Boolean(line.plan), unread: Boolean(chat?.unread) && !line.asks && !line.plan, state: botState(b, chat, tasks, threads, Boolean(pause), plans, { talks, routines, now }) };
+    return { ...base, text: twice?.text ?? rowSays(line), tone: twice ? twice.tone : line.tone, asks: Boolean(line.asks), unread: rowUnread(line, chat?.unread), state: botState(b, chat, tasks, threads, Boolean(pause), plans, { talks, routines, now }) };
   };
 
   const ctl = useRef<Ctl>(null as unknown as Ctl);
@@ -364,7 +365,7 @@ function PartMark({ part }: { part: Pick<ListPart, "id" | "name" | "own" | "fold
   return <ProjectTile id={part.own ? part.id : undefined} name={part.name} open={!part.folded} />;
 }
 
-/** A part's name: a press folds it, and at its end, folded, a dot when a bot in it asks you something or wrote, then the small arrow a project's folder has. A folder of yours is renamed in its place. */
+/** A part's name: a press folds it, and at its end, folded, a dot when a bot in it wrote, then the small arrow a project's folder has. A folder of yours is renamed in its place. */
 function PartName({ part, naming, onNamed, held, ctl }: { part: ListPart; naming: boolean; /** The typed name, or null to leave it as it was. */ onNamed: (name: string | null) => void; held: boolean; ctl: CtlRef }) {
   const m = useRowMenu(ctl, "folder", part.id);
   if (naming)
@@ -385,14 +386,14 @@ function PartName({ part, naming, onNamed, held, ctl }: { part: ListPart; naming
       data-tint={tint ? "" : undefined}
       style={tint ? ({ "--lc-tile": tint } as CSSProperties) : undefined}
       aria-expanded={!part.folded}
-      aria-label={`${part.name}, ${part.bots.length} ${part.bots.length === 1 ? "bot" : "bots"}${part.asks ? ", one of them asks you" : part.wrote ? ", one of them wrote" : ""}`}
+      aria-label={`${part.name}, ${part.bots.length} ${part.bots.length === 1 ? "bot" : "bots"}${part.asks ? ", one of them asks you" : ""}${part.wrote ? ", one of them wrote" : ""}`}
       aria-haspopup={part.own ? "menu" : undefined}
       {...(part.own ? m.on : { onKeyDown: listArrows })}
       onClick={() => !m.spent() && ctl.current.fold(part.id)}
     >
       <PartMark part={part} />
       <span className="lc-bl-hn">{part.name}</span>
-      {part.asks ? <i className="lc-bl-dot" aria-hidden /> : part.wrote && <i className="lc-bl-new" aria-hidden />}
+      {part.wrote && <i className="lc-bl-new" aria-hidden />}
       {part.folded && <I.chevR size={12} className="lc-bl-hc" />}
     </button>
   );
@@ -431,7 +432,7 @@ function FolderName({ name, onDone }: { name: string; onDone: (name: string | nu
   );
 }
 
-/** What a screen reader hears of a row: its name, that it is the main one, its line, and what the colours and dots say. */
+/** What a screen reader hears of a row: its name, that it is the main one, its line, and what the dots say. */
 const said = (v: View) => `${v.name}${v.main ? ", your main bot" : ""}, ${v.text}${v.asks ? ", asks you" : v.unread ? ", unread" : ""}${v.there ? `. Lives on ${v.there}` : ""}`;
 const tip = (v: View) => v.text;
 
@@ -442,11 +443,10 @@ const BotRow = memo(function BotRow({ held, ctl, ...v }: View & { held: boolean;
       <span className="lc-sb-bot-f">
         <BotFace face={v.face} who={v.id} state={v.state} size={36} />
         {v.main && <Star />}
-        {v.plan && <i className="lc-bl-dot" aria-hidden />}
       </span>
       <span className="lc-sb-bot-t">
         <span className="lc-sb-bot-n">{v.name}</span>
-        <span className="lc-sb-bot-s" data-tone={v.asks ? "warn" : v.tone}>
+        <span className="lc-sb-bot-s" data-tone={v.tone}>
           {v.text}
         </span>
       </span>
@@ -469,7 +469,7 @@ const BotPin = memo(function BotPin({ held, ctl, ...v }: View & { held: boolean;
       <span className="lc-bl-pf">
         <BotFace face={v.face} who={v.id} state={v.state} size={54} />
         {v.main && <Star />}
-        {v.asks || v.plan ? <i className="lc-bl-dot" aria-hidden /> : v.unread && <i className="lc-bl-new" aria-hidden />}
+        {v.unread && <i className="lc-bl-new" aria-hidden />}
       </span>
       <span className="lc-bl-pn">{v.name}</span>
     </button>

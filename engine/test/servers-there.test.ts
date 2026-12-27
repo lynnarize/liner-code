@@ -100,7 +100,9 @@ test("A bot whose session waits for the person is said to ask, and one that wrot
     assert.equal(now().now, "idle");
     e.store.putBot({ ...e.store.bot(pilot.id), skillAsk: { name: "Release checklist" } } as never);
     assert.equal(now().now, "needs", "a card in its chat waits, as one of a bot here would");
-    e.store.putBot({ ...e.store.bot(pilot.id), skillAsk: undefined });
+    e.store.putBot({ ...e.store.bot(pilot.id), skillAsk: undefined, makeAsk: "Scout" });
+    assert.equal(now().now, "needs", "so does one that asks which model a new bot should think with");
+    e.store.putBot({ ...e.store.bot(pilot.id), makeAsk: undefined });
     assert.equal(now().now, "idle");
     // Stopped at the message limit it waits for a press as well, paused or not; and so does its week's part of the plan, used up.
     e.store.putTalk({ botId: pilot.id, between: 20, heldBy: "count" });

@@ -308,7 +308,7 @@ export function updateLook(patch: Partial<Look>) {
   off (which would restyle the whole view), no endless spinner put out of step, no long animation
   that picks up half way. Not ended: what runs for ever, hints that wait or repeat on purpose
   (the state mark's dots, whose change of state is how a person reads it, as their light is; the
-  live line's newest step sliding in, which says the work moved on; a badge's pulse, and a bot's face that waits for you), timers,
+  live line's newest step sliding in, which says the work moved on; a badge's pulse), timers,
   which measure time, and the box travelling from Home into the session it started, with your
   words after it (arrive.ts): that way is the answer to pressing Enter, so it plays, at half its length;
   the panel's column, the terminal and the chat between them, which move only for a press on them (Session.tsx, session-moves.ts);
@@ -316,7 +316,7 @@ export function updateLook(patch: Partial<Look>) {
   and what says it is arriving ([data-arriving]), the first-time setup's own way in.
 */
 const ENTER_MS = 700;
-const HINTS = ".lc-mk > i, .lc-ll-tick > *, .l-badge__dot, .lc-face > img[data-k=badge], [data-timer], [data-travel], [data-arrive] .lc-you > p, [data-arrive] .lc-bc-you > p, [data-arriving], .lc-body, .lc-scroll, .lc-thread-foot, .lc-below, .lc-app[data-lists] :is(.lc-top, .ld-bar)";
+const HINTS = ".lc-mk > i, .lc-ll-tick > *, .l-badge__dot, [data-timer], [data-travel], [data-arrive] .lc-you > p, [data-arrive] .lc-bc-you > p, [data-arriving], .lc-body, .lc-scroll, .lc-thread-foot, .lc-below, .lc-app[data-lists] :is(.lc-top, .ld-bar)";
 const windows = new WeakMap<Element, { watch: MutationObserver; timer: number }>();
 
 /** Opens a view's entering window, from now. A callback ref as it is, or call it when the view changes. */

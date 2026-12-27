@@ -242,10 +242,10 @@ export function profileParts(bot: Bot, o: { bots: readonly Bot[]; tasks: readonl
   return [...waits, ...parts.map((x) => x.part)];
 }
 
-/** Under a bot's name in its profile: what it is to you, and the tool it thinks with; on its backup, that one's tool, for now. */
-export function whoLine(bot: Pick<Bot, "main" | "agent" | "onBackup">, job: string, providers: readonly ProviderInfo[] = []): string {
+/** Under a bot's name in its profile: that it is your main one, else the tool it thinks with; on its backup, that one's tool, for now. What it does stands whole under About. */
+export function whoLine(bot: Pick<Bot, "main" | "agent" | "onBackup">, providers: readonly ProviderInfo[] = []): string {
   if (bot.main) return "Your main bot";
-  return [job, bot.onBackup ? `${toolWord({ agent: bot.onBackup.model }, providers)} for now` : toolWord({ agent: bot.agent }, providers)].filter(Boolean).join(" · ");
+  return bot.onBackup ? `${toolWord({ agent: bot.onBackup.model }, providers)} for now` : toolWord({ agent: bot.agent }, providers);
 }
 
 /**

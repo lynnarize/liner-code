@@ -1,6 +1,6 @@
 /*
-  A bot's settings over the whole window (ui/src/app/bots/BotSettings.tsx): what is under them is out of reach and comes back, the way
-  out asks about words that aren't saved, whose the bot is said to be, and a server's page, whose frame fills the window for them.
+  A bot's settings over its chat (ui/src/app/bots/BotSettings.tsx): the lists beside them stay in reach and the chat under them isn't, the
+  way out asks about words that aren't saved, whose the bot is said to be, and the same in a server's page.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,91 +8,68 @@ import { readFileSync } from "node:fs";
 import type { Bot } from "../../contracts/src/index.ts";
 import { metByCustomers, whoseLine } from "../../ui/src/app/bots/server-words.ts";
 import { readToWindow } from "../../ui/src/app/bots/server-page.ts";
-import { holdUnder, LEAVE, leaveBotSettings } from "../../ui/src/app/bots/settings/over-window.ts";
-import { anyModal, butPages } from "../../ui/src/app/menu-keys.ts";
+import { BACK, escapeBeside, heldOver, keysInside, LEAVE, leaveBotSettings, stepBotSettings } from "../../ui/src/app/bots/settings/over-window.ts";
+import { anyModal, butPages, MODAL } from "../../ui/src/app/menu-keys.ts";
 
 const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
 
-/** A part of the shell: its class, whether it is inert, and who is told when that changes. */
-class Part {
-  private inert = false;
-  heard: (() => void)[] = [];
-  readonly name: string;
-  constructor(name: string) {
-    this.name = name;
-  }
-  matches(q: string) {
-    return q.split(",").some((s) => s.trim() === `.${this.name}`);
-  }
-  hasAttribute(_: string) {
-    return this.inert;
-  }
-  setAttribute(_: string, _v: string) {
-    this.inert = true;
-    this.heard.forEach((f) => f());
-  }
-  removeAttribute(_: string) {
-    this.inert = false;
-    this.heard.forEach((f) => f());
-  }
-}
-/** The shell with the page in it, and whether the app's Settings are up; `go` runs with them in place of the browser's own. */
-function shell(go: (s: { side: Part; edge: Part; sheet: Part; notices: Part; page: Part; hold: () => () => void; settings: (up: boolean) => void }) => void) {
-  const [side, edge, sheet, notices, page] = ["lc-side", "lc-side-rail", "lc-paper", "l-toaster", "lc-bsp"].map((n) => new Part(n));
-  const children = [side, edge, sheet, notices, page];
-  let up = false;
-  const g = globalThis as Record<string, unknown>;
-  const was = { MutationObserver: g.MutationObserver, document: g.document };
-  g.document = { querySelector: () => (up ? {} : null) };
-  g.MutationObserver = class {
-    private at: Part[] = [];
-    private f: () => void;
-    constructor(f: () => void) {
-      this.f = f;
-    }
-    observe(el: Part) {
-      this.at.push(el);
-      el.heard.push(this.f);
-    }
-    disconnect() {
-      for (const el of this.at) el.heard = el.heard.filter((f) => f !== this.f);
-    }
-  };
-  try {
-    go({ side, edge, sheet, notices, page, hold: () => holdUnder(Object.assign(page, { parentElement: { children } })), settings: (v) => void (up = v) });
-  } finally {
-    Object.assign(g, was);
-  }
-}
-const held = (...p: Part[]) => p.map((x) => x.hasAttribute("inert"));
-
-test("Under a bot's settings the lists and the chat are out of reach, notices aren't, and all of it is back once they close", () => {
-  shell(({ side, edge, sheet, notices, page, hold }) => {
-    const letGo = hold();
-    assert.deepEqual(held(side, edge, sheet), [true, true, true]);
-    assert.deepEqual(held(notices, page), [false, false]);
-    letGo();
-    assert.deepEqual(held(side, edge, sheet), [false, false, false]);
-    // Let go of for good: what the app does with them afterwards is its own.
-    side.setAttribute("inert", "");
-    side.removeAttribute("inert");
-    assert.deepEqual(held(side), [false]);
-  });
+test("A bot's settings stand on the sheet of its chat, up to the lists and no further: the chat is out of reach under them, the lists and their edge aren't", () => {
+  const s = ui("bots/BotSettings.tsx");
+  const chat = ui("bots/BotChat.tsx");
+  // In the chat's own box, so its place, corners and edge are the sheet's own and go with the lists' edge as that moves.
+  assert.doesNotMatch(s, /createPortal|querySelector\("\.lc-app"\)/, "drawn outside the sheet, over the lists");
+  const page = /\.lc-bsp \{([^}]*)\}/.exec(ui("bots/settings/page.css"))![1];
+  assert.match(page, /position: absolute;\s*inset: 0;/);
+  assert.doesNotMatch(page, /fixed|--lc-side|--lc-left/, "a width of the lists copied by hand");
+  assert.match(ui("bots/bot-page.css"), /\.lc-onebot \{\s*position: relative;/);
+  assert.match(/\.lc-paper \{([^}]*)\}/.exec(ui("app.css"))![1], /isolation: isolate;[\s\S]*overflow: clip;/, "the sheet no longer cuts them to its corners, nor keeps them under a list that floats");
+  // What they cover, and only that: held as long as they are up, and let go of as they leave.
+  assert.match(chat, /<div className="lc-body lc-bc-body" inert=\{settings \|\| undefined\}>/);
+  assert.match(chat, /<\/div>\s*\{settingsLife\.mounted && <BotSettings bot=\{bot\} closing=\{settingsLife\.closing\} onClose=\{shutSettings\} \/>\}\s*<\/div>/, "inside what is out of reach");
+  for (const f of ["bots/BotSettings.tsx", "bots/settings/over-window.ts", "bots/ServerPage.tsx"]) assert.doesNotMatch(ui(f), /lc-side\b[^\n]*inert|setAttribute\("inert"/, `${f} takes the lists out of reach`);
+  // No dialog: a screen reader would be told that the lists aren't there.
+  assert.match(s, /role="region"\s*aria-label=\{`\$\{bot\.name\}'s settings`\}/);
+  assert.doesNotMatch(s, /role="dialog"|aria-modal/);
 });
 
-test("Settings opened from a bot's settings and closed again leave the chat under them out of reach, and closed first the app still holds it", () => {
-  shell(({ side, sheet, hold, settings }) => {
-    const letGo = hold();
-    settings(true);
-    // The app lets go of its own hold as its Settings close (App.tsx).
-    settings(false);
-    for (const p of [side, sheet]) p.removeAttribute("inert");
-    assert.deepEqual(held(side, sheet), [true, true]);
-    // The bot deleted while Settings stand over its page: the page goes, and what the app holds stays held.
-    settings(true);
-    letGo();
-    assert.deepEqual(held(side, sheet), [true, true]);
-  });
+/** A page as the rules read it: what stands over it, and what has the keyboard. */
+const over = (o: { settings?: boolean; menu?: boolean } = {}) => ({ querySelector: (q: string) => (o.settings && q === ".lc-st-pop" ? {} : null), querySelectorAll: () => (o.menu ? [{ closest: () => null, matches: () => false, checkVisibility: () => true }] : []) });
+const escape = (o: object = {}) => ({ key: "Escape", defaultPrevented: false, isComposing: false, target: { closest: () => null }, ...o });
+
+test("Escape goes back a step in a bot's settings from the lists beside them as well, but not from a field there, nor under a menu or a dialog", () => {
+  assert.equal(escapeBeside(escape(), over()), true, "the keyboard on a bot's row does nothing");
+  assert.equal(escapeBeside(escape({ target: { closest: () => ({}) } }), over()), false, "a folder's name being typed is left by it");
+  for (const o of [{ key: "Enter" }, { defaultPrevented: true }, { isComposing: true }]) assert.equal(escapeBeside(escape(o), over()), false, JSON.stringify(o));
+  assert.deepEqual([escapeBeside(escape(), over({ settings: true })), escapeBeside(escape(), over({ menu: true }))], [false, false], "what stands over them has its own");
+  const s = ui("bots/BotSettings.tsx");
+  assert.match(s, /if \(root\.current\?\.contains\(e\.target as Node\) \|\| !escapeBeside\(e, document\)\) return;/);
+  // Asked for once more with their question on screen, the way out would drop the words with no answer.
+  assert.match(s, /latest\.current = \(\) => \{\s*const asks = question\(\);\s*asks \? asks\.focus\(\) : leave\(\);\s*\};/);
+});
+
+test("Escape on the window's lists goes back a step in the settings of a bot on a server too, one at a time, and is the window's own while none are up there", () => {
+  const frame = new EventTarget();
+  assert.equal(stepBotSettings(frame), false, "with none up the key is taken from the window");
+  // As BotSettings.tsx hears it: a part open, then the page itself.
+  let depth = 2;
+  let menu = false;
+  frame.addEventListener(BACK, (e) => heldOver(over({ menu })) || (e.preventDefault(), depth--));
+  assert.deepEqual([stepBotSettings(frame), depth], [true, 1]);
+  menu = true;
+  assert.deepEqual([stepBotSettings(frame), depth], [false, 1], "a menu open in the frame has its own Escape");
+  assert.match(ui("bots/BotSettings.tsx"), /const back = \(e: Event\) => heldOver\(document\) \|\| \(e\.preventDefault\(\), latest\.current\(\)\);[\s\S]{0,120}window\.addEventListener\(BACK, back\);/, "words that aren't saved are asked about on the way, as inside");
+  assert.match(ui("bots/ServerPage.tsx"), /escapeBeside\(e, document\) && stepBotSettings\(frame\.current\.contentWindow\) && \(e\.preventDefault\(\), e\.stopPropagation\(\)\);[\s\S]{0,120}document\.addEventListener\("keydown", back\);/);
+});
+
+test("As a bot's settings close, the keyboard goes back to what opened them only from inside them or from nowhere: on a row you pressed it stays there", () => {
+  const body = {};
+  const on = (what?: string) => ({ document: { body, activeElement: what === undefined ? null : what === "body" ? (body as { closest: () => null }) : { closest: (q: string) => (q === what ? {} : null) } } });
+  assert.deepEqual([keysInside(on(".lc-bsp")), keysInside(on("body")), keysInside(on())], [true, true, true]);
+  assert.equal(keysInside(on(".lc-side")), false, "a row of the list loses the keyboard to the chat");
+  // In a server's page the frame still names what had the keyboard in it, whichever has it in the window.
+  const framed = (outside: string) => ({ ...on(".lc-bsp"), frameElement: {}, parent: on(outside) });
+  assert.deepEqual([keysInside(framed(".lc-srvp-f")), keysInside(framed(".lc-side")), keysInside(framed("body"))], [true, false, true]);
+  assert.match(ui("bots/BotChat.tsx"), /const back = keysInside\(window\);\s*setSettings\(false\);\s*if \(back\) requestAnimationFrame\(/, "asked before they go");
 });
 
 test("Under a bot's name its settings say whose it is and where it lives, and not that it is private once customers write to it", () => {
@@ -108,33 +85,33 @@ test("Under a bot's name its settings say whose it is and where it lives, and no
   assert.equal(metByCustomers({ telegram, ...lives("gone") }), false, "one that moved answers them there");
 });
 
-test("A server's page asks the window for its whole room while a bot's settings are up in it, and gives it back", () => {
-  assert.deepEqual([readToWindow({ liner: "whole", on: true, x: 1 }), readToWindow({ liner: "whole", on: "yes" })], [{ liner: "whole", on: true }, { liner: "whole", on: false }]);
-  assert.match(ui("bots/ServerFrame.tsx"), /if \(Boolean\(page\) !== whole\) tell\(\{ liner: "whole", on: \(whole = Boolean\(page\)\) \}\);/);
-  // Its own top row moves the window then, in the place of the chat's.
+test("A bot's settings in a server's page keep to their frame, and what is pressed in the window's lists asks them first", () => {
+  assert.equal(readToWindow({ liner: "whole", on: true }), undefined, "the frame no longer grows over the lists");
+  for (const f of ["bots/ServerFrame.tsx", "bots/ServerPage.tsx", "bots/server-page.css"]) assert.doesNotMatch(ui(f), /"whole"|data-whole|srv-whole/, f);
+  // Their own top row moves the window, in the place of the chat's under it.
   assert.match(ui("bots/ServerFrame.tsx"), /page \? page\.querySelectorAll<HTMLElement>\("\.lc-bsp-bar"\)/);
-  assert.match(ui("bots/ServerPage.tsx"), /const letGo = holdUnder\(paper\);/);
-  assert.match(ui("bots/server-page.css"), /\.lc-srvp\[data-whole\] \{\s*position: fixed;\s*inset: 0;/);
+  // Asked in the frame's own window for as long as its page is there: nothing tells this one when they are up.
+  assert.match(ui("bots/ServerPage.tsx"), /if \(!at\.ready\) return;\s*const leaves = \(e: Event\) => frame\.current\?\.contentWindow && !leaveBotSettings\(frame\.current\.contentWindow\) && e\.preventDefault\(\);[\s\S]{0,500}window\.addEventListener\(LEAVE, leaves\);/);
 });
 
-test("A bot's settings fill the window over everything but the app's Settings, menus and notices, and move the window by their top row", () => {
+test("The top row of a bot's settings moves the window and starts clear of what stands over it: the window's buttons with the lists hidden, its lights in a bot's own window", () => {
   const css = ui("bots/settings/page.css");
-  const page = /\.lc-bsp \{([^}]*)\}/.exec(css)![1];
-  assert.match(page, /position: fixed;\s*inset: 0;/);
-  const z = (s: string) => Number(/z-index: (\d+);/.exec(s)![1]);
-  assert.ok(z(page) < z(/\.lc-st-pop \{([^}]*)\}/.exec(ui("settings.css"))![1]), "Settings opened from it would be under it");
-  assert.match(css, /max\(16px, calc\(var\(--lc-lights-x, 0px\) \+ 12px\)/, "the back arrow stands clear of the window's lights");
-  const s = ui("bots/BotSettings.tsx");
-  assert.match(s, /<header className="lc-bsp-bar" data-drag/);
-  assert.match(s, /createPortal\([\s\S]*document\.querySelector\("\.lc-app"\) \?\? document\.body,\s*\);/, "outside the sheet, which is inert under it");
-  assert.match(s, /role="dialog"\s*aria-modal="true"/, "the app's own keys are held as under any dialog");
+  assert.match(css, /max\(16px, var\(--lc-bsp-in, 0px\), calc\(\(100% - 752px\) \/ 2 \+ 14px\)\)/);
+  assert.match(css, /\.lc-app:not\(\[data-sidebar\]\) \.lc-bsp \{\s*--lc-bsp-in: var\(--lc-wb-in\);/);
+  const [hidden, solo] = [css.indexOf(".lc-app:not([data-sidebar]) .lc-bsp"), css.indexOf(".lc-app.lc-solo .lc-bsp")];
+  assert.ok(hidden > 0 && solo > hidden, "a bot's own window says nothing of lists, and its lights would lose to the buttons it hasn't");
+  assert.match(css.slice(solo), /^[^{]*\{\s*--lc-bsp-in: calc\(var\(--lc-lights-x, 0px\) \+ 4px\);/);
+  assert.match(ui("bots/BotSettings.tsx"), /<header className="lc-bsp-bar" data-drag/);
+  // By the sheet's width and not the window's: the lists take their part of it.
+  assert.match(css, /@container lc-session \(max-width: 560px\) \{\s*\.lc-bsp-pick/);
+  assert.doesNotMatch(css, /@media \((?:max|min)-width/);
 });
 
 test("The × of a bot's settings closes them from any part, asks first about words that aren't saved, and gives the focus back to what opened them", () => {
   const s = ui("bots/BotSettings.tsx");
   assert.match(s, /flushSync\(\(\) => inner\.current\?\.\(\)\);\s*if \(inner\.current\) return false;\s*onClose\(\);/);
   // Pressed twice, the question it asked was its own answer, and the words went.
-  assert.match(s, /const asks = [^\n]*\[role="alertdialog"\][^\n]*\n\s*if \(asks\) return asks\.focus\(\), false;/);
+  assert.match(s, /const question = \(\) => [^\n]*\[role="alertdialog"\][^\n]*\n\s*const shut = \(\): boolean => \{\s*const asks = question\(\);\s*if \(asks\) return asks\.focus\(\), false;/);
   assert.match(s, /aria-label="Close its settings" title="Close" onClick=\{shut\}/);
   assert.match(s, /const leave = \(\) => \(inner\.current \? inner\.current\(\) : part \? setPart\(null\) : onClose\(\)\);/, "Escape goes back a step at a time");
   const chat = ui("bots/BotChat.tsx");
@@ -142,7 +119,7 @@ test("The × of a bot's settings closes them from any part, asks first about wor
   assert.match(chat, /canTake\(opener\.current\) \? opener\.current : pill\.current/);
 });
 
-test("Going to another page, or to a bot's own chat under its settings, closes them first, and stays where they ask about words that aren't saved", () => {
+test("Another bot's row, a session, the rail, Hide and every other way to another page ask a bot's settings first, and stay where words there aren't saved", () => {
   const at = new EventTarget();
   assert.equal(leaveBotSettings(at), true, "with none up there is nothing in the way");
   let typed = true;
@@ -159,16 +136,24 @@ test("Going to another page, or to a bot's own chat under its settings, closes t
     assert.ok(i > 0, from);
     return app.slice(i, i + 420).includes("leaveBotSettings()");
   };
-  // Everywhere the window's own keys, its menus, a notice and ⌘K take it: a page, a face, back and forward, the lists nobody would see move.
-  for (const from of ["const go = (v: View) => {", "const step = (from: View[], to: View[]) => {", "const newThing = (at: RailPlace) => {", "const toggleList = ", "const switchFace = ", 'if (is(e, "face")', "const row = sidebarRows()[n - 1];"]) assert.ok(asked(from), from);
+  // Everywhere the lists, the rail, the window's own keys, its menus, a notice and ⌘K take it: a page, a face, back and forward.
+  assert.match(app, /onBot=\{\(row\) => go\(\{ kind: "bot", \.\.\.ofRow\(row\) \}\)\}/, "a row in the list, that bot's own too");
+  assert.match(app, /onApp: \(id\) => leaveBotSettings\(\) && setView\(/);
+  assert.match(app, /if \(e\.type === "click" && !\(e\.target as Element\)\.closest\("\[aria-haspopup\]"\) && !leaveBotSettings\(\)\) return void \(e\.preventDefault\(\), e\.stopPropagation\(\)\);\s*pressedList/, "a design's row, whose page comes by itself a moment later");
+  for (const from of ["const go = (v: View) => {", "const splitOn = (id: string, way: SplitWay) => {", "const step = (from: View[], to: View[]) => {", "const newThing = (at: RailPlace) => {", "const switchFace = ", 'if (is(e, "face")', "const row = sidebarRows()[n - 1];"]) assert.ok(asked(from), from);
   assert.doesNotMatch(app, /onSelect: \(\) => setFace\(/);
-  // In a server's page they are up in its frame, which is asked there.
-  assert.match(ui("bots/ServerPage.tsx"), /frame\.current\?\.contentWindow && !leaveBotSettings\(frame\.current\.contentWindow\) && e\.preventDefault\(\)/);
+  // Hiding the list takes nothing from them: they stay, with what is being written there, and fill the room it leaves.
+  // Another list takes no page's place: an icon of the rail asks nothing by itself, and where a page goes with it, go does (above).
+  const place = app.slice(app.indexOf("const openPlace = (at: RailPlace) => {"), app.indexOf("const leaveFirst = "));
+  assert.ok(place.length > 100 && !place.includes("leaveBotSettings"), "the settings leave for a list beside them");
+  assert.doesNotMatch(place, /setView\(/, "a page opened there without go drops the words");
+  assert.match(app, /const toggleList = \(\) => \(setPop\(null\), setSidebar\(/);
 });
 
 test("The app's shortcuts and menu items work over a bot's settings, as over the app's own, and a pop-up of theirs still holds them", () => {
   const el = (cls: string) => ({ matches: (q: string) => q === `.${cls}`, closest: () => null, checkVisibility: () => true });
   const [settings, dialog] = [el("lc-bsp"), el("lc-sheet")];
+  assert.ok(MODAL.split(", ").includes(".lc-bsp"), "no dialog any more, they are looked for by name");
   assert.equal(anyModal([settings]), true, "the chat under them stays quiet");
   assert.equal(anyModal(butPages([settings])), false, "⌘, ⌘N and the menu bar do nothing over them");
   assert.equal(anyModal(butPages([settings, dialog])), true);
@@ -181,8 +166,10 @@ test("A double click on the × of a bot's settings closes them alone, not the pr
   assert.match(ui("bots/BotChat.tsx"), /title="Show its profile" onClick=\{\(e\) => e\.detail < 2 && beside\("profile"\)\}/);
 });
 
-test("A server's page that loads again while a bot's settings filled the window gives the lists back", () => {
-  assert.match(ui("bots/ServerPage.tsx"), /if \(m\.liner === "up"\) \(setUp\(\(n\) => n \+ 1\), setWhole\(false\), setOver\(false\)\);/);
+test("F6 goes from the lists to a bot's settings and back, past the chat that is out of reach under them", () => {
+  const app = ui("App.tsx");
+  assert.match(app, /\{ root: "\.lc-bsp:not\(\[data-closing\]\)", first: \[/);
+  assert.match(app, /if \(!shows\(root\) \|\| root\.closest\("\[inert\]"\)\) continue;/);
 });
 
 test("A switch that is on has one colour in a bot's settings and in its profile, where the same routines stand", () => {

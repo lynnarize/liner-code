@@ -6672,6 +6672,7 @@ export function handoff(items: Item[], why: "switch" | "fork" | "restart" = "swi
     else if (it.kind === "botchange" && it.what === "answer" && !it.undone) add(it.turn, "(Kept an answer for customers.)");
     else if (it.kind === "botchange" && it.what === "name") add(it.turn, `(You were named ${it.after}.)`);
     else if (it.kind === "botproposal") add(it.turn, `(Suggested these bots to the person: ${it.drafts.map((d) => d.name).join(", ")}, ${it.state === "made" ? "and they pressed Make" : it.state === "declined" ? "and they said not now" : "not answered yet"}.)`);
+    else if (it.kind === "botmake") add(it.turn, `(${((names) => (it.state === "made" ? `Made ${names} for the person, with a chat of its own` : `Asked the person on a card which model ${names} should think with, ${it.state === "asking" ? "not answered yet, so nothing is made" : "and it was dropped, so nothing was made"}`))(it.drafts.map((d) => d.name).join(", "))}.)`);
     // Its cards about the person's apps, so a chat that opens afresh neither asks for the same again nor takes it for done.
     else if (it.kind === "appask") add(it.turn, `(Asked the person on a card for “${it.title}” with ${it.app.name}: ${APP_CARD[it.state]}.)`);
     else if (it.kind === "appoffer") add(it.turn, `(Asked the person on a card for ${it.app.name}: ${it.state === "added" ? "they let you use it" : it.state === "declined" ? "they said not now" : "not answered yet"}.)`);

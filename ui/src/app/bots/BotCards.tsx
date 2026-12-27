@@ -1,7 +1,7 @@
 /*
   The cards of a bot's own chat, on the one card look: the sessions it started together (WorkCard), with the ask for a stronger
   model on the row that waits for it; its questions with lettered answers, a page each (QuestionCard); what its work waits on you for (WorkAsks); your main bot's two cards, the bots it
-  suggests (ProposalCard) and the projects it may work in (FoldersCard); and the quiet centred line of what came of one. A card
+  suggested before bots made them at your word (ProposalCard; now MakeCard.tsx) and the projects it may work in (FoldersCard); and the quiet centred line of what came of one. A card
   that waits for you looks like any other (the owner, 2026-12-23: no orange edge on a bot's things): its question in full ink and
   answers to press say it, against grey once it is settled. What each button says is all it does. Only these presses do it: no
   agent can (engine/src/bot-main.ts).
@@ -227,7 +227,7 @@ const Answer = ({ stays, children }: { stays: boolean; children: ReactNode }) =>
 );
 
 /** Once the keyboard went to a card by itself (letter-focus.ts), a letter presses the answer it stands for, on the page that shows. A held one answers once. */
-const byLetter = (e: KeyboardEvent<HTMLElement>) => {
+export const byLetter = (e: KeyboardEvent<HTMLElement>) => {
   const card = e.currentTarget;
   if (!lettersOn(e.currentTarget) || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1 || (e.target as HTMLElement).closest("input, textarea, [role=dialog]")) return;
   const b = (card.querySelector('.lc-bk-page[data-at="now"]') ?? card).querySelector<HTMLButtonElement | HTMLInputElement>(`:is(button, input)[data-letter="${CSS.escape(e.key.toUpperCase())}"]:not(:disabled)`);
@@ -631,7 +631,7 @@ function WorkAsk({ bot, task, thread }: { bot: Bot; task: BotTask; thread: Threa
   );
 }
 
-/* ---------- The bots your main bot suggests ---------- */
+/* ---------- The bots your main bot suggested, in a chat from before bot_make (MakeCard.tsx) ---------- */
 
 export function ProposalCard({ it, threadId, bot }: { it: Of<"botproposal">; threadId: string; bot: Bot }) {
   const bots = useEngine((s) => s.bots);

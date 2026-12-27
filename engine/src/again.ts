@@ -9,9 +9,9 @@ type User = Extract<Item, { kind: "user" }>;
 
 /**
   Whether turn `turn` had said or done something, so it goes on rather than being told its message again. What it did in the person's
-  apps, and what it asked them, count without the step it came by: told whole again, it would send or ask it a second time.
+  apps, the bots it made or asked about, and what it asked them, count without the step it came by: told whole again, it would send or ask it a second time.
 */
-export const begun = (items: readonly Item[], turn: number) => items.some((x) => x.turn === turn && ((x.kind === "text" && Boolean(x.text.trim())) || x.kind === "tool" || x.kind === "question" || x.kind === "appuse" || x.kind === "appask"));
+export const begun = (items: readonly Item[], turn: number) => items.some((x) => x.turn === turn && ((x.kind === "text" && Boolean(x.text.trim())) || x.kind === "tool" || x.kind === "question" || x.kind === "appuse" || x.kind === "appask" || x.kind === "botmake"));
 
 /** Whether turn `turn` failed, or Liner Code itself stopped in it (its mark was left at work, so it has no length: store.ts timeline), before it said or did anything. Not one the person or Liner Code ended. */
 export const gotNowhere = (items: readonly Item[], turn: number) => items.some((x) => x.kind === "turn" && x.turn === turn && (x.status === "error" || (x.status === "stopped" && x.seconds === undefined))) && !begun(items, turn);

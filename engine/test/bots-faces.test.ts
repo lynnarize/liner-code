@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { BOT_SHAPES, BOT_TINTS } from "../../contracts/src/bots.ts";
 import { BLINK_EVERY, BLINK_MS, blinkAt, blinkIn } from "../../ui/src/app/bots/blink.ts";
-import { dataUri, faceLayers, facePictures, ringPicture, type FaceDraw } from "../../ui/src/app/bots/face-draw.ts";
+import { dataUri, faceLayers, facePictures, linePicture, lineSvg, PAD, ringPicture, type FaceDraw } from "../../ui/src/app/bots/face-draw.ts";
 import { glance, GREETS_FROM } from "../../ui/src/app/bots/glance.ts";
 import { FACE_STYLES, freshFace, NEW_SHAPES, NEW_TINTS, SHAPE_META, SHAPE_NAME, SHAPE_PATH, markColour, shapeOf, swatchOf, TINT_COLOUR, TINT_GLOW, TINT_NAME, tintColour, tintOf, withOwn, type FaceState } from "../../ui/src/app/bots/faces.ts";
 import { keptCanvas } from "../../ui/src/app/canvas.ts";
@@ -100,7 +100,7 @@ test("Every lit dot of every face is inside its body, in every state", () => {
   for (const shape of BOT_SHAPES) {
     const body = outline(SHAPE_PATH[shape]);
     for (const state of STATES) {
-      const layers = faceLayers({ face: { shape, tint: "teal" }, state, style: "matrix", dark: false, tiny: false }, true).filter((l) => l.k !== "badge");
+      const layers = faceLayers({ face: { shape, tint: "teal" }, state, style: "matrix", dark: false, tiny: false }, true);
       const dots = layers.flatMap((l) => [...l.svg.replace(/<defs>.*?<\/defs>/s, "").matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)]);
       assert.ok(dots.length >= 4, `${shape} ${state} has ${dots.length} dots`);
       for (const [, x, y] of dots) assert.ok(inside(body, Number(x), Number(y)), `${shape} ${state}: a dot at ${x}, ${y} is outside`);
@@ -155,14 +155,14 @@ test("A picture's address holds nothing that would cut it short in an img or a m
   assert.match(ringPicture("ghost"), /^url\("data:image\/svg\+xml,[^"#<>]+"\)$/);
 });
 
-test("What moves is a picture of its own: the eyes while awake at 22px and up, the three dots while working, the sparkle while it needs you, and nothing else", () => {
+test("What moves is a picture of its own: the eyes while awake at 22px and up and the three dots while working, and nothing else", () => {
   const keys = (state: FaceState, tiny: boolean, style: "matrix" | "sticker" = "matrix") => faceLayers({ face: { shape: "squircle", tint: "navy" }, state, style, dark: false, tiny }, true).map((l) => l.k);
   assert.deepEqual(keys("awake", false), ["base", "eyes"]);
   assert.deepEqual(keys("awake", false, "sticker"), ["base", "eyes", "flap"]);
   assert.deepEqual(keys("awake", true), ["base"]);
   for (const tiny of [false, true]) {
     assert.deepEqual(keys("working", tiny), ["base", "c1", "c2", "c3"]);
-    assert.deepEqual(keys("needs", tiny), ["base", "badge"]);
+    assert.deepEqual(keys("needs", tiny), ["base"]);
     assert.deepEqual(keys("asleep", tiny), ["base"]);
     assert.deepEqual(keys("glad", tiny), ["base"]);
   }
@@ -180,21 +180,43 @@ test("With Faces move off, or under the system's reduced motion, a face is one s
   const at = css.indexOf("@media (prefers-reduced-motion: no-preference) {\n  .lc-face");
   assert.ok(at >= 0);
   const block = css.slice(at, css.indexOf("\n}\n", at));
-  assert.equal(block.split("lc-face-dot 1.2s").length + block.split("lc-face-ping 1.8s").length, 4);
+  assert.equal(block.split("lc-face-dot 1.2s").length, 2);
   assert.doesNotMatch(css.slice(0, at) + css.slice(at + block.length), /animation: lc-face/);
   // Only opacity moves in them: nothing the page has to paint again.
-  for (const name of ["lc-face-dot", "lc-face-ping"]) assert.doesNotMatch(/\{([\s\S]*?)\n\}/.exec(css.slice(css.indexOf(`@keyframes ${name}`)))![1], /filter|fill|width|height|background/);
+  assert.doesNotMatch(/\{([\s\S]*?)\n\}/.exec(css.slice(css.indexOf("@keyframes lc-face-dot")))![1], /filter|fill|width|height|background/);
 });
 
-test("A bot that waits for you pulses three times and then stands still, at Quick too: only a face at work moves without end", () => {
+test("A bot that waits for you stands still: only a face at work moves without end", () => {
   const css = ui("bots/bots.css").replace(/\/\*[\s\S]*?\*\//g, "");
   const at = css.indexOf("@media (prefers-reduced-motion: no-preference) {\n  .lc-face");
   const block = css.slice(at, css.indexOf("\n}\n", at));
   // A bot can wait for hours, and one endless animation has the window drawn 60 times a second for all of them.
   assert.deepEqual([...block.matchAll(/([^{}]+)\{([^{}]*infinite[^{}]*)\}/g)].map((m) => m[1].trim()), ['.lc-face > img:is([data-k="c1"], [data-k="c2"], [data-k="c3"])']);
-  assert.match(block, /\.lc-face > img\[data-k="badge"\] \{\s*animation: lc-face-ping 1\.8s ease-in-out 3;/);
-  // One that ends is ended at once in a view that has just opened (look.ts), which would leave no pulse as the app starts.
-  assert.ok(/const HINTS = "([^"]*)"/.exec(ui("look.ts"))![1].split(", ").includes(".lc-face > img[data-k=badge]"));
+});
+
+test("A face that needs you wears no mark in either drawing: nothing of it stands past its body, and only its eyes are other than awake", () => {
+  // The sparkle stood at 26 and more across and under 9 down, past the top right of every body (the owner, 2026-12-27: no marks on faces).
+  for (const style of FACE_STYLES) for (const tiny of [false, true]) for (const shape of BOT_SHAPES) {
+    const draw = (state: FaceState) => faceLayers({ face: { shape, tint: "teal" }, state, style, dark: false, tiny }, false).map((l) => l.svg.replace(/<defs>.*?<\/defs>/s, "")).join("");
+    const body = outline(SHAPE_PATH[shape]);
+    const [needs, awake] = [draw("needs"), draw("awake")];
+    for (const [, x, y] of needs.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)) assert.ok(inside(body, Number(x), Number(y)), `${shape} ${style}: something at ${x}, ${y} is off its body`);
+    const count = (svg: string) => [...svg.matchAll(/<(?:path|rect|g)\b/g)].length;
+    assert.ok(count(needs) <= count(awake), `${shape} ${style}: more is drawn than on one that is awake`);
+    assert.notEqual(needs, awake, "its eyes say it");
+  }
+  assert.doesNotMatch(ui("bots/bots.css") + ui("look.ts"), /data-k="?badge/);
+});
+
+test("The face picked in New bot has a line round it that follows its own outline, clear of the sticker's white edge and inside its picture", () => {
+  for (const shape of BOT_SHAPES) {
+    const svg = lineSvg(shape);
+    assert.equal(svg.split(SHAPE_PATH[shape]).length, 3, `${shape}: the line isn't its own outline`);
+    const [gap, edge] = [...svg.matchAll(/stroke-width="([\d.]+)"/g)].map((m) => Number(m[1]) / 2);
+    assert.ok(gap > 2.8 / 2 + 1 && edge > gap && edge < PAD, `${shape}: ${gap} to ${edge}`);
+  }
+  assert.match(linePicture("ghost"), /^url\("data:image\/svg\+xml,[^"#<>]+"\)$/);
+  assert.match(ui("bots/NewBot.tsx"), /\{face\.shape === s && <i className="lc-nb-line" style=\{\{ "--lc-nb-o": linePicture\(s\) \}/);
 });
 
 test("A bot's colour as a mark on the page shows in both looks: the black and white bot's is the page's ink, and a bubble keeps its paint", () => {

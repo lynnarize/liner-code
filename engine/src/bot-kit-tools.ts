@@ -16,9 +16,9 @@ export const KIT_TOOL_NAMES = ["bot_skill", "bot_suggest", "bot_file", "bot_reca
   is refused as well, whatever was offered.
 */
 export const LESS_ENV = "LINER_BOT_LESS";
-/** Which those are. A bot that may suggest new ones is offered what the main bot is, but for the two that are the main bot's alone. `apps`: bots here have apps to use at all. */
+/** Which those are. A bot that may make others is offered what the main bot is, but for the two that are the main bot's alone. `apps`: bots here have apps to use at all. */
 export function lessFor(b: Pick<Bot, "main" | "suggests" | "looksUp" | "skillOffers" | "telegram" | "telegramAsk">, d: Pick<BotDefaults, "message"> | undefined, apps = false): string[] {
-  return [...(apps ? [] : APP_TOOL_NAMES), ...(b.main ? [] : ["bot_name", "bot_projects"]), ...(maySuggest(b) ? [] : ["bot_propose"]), ...(b.looksUp === false ? ["bot_recall"] : []), ...(b.skillOffers === false ? ["bot_suggest"] : []), ...(b.telegram || b.telegramAsk ? [] : ["bot_answer"]), ...(d?.message === "none" ? ["bot_message"] : [])];
+  return [...(apps ? [] : APP_TOOL_NAMES), ...(b.main ? [] : ["bot_name", "bot_projects"]), ...(maySuggest(b) ? [] : ["bot_make"]), ...(b.looksUp === false ? ["bot_recall"] : []), ...(b.skillOffers === false ? ["bot_suggest"] : []), ...(b.telegram || b.telegramAsk ? [] : ["bot_answer"]), ...(d?.message === "none" ? ["bot_message"] : [])];
 }
 
 export const KIT_TOOLS: ToolDef[] = [

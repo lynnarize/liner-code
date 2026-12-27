@@ -1,13 +1,13 @@
 /*
-  New bot, in a small pop-up: its face large, then a name, a face (twelve bodies and twelve colours, each a radio group the
+  New bot, in a pop-up: its face large, then a name, a face (twelve bodies and twelve colours, each a radio group the
   arrows walk, or Shuffle; a bot being changed that has an older one finds its own first), what it thinks with (a model of a tool
   bots can run on: Claude Code, Codex, OpenCode, Antigravity CLI or an API endpoint of yours), and under Advanced its job, what it may do and, where you have a server, which of your computers it lives on
   (made there, its chat opens here with that computer's name beside it). Start from a role turns the same pop-up into the list of
-  roles (contracts/src/bot-roles.ts); one picked fills the form in, and Comes with names what it brings, each to read whole: its
+  roles (contracts/src/bot-roles.ts), as wide and as high as the form was; one picked fills the form in, and Comes with names what it brings, each to read whole: its
   job, its skill or skills, and a routine that arrives switched off. Enter in the name makes the bot, and its chat opens. With no job it asks
   you for one in its first message. Opened on a bot (`edit`), it changes only the name and the face.
 */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Bot, BotLimit, BotRole, ProviderInfo, ServerTool } from "@contracts";
 import { BOT_JOB_MAX, BOT_LIMITS, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_ROLES, BOT_RUNS_ON, botNamed, botNameOf, findRoles, roleOf, ROLES_FIRST, runsBots, startOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -23,6 +23,7 @@ import { boxOf, homeNote, takesBots } from "../settings/instabox-words.ts";
 import { ComesWith } from "./ComesWith";
 import { openBotPlaces } from "./places-nav";
 import { BotFace } from "./Face";
+import { linePicture } from "./face-draw";
 import { hop } from "./face-greet";
 import { firstModel, needsSignIn } from "./first-run";
 import { useSheetGrow } from "./leaving";
@@ -122,6 +123,12 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
   // Tab and Shift+Tab go round inside the dialog: with Create off, its last control is Cancel, and a Tab past it left the
   // dialog for the page under it.
   const box = useRef<HTMLDivElement>(null);
+  // The list takes the form's place at the height the form has then, so the pop-up stays as it is under the press.
+  const seeRoles = () => {
+    const frame = box.current?.closest<HTMLElement>(".lc-sheet-frame");
+    frame?.closest<HTMLElement>("dialog")?.style.setProperty("--lc-nb-tall", `${frame.offsetHeight}px`);
+    setListing(true);
+  };
   useEffect(() => {
     const dialog = box.current?.closest("dialog");
     if (!dialog) return;
@@ -167,8 +174,8 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
             Start from a role
           </span>
         }
-        width={400}
-        className="lc-newbot lc-roles"
+        width={440}
+        className="lc-newbot lc-makebot lc-roles"
         aside={<span />}
         actions={<></>}
       >
@@ -180,18 +187,18 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
       key="new-bot"
       onClose={onClose}
       title={edit ? `Change ${edit.name}` : "New bot"}
-      width={400}
-      className="lc-newbot"
+      width={440}
+      className="lc-newbot lc-makebot"
       primary={{ label: edit ? "Save" : warn ? "Try it anyway" : name.trim() && !taken ? `Make ${botNameOf(name)}` : "Make bot", onClick: go, disabled: !can }}
     >
       <div ref={box} className="lc-nb">
         <div ref={big} className="lc-nb-big">
-          <BotFace face={face} size={48} />
+          <BotFace face={face} size={80} />
           {!edit &&
             (role ? (
               <span className="lc-nb-role" data-on>
-                <button type="button" className="l-focus" aria-label={`The ${role.name} role. Choose another`} onClick={() => setListing(true)}>
-                  <BotFace face={role.face} size={14} />
+                <button type="button" className="l-focus" aria-label={`The ${role.name} role. Choose another`} onClick={seeRoles}>
+                  <BotFace face={role.face} size={16} />
                   {role.name} role
                 </button>
                 <button type="button" className="lc-nb-rx l-focus" aria-label={`Start without the ${role.name} role`} title="Start without a role" onClick={dropRole}>
@@ -199,7 +206,7 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
                 </button>
               </span>
             ) : (
-              <button type="button" className="lc-nb-role l-focus" onClick={() => setListing(true)}>
+              <button type="button" className="lc-nb-role l-focus" onClick={seeRoles}>
                 <I.sparkle size={14} />
                 Start from a role
                 <I.chevR size={10} />
@@ -255,7 +262,8 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
             {shapes.map((s) => (
               <label key={s} className="lc-nb-shape" data-on={face.shape === s || undefined} title={SHAPE_NAME[s]}>
                 <input type="radio" className="l-sr-only" name="lc-nb-shape" checked={face.shape === s} aria-label={SHAPE_NAME[s]} onChange={() => setFace((f) => ({ ...f, shape: s }))} />
-                <BotFace face={{ shape: s, tint: face.tint }} size={26} />
+                {face.shape === s && <i className="lc-nb-line" style={{ "--lc-nb-o": linePicture(s) } as CSSProperties} aria-hidden />}
+                <BotFace face={{ shape: s, tint: face.tint }} size={40} />
               </label>
             ))}
           </div>
@@ -377,7 +385,7 @@ function Roles({ box, onPick, onBack }: { box: React.RefObject<HTMLDivElement | 
       <div className="lc-rl-list">
         {shown.map((r) => (
           <button key={r.id} type="button" className="lc-rl-r l-focus" data-role={r.id} onClick={() => onPick(r)}>
-            <BotFace face={r.face} size={26} />
+            <BotFace face={r.face} size={32} />
             <span className="lc-rl-x">
               <span>{r.name}</span>
               <span>{r.line}</span>

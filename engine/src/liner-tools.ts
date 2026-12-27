@@ -229,7 +229,7 @@ export const TOOLS: ToolDef[] = [
   ...BOT_TOOLS,
   // And its routines, its waits, and how a turn it woke for by itself ends.
   ...WAKE_TOOLS,
-  // The main bot's own: its name, the bots it suggests, the projects it may work in.
+  // The main bot's own: its name, the bots it makes, the projects it may work in.
   ...MAIN_TOOLS,
   // And its skills and the files the person gave it.
   ...KIT_TOOLS,

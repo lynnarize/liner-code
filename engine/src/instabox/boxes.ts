@@ -95,7 +95,7 @@ const ROUTINE_TRIES_MS = 15 * 60_000;
 const AGAIN_MS = 60_000;
 const ELSEWHERE = "It belongs to another Instabox account. Connect that one again to use it.";
 /** What a page asks that may make a bot there: until the list is read again, this Mac doesn't know that one lives there. */
-const BEARS = new Set(["bots.create", "bots.hello", "bots.importMake", "bots.answerProposal"]);
+const BEARS = new Set(["bots.create", "bots.hello", "bots.importMake", "bots.pickModel", "bots.answerProposal"]);
 
 const STATES = ["creating", "starting", "running", "stopping", "stopped", "suspending", "suspended", "resuming", "deleting", "deleted", "error"] as const;
 /** Instabox's own words for it, and one of ours: it is another account's, so nothing here can tell how it is. */
@@ -166,7 +166,7 @@ type Live = {
 const PRESSES = new Set([
   ..."send sendAnyway tryAgain carryOn queue react create side steerAgent rewind".split(" ").map((m) => `thread.${m}`),
   ..."approval.answer question.answer proposal.answer vault.answer apps.answer telegram.answer telegram.learn server.setKey checkpoint.revert git.commit git.push pr.create".split(" "),
-  ..."create hello update remove answerProposal answerModel answerSkill answerRoutine capAnswer addRoutine updateRoutine removeRoutine runRoutine dropWait endWait tryAgain lookAgain land plan.start plan.again plan.later plan.toHelper talk.goOn talk.stop stopTask freshChat saveMemory forget undoMemory undoJob saveSkill setSkill removeSkill giveSkill takeSkill undoSkill addFile removeFile saveAnswer removeAnswer undoAnswer importMake".split(" ").map((m) => `bots.${m}`),
+  ..."create hello update remove pickModel answerProposal answerModel answerSkill answerRoutine capAnswer addRoutine updateRoutine removeRoutine runRoutine dropWait endWait tryAgain lookAgain land plan.start plan.again plan.later plan.toHelper talk.goOn talk.stop stopTask freshChat saveMemory forget undoMemory undoJob saveSkill setSkill removeSkill giveSkill takeSkill undoSkill addFile removeFile saveAnswer removeAnswer undoAnswer importMake".split(" ").map((m) => `bots.${m}`),
 ]);
 /** The most of a page's call that is read here before it goes on: what an engine itself takes. */
 const CALL_BYTES = 64 * 1024 * 1024;

@@ -12,7 +12,7 @@ export const chatOf = (b: Pick<Bot, "id" | "threadId">, chats: readonly Thread[]
 /** The ids of the two parts that are no folder of yours. */
 export const NO_FOLDER = "@none";
 export const HIDDEN = "@hidden";
-export type ListPart = { id: string; name: string; /** One of your folders: it can be renamed and deleted. */ own?: true; /** Drawn with its name over it. */ headed: boolean; folded: boolean; /** Folded, with a bot in it that asks you something, or whose plan waits for you. */ asks: boolean; /** Folded, with none that asks and one that wrote and you haven't looked. */ wrote: boolean; bots: Bot[] };
+export type ListPart = { id: string; name: string; /** One of your folders: it can be renamed and deleted. */ own?: true; /** Drawn with its name over it. */ headed: boolean; folded: boolean; /** Folded, with a bot in it that asks you something, or whose plan waits for you: said to a screen reader, and by no mark. */ asks: boolean; /** Folded, with one that wrote, asks nothing and you haven't looked: its blue dot. */ wrote: boolean; bots: Bot[] };
 
 /**
   The list's parts. `shut`: which of No folder and Hidden are folded (a folder of yours keeps its own). A hidden bot is under
@@ -27,17 +27,14 @@ export function botList(s: { bots: readonly Bot[]; chats: readonly Thread[]; fol
   const hidden = live.filter((b) => b.hidden).flatMap(take);
   const pins = live.filter((b) => !b.hidden && chatOf(b, s.chats)?.pinned).flatMap(take);
   pins.sort((a, b) => Number(Boolean(b.main)) - Number(Boolean(a.main)));
-  const asks = (bots: Bot[]) => bots.some((b) => (b.lives ? Boolean(s.needs?.has(b.id)) : botWaits(b, chatOf(b, s.chats), s.tasks, s.plans, s) || planDot(b, chatOf(b, s.chats), s.tasks, s.plans, s.threads) !== undefined));
+  const asks = (b: Bot) => (b.lives ? Boolean(s.needs?.has(b.id)) : botWaits(b, chatOf(b, s.chats), s.tasks, s.plans, s) || planDot(b, chatOf(b, s.chats), s.tasks, s.plans, s.threads) !== undefined);
   const unread = (b: Bot) => {
     if (b.lives) return Boolean(s.wrote?.has(b.id));
     const chat = chatOf(b, s.chats);
     return Boolean(chat?.unread) && chat!.status !== "running";
   };
-  /** What a folded part says of the bots behind its name: that one asks, else that one wrote, as their rows would. */
-  const says = (folded: boolean, bots: Bot[]) => {
-    const ask = folded && asks(bots);
-    return { folded, asks: ask, wrote: folded && !ask && bots.some(unread) };
-  };
+  /** What a folded part says of the bots behind its name: that one asks and that one wrote, as their rows would. */
+  const says = (folded: boolean, bots: Bot[]) => ({ folded, asks: folded && bots.some(asks), wrote: folded && bots.some((b) => unread(b) && !asks(b)) });
   const parts: ListPart[] = s.folders.map((f) => {
     const bots = f.bots.flatMap((id) => take(left.get(id)));
     return { id: f.id, name: f.name, own: true as const, headed: true, ...says(Boolean(f.folded), bots), bots };
@@ -49,8 +46,11 @@ export function botList(s: { bots: readonly Bot[]; chats: readonly Thread[]; fol
   return { pins, parts };
 }
 
-/** A row's second line as it is drawn: a question of the bot's says that it is one in words as well as in amber. A plan's words say it themselves. */
+/** A row's second line as it is drawn: a question of the bot's says in words that it is one, as nothing else in the row does. A plan's words say it themselves. */
 export const rowSays = (line: { text: string; asks?: true; plan?: string }) => (line.asks && !line.plan && line.text.trim().endsWith("?") ? `Asks: ${line.text}` : line.text);
+
+/** Whether a row wears the blue dot: its bot wrote and you haven't looked. One that asks, or whose plan needs you, has none, as its line says that (the owner, 2026-12-27: no marks for a bot that waits). */
+export const rowUnread = (line: { asks?: true; plan?: string }, unread: boolean | undefined) => Boolean(unread) && !line.asks && !line.plan;
 
 /** What Move up and Move down in a folder's menu make of your folders' order, every id once as the engine asks; the way there is none, the first or the last, is left out. */
 export function folderMoves(folders: readonly Pick<BotFolder, "id">[], id: string): { up?: string[]; down?: string[] } {

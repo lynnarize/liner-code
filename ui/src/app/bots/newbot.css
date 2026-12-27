@@ -1,6 +1,8 @@
 /*
-  New bot, small (NewBot.tsx): 400 wide, its parts closer than the app's other pop-ups, and the list of roles in the same box at the
-  same height, so nothing jumps between the two. The parts New routine shares keep their own sizes in bots.css.
+  New bot (NewBot.tsx), and what the bots' other small pop-ups take from it (.lc-newbot: Import bots, Share a copy). New bot itself is
+  .lc-makebot: 440 wide, its title in the middle, a face of 80, labels that stand over their fields' words, and a foot of two halves;
+  the list of roles has the same box at the same size, so nothing jumps between the two. The parts New routine shares keep their own
+  sizes in bots.css.
 */
 .lc-newbot .lc-dlg-head {
   align-items: center;
@@ -43,14 +45,14 @@
 }
 .lc-newbot .lc-nb-big {
   justify-items: center;
-  gap: 8px;
-  padding: 10px 0 0;
+  gap: 12px;
+  padding: 8px 0 0;
 }
 .lc-nb-role {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 26px;
+  gap: 6px;
+  height: 28px;
   box-sizing: border-box;
   padding: 0 12px;
   border: 0;
@@ -75,8 +77,8 @@ button.lc-nb-role {
 .lc-nb-role[data-on] > button:first-child {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 26px;
+  gap: 6px;
+  height: 28px;
   padding: 0 4px 0 11px;
   border: 0;
   border-radius: var(--lc-r-pill);
@@ -103,15 +105,18 @@ button.lc-nb-role {
   font-weight: 400;
   color: var(--l-ink-3);
 }
+.lc-newbot .lc-nb-in {
+  border-radius: var(--lc-r-card);
+}
 .lc-newbot .lc-nb-in:not(.lc-nb-job) {
-  height: 32px;
-  padding: 0 10px;
+  height: 38px;
+  padding: 0 16px;
 }
 .lc-newbot .lc-nb-job {
   field-sizing: content;
-  min-height: 64px;
+  min-height: 72px;
   max-height: 220px;
-  padding: 8px 10px;
+  padding: 9px 16px;
 }
 .lc-nb-lh {
   display: flex;
@@ -133,35 +138,56 @@ button.lc-nb-role {
   cursor: pointer;
 }
 .lc-newbot .lc-nb-faces {
-  padding: 6px 8px;
+  padding: 10px 12px;
   border-radius: var(--lc-r-card);
 }
 .lc-newbot .lc-nb-shapes {
-  gap: 0;
-  padding-bottom: 6px;
+  gap: 4px 0;
+  padding-bottom: 10px;
   justify-items: center;
 }
 .lc-newbot .lc-nb-shape {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--lc-r-row);
+  width: 52px;
+  height: 50px;
+  border-radius: var(--lc-r-card);
 }
+/* The face picked wears a thin grey line that follows its own outline (face-draw.ts lineSvg), with a gap between them. */
 .lc-newbot .lc-nb-shape[data-on] {
   background: none;
-  box-shadow: 0 0 0 1.5px var(--l-ink);
+  box-shadow: none;
+}
+.lc-nb-line {
+  position: absolute;
+  top: calc(50% - 27.5px);
+  left: calc(50% - 27.5px);
+  width: 55px;
+  height: 55px;
+  background: var(--l-ink-5);
+  mask: var(--lc-nb-o) no-repeat 0 0 / 100% 100%;
+}
+/* With a border around faces it goes round that: a square of 38, as Face.tsx draws it at this size. */
+html[data-face-box] .lc-nb-line {
+  top: calc(50% - 22.5px);
+  left: calc(50% - 22.5px);
+  width: 45px;
+  height: 45px;
+  border-radius: var(--lc-r-card);
+  background: none;
+  box-shadow: inset 0 0 0 1.25px var(--l-ink-5);
+  mask-image: none;
 }
 .lc-newbot .lc-nb-tints {
-  padding-top: 6px;
+  padding-top: 10px;
 }
 .lc-newbot .lc-nb-tint {
-  height: 22px;
+  height: 30px;
 }
 .lc-newbot .lc-nb-dot {
-  width: 16px;
-  height: 16px;
+  width: 22px;
+  height: 22px;
 }
 .lc-newbot .lc-nb-tint[data-on] .lc-nb-dot {
-  box-shadow: 0 0 0 2px var(--lc-card), 0 0 0 3.5px var(--l-ink);
+  box-shadow: 0 0 0 2.5px var(--lc-card), 0 0 0 3.75px var(--l-ink-5);
 }
 /* The warning about a computer made for coding sessions, where it is to live on one. */
 .lc-nb-free {
@@ -197,8 +223,8 @@ button.lc-nb-role {
   align-items: center;
   gap: 5px;
   align-self: flex-start;
-  margin-top: 8px;
-  padding: 2px 4px 2px 0;
+  margin: 10px 12px 0;
+  padding: 2px 4px;
   border: 0;
   border-radius: var(--lc-r-tag);
   background: none;
@@ -342,9 +368,9 @@ button.lc-nb-role {
   gap: 6px;
   margin-left: -6px;
 }
-/* As tall as the form it takes the place of. */
+/* As tall as the form it takes the place of, whose height is noted as the list opens (NewBot.tsx seeRoles). */
 .lc-roles .lc-dlg-frame {
-  height: min(484px, calc(100dvh - 48px));
+  height: min(var(--lc-nb-tall, 650px), calc(100vh - 48px));
 }
 .lc-roles .lc-dlg-body {
   padding: 8px 8px 0;
@@ -364,10 +390,10 @@ button.lc-nb-role {
   flex: none;
   align-items: center;
   gap: 8px;
-  height: 34px;
+  height: 38px;
   margin: 0 8px 8px;
-  padding: 0 10px;
-  border-radius: var(--lc-r-field);
+  padding: 0 14px;
+  border-radius: var(--lc-r-card);
   background: var(--lc-field);
   box-shadow: var(--lc-card-ring);
   color: var(--l-ink-3);
@@ -397,8 +423,8 @@ button.lc-nb-role {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 11px;
-  padding: 7px 10px;
+  gap: 12px;
+  padding: 9px 12px;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
@@ -456,6 +482,90 @@ button.lc-nb-role {
   }
   :is(.lc-rl-all, .lc-nb-shuffle, button.lc-nb-role, .lc-nb-rx):hover {
     color: var(--l-ink);
+  }
+}
+
+/* ---------- New bot's own frame ---------- */
+
+/* The title stands in the middle whatever is at its sides: the × at the right, and Back at the left over the roles. */
+.lc-makebot .lc-dlg-head {
+  position: relative;
+  gap: 0;
+  min-height: 48px;
+  padding: 6px 12px 0;
+}
+.lc-makebot .lc-dlg-words {
+  padding-left: 28px;
+  text-align: center;
+}
+.lc-makebot .lc-dlg-t {
+  font-weight: 500;
+}
+.lc-makebot .lc-nb-back {
+  margin-left: 0;
+}
+.lc-makebot .lc-nb-back > .lc-ib {
+  position: absolute;
+  top: 13px;
+  left: 12px;
+}
+/* What is set in stands over the words of the fields, not over their edges. */
+.lc-makebot .lc-nb-l {
+  margin: 12px 16px 6px;
+}
+.lc-makebot .lc-nb-hint {
+  margin: 6px 16px 0;
+}
+.lc-makebot .lc-nb-shuffle {
+  margin: 6px 12px 0;
+}
+.lc-makebot .lc-nb-come {
+  margin: 10px 16px 0;
+}
+.lc-makebot .lc-nb-with .lc-mpop {
+  height: 38px;
+  padding: 0 14px 0 16px;
+  border-radius: var(--lc-r-card);
+}
+.lc-makebot .lc-nb-none {
+  padding: 8px 8px 8px 16px;
+  border-radius: var(--lc-r-card);
+}
+.lc-makebot .lc-nb-lims {
+  padding: 0 16px;
+}
+.lc-makebot .lc-dlg-body {
+  padding-bottom: 10px;
+}
+/* The foot is two halves: Cancel in quiet grey, and the one that makes it in ink, grey while it can't. */
+.lc-makebot .lc-dlg-foot {
+  padding: 4px 16px 16px;
+}
+.lc-makebot .lc-dlg-foot > .lc-grow {
+  display: none;
+}
+.lc-makebot .lc-dlg-foot > .lc-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: none;
+  height: 34px;
+}
+.lc-makebot .lc-dlg-foot > .lc-btn[data-kind="ghost"] {
+  background: var(--l-wash-2);
+  box-shadow: none;
+  color: var(--l-ink);
+}
+.lc-makebot .lc-dlg-foot > .lc-btn[data-kind="accent"]:disabled {
+  background: color-mix(in oklab, var(--l-ink) 24%, var(--lc-float));
+  opacity: 1;
+}
+/* Paper's own words would be lost on that grey in the dark. */
+[data-theme="dark"] .lc-makebot .lc-dlg-foot > .lc-btn[data-kind="accent"]:disabled {
+  color: var(--l-ink-3);
+}
+@media (hover: hover) {
+  .lc-makebot .lc-dlg-foot > .lc-btn[data-kind="ghost"]:hover:not(:disabled) {
+    background: var(--l-wash-3);
   }
 }
 

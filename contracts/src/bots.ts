@@ -85,8 +85,8 @@ export type Bot = {
   projectId: string;
   threadId: string;
   /**
-    Your main bot, one at most: its face is black and white, and it alone is offered the tools that suggest other bots and show
-    which projects it may work in (engine/src/bot-main-tools.ts). Only your press makes a bot main. `tintBefore`: the colour its
+    Your main bot, one at most: its face is black and white, and it alone is offered the tool that shows which
+    projects it may work in, and makes other bots without being let to first (engine/src/bot-main-tools.ts). Only your press makes a bot main. `tintBefore`: the colour its
     face had before, given back when another is made main.
   */
   main?: true;
@@ -163,7 +163,7 @@ export type Bot = {
   asksAboutYou?: false;
   /** The fact about you it asked to keep, word for word, while its question waits for your answer (bot-kit.ts). */
   keepAsk?: string;
-  /** Whether it may suggest new bots on a card (bot_propose), which only your Make makes. Unset: your main bot may, any other may not. */
+  /** Whether it may make new bots when you ask it to (bot_make). Unset: your main bot may, any other may not. */
   suggests?: boolean;
   /** Your connections (add-ons with tools) its work doesn't get. A bot's setting only ever takes away. */
   connectionsOff?: string[];
@@ -171,7 +171,9 @@ export type Bot = {
   kitAt?: number;
   /** The skill it offers you now, by its name, while its card waits for your answer: its row says so, as a question it asks. */
   skillAsk?: string;
-  /** The bots it suggested wait for your answer on their card in its chat (bot_propose): its row and Inbox say so, as a question it asks. */
+  /** The names of the bots it is making for you (bot_make), while the card in its chat asks what they should think with: nothing is made before you say. Its row says so, as a question it asks. */
+  makeAsk?: string;
+  /** The bots it suggested wait for your answer on their card in its chat, from before bots made them at once (`botproposal`): its row and Inbox say so, as a question it asks. */
   teamAsk?: true;
   /** Apps it could use on the computer it came from, by name: the account that opens them stayed there, so here it is told to ask for them. */
   appsHad?: { slug: string; name: string }[];
@@ -466,12 +468,11 @@ export type BotAsk = {
 export const isSeat = (t: Pick<Thread, "seat">) => t.seat !== undefined;
 
 /**
-  One bot your main bot suggests (bot_propose), as its card shows it: in the main bot's own words, or from a ready-made role
-  (`role`, bot-roles.ts), whose job stands in it and whose skills and routine come along as from New bot. Nothing is made
-  before you press Make, which makes exactly what the card shows.
+  One bot as another one of yours words it (bot_make): in that bot's own words, or from a ready-made role (`role`, bot-roles.ts),
+  whose job stands in it and whose skills and routine come along as from New bot. A `botproposal` card from before holds them too.
 */
 export type BotDraft = { name: string; job: string; face: BotFace; agent: string; effort?: string; limit: BotLimit; role?: string };
-/** The most bots one card suggests. */
+/** The most bots one turn of a bot makes. */
 export const BOT_DRAFTS_MAX = 4;
 /** What your main bot is called until you say. */
 export const MAIN_NAME = "Your bot";
@@ -483,7 +484,7 @@ export const mainBot = <B extends Pick<Bot, "main" | "retired">>(bots: readonly 
   word. Its Wake it up shows then, and only then (bots.hello): a chat with a word of yours, a question, work or a wake in it has begun.
 */
 export const neverSpoke = (items: readonly Item[]) =>
-  items.every((x) => (x.kind === "turn" ? (x.status === "error" || x.status === "stopped" || ranOut(items, x.turn)) && !x.wake : !["user", "question", "work", "result", "botproposal", "botfolders", "routineoffer", "botwait", "skilloffer"].includes(x.kind)));
+  items.every((x) => (x.kind === "turn" ? (x.status === "error" || x.status === "stopped" || ranOut(items, x.turn)) && !x.wake : !["user", "question", "work", "result", "botproposal", "botmake", "botfolders", "routineoffer", "botwait", "skilloffer"].includes(x.kind)));
 /** Whether a turn met its tool's usage limit before it said a word: its mark reads done, and the limit's row stands beside it. */
 export const ranOut = (items: readonly Item[], turn: number) => items.some((x) => x.kind === "limit" && x.turn === turn) && !items.some((x) => x.kind === "text" && x.turn === turn && x.text.trim());
 /** A hello that failed or ran out of usage this many times isn't tried again by itself, whatever starts the engine or looks at the tools. */

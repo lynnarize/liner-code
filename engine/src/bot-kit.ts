@@ -101,7 +101,7 @@ export class BotKit {
       if (p[k] === false) next[k] = false;
       else delete next[k];
     }
-    // Kept only where it differs from what a bot of its kind may do: the main bot suggests, any other doesn't.
+    // Kept only where it differs from what a bot of its kind may do: the main bot makes others, any other doesn't.
     if (p.suggests !== undefined) {
       if (p.suggests === Boolean(b.main)) delete next.suggests;
       else next.suggests = p.suggests === true;

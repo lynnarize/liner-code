@@ -219,19 +219,18 @@ function useWindowKeys() {
   }, []);
 }
 
-/** Tells the window when a dialog stands over the page, when a bot's settings fill it, and where the top row moves the window: the shell reads none of it from a frame. */
+/** Tells the window when a dialog stands over the page, and where the top row moves the window: the shell reads none of it from a frame. */
 function useEdges() {
   useEffect(() => {
     let over = false;
-    let whole = false;
     let bar = "";
     let frame = 0;
     const look = () => {
       frame = 0;
       const now = Boolean(document.querySelector(DIM));
       if (now !== over) tell({ liner: "over", on: (over = now) });
+      // A bot's settings stand over its chat, whose top row is under theirs.
       const page = document.querySelector<HTMLElement>(".lc-bsp:not([data-closing])");
-      if (Boolean(page) !== whole) tell({ liner: "whole", on: (whole = Boolean(page)) });
       // Nothing moves the window from under a dialog or a menu, as in the window's own page.
       const next: Bar[] = [];
       if (!anyModal(butPages(document.querySelectorAll(MODAL))) && !now)

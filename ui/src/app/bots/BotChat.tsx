@@ -2,12 +2,12 @@
   A bot's chat: its one conversation, which never ends. Over it, in the middle, a pill with its face and name, which shows or
   hides its profile at the right (kept), and at the right its menu and, while the profile is closed, the button that opens it.
   Your messages are bubbles in its tint at the right, its words grey bubbles at the left, a day line between days; the sessions it
-  starts, its questions with their lettered answers and the bots your main bot suggests are cards (BotCards.tsx); what came back
+  starts, its questions with their lettered answers and the bots it makes for you are cards (BotCards.tsx, MakeCard.tsx); what came back
   and the changes to its own job or memory are rows of their own (ChatItems.tsx). It is the app's timeline underneath (errors,
   limits, notices, a turn's steps as one quiet line, streaming), and the app's message box without what belongs to a session.
   A bot that answers customers on Telegram has a card here for each who waits (telegram/CustomerCard.tsx). Their words are for your eyes:
   they are no messages of this chat, take no reply and no reaction, and the bot's model is never given them.
-  Its settings open over the whole window (BotSettings.tsx), and the chat and what stands beside it are as they were once they close.
+  Its settings open over it and what stands beside it, on the same sheet (BotSettings.tsx), and both are as they were once they close.
   A question stays in the chat after its turn, and what you write in the box answers it in your own words.
   It opens with its newest turns, and Show earlier over them brings more (use-drawn.ts); what it works out, it works out from the whole chat.
   Under 760 wide the page covers the chat as a sheet rather than squeeze it (bots.css).
@@ -41,6 +41,8 @@ import { useDrawn } from "./use-drawn";
 import { waitsFrom } from "./drawn-turns.ts";
 import { cardKept, FoldersCard, ProposalCard, QuestionCard, WorkAsks, WorkCard } from "./BotCards";
 import { DeleteBot } from "./DeleteBot";
+import { MakeCard } from "./MakeCard";
+import { putAgain } from "./make-bots";
 import { botInWindow } from "./bot-window.ts";
 import { planNeeds } from "./plan-words";
 import { asleepWords, limitWords, needsSignIn } from "./first-run";
@@ -65,6 +67,7 @@ import { useOnline } from "../online";
 import { LOOK_FOR_MS, LOOK_MS } from "../sign-in-wait";
 import { useBox } from "../settings/InstaboxParts";
 import { rests, sleeps } from "../settings/instabox-words.ts";
+import { keysInside } from "./settings/over-window";
 import { QuickAsks } from "./settings/QuickAsks";
 import { SkillOffer } from "./settings/SkillOffer";
 import { hideQuiet, wakeLabels } from "./wake-words";
@@ -87,7 +90,7 @@ import "./bot-page.css";
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const NONE = new Set<string>();
 /** The items a chat draws its own way; a day line goes over the first of each day. */
-const OWN = new Set<Item["kind"]>(["user", "work", "result", "botchange", "routineoffer", "skilloffer", "botwait", "question", "botproposal", "botfolders", "botstuck", "botbackup", "botfacts", "botplan", "botline", "customerask", "customersdone", "appask", "appoffer", "appuse"]);
+const OWN = new Set<Item["kind"]>(["user", "work", "result", "botchange", "routineoffer", "skilloffer", "botwait", "question", "botmake", "botproposal", "botfolders", "botstuck", "botbackup", "botfacts", "botplan", "botline", "customerask", "customersdone", "appask", "appoffer", "appuse"]);
 /** Its own tools (bot_work, bot_remember, app_use…), whose rows the chat already shows: never steps of a turn as well. */
 const ownTool = (it: Item) => it.kind === "tool" && /(^|[_.:])(bot_[a-z]+|app_(find|use|connect))$/.test(it.tool);
 /** What the chat doesn't draw between two rows that stand together: its own tools' calls, a turn's mark, a thought, a step that went well. */
@@ -213,7 +216,7 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
     openTalk(null, false);
     setPageOpen(to);
   };
-  // Its settings, over the window. What opened them has the focus again as they close; for the menu's row, gone by then, the menu's button.
+  // Its settings, over the chat. What opened them has the focus again as they close; for the menu's row, gone by then, the menu's button.
   const [settings, setSettings] = useState(false);
   const settingsLife = usePresence(settings, MOTION.sheetOut);
   const opener = useRef<Element | null>(null);
@@ -221,7 +224,12 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
     if (!settings) opener.current = from;
     setSettings(true);
   });
-  const shutSettings = useSteady(() => (setSettings(false), requestAnimationFrame(() => (canTake(opener.current) ? opener.current : pill.current)?.focus({ preventScroll: true }))));
+  // Only from inside them, or from nowhere: on a row of the list you pressed, the keyboard stays on that row.
+  const shutSettings = useSteady(() => {
+    const back = keysInside(window);
+    setSettings(false);
+    if (back) requestAnimationFrame(() => (canTake(opener.current) ? opener.current : pill.current)?.focus({ preventScroll: true }));
+  });
   const seeCustomer = useSteady((id: string) => (openTalk(null, false), setCustomer(id), setPageOpen(true)));
   // And from there back to the card they wait on: it comes into view as a message the search found does, with the keyboard on it.
   const showAsk = useSteady((id: string) => {
@@ -243,6 +251,9 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
   const mute = useMemo(() => neverSpoke(items), [items]);
   const newestFolders = useMemo(() => items.findLast((x) => x.kind === "botfolders")?.id, [items]);
   const newestJob = useMemo(() => items.findLast((x) => x.kind === "botchange" && x.what === "job")?.id, [items]);
+  // The dropped cards whose bots stand on a later one, which say nothing any more.
+  const remade = useMemo(() => putAgain(items), [items]);
+  const remadeKey = [...remade].join();
   const echoKey = [...echoes].map(([id, a]) => `${id}:${a ?? ""}`).join();
   const draw = useCallback(
     (it: Item) => {
@@ -260,7 +271,7 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
       if (it.kind === "result" && it.stuck) return null;
       // An answer its card shows, and work or a read that stands with the one before it.
       if (!wake && ((it.kind === "user" && echoes.get(it.id) === null) || (it.kind === "work" && !works.has(it.id)) || (it.kind === "appuse" && !reads.has(it.id)))) return null;
-      const node = wake ? <WakeLabel label={wake} /> : it.kind === "user" ? <YouBubble it={it} answer={echoes.get(it.id) ?? undefined} /> : it.kind === "work" ? <WorkCard rows={works.get(it.id)!} bot={bot} /> : it.kind === "question" ? <Message it={it} className="lc-bc-asked"><QuestionCard it={it} threadId={chat.id} away={Boolean(bot.lives)} /></Message> : it.kind === "botproposal" ? <ProposalCard it={it} threadId={chat.id} bot={bot} /> : it.kind === "botfolders" ? <FoldersCard bot={bot} old={it.id !== newestFolders} /> : it.kind === "result" ? <CameBack it={it} bot={bot} /> : it.kind === "botchange" ? <BotChange it={it} botId={bot.id} newestJob={newestJob} /> : it.kind === "routineoffer" ? <RoutineOffer it={it} threadId={chat.id} bot={bot} /> : it.kind === "skilloffer" ? <SkillOffer it={it} threadId={chat.id} bot={bot} /> : it.kind === "botwait" ? <WaitRow it={it} /> : it.kind === "botplan" ? <PlanCard planId={it.planId} /> : it.kind === "botline" ? <BotLine it={it} botId={bot.id} /> : it.kind === "botstuck" ? <StuckCard it={it} bot={bot} /> : it.kind === "botbackup" ? <BackupLine it={it} /> : it.kind === "botfacts" ? <FactsLine facts={it.facts} threadId={it.threadId} bot={bot} item={it.id} asked={it.asked} /> : it.kind === "customerask" ? <CustomerCard it={it} botId={bot.id} threadId={chat.id} onOpen={bot.telegram && seeCustomer} /> : it.kind === "customersdone" ? <CustomersDone it={it} onOpen={bot.telegram && seeCustomer} /> : it.kind === "appask" ? <AppAskCard it={it} threadId={chat.id} who={bot.name} away={Boolean(bot.lives)} /> : it.kind === "appoffer" ? <AppOfferCard it={it} threadId={chat.id} bot={bot} away={Boolean(bot.lives)} /> : it.kind === "appuse" ? <AppUses rows={reads.get(it.id)!} /> : null;
+      const node = wake ? <WakeLabel label={wake} /> : it.kind === "user" ? <YouBubble it={it} answer={echoes.get(it.id) ?? undefined} /> : it.kind === "work" ? <WorkCard rows={works.get(it.id)!} bot={bot} /> : it.kind === "question" ? <Message it={it} className="lc-bc-asked"><QuestionCard it={it} threadId={chat.id} away={Boolean(bot.lives)} /></Message> : it.kind === "botmake" ? <MakeCard it={it} threadId={chat.id} bot={bot} again={remade.has(it.id)} away={Boolean(bot.lives)} /> : it.kind === "botproposal" ? <ProposalCard it={it} threadId={chat.id} bot={bot} /> : it.kind === "botfolders" ? <FoldersCard bot={bot} old={it.id !== newestFolders} /> : it.kind === "result" ? <CameBack it={it} bot={bot} /> : it.kind === "botchange" ? <BotChange it={it} botId={bot.id} newestJob={newestJob} /> : it.kind === "routineoffer" ? <RoutineOffer it={it} threadId={chat.id} bot={bot} /> : it.kind === "skilloffer" ? <SkillOffer it={it} threadId={chat.id} bot={bot} /> : it.kind === "botwait" ? <WaitRow it={it} /> : it.kind === "botplan" ? <PlanCard planId={it.planId} /> : it.kind === "botline" ? <BotLine it={it} botId={bot.id} /> : it.kind === "botstuck" ? <StuckCard it={it} bot={bot} /> : it.kind === "botbackup" ? <BackupLine it={it} /> : it.kind === "botfacts" ? <FactsLine facts={it.facts} threadId={it.threadId} bot={bot} item={it.id} asked={it.asked} /> : it.kind === "customerask" ? <CustomerCard it={it} botId={bot.id} threadId={chat.id} onOpen={bot.telegram && seeCustomer} /> : it.kind === "customersdone" ? <CustomersDone it={it} onOpen={bot.telegram && seeCustomer} /> : it.kind === "appask" ? <AppAskCard it={it} threadId={chat.id} who={bot.name} away={Boolean(bot.lives)} /> : it.kind === "appoffer" ? <AppOfferCard it={it} threadId={chat.id} bot={bot} away={Boolean(bot.lives)} /> : it.kind === "appuse" ? <AppUses rows={reads.get(it.id)!} /> : null;
       return when ? (
         <>
           <DayLine words={when} />
@@ -271,7 +282,7 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
       );
     },
     // The cards read the bot itself: its projects and the model it thinks with, beside its name and face.
-    [bot, chat.id, hello, mute, mute && items.length, dayKey, echoKey, workKey, readKey, newestJob, newestFolders, wakeKey],
+    [bot, chat.id, hello, mute, mute && items.length, dayKey, echoKey, workKey, readKey, newestJob, newestFolders, remadeKey, wakeKey],
   );
 
   // While it works its own face says so where its next words will stand; no clock and no steps are in a chat.
@@ -319,7 +330,8 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
 
   return (
     <div ref={root} className="lc-session lc-botchat lc-onebot" data-page={pageOpen || talk ? true : undefined} style={{ "--lc-bot-tint": tint } as CSSProperties}>
-      <div className="lc-body lc-bc-body">
+      {/* Under its settings nothing of the chat is pressed, reached by Tab or read out; the lists beside it are. */}
+      <div className="lc-body lc-bc-body" inert={settings || undefined}>
         {/* The sheet covers a part of the chat and not all of it, so the chat is never inert: it can still be scrolled and pressed. Tab goes on to what is under the sheet, so then the sheet makes way. */}
         <section ref={threadRef} className="lc-thread" aria-label={`Chat with ${bot.name}`} onFocus={(e) => sheet && (talk || pageOpen) && e.target !== pill.current && byTab(e.relatedTarget) && (openTalk(null, false), setPageOpen(false))}>
           <header className="lc-top lc-bc-top" data-drag>

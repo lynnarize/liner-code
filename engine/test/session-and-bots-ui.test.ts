@@ -172,7 +172,7 @@ test("Work that waits on you asks in its bot's chat too, with what it would run 
   assert.deepEqual(workAsks(quill, [work], [waits]), []);
   // A plain helper's work has no chat of its own: the bot that leads the plan asks for it.
   assert.equal(workAsks(quill, [{ ...work, helper: true, planIn: "quill" }], [waits]).length, 1);
-  assert.deepEqual(botLine(keel, undefined, [work], { threads: [waits] }), { text: "Asks: Run npm install?", tone: "warn" });
+  assert.deepEqual(botLine(keel, undefined, [work], { threads: [waits] }), { text: "Asks: Run npm install?" });
   const ask = { kind: "approval", id: "a", turn: 1, at: 1, tool: "Bash", title: "Run", risk: "low", fields: [{ label: "Command", value: "npm install d3" }, { label: "Where", value: "/x" }], state: "asking" } as unknown as Item;
   const row = rowAskOf(waits, [{ kind: "turn", id: "t", turn: 1, at: 1, status: "running" } as unknown as Item, ask])!;
   assert.equal(row.command, "npm install d3");

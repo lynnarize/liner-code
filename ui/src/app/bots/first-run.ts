@@ -82,7 +82,7 @@ export function wakeRows(here: readonly WakeTool[], picked: string | undefined, 
 
 /** What the page says over its tools. `looking`: the engine hasn't said yet which tools are here. */
 export function wakeWords(t: { here: readonly WakeTool[]; missing: readonly MissingTool[] }, at: string): { title: string; line: string } {
-  if (t.here.some((x) => x.state === "ready")) return { title: "Wake your main bot", line: "It thinks with an agent tool or an API endpoint you already have, so pick one first. Then it can start sessions, suggest other bots and keep watch while you’re away." };
+  if (t.here.some((x) => x.state === "ready")) return { title: "Wake your main bot", line: "It thinks with an agent tool or an API endpoint you already have, so pick one first. Then it can start sessions, make other bots and keep watch while you’re away." };
   if (t.here.length) return { title: "Sign in to wake your bot", line: `${andList(t.here.map((x) => x.label))} ${t.here.length === 1 ? "is" : "are"} on ${at} but not signed in, so your bot can’t think yet. Nothing runs until you sign in and wake it.` };
   return { title: "Add an agent tool to start", line: `A bot works through ${BOT_RUNS_ON}, and none is ready on ${at}. Add one, then come back here.` };
 }

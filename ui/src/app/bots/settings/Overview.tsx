@@ -88,7 +88,7 @@ export function SettingsTab({ bot, onOpen }: { bot: Bot; onOpen: Open }) {
           <ThinksWith bot={bot} page />
         </Group>
       </fieldset>
-      <Group name="Job">
+      <Group name="About">
         <div className="lc-bs-card">
           <SettingRow part="about" icon={<I.idcard size={16} />} name={jobLine(bot.job) || "No job yet"} line="What it looks after, and your quick asks" onOpen={() => onOpen("about")} />
           <fieldset role="none" className="lc-bs-row lc-bsp-pick" disabled={away}>

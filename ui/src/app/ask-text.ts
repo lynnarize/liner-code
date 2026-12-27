@@ -173,6 +173,18 @@ const DOUBLE_GUARD = 1500;
 */
 export const pressTooSoon = (detail: number, now: number, shownAt: number) => now - shownAt < SHOWN_GUARD || (detail > 1 && now - shownAt < DOUBLE_GUARD);
 
+/**
+  Called by a press that takes its own card away while others wait under it: they move up under the pointer, and the second click of a
+  double one was never for them. It is dropped wherever it lands. Let go of at the next first click, or once no second one can still come.
+  `at` hears it before anything in the page does.
+*/
+export function dropSecond(at: EventTarget = globalThis as unknown as EventTarget): void {
+  const over = () => (clearTimeout(timer), at.removeEventListener("click", hear, true));
+  const hear = (e: Event) => ((e as Event & { detail?: number }).detail! > 1 ? (e.preventDefault(), e.stopPropagation()) : over());
+  const timer = setTimeout(over, DOUBLE_GUARD);
+  at.addEventListener("click", hear, true);
+}
+
 /** The letters an ask's answers and a question's options go by, in order. */
 export const LETTERS = "ABCDEFGHIJKLMNOP";
 

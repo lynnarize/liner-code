@@ -2,7 +2,7 @@
   Liner Code. The window is one ground: the rail and the list beside it (Rail.tsx, Sidebar.tsx), and Home, a session or Usage
   on their sheet, with nothing drawn between them. ⌘K reaches everything; the shell's menu bar sends the same commands.
 */
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
 import type { AgentProfile, BotGroup, PanelPlace, RoutineRun, SessionMode, Thread } from "@contracts";
 import { botsShown, CREATE_ADDON_ASK, GROUPS_ON, isOwnProject, mainBot, ROUTINES_ON } from "@contracts";
 import { Search, sessionRow, type SearchItem } from "./Search";
@@ -187,6 +187,8 @@ const AREAS: { root: string; first: string[] }[] = [
   { root: ".ld-dock", first: ["textarea", "button"] },
   { root: ".ls-scroll", first: ["button", "input", "a"] },
   { root: ".lf-x", first: ["button", "input", "textarea"] },
+  // A bot's settings, over its chat, whose own areas are out of reach under them.
+  { root: ".lc-bsp:not([data-closing])", first: ["[role='tab'][aria-selected='true']", "button"] },
 ];
 const lastIn = new Map<number, HTMLElement>();
 const shows = (el: Element | null | undefined): el is HTMLElement => el instanceof HTMLElement && el.isConnected && el.checkVisibility();
@@ -212,7 +214,7 @@ function moveFocus(step: 1 | -1, side: ParentNode = document) {
   for (let n = 1; n <= AREAS.length; n++) {
     const i = (from + step * n + AREAS.length * 2) % AREAS.length;
     const root = (i === 0 ? document : side).querySelector(AREAS[i].root);
-    if (!shows(root)) continue;
+    if (!shows(root) || root.closest("[inert]")) continue;
     const kept = lastIn.get(i);
     const target = (focusable(kept) && root.contains(kept) && areaOf(kept) === i ? kept : undefined) ?? AREAS[i].first.map((q) => [...root.querySelectorAll(q)].find((el): el is HTMLElement => focusable(el) && areaOf(el) === i)).find(Boolean) ?? root;
     // The thread's scroller takes the keyboard too, so the arrows and Page Down read it.
@@ -626,7 +628,12 @@ export function App() {
   };
   // The last press in Design's or Security's list, for the page it asks for a moment later (lc:face-nav above).
   const pressedList = useRef<{ face: Face | null; at: number }>({ face: null, at: 0 });
-  const pressIn = (at: Face) => () => void (pressedList.current = { face: at, at: Date.now() });
+  const pressIn = (at: Face) => (e: SyntheticEvent) => {
+    // A design or a check would take the place of a bot's settings beside the list too: words there that aren't saved hold the press. A
+    // button that opens a menu takes the place of nothing.
+    if (e.type === "click" && !(e.target as Element).closest("[aria-haspopup]") && !leaveBotSettings()) return void (e.preventDefault(), e.stopPropagation());
+    pressedList.current = { face: at, at: Date.now() };
+  };
   /*
     The two faces of the same work. Design from a session begun from a design (Thread.design) shows
     that design's tab; from another session, its folder's latest design file with that session, as
@@ -956,6 +963,7 @@ export function App() {
     // One put away has no second half: nothing that asks for one is offered on it, and its key does nothing.
     if (t.archived) return;
     if (t.security) return openSession(id);
+    if (!leaveBotSettings()) return;
     const at = view.kind === "session" && current && face === "code" ? { ...view, beside: besideThread?.id } : null;
     const next = splitPage(at, id, way, sideFocus);
     keepTyped();
@@ -1026,6 +1034,7 @@ export function App() {
     bot yet, Bots has the page that wakes your main one with its list, and Home goes back from that page to where you were.
   */
   const openPlace = (at: RailPlace) => {
+    // Another list takes no page's place, so a bot's settings stay beside it. Where a page goes with it (below), go asks them.
     if (at === "bots" && noBots && view.kind !== "firstbot") return sidebar && setPlace(at), goFirst();
     if (sidebar) setPlace(at);
     else setPop((was) => (was === at ? null : at));
@@ -1038,8 +1047,8 @@ export function App() {
     setPlace("code");
   };
   const onNewGroup = () => go({ kind: "home", group: Date.now() });
-  // Under a bot's settings nobody would see it come or go: they make way first.
-  const toggleList = () => leaveBotSettings() && (setPop(null), setSidebar((s) => !s));
+  // A bot's settings stay: they stand beside the list and take the room it leaves.
+  const toggleList = () => (setPop(null), setSidebar((s) => !s));
   /** Another face from a key or ⌘K. */
   const switchFace = (to: Face) => leaveBotSettings() && setFace(to);
 
@@ -1391,7 +1400,7 @@ export function App() {
                 bots: liveBots(bots).length,
                 needs: railNeeds,
                 done: railDone,
-                onApp: (id) => setView({ kind: "app", id, back: view.kind === "app" ? view.back : view }),
+                onApp: (id) => leaveBotSettings() && setView({ kind: "app", id, back: view.kind === "app" ? view.back : view }),
                 appOn: view.kind === "app" && !settings ? view.id : null,
                 onLibrary: () => (view.kind === "library" && !settings ? setView({ kind: "library", at: Date.now() }) : showLibrary()),
                 libraryOn: view.kind === "library" && !settings,

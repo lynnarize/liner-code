@@ -535,6 +535,11 @@
     ["You already have a bot with this name"],
     []
    ],
+   "{0}: {1}. Rename that one first, or ask {2} for another name.": [
+    ["You already have a bot with this name"],
+    [],
+    []
+   ],
    "“{0}”{1} waits for your answer about its model.": [
     [],
     ["", ", {0}'s part,"]

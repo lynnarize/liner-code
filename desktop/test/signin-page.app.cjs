@@ -102,6 +102,8 @@ const listen = (s) => new Promise((ok) => s.listen(0, "127.0.0.1", () => ok(s.ad
   const [webPort, badPort, port] = [await listen(good), await listen(bad), await listen(http.createServer(engine))];
   app.commandLine.appendSwitch("host-resolver-rules", `MAP bad.example.com 127.0.0.1:${badPort}, MAP * 127.0.0.1:${webPort}, EXCLUDE 127.0.0.1`);
   app.commandLine.appendSwitch("use-mock-keychain");
+  // A camera and a microphone that Chromium makes up: on a computer with none a page hears that there is none, and is never refused one.
+  app.commandLine.appendSwitch("use-fake-device-for-media-stream");
   process.env.LINER_PORT = String(port);
   process.env.LINER_UI_URL = `http://127.0.0.1:${port}/`;
   const ME = `http://127.0.0.1:${port}`;

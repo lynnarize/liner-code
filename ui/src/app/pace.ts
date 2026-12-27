@@ -48,11 +48,21 @@ function touched() {
 
 /** Pages stopped before they began, since their window wasn't as wide as it is drawn yet, and how often in a row. */
 const held = new WeakMap<HTMLIFrameElement, number>();
-/** Loads such a page again. One whose width never comes (`right` false), or keeps not being there, starts as it is: its frame's name goes. */
+/**
+ * Loads such a page again. One whose width never comes (`right` false), or keeps not being there, starts as it is: its frame's name goes.
+ * The page in a frame keeps the name the frame was put there with, whatever its attribute says later, so the frame is taken out and put
+ * back in its place, which loads it too. With the attribute alone a page on a slow computer was loaded again for ever, and stayed empty.
+ */
 function restart(f: HTMLIFrameElement, right: boolean) {
   const n = (held.get(f) ?? 0) + 1;
   held.set(f, n);
-  if (!right || n > 20) f.name = "";
+  if (!right || n > 20) {
+    f.name = "";
+    const { parentNode, nextSibling } = f;
+    f.remove();
+    parentNode?.insertBefore(f, nextSibling);
+    return;
+  }
   const from = f.hasAttribute("srcdoc") ? "srcdoc" : "src";
   f.setAttribute(from, f.getAttribute(from) ?? "");
 }

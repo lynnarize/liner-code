@@ -29,6 +29,21 @@ import "./models.css";
 */
 export const ColourMarks = createContext(false);
 
+/**
+  Another place's tools for the picker to list instead of this Mac's own: a computer's, for a session that runs there (EnvModel.tsx). `off`
+  says why a tool of it runs nothing now, which leaves its models in the list, grey, and in Find (`picks`: they can be picked all the same, and run once it is ready); `markOf` is a tool's mark on the rail, and
+  `add` what the rail's + does there. Your stars and the Demo are this Mac's, so neither is there.
+*/
+export type PickPlace = { providers: ProviderInfo[]; off: (tool: string) => { short: string; line: string; picks?: boolean } | undefined; markOf: (tool: string) => MarkKind | undefined; add: { label: string; go: () => void } };
+export const PickFrom = createContext<PickPlace | null>(null);
+/** The tools a picker lists: the place's it is for, else this Mac's own. */
+function useTools() {
+  const own = useEngine((s) => s.providers);
+  return useContext(PickFrom)?.providers ?? own;
+}
+/** Those of them it can show: ready here with models, or, of another place, every one that place says it has. */
+const listed = (providers: ProviderInfo[], o: { from: PickPlace | null; showDemo: boolean; only?: (p: ProviderInfo) => boolean }) => (o.from ? providers : providers.filter((p) => p.available && p.adapter && p.models.length && (o.showDemo || p.id !== "demo"))).filter((p) => !o.only || o.only(p));
+
 /** A tool with two sources or more shows them as a switch (OpenCode's Zen and Go); one with a source and models of no source does past this many. */
 const SOURCES_FROM = 14;
 /** A source's name from a model id's prefix ("opencode-go/kimi-k3" → "OpenCode Go"), when the tool didn't name it. */
@@ -100,12 +115,14 @@ export function FusionMark({ size = 14 }: { size?: number }) {
   );
 }
 
+const NO_STARS: string[] = [];
 /**
   The models you starred (Settings' favoriteModels), first in every tool's list, and the toggle that stars one: every id of
   a model one tool offers from several sources together (picker.ts toggleStars), so a row is never half starred.
 */
 export function useStars() {
-  const favs = useEngine((s) => s.settings.favoriteModels) ?? [];
+  const kept = useEngine((s) => s.settings.favoriteModels) ?? [];
+  const favs = useContext(PickFrom) ? NO_STARS : kept;
   const star = (refs: string | string[]) => {
     const next = toggleStars(getState().settings.favoriteModels ?? [], typeof refs === "string" ? [refs] : refs);
     void rpc("settings.save", { favoriteModels: next }).catch((e) => toast.error(String(e?.message ?? e)));
@@ -135,7 +152,7 @@ const offerKey = (tab: string, label: string) => `${tab}/${label}`;
   mergeOffers): the one you chose for it, else the one from the source you chose last in that tool, else the tool's first.
 */
 function useOffered(current?: string) {
-  const providers = useEngine((s) => s.providers);
+  const providers = useTools();
   const { kept } = useSources();
   return (models: ModelChoice[], tabOf: (m: ModelChoice) => string) => mergeOffers(models, { keyOf: (m) => offerKey(tabOf(m), modelLabel(m.ref, providers)), refOf: (m) => m.ref, sourceOf, remembered: (k) => kept[k], lastSource: (m) => kept[`last:${tabOf(m)}`], current });
 }
@@ -212,17 +229,19 @@ export function CardRow({ icon, title, note, value, on, also, sw, opens, tip, re
   `hide` leaves out a model the place never offers, as the list does (a security model in Who checks).
 */
 export function ModelSearch({ query, keysFrom, value, also = [], only, hint, refuse, hide, onPick }: { query: string; keysFrom: RefObject<HTMLElement | null>; value?: string; also?: string[]; only?: (p: ProviderInfo) => boolean; hint?: string; refuse?: (ref: string) => string | undefined; hide?: (ref: string, label: string) => boolean; onPick: (ref: string, how: PickHow) => void }) {
-  const providers = useEngine((s) => s.providers);
+  const providers = useTools();
+  const from = useContext(PickFrom);
   const { favs, star } = useStars();
   const showDemo = useEngine((s) => s.settings.showDemo === true);
   // The same merge as the list's, the place's own model running from its own source, so a row ticked here never moves it.
   const offered = useOffered(value);
-  const tools = useMemo(() => providers.filter((p) => p.available && p.adapter && p.models.length && (showDemo || p.id !== "demo") && (!only || only(p))), [providers, only, showDemo]);
+  const tools = useMemo(() => listed(providers, { from, showDemo, only }), [providers, from, only, showDemo]);
   // Judged against every tool, so a search of some tools still leaves out Hermes's Go models when OpenCode has Go.
   const models = useMemo(() => allModels(tools, providers).filter((m) => !hide?.(m.ref, m.label)), [tools, providers, hide]);
   const tabOf = tabberOf(tools);
   const q = query.trim().toLowerCase();
-  const rows = useMemo(() => offered(models.filter((m) => `${m.label} ${m.ref} ${m.group ?? ""} ${m.provider} ${m.description}`.toLowerCase().includes(q)), tabOf).slice(0, 80), [models, q, offered]);
+  // Those of a tool that runs nothing now come last, so Enter picks one that runs.
+  const rows = useMemo(() => offered(models.filter((m) => `${m.label} ${m.ref} ${m.group ?? ""} ${m.provider} ${m.description}`.toLowerCase().includes(q)), tabOf).sort((a, b) => Number(Boolean(from?.off(a.pick.providerId))) - Number(Boolean(from?.off(b.pick.providerId)))).slice(0, 80), [models, q, offered]);
   const isOn = (r: Offered<ModelChoice>) => Boolean(value && r.offers.some((m) => m.ref === value));
   const [hl, setHl] = useState(0);
   const list = useRef<HTMLDivElement>(null);
@@ -267,10 +286,12 @@ export function ModelSearch({ query, keysFrom, value, also = [], only, hint, ref
         const m = r.pick;
         const on = isOn(r);
         const name = modelLabel(m.ref, providers);
-        const refused = refuse ? r.offers.map((x) => refuse(x.ref)).find(Boolean) : undefined;
+        // A tool that runs nothing where the pick is for says why, before anything the place itself refuses.
+        const off = from?.off(m.providerId);
+        const refused = (off && !off.picks ? off.short : undefined) ?? (refuse ? r.offers.map((x) => refuse(x.ref)).find(Boolean) : undefined);
         return (
           <StarredRow key={r.key} name={name} starred={r.offers.some((x) => favs.includes(x.ref))} onStar={() => star(r.offers.map((x) => x.ref))} data-hl={k === hl || undefined} onMouseEnter={() => setHl(k)}>
-            <CardRow icon={<ModelMark kind={markOf(m.ref)} size={16} />} title={name} value={refused ?? m.provider} on={on} also={r.offers.some((x) => also.includes(x.ref))} role="option" id={`${ids}-${k}`} aria-selected={on} aria-disabled={refused ? true : undefined} data-off={refused ? true : undefined} tip={refused ? refusedSaid(name, refused) : [m.isDefault && "The tool's own default", m.description, hint].filter(Boolean).join(". ") || undefined} onClick={(e) => pressPicks(Boolean(refused), e.detail === 0) && onPick(m.ref, { ...clickHow(e.detail, e.shiftKey), again: on })} />
+            <CardRow icon={<ModelMark kind={markOf(m.ref)} size={16} />} title={name} value={refused ?? m.provider} on={on} also={r.offers.some((x) => also.includes(x.ref))} role="option" id={`${ids}-${k}`} aria-selected={on} aria-disabled={refused ? true : undefined} data-off={refused ? true : undefined} tip={off ? off.line : refused ? refusedSaid(name, refused) : [m.isDefault && "The tool's own default", m.description, hint].filter(Boolean).join(". ") || undefined} onClick={(e) => pressPicks(Boolean(refused), e.detail === 0) && onPick(m.ref, { ...clickHow(e.detail, e.shiftKey), again: on })} />
           </StarredRow>
         );
       })}
@@ -286,12 +307,16 @@ const refusedSaid = (label: string, word: string) => (word === OTHER_TOOL ? `${l
   names. `onStar` is told whether a key pressed it: the row then moves under Starred, or back, and the keyboard goes with it (ModelPicker).
 */
 function StarredRow({ name, starred, onStar, children, ...rest }: { name: string; starred: boolean; onStar: (byKey: boolean) => void; children: ReactNode; "data-hl"?: boolean; "data-model"?: string; onMouseEnter?: () => void }) {
+  // Your stars are for this Mac's tools: another place's list has none to press.
+  const starless = useContext(PickFrom) !== null;
   return (
     <div className="lc-pk-mrow" {...rest}>
       {children}
-      <button type="button" className="lc-pk-star l-focus" data-on={starred || undefined} aria-label={starred ? `Unstar ${name}` : `Star ${name}`} title={starred ? "Starred" : "Star this model"} aria-pressed={starred} onClick={(e) => onStar(e.detail === 0)}>
-        {starred ? <I.starOn size={14} /> : <I.star size={14} />}
-      </button>
+      {!starless && (
+        <button type="button" className="lc-pk-star l-focus" data-on={starred || undefined} aria-label={starred ? `Unstar ${name}` : `Star ${name}`} title={starred ? "Starred" : "Star this model"} aria-pressed={starred} onClick={(e) => onStar(e.detail === 0)}>
+          {starred ? <I.starOn size={14} /> : <I.star size={14} />}
+        </button>
+      )}
     </div>
   );
 }
@@ -300,9 +325,10 @@ function StarredRow({ name, starred, onStar, children, ...rest }: { name: string
   One model as a row: its maker's mark and the name, then a tick on the one picked (a quiet one for a model added to compare). No
   price and no sources: Runs from under the list says where the model picked runs. `tip` says what a shift-click does, where it does
   something. `refused` is a row the place won't pick (the sidekick's while Fusion is on): grey, its word at its end, a click doing
-  nothing (picker.ts pressPicks). `end` is a word the place says of the row, in grey before the tick (Who checks marks its Default so).
+  nothing (picker.ts pressPicks). `end` is a word the place says of the row, in grey before the tick (Who checks marks its Default so). `off`: its
+  tool runs nothing now, which the list says once over them all, so the row is only grey, with why in its tooltip.
 */
-export function ModelRow({ model: id, label, on, also, star, tip, refused, end, onPick }: { model: string; label: string; on?: boolean; also?: boolean; star: { on: boolean; toggle: (byKey: boolean) => void }; tip?: string; refused?: string; end?: string; onPick: (ref: string, how: PickHow) => void }) {
+export function ModelRow({ model: id, label, on, also, star, tip, refused, off, end, onPick }: { off?: string; model: string; label: string; on?: boolean; also?: boolean; star: { on: boolean; toggle: (byKey: boolean) => void }; tip?: string; refused?: string; end?: string; onPick: (ref: string, how: PickHow) => void }) {
   return (
     <StarredRow name={label} starred={star.on} onStar={star.toggle} data-model={label}>
       <CardRow
@@ -312,12 +338,12 @@ export function ModelRow({ model: id, label, on, also, star, tip, refused, end, 
         value={refused ?? end}
         on={on}
         also={also}
-        data-off={refused ? true : undefined}
+        data-off={refused || off ? true : undefined}
         aria-pressed={Boolean(on)}
-        aria-disabled={refused ? true : undefined}
-        tip={refused ? refusedSaid(label, refused) : tip}
+        aria-disabled={refused || off ? true : undefined}
+        tip={off ?? (refused ? refusedSaid(label, refused) : tip)}
         // Enter or Space on the row comes as a click of detail 0, a key's pick; a double click's second press as detail 2 (picker.ts clickHow).
-        onClick={(e) => pressPicks(Boolean(refused), e.detail === 0) && onPick(id, clickHow(e.detail, e.shiftKey))}
+        onClick={(e) => pressPicks(Boolean(refused || off), e.detail === 0) && onPick(id, clickHow(e.detail, e.shiftKey))}
       />
     </StarredRow>
   );
@@ -334,6 +360,7 @@ export type RailExtra = { id: string; label: string; mark: MarkKind; title?: str
 function ToolRail({ tools, extras, places, on, open, rail, onPick, onPlace, onClose }: { tools: ProviderInfo[]; extras: RailExtra[]; places: Place[]; on: string; open: string; rail: RefObject<HTMLDivElement | null>; onPick: (id: string) => void; onPlace: (id: string) => void; onClose?: () => void }) {
   // In a dialog (a new agent, an app asking for a model) Settings would open under it, out of sight: no Add a tool there.
   // Any dialog, open or not: one drawn with the picker in it opens itself only after the picker is placed.
+  const from = useContext(PickFrom);
   const [inDialog, setInDialog] = useState(false);
   useLayoutEffect(() => setInDialog(Boolean(rail.current?.closest("dialog"))), []);
   return (
@@ -341,10 +368,11 @@ function ToolRail({ tools, extras, places, on, open, rail, onPick, onPlace, onCl
       <div className="lc-pk-tools">
         {tools.map((p) => {
           const name = p.account ? `${p.label} · ${p.account}` : p.label;
-          const say = p.signedIn === false ? `${name}, not signed in` : name;
+          const off = from?.off(p.id);
+          const say = off ? `${name}: ${off.short}` : p.signedIn === false ? `${name}, not signed in` : name;
           return (
-            <button key={p.id} type="button" className="lc-pk-tool l-focus" data-off={p.signedIn === false || undefined} aria-pressed={p.id === on} aria-label={say} title={say} onClick={() => onPick(p.id)}>
-              <ModelMark kind={railMarkOf(p.id)} size={16} />
+            <button key={p.id} type="button" className="lc-pk-tool l-focus" data-off={p.signedIn === false || Boolean(off) || undefined} aria-pressed={p.id === on} aria-label={say} title={say} onClick={() => onPick(p.id)}>
+              <ModelMark kind={from?.markOf(p.id) ?? railMarkOf(p.id)} size={16} />
             </button>
           );
         })}
@@ -363,7 +391,7 @@ function ToolRail({ tools, extras, places, on, open, rail, onPick, onPlace, onCl
         );
       })}
       {!inDialog && (
-        <button type="button" className="lc-pk-tool lc-pk-add l-focus" aria-label="Add a tool" title="Add a tool" onClick={() => openAddTool(onClose)}>
+        <button type="button" className="lc-pk-tool lc-pk-add l-focus" aria-label={from?.add.label ?? "Add a tool"} title={from?.add.label ?? "Add a tool"} onClick={() => (from ? (onClose?.(), from.add.go()) : openAddTool(onClose))}>
           <I.plus size={16} />
         </button>
       )}
@@ -574,7 +602,7 @@ function stopTitle(e: EffortInfo, i: number, shown: EffortShown, fallback?: stri
   tool alone has. Fast billed extra opens what that means first, once a tool (`onSay`), before it is ever on.
 */
 function ModelUnder({ row, effort, fast, onSources, onSay }: { row: Offered<ModelChoice>; effort?: EffortHook; fast?: FastHook; onSources: () => void; onSay: () => void }) {
-  const providers = useEngine((s) => s.providers);
+  const providers = useTools();
   const told = useEngine((s) => s.settings.fastTold);
   const m = row.pick;
   const toolLabel = providers.find((p) => p.id === m.providerId)?.label ?? m.provider;
@@ -687,13 +715,14 @@ type Props = {
   to the row it left), Enter picks, a letter goes to Find, Escape steps back out of a list opened in place.
 */
 export function ModelPicker({ value, also = [], onPick, only, height, tall, autoFocus, foot, first, places = [], open, railExtras = [], startTool, hint, note, side = false, effort, fast, onSource, details, inList, back, footEnd, detEnd, refuse, runs, head, under, hide, endOf, onClose, box }: Props) {
-  const providers = useEngine((s) => s.providers);
+  const providers = useTools();
+  const from = useContext(PickFrom);
   const showDemo = useEngine((s) => s.settings.showDemo === true);
   const { favs, star } = useStars();
   const { kept, keep } = useSources();
   // The model picked now runs from the source it was picked from, whatever is kept for the others: its row says that one (as Find's does).
   const offered = useOffered(value);
-  const tools = useMemo(() => providers.filter((p) => p.available && p.adapter && p.models.length && (showDemo || p.id !== "demo") && (!only || only(p))), [providers, only, showDemo]);
+  const tools = useMemo(() => listed(providers, { from, showDemo, only }), [providers, from, only, showDemo]);
   const models = useMemo(() => allModels(tools, providers).filter((m) => !hide?.(m.ref, m.label)), [tools, providers, hide]);
   const tabOf = tabberOf(tools);
   const picked = value ? models.find((m) => m.ref === value) : undefined;
@@ -875,6 +904,8 @@ export function ModelPicker({ value, also = [], onPick, only, height, tall, auto
   }, [favs.join("\n")]);
 
   if (!tools.length && !railExtras.length) return <p className="lc-pk-say">No tool is signed in yet. Settings › Agent tools connects one.</p>;
+  /** Why a tool's rows are grey, where they are. */
+  const offLine = (id: string) => ((off) => (off?.picks ? undefined : off?.line))(from?.off(id));
   const row = (r: Offered<ModelChoice>) => (
     <ModelRow
       key={r.key}
@@ -884,6 +915,7 @@ export function ModelPicker({ value, also = [], onPick, only, height, tall, auto
       also={r.offers.some((m) => also.includes(m.ref))}
       tip={[r.pick.description, hint].filter(Boolean).join(". ") || undefined}
       refused={refuse ? r.offers.map((m) => refuse(m.ref)).find(Boolean) : undefined}
+      off={offLine(r.pick.providerId)}
       end={endOf ? r.offers.map((m) => endOf(m.ref)).find(Boolean) : undefined}
       star={{ on: isStarred(r), toggle: (byKey) => ((starring.current = byKey ? nameOf(r.pick) : null), star((rowsAll.find((x) => x.key === r.key) ?? r).offers.map((x) => x.ref))) }}
       // With Fusion on a pick is a new lead: back on the pair with it, the card still open.
@@ -973,7 +1005,8 @@ export function ModelPicker({ value, also = [], onPick, only, height, tall, auto
             {s.kind === "starred" && sections.length > 1 && <Sep />}
           </Fragment>
         ))}
-        {rows.length === 0 && <p className="lc-pk-say">This tool reported no models.</p>}
+        {/* One that runs nothing where the pick is for has its reason over the list already. */}
+        {rows.length === 0 && !from?.off(tool.id) && <p className="lc-pk-say">This tool reported no models.</p>}
         {olderIn && olderRow}
       </div>
     );
@@ -981,7 +1014,7 @@ export function ModelPicker({ value, also = [], onPick, only, height, tall, auto
   const over = opened ?? (paired && leading ? { title: "Who leads", onBack: toPair } : back);
   // Find goes away only where there is nothing to find among: a list opened in place, a place's, the pair's rows.
   const finds = !opened && !placeOpen && !form;
-  const pinned = typeof first === "function" ? first(toolId) : first;
+  const pinned = typeof first === "function" ? first(tool?.id ?? toolId) : first;
   // On the tool's own list, and nowhere else: what goes with the pick, the older versions and the caller's rows.
   const plain = finds && !query.trim();
   // A model with no source to name, no levels and no switch has nothing to say there, and no line for it either.

@@ -271,6 +271,8 @@ export class Instabox {
   private ssh: Ssh;
   private last: Last;
   private lives = new Map<string, Live>();
+  /** Those held awake while the Liner for their sessions is put there anew (hold): as one being set up, nothing else is done to them meanwhile. */
+  private held = new Set<string>();
   private run?: InstaboxRun;
   /** The run going now: what is stopped with it. */
   private going?: { run: InstaboxRun; stopped: boolean; /** The person said that it may end another computer's sessions there. */ take: boolean; /** One is asked for, and no answer came yet. */ asked?: boolean; sub?: () => void };
@@ -351,7 +353,7 @@ export class Instabox {
     return this.data.boxes.find((b) => `${TARGET}${b.id}` === target);
   }
   private settingUp(b: Stored) {
-    return this.going?.run.boxId === b.id;
+    return this.going?.run.boxId === b.id || this.held.has(b.id);
   }
   private foreign(b: Stored) {
     return new BoxError("account", `${b.name} belongs to another Instabox account. Connect that one again first.`);
@@ -850,7 +852,31 @@ export class Instabox {
       const b = this.of(target);
       if (b) await this.use(b);
     },
+    hold: (target) => this.hold(target),
   };
+
+  /** Woken by the person's press and kept awake, as while it is set up (goes), until what this gives is called. */
+  private async hold(target: string): Promise<() => Promise<void>> {
+    const b = this.of(target);
+    if (!b) throw new BoxError("other", "That computer isn't in Liner Code's list any more.");
+    if (this.settingUp(b)) throw new BoxError("other", `${b.name} is being set up. Wait until it is done, or stop it.`);
+    if (this.live(b.id).doing) throw new BoxError("other", `${b.name} is busy with something else. Try again in a moment.`);
+    this.held.add(b.id);
+    const release = async () => {
+      this.held.delete(b.id);
+      this.live(b.id).usedUntil = this.now() + this.waits.useMs;
+      if (b.leased) await this.release(b).catch(() => {});
+      this.lookSoon(0);
+    };
+    try {
+      await this.wakeUp(b, "person");
+      if (!b.staysOn) await this.lease(b, 1800).catch(() => {});
+      return release;
+    } catch (e) {
+      await release();
+      throw e;
+    }
+  }
 
   /** ssh's arguments for a computer that runs now, with a certificate that is good for a while yet. Never for one that doesn't: asking for one would wake it. */
   private async args(target: string): Promise<string[]> {
@@ -1201,6 +1227,7 @@ export class Instabox {
   /** instabox.finish. */
   async finish(p: { id: string; take?: true }): Promise<InstaboxRun> {
     const b = this.box(p?.id);
+    if (this.held.has(b.id)) throw new Error(`Liner Code is being updated on ${b.name}. Wait until it is done.`);
     if (this.going) {
       if (this.settingUp(b)) return structuredClone(this.going.run);
       throw new Error("Another one is being made now. Wait until it is done, or stop it.");

@@ -88,7 +88,8 @@ export function syncProviders(s: Settings, keys?: Map<string, string>, promo?: P
   for (const a of s.addedAgents ?? []) providers[`acp.${a.id}`] = addedProvider(a);
   for (const e of s.endpoints ?? []) {
     const tool = ENDPOINT_TOOL[e.protocol];
-    if (providers[tool]) providers[`${tool}.${e.id}`] = endpointProvider(providers[tool], e, () => keys?.get(endpointKey(e.id)), { stuck: () => Boolean(stuck?.has(endpointKey(e.id))), now: () => made.find((x) => x.id === e.id) });
+    const base = providers[tool]?.endpoints ?? providers[tool];
+    if (base) providers[`${tool}.${e.id}`] = endpointProvider(base, e, () => keys?.get(endpointKey(e.id)), { stuck: () => Boolean(stuck?.has(endpointKey(e.id))), now: () => made.find((x) => x.id === e.id) });
   }
   // A redeemed voucher's model: an endpoint of its own that Settings doesn't list, its tool pointed at the relay.
   const tool = ENDPOINT_TOOL[VOUCHER.protocol];
@@ -462,6 +463,10 @@ export class Runtime {
   keys = new Map<string, string>();
   /** The names of keys that are kept on this computer and couldn't be opened, until each is set again: what one is for says so (endpoint.ts detect). */
   stuckKeys = new Set<string>();
+  /** On a server (server-models.ts): why a tool the person's Mac let its bots use isn't here now, a sentence; undefined for any other. */
+  missing?: (provider: ProviderId) => string | undefined;
+  /** On a server (server-models.ts): whether the person's Mac lets a bot there think with a model, and why not; undefined where that isn't the Mac's to say. */
+  lent?: (agent: string) => { no?: string } | undefined;
   /** The promo's relay: the voucher stays here, and its model's tool is given a key of this run's (promo.ts). */
   promo = new PromoRelay(() => this.keys.get(endpointKey(VOUCHER.id)));
   /** What's installed, kept up to date by the API, for choosing a Reviewer. */
@@ -1777,7 +1782,7 @@ export class Runtime {
     }
     // A model whose tool is gone (an account or an endpoint you removed) doesn't quietly become the Demo.
     const p = providers[r.provider];
-    if (!p) throw new Error(toolGone(this.labelOf(`${r.provider}:${r.model}`), "Pick another model for this session."));
+    if (!p) throw new Error(this.missing?.(r.provider) ?? toolGone(this.labelOf(`${r.provider}:${r.model}`), "Pick another model for this session."));
     // The level may have gone down while the session before this one was ending (its network changed, say): accessChanged asks only
     // what is live, so what opens now opens at the lower one. The next turn's update finds the key at the level it was asked for.
     const level = this.store.threads.find((x) => x.id === t.id)?.access;
@@ -3795,7 +3800,7 @@ export class Runtime {
     const { provider, model } = splitModel(ref);
     // A model whose tool is gone (an account or an endpoint you removed) doesn't quietly become the Demo.
     const p = providers[provider];
-    if (!p) throw new Error(toolGone(this.labelOf(ref), "Pick another Reviewer in Settings, or another model for this session."));
+    if (!p) throw new Error(this.missing?.(provider) ?? toolGone(this.labelOf(ref), "Pick another Reviewer in Settings, or another model for this session."));
     // A read for a Liner Security session (a scan's second look) is held as the scan is: off the web, no agents of its own.
     const held = this.store.threads.find((x) => x.id === threadId);
     const scan = as === "design-icons" || (held ? readsOnlyTag(held) : false);
@@ -4621,7 +4626,7 @@ export class Runtime {
     try {
       if (abort.signal.aborted) throw new Error("stopped");
       // A model whose tool is gone doesn't quietly become another.
-      if (!providers[provider]) throw new Error(toolGone(this.labelOf(ref), "Pick another sidekick for this session."));
+      if (!providers[provider]) throw new Error(this.missing?.(provider) ?? toolGone(this.labelOf(ref), "Pick another sidekick for this session."));
       if (!existsSync(cwd)) throw new Error(`this session's folder isn't there any more: ${cwd}`);
       if (b.fresh) {
         this.drop(liveKey);
@@ -4986,7 +4991,7 @@ export class Runtime {
     try {
       if (abort.signal.aborted) throw new Error("stopped");
       const p = providers[r.provider];
-      if (!p) throw new Error(toolGone(who, "Pick another model for this session."));
+      if (!p) throw new Error(this.missing?.(r.provider) ?? toolGone(who, "Pick another model for this session."));
       if (!existsSync(cwd)) throw new Error(`this session's folder isn't there any more: ${cwd}`);
       const tag = `${threadId}/${turn}-${uid("sa")}`;
       if (b.mode === "write") {

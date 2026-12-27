@@ -180,9 +180,12 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
     ack is a repeat and is dropped; `ack` is the highest seq kept. A notification is titled with the computer's name first.
   - `GET /inbox?wait=1` → `{commands}`: at once when something waits, else after 50 seconds with none; one long-poll per
     computer (a newer one ends the older). Commands: `send`, `stop`, `approval` (with `grant` and `scope` as given),
-    `proposal`, `question` (what you did to a mirror),
+    `proposal`, `question` (what you did to a mirror; `send` has `agent` when you picked another model, which the session goes on
+    with as when it is changed in the app: `thread.update`, then the message. One it can't run is said in the session with the words
+    you wrote, and the message isn't sent),
     `config` (after `computers.update`), `forget`. `POST /inbox/ack` `{ids}` drops them; one handed out and not acked is
-    handed out again after a minute.
+    handed out again after a minute, and at once with any later one of its session, or when that Liner just started (`&fresh=1`), so a
+    session's commands always go together and in order; the computer knows by its id one it works at already.
   On a mirror `thread.send`, `thread.stop`, `approval.answer`, `proposal.answer` and `question.answer` queue a command and never run here (the ask
   shows as answered once the computer's push says so); reads of its timeline and your own sorting (pin, snooze, settle, group,
   archive, read) work; `thread.remove` removes only the mirror (later pushes don't bring it back); anything else is refused
@@ -224,7 +227,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
     end. The steps: `reach` (a probe over `sh -s`: `$HOME`, system, cores, free memory, Node, what of Liner is there; Linux
     and macOS on x64 or arm64 only; a `$HOME` that isn't a plain absolute path short enough for a socket stops it), `node` (24 or newer, `~/.liner-headless/node` first; with `fetchNode` the official 24.x build
     from nodejs.org, checked against the SHA-256 pinned in `ssh-env.ts`), `copy` (the package over ssh's stdin, its SHA-256
-    checked there after the same folder check as `PREPARE`'s, which Fetch Node makes too, `npm install --prefix ~/.liner-headless/app --omit=optional`; skipped when that version is there), `start`
+    checked there after the same folder check as `PREPARE`'s, which Fetch Node makes too, `npm install --prefix ~/.liner-headless/app --omit=optional`; skipped when that version is there, but for an update), `start`
     (`PREPARE` there: `~/.liner-headless` made 0700 and checked to be the account's own, the home not writable by others, a
     stale socket removed; then the tunnel, with `ControlPath=none` so it never rides on a shared master, to the socket `<home>/.liner-headless/mac.sock`, kept in `Computer.ssh.socket`;
     then `liner start --to unix:<socket>` with the code in `LINER_PAIR_CODE`, its script waiting for the socket to answer;
@@ -240,14 +243,40 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
     runs `cleanupScript` there (only if the pairing there is still that computer's: `liner service remove`, pairing and
     keys removed, `liner quit`), then stops the tunnel, and the door once nothing needs it. A run that fails or is
     cancelled after the computer paired runs the same script.
-  - `environments.agents` → `{[computerId]: EnvAgent}`: what a session started there with no agent named runs on, worked
-    out here as the headless picks its first (`Computers.agents`): OpenCode Go when it is on and OpenCode is fetched there,
-    else the first endpoint it may use once OpenCode, which runs it, is fetched there (`ready: true`), else Go or its first endpoint
-    with `ready: false`; absent when it may use nothing. Go's model isn't known here.
-  - `environments.start` `{computerId, projectId, text}` → the mirror `Thread`: a session of the person's own started there
+  - `environments.agents` → `{[computerId]: EnvTools}`, for every paired computer (`Computers.agents`): what a session there can run
+    on. The computer says it in its facts (`ComputerFacts.tools`: Go, each endpoint, and Claude Code and Codex where they are
+    installed there, each with its models by the names a session's agent has, or `why` it runs nothing now), checked field by field
+    (`toolsOf`) and held to what it may use now: an endpoint's name and models are Settings' own, and one switched on since is
+    there at once. One on an older Liner Code says none: it is told by what 0.3.9 runs (chat endpoints through OpenCode, Anthropic's
+    protocol through the Claude Code fetched for it, Responses not at all) and the Go models this Mac's OpenCode
+    lists. `first` (`go.ts` `firstTool`) is one on a key that works; unset while another on a key is still "fetching", as a session waits for that rather
+    than spend the person's own sign-in unasked; then Claude Code or Codex; never a refused key. `switches`: it takes `agent` with a message;
+    `behind`: added over SSH or at Instabox, and older than this Mac's or silent on its tools.
+  - On the computer (`headless/daemon.ts` `tools`, `headless/go.ts`): the relay notes a model call's 401, or a 403 that says the
+    key, unless its body is about a model, a limit, money or a region (`relay.ts` `refuses`), keeps it hashed in `refused.json`, and
+    clears it with a good answer or another key; after a day it may be picked again (`doubt`), and is no first until it was taken once. An endpoint at this Mac's own address (`onThisComputer`) is that computer's there: `doubt` too, and never first
+    (`go.ts` `awayFrom`, `unasked`). With no model named a
+    session starts by the same `firstTool`, and on a refused key where there is nothing else. A start or a message whose tool is still
+    being got ready waits for it (`held`: a minute; 20 while OpenCode is really being downloaded, which the session says), beside the inbox and with the session's
+    messages behind it in order (`reporter.ts` `runOnItsOwn`), and reads as at work meanwhile (`doing`); a stop ends every one that came before it for its session and still waits, also in the same
+    answer (`stopWaits`), and says so in the session with the words you wrote; one that waits as Liner there stops isn't acked, so it comes again. Go's
+    list is asked for again a minute after it failed, OpenCode's fetch after 15. Claude Code and Codex join the engine's tools only once their program is there (PATH, else `~/.local/bin`) and
+    their sign-in file is (`sign-ins.ts`), looked at every 5 seconds by `stat` alone; they get neither the relay's tokens nor
+    OpenCode's folders (`Runtime.envFor`), and no `ANTHROPIC_API_KEY` of a shell's. The facts go at once when any of it changes.
+  - `environments.start` `{computerId, projectId, text, agent?}` → the mirror `Thread`: a session of the person's own started there
     from Home, queued as `liner_start` does on a computer (`repo` the project's origin with credentials out, `folder` its
-    folder's name, the title from the text, the computer's first agent). A computer's own project, or a computer not paired,
-    is refused.
+    folder's name, the title from the text, `agent` the model picked, checked against `environments.agents` first and refused with why). With none
+    picked the computer chooses, but where this Mac knows better (an older Liner Code there, a key known here to be refused) it is
+    named. A computer's own project, or a computer not paired, is refused.
+  - `environments.update` `{computerId}` → `{runId}`, read with `environments.run`: this Mac's package copied over the one there, whatever its
+    version, the Liner there stopped once it says itself that no session works (`quitScript`) and started again on the pairing it
+    has, so its sessions, their numbering, keys and settings stay. Refused while a mirror of its works or waits for an answer. One at Instabox is
+    woken for it and held awake to the end (`SshRoute.hold`, `Instabox.hold`), and nothing else is done to it meanwhile. One stopped halfway is
+    started again.
+  - `computers.goSource` → `{source, refused?}`: `refused` when opencode.ai turns away the key a computer would get, asked of its
+    usage address (`go.ts` `goTaken`; only an answer that says the key is bad counts, so a filter's 403 doesn't). `environments.agents` (1.5 s at most) and
+    a start there (3 s) ask too, where a computer has Go on (`Computers.goWord`). A no is asked again after five minutes and stands a day at most, a yes after
+    five, or 30 where nobody looks at the key; no answer isn't a no, and a no ends when a computer says its service took the key since.
 - **Pull requests and issues** (`worklists.ts`, `sourcecontrol.ts`). GitHub's come from `gh` in each project's folder
   (`gh pr list`, `gh pr view`, `gh issue list`, `gh issue view`, `gh api user`), Linear's from its API with your key; each
   list is kept for the refresh Settings › Projects and git sets (`worklistRefresh`, 120 seconds), and a project that can't be
@@ -614,7 +643,20 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   whether their sign-in file exists, or on a key of its own; bots and how many run; `room`, how many bots fit at work in the
   memory free now, unset where the system doesn't say; a tool installed or signed in there since the last look, told by its program
   and its sign-in file's time, is looked at again first), `server.bots` (each live bot, what it is doing, its chat and whether it wrote
-  something unread), `server.setKey` (an API key for one tool there, kept in `<home>/server-keys.json`, 0600; null takes it away). The window
+  something unread), `server.setKey` (an API key for one tool there, kept in `<home>/server-keys.json`, 0600; null takes it away),
+  `server.setModels` (`ServerModels`, whole each time: the API endpoints and Go its bots may use, with their keys). `server-models.ts` keeps
+  that: endpoints go into the server's settings as they are, their calls by the key relay (`endpoint.ts` `relayEndpoints`), Go by an
+  OpenCode of its own (`headless/go.ts`, `runners.ts`, with XDG folders under `<home>/runners` for that program alone); `ServerFacts.models` says what
+  runs and why the rest can't, unset on an older engine. `keepKeys` puts the keys in `<home>/server-models/given.json` (0600). On a server
+  `settings.save` leaves `endpoints` alone and `keys.set` refuses theirs. The Mac's half is in `servers.ts`: `servers.mayUse` changes the
+  switches (`BotServer.mayUse`, or the `Computer` at the same SSH target, `settleMay`), and `give` sends them when they differ from what that
+  connection gave last or the server says it lacks a key; it wakes nothing and waits for no one. `MovePlan.gives` names the keys a bot's
+  models need that aren't on there yet, `servers.move` switches them on and holds at `prepare` until the server can run them (`canThink`): the person may end that wait (`servers.keepHere`), and it ends
+  by itself once a key is switched off or the server has it no more. It waits ahead of the line moves to one computer stand in, so one that needs nothing of
+  it goes on. New bot asks `servers.mayUse` with `bot` first, which has the key there before `bots.create`; the server's engine takes what it
+  was given also while OpenCode is being fetched (`Runtime.lent`), the bot saying hello once it can, and refuses it where that failed. An endpoint whose models run on the Mac itself (`offline.ts`
+  `onThisComputer`) is never given to a server. What failed there (OpenCode's fetch, Go's list) is tried again on a timer, and as the
+  same is given again, which a move that needs it does. The window
   shows a server's bot in a frame of its own page, which alone talks to that server (`ui/src/app/place.ts`). There is no Browser in
   it: a server's engine answers its agents so itself (`AgentTools.noBrowser`), and the proxy passes back only an answer's type and
   how long to keep it. On a

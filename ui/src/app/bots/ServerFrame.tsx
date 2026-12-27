@@ -28,7 +28,7 @@ import { useWindowStart } from "../window-start";
 import { watchHere } from "./away-time";
 import { BotChat, BotWaits } from "./BotChat";
 import { PLACES_EVENT } from "./places-nav";
-import { heardFrom, readToPage, sameShow, windowsKey, type Bar, type Show } from "./server-page";
+import { heardFrom, macPlace, readToPage, sameShow, windowsKey, type Bar, type Show } from "./server-page";
 import { tell } from "./tell";
 import "./server-page.css";
 
@@ -115,7 +115,8 @@ export function ServerFrame() {
     const on: Record<string, (d: { id?: string; tab?: string; add?: boolean; edit?: string; place?: string; open?: { kind: string; id: string } } | string | undefined) => void> = {
       "lc:open-session": (d) => typeof d === "object" && d.id && open(d.id),
       "lc:show-surface": (d) => typeof d === "object" && d.id && open(d.id, d.tab),
-      "lc:open-settings": (d) => (wordWrite(sessionStorage, "lc:settings", typeof d === "string" ? d : "general"), setSettings(true)),
+      // The keys it was given are this Mac's to change; the rest of its settings are its own.
+      "lc:open-settings": (d) => typeof d === "string" && macPlace(d) ? tell({ liner: "settings", place: d }) : (wordWrite(sessionStorage, "lc:settings", typeof d === "string" ? d : "general"), setSettings(true)),
       "lc:usage": () => at.current && tell({ liner: "open", show: { bot: at.current.bot, page: { kind: "usage" } } }),
       "lc:new-bot": (d) => setMaking({ edit: typeof d === "object" ? d?.edit : undefined }),
       [PLACES_EVENT]: (d) => tell({ liner: "window", ask: typeof d === "object" && d?.add ? "places-add" : "places" }),

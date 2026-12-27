@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { inspect } from "node:util";
 import { createApi } from "./api.ts";
 import { Routines } from "./routines.ts";
-import { Runtime } from "./runtime.ts";
+import { providers, Runtime } from "./runtime.ts";
 import { startServer } from "./server.ts";
 import { holdHome, Store } from "./store.ts";
 import { Proxies } from "./proxy.ts";
@@ -40,6 +40,7 @@ import { DshHosts } from "./dsh-hosts.ts";
 import type { PrItem, Thread } from "../../contracts/src/index.ts";
 import { HOME_HELD, ROUTINES_ON, SERVER_HOME, tripsSwitch } from "../../contracts/src/index.ts";
 import { NO_BROWSER, ServerMode, serverSocket, serverToken } from "./server-mode.ts";
+import { ServerApis } from "./server-models.ts";
 import { serverPackage, Servers } from "./servers.ts";
 import { Instabox } from "./instabox/boxes.ts";
 import { Trips } from "./trips.ts";
@@ -53,6 +54,7 @@ import { CompactAhead } from "./compact-ahead.ts";
 import { clearOwn } from "./providers/agy-chat.ts";
 import { dropMarks, firstLine, killLeft, linkHelpers, marksKept, secretsFrom, startedHere, sweepMarks, type Proc, takeSecrets, withPath } from "./exec.ts";
 import { devWaits } from "./providers/acp.ts";
+import { goTaken } from "./headless/go.ts";
 import { UsagePing, usageTarget } from "./usage-ping.ts";
 import { BUNDLED } from "./paths.ts";
 import { VERSION } from "./version.ts";
@@ -212,8 +214,18 @@ dsh.projects = () => [...store.projects.map((p) => p.path), ...store.threads.fla
 // Bots: their work is made through the api's handlers (bound as it is made), and their chats call their tools through the agent tools.
 const bots = new Bots(store, runtime, env);
 tools.bots = bots;
+// The API endpoints and OpenCode Go the person's Mac lets a server's bots use (server-models.ts), back from the last start before the tools are first looked at.
+const apis = serving ? new ServerApis({ home: store.home, env, keys: runtime.keys }) : undefined;
+if (apis) {
+  apis.hide = (keys) => vault.alsoHide(keys);
+  runtime.missing = (id) => apis.missing(id);
+  runtime.lent = (agent) => apis.lent(agent);
+  providers.opencode = apis.tool(providers.opencode);
+  const endpoints = await apis.start();
+  if (endpoints.length || store.settings.endpoints?.length) store.setSettings({ endpoints });
+}
 // A server's engine says what it is, and goes down only once the turns going have ended (server-mode.ts).
-const serverMode = serving ? new ServerMode({ store, runtime, bots, env, version: VERSION, quit: () => quit() }) : undefined;
+const serverMode = serving ? new ServerMode({ store, runtime, bots, env, version: VERSION, quit: () => quit(), apis }) : undefined;
 if (serverMode) {
   bots.server = { name: serverMode.name, zone: serverMode.zone };
   tools.noBrowser = NO_BROWSER;
@@ -252,6 +264,9 @@ const computers = new Computers({
   store,
   key: (name) => runtime.keys.get(name),
   env,
+  // Asked while a computer that uses Go is shown, or starts a session (computers.ts goWord): a key opencode.ai turned away is said, and not started on.
+  goTaken: (key) => goTaken(key),
+  goModels: () => runtime.providerInfo.find((p) => p.id === "opencode")?.models ?? [],
   // One at Instabox that sleeps is woken by what the person sent it.
   waits: (id) => boxes?.waitsFor(id),
   door: (): Door => ({ on: mcp.on && mcp.port > 0, port: mcp.port, ...(mcp.tunnel.host ? { publicOrigin: `https://${mcp.tunnel.host}` } : {}) }),
@@ -269,8 +284,12 @@ const mcp = new LinerMcp({ door: (req, res, rest, url) => computers.serve(req, r
 extras.mcp = mcp;
 // Your servers (servers.ts): the Mac's list, the tunnels it keeps, the moves it drives and the window's way to them
 // (/remote/<id>/…). Not on a server's own engine.
-const servers = serving ? undefined : new Servers({ home: store.home, env, move: bots.move, emit: (e) => store.emit(e), livesOn: (id) => store.bots.filter((b) => !b.retired && b.lives?.on === id).length, ownEpoch: (id) => ((b) => (b && !b.retired && !b.lives ? (b.epoch ?? 0) : undefined))(store.bots.find((x) => x.id === id)), heldFor: (id) => store.bots.filter((b) => !b.retired && b.lives?.on === id).map((b) => ({ id: b.id, name: b.name })), epochOf: (id) => store.bots.find((b) => b.id === id)?.epoch, livesAt: (id) => ((l) => (l?.state === "gone" ? l.on : undefined))(store.bots.find((x) => x.id === id && !x.retired)?.lives), ownNamed: (name, id) => store.bots.find((b) => b.id !== id && !b.retired && b.name.toLowerCase() === name.toLowerCase())?.name, log: (line) => console.error(line), get route() { return boxes?.route; } });
-if (servers) extras.servers = servers;
+const servers = serving ? undefined : new Servers({ home: store.home, env, move: bots.move, may: { of: (target) => computers.list().find((c) => c.ssh?.target === target), set: (id, p) => computers.update(id, p), gives: (may) => computers.gives(may), endpoints: () => store.settings.endpoints ?? [], go: () => computers.goKey().source !== "none" }, emit: (e) => store.emit(e), livesOn: (id) => store.bots.filter((b) => !b.retired && b.lives?.on === id).length, ownEpoch: (id) => ((b) => (b && !b.retired && !b.lives ? (b.epoch ?? 0) : undefined))(store.bots.find((x) => x.id === id)), heldFor: (id) => store.bots.filter((b) => !b.retired && b.lives?.on === id).map((b) => ({ id: b.id, name: b.name })), epochOf: (id) => store.bots.find((b) => b.id === id)?.epoch, livesAt: (id) => ((l) => (l?.state === "gone" ? l.on : undefined))(store.bots.find((x) => x.id === id && !x.retired)?.lives), ownNamed: (name, id) => store.bots.find((b) => b.id !== id && !b.retired && b.name.toLowerCase() === name.toLowerCase())?.name, log: (line) => console.error(line), get route() { return boxes?.route; } });
+if (servers) {
+  extras.servers = servers;
+  // A key, an endpoint or a computer's switch changed: what the bots on the servers may use changed with it.
+  store.on((e) => void ((e.type === "keys" || e.type === "settings" || e.type === "computers") && servers.given()));
+}
 // The person's computers at Instabox (instabox/): their account there, and each one woken only as it is used. Not on a server's own engine.
 const boxes: Instabox | undefined = servers
   ? new Instabox({
@@ -414,7 +433,7 @@ const quit = () => {
   // Each on its own, so one that fails (the last save, on a full disk) doesn't leave the rest undone
   // and the engine running with nothing to stop it: its signal has been sent, and its stdin has closed.
   const waits: Promise<void>[] = [];
-  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => boxes?.stop(), () => environments.stop(), () => trips?.stop(), () => guests?.stop(), () => servers?.stop(), () => awake.stop(), () => ahead.stop(), () => routines.stop(), () => bots.wakes.stop(), () => waits.push(bots.telegram.stop()), () => waits.push(bots.apps.stop()), () => vault.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
+  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => boxes?.stop(), () => environments.stop(), () => trips?.stop(), () => guests?.stop(), () => servers?.stop(), () => awake.stop(), () => ahead.stop(), () => routines.stop(), () => bots.wakes.stop(), () => waits.push(bots.telegram.stop()), () => waits.push(bots.apps.stop()), () => vault.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => apis?.stop(), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
   for (const step of steps) {
     try {
       step();

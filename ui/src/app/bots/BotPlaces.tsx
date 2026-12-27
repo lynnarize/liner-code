@@ -2,7 +2,7 @@
   Where bots live: one dialog in the one-card shape (the Add an environment dialog's head row and body), opened from the Bots +
   and from a bot's home line. A card for each of your servers: its name, "Your server. Up 12 days, 3.1 of 8 GB in use." (or
   when it was last seen, while it can't be reached), the faces of the bots on it, Claude Code and Codex as signed in there by
-  you or not, with Sign in, an API key of its own and its room for bots, as it says itself (ServerTools.tsx), and a ··· with Update (when it runs an older
+  you or not, with Sign in, an API key of its own, which of your keys it may use and its room for bots, as it says itself (ServerTools.tsx), and a ··· with Update (when it runs an older
   Liner Code than this Mac's) or Start (while it doesn't answer) and Forget. A card for This Mac, awake while it's open, with its bots. Add a server turns the
   dialog to its hosts (your SSH config) and then the six steps, live, with the one fix each problem has, as Add an
   environment does; Update shows its run the same way. Every call is the Mac's own engine's (rpcMac), also from a server's
@@ -18,7 +18,8 @@ import * as os from "../os";
 import { closeSheet, openSheet, useSheetParting } from "../sheet";
 import { ConfirmDialog } from "../system";
 import { CopyIcon, Pop, Row, Sep } from "../ui";
-import { hostLine, isBehind, pickerHosts, typedTarget, type ProblemAct } from "../settings/environments";
+import { hostLine, pickerHosts, typedTarget, type ProblemAct } from "../settings/environments";
+import { openEnvPage } from "../EnvModel";
 import { BotFace } from "./Face";
 import { ForgetServer } from "./ForgetServer";
 import { useGrow } from "./leaving";
@@ -28,7 +29,7 @@ import { ServerTools, useServerSaid } from "./ServerTools";
 import { InstaboxMark } from "../colour-logos";
 import { BotsFree, useBox, useWarnBots } from "../settings/InstaboxParts";
 import { boxLine, boxState, elsewhere } from "../settings/instabox-words.ts";
-import { bringUp, factsLine, forgetFirst, forgetWords, nowFace, serverProblemWords, serverStepNote, serverStepWords } from "./server-words";
+import { bringUp, factsLine, forgetFirst, forgetWords, nowFace, serverBehind, serverProblemWords, serverStepNote, serverStepWords } from "./server-words";
 import "../settings/environments.css";
 import "./bots.css";
 
@@ -95,7 +96,7 @@ export function BotPlaces({ add, onClose }: { /** Open on Add a server. */ add?:
         </div>
         <div className="lc-env-body">
           {mode.kind === "places" ? (
-            <PlacesList onSettings={() => leave(() => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "computers" })))} onAdd={() => setMode({ kind: "add" })} onUpdate={(s, runId, start) => setMode({ kind: "update", id: s.id, name: s.name, runId, start })} />
+            <PlacesList onSettings={() => leave(() => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "computers" })))} onKeys={(s) => leave(() => openEnvPage(s.id, "keys"))} onAdd={() => setMode({ kind: "add" })} onUpdate={(s, runId, start) => setMode({ kind: "update", id: s.id, name: s.name, runId, start })} />
           ) : mode.kind === "add" ? (
             <AddServer live={live} onDone={back} />
           ) : (
@@ -108,7 +109,7 @@ export function BotPlaces({ add, onClose }: { /** Open on Add a server. */ add?:
 }
 
 /** The cards: each server, then This Mac, and Add a server under them. */
-function PlacesList({ onAdd, onUpdate, onSettings }: { onAdd: () => void; onSettings: () => void; onUpdate: (s: BotServer, runId: string, start: boolean) => void }) {
+function PlacesList({ onAdd, onUpdate, onSettings, onKeys }: { onAdd: () => void; onSettings: () => void; onKeys: (s: BotServer) => void; onUpdate: (s: BotServer, runId: string, start: boolean) => void }) {
   const servers = useEngine((s) => s.servers);
   const links = useEngine((s) => s.serverLinks);
   const all = useEngine((s) => s.bots);
@@ -119,7 +120,7 @@ function PlacesList({ onAdd, onUpdate, onSettings }: { onAdd: () => void; onSett
   return (
     <>
       {servers.map((s) => (
-        <ServerCard key={s.id} server={s} link={links[s.id]?.resting ? undefined : links[s.id]?.state} error={links[s.id]?.error} version={version} kept={bots.filter((b) => b.lives?.on === s.id)} onUpdate={onUpdate} onAdd={onAdd} onSettings={onSettings} />
+        <ServerCard key={s.id} server={s} link={links[s.id]?.resting ? undefined : links[s.id]?.state} error={links[s.id]?.error} version={version} kept={bots.filter((b) => b.lives?.on === s.id)} onUpdate={onUpdate} onAdd={onAdd} onSettings={onSettings} onKeys={() => onKeys(s)} />
       ))}
       <section className="lc-pl-card" aria-label="This Mac">
         <div className="lc-pl-h">
@@ -159,7 +160,7 @@ function Faces({ bots, none }: { bots: { id: string; name: string; face: Bot["fa
   A server's card. Its facts are read as it opens (servers.facts: now, or the last kept and how old); its bots from the server
   (servers.bots), or, while it can't say, this side's records of the bots that moved there.
 */
-function ServerCard({ server, link, error, version, kept, onUpdate, onAdd, onSettings }: { onAdd: () => void; /** Its own page in Settings, for one made at Instabox. */ onSettings: () => void; server: BotServer; link: "connected" | "connecting" | "offline" | undefined; error?: string; version: string; kept: Bot[]; onUpdate: (s: BotServer, runId: string, start: boolean) => void }) {
+function ServerCard({ server, link, error, version, kept, onUpdate, onAdd, onSettings, onKeys }: { onAdd: () => void; /** Its page in Settings, at the keys it may use. */ onKeys: () => void; /** Its own page in Settings, for one made at Instabox. */ onSettings: () => void; server: BotServer; link: "connected" | "connecting" | "offline" | undefined; error?: string; version: string; kept: Bot[]; onUpdate: (s: BotServer, runId: string, start: boolean) => void }) {
   const has = useServerSaid(server.id, link);
   const read = has.said;
   const box = useBox(server.id);
@@ -174,7 +175,7 @@ function ServerCard({ server, link, error, version, kept, onUpdate, onAdd, onSet
   const bots = there?.length ? there.map((b) => ({ id: b.id, name: b.name, face: b.face, state: nowFace(b.now) })) : kept;
   // Those that must move or go before it can be forgotten, while it answers. One that can't be reached is forgotten all the same (ForgetServer.tsx).
   const staying = bots.map((b) => b.name);
-  const up = bringUp(link, Boolean(version) && isBehind(facts?.version ?? server.version, version));
+  const up = bringUp(link, Boolean(version) && serverBehind({ version: server.version, facts }, version));
   const update = () =>
     void rpcMac("servers.update", { id: server.id }).then((r) => onUpdate(server, r.runId, up === "start"), fail);
   const forget = () => {
@@ -203,7 +204,7 @@ function ServerCard({ server, link, error, version, kept, onUpdate, onAdd, onSet
       {facts?.restarting && <p className="lc-pl-none">Switching to the new Liner Code once no bot's turn runs.</p>}
       <Faces bots={bots} none="No bots live here yet. Move one from its page." />
       {warn && bots.length > 0 && box?.stands !== "gone" && !elsewhere(box) && <BotsFree quiet onOwn={onAdd} />}
-      {facts && <ServerTools server={server} {...has} />}
+      {facts && <ServerTools server={server} onKeys={onKeys} {...has} />}
       {forgetting && link !== "connected" && <ForgetServer server={server} box={box} onClose={() => setForgetting(false)} />}
       {forgetting && link === "connected" && (
         <ConfirmDialog
@@ -400,7 +401,7 @@ export function AddServer({ live, onDone, onCancel, target: first, bringing }: {
       {run?.serverId && (
         <div className="lc-env-panel">
           <b>{added?.name ?? shownTarget} is ready</b>
-          <p>{bringing ? `Its bots can come here now: press Done and pick ${added?.name ?? shownTarget} in the list.` : `Sign in there next. Each tool signs in there itself: nothing of ${os.here}'s is copied. Then move a bot from its page, and it carries on there with ${os.here} closed.`}</p>
+          <p>{bringing ? `Its bots can come here now: press Done and pick ${added?.name ?? shownTarget} in the list.` : `Sign in there next, or let its bots use your API keys on its page in Settings. Each tool signs in there itself: no sign-in of ${os.here}'s is copied. Then move a bot from its page, and it carries on there with ${os.here} closed.`}</p>
           {added && !bringing && <Signs server={added} />}
           <div className="lc-env-panel-foot">
             <button type="button" className="lc-btn" data-kind="ghost" data-size="lg" onClick={back}>

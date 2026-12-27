@@ -335,10 +335,10 @@
     ["*", "V{0}", "{0} {1}~3"]
    ],
    "{0} · not signed in": [
-    ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
+    ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
    ],
    "{0} · {1}, {2}% used": [
-    ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"],
+    ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"],
     ["ChatGPT plan", "Claude plan", "Go plan", "Google plan", "its limit", "{0} plan"],
     ["#"]
    ]
@@ -608,13 +608,17 @@
     [],
     ["*", "another computer"]
    ],
-   "{0} thinks with {1}, and a server has only Claude Code and Codex. Give it a model of one of those first, then move it.": [
+   "{0} thinks with {1}, and a server has only Claude Code, Codex, OpenCode Go and the API endpoints in Settings. Give it a model of one of those first, then move it.": [
     [],
-    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
+    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
    ],
    "{0} thinks with {1}, which is only on this Mac. Give it a model of Claude Code or Codex without an account's name first, then move it.": [
     [],
     ["a second account of yours", "your {0} account"]
+   ],
+   "{0} thinks with {1}, which runs on this Mac itself, where a server can't reach it. Give it another model first, then move it.": [
+    [],
+    ["*", "Liner Code's test model", "Promo"]
    ],
    "{0}'s chat waits for its {1}. Move it once that has passed.": [
     [],
@@ -808,7 +812,7 @@
     ["#", "{0} million", "{0} thousand"]
    ],
    "{0}'s {1}": [
-    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"],
+    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"],
     ["*", "5-hour window", "Weekly", "Weekly, Opus", "Weekly, Sonnet", "Weekly, apps", "limit", "usage"]
    ],
    "“{0}” paused itself: you didn't open its last {1} posts. Turn it on again on {2}'s page.": [
@@ -870,7 +874,7 @@
     ["*", "another computer"]
    ],
    "The {0} on this computer can't run a bot. Update it, or pick another model.": [
-    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
+    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
    ],
    "You have changes you haven't committed in {0}{1}, which this work changes too. Commit them or put them aside, then land again. Nothing changed.": [
     [],
@@ -880,7 +884,7 @@
     ["*", "other work"]
    ],
    "{0} isn't ready on this computer.": [
-    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
+    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
    ],
    "{0} was rewritten after this read it, so landing this would bring the older version back. Have it checked again, then land that.": [
     ["*", "other work"]
@@ -1037,8 +1041,33 @@
    "Then pair it with my Liner Code (the code works once, for {0} minutes):": [
     ["#"]
    ],
+   "There's no key for {0} to give {1}. Put one in, or pick another model.": [
+    ["*", "Liner Code's test model", "Promo"],
+    []
+   ],
+   "{0} can't run on {1}{2}": [
+    ["*", "Liner Code's test model", "Promo"],
+    [],
+    [".", ": {0}~13"]
+   ],
    "{0} files": [
     ["#"]
+   ],
+   "{0} has no model called {1}. Pick another.": [
+    [],
+    ["*", "that"]
+   ],
+   "{0} is still getting {1} ready. Try again in a minute, or pick another model.": [
+    [],
+    ["*", "Liner Code's test model", "Promo"]
+   ],
+   "{0} isn't signed in on {1}. Sign in to it on that computer's page first, or pick another model.": [
+    ["*", "Liner Code's test model", "Promo"],
+    []
+   ],
+   "{0} turned the key {1} has away. Put a new one in, or pick another model.": [
+    ["*", "Liner Code's test model", "Promo"],
+    []
    ]
   },
   "engine/src/design-start.ts": {
@@ -1131,7 +1160,7 @@
     ["!", "*"]
    ],
    "{0} Install it, then press Check again.": [
-    ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~3", "Not found", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}.~2", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
+    ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~3", "Not found", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "OpenCode {0} couldn't be fetched: {1}", "OpenCode, which {0} runs through, couldn't be fetched on this computer: {1}", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "it is still being fetched on this computer", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} isn't there after the fetch", "{0} waits for your Mac: its key isn't kept on this computer. Open Liner Code on your Mac, then try again.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched.", "{0}, through OpenCode{1}", "{0}.~2", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
    ],
    "{0} Open a session with it to see more.": [
     ["!", "*"]
@@ -1252,6 +1281,9 @@
    "Allowed a {0}: the bot may answer asks here.": [
     ["*", "web fetch", "web search"]
    ],
+   "Getting {0} ready": [
+    ["*", "Liner Code's test model", "Promo"]
+   ],
    "Liner couldn't tell the agent to wrap up: {0}": [
     ["!", "*"]
    ],
@@ -1277,13 +1309,27 @@
     ["{0}h {1}m", "{0}m {1}s", "{0}s"]
    ],
    "This session didn't start here: {0}": [
-    ["!", "*"]
+    ["!", "*", "You stopped it before it went.", "You stopped it while it waited for {0}.", "{0} is still being got ready on this computer. Send it again in a minute."]
+   ],
+   "This session didn't start: {0} What you wrote: {1}": [
+    ["!", "*", "You stopped it before it went.", "You stopped it while it waited for {0}.", "{0} is still being got ready on this computer. Send it again in a minute."],
+    []
    ],
    "This turn has run {0}, past its --wrap-after, and its tool can't take a message mid-turn: Liner ended the turn and sends the wrap-up as the next.": [
     ["{0}h {1}m", "{0}m {1}s", "{0}s"]
    ],
    "This turn has run {0}, past its --wrap-after, so Liner told the agent to wrap up.": [
     ["{0}h {1}m", "{0}m {1}s", "{0}s"]
+   ],
+   "Your message wasn't sent: {0} What you wrote: {1}": [
+    ["!", "*", "You stopped it before it went.", "You stopped it while it waited for {0}.", "{0} is still being got ready on this computer. Send it again in a minute."],
+    []
+   ],
+   "{0} This session starts once it is here.": [
+    ["OpenCode, which {0} runs through, is being downloaded on this computer."]
+   ],
+   "{0} Your message goes once it is here.": [
+    ["OpenCode, which {0} runs through, is being downloaded on this computer."]
    ]
   },
   "engine/src/headless/reporter.ts": {
@@ -1292,6 +1338,16 @@
    ],
    "What your Mac sent didn't run here: {0}": [
     ["!", "*"]
+   ]
+  },
+  "engine/src/headless/runners.ts": {
+   "OpenCode {0} couldn't be fetched: {1}": [
+    ["2.4.3"],
+    ["!", "*"]
+   ],
+   "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched.": [
+    [],
+    ["2.4.3"]
    ]
   },
   "engine/src/instabox/boxes.ts": {
@@ -2131,7 +2187,7 @@
   "engine/src/runtime.ts": {
    "Access went down to {0} during this turn, which {1} can't be held to part-way{2}, so Liner Code stopped the turn.": [
     ["Auto", "Edits on its own", "Full access", "Manual", "Read only", "Reviewer decides"],
-    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"],
+    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"],
     []
    ],
    "Access went to Read only while “{0}” waited for you, so Liner Code refused it.": [
@@ -2141,7 +2197,7 @@
     ["!", "*", "Remember this about you? “{0}”", "{0}. {1} Below Full access Liner Code leaves them out until you trust this project. Its AGENTS.md is still read.", "{0}: {1}.{2} Below Full access Liner Code leaves them out until you trust this project.{3}"]
    ],
    "Compacted in Liner Code: your next message starts a fresh {0} session with a summary of the conversation so far.": [
-    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
+    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
    ],
    "Denied “{0}” by permission rule ({1}: {2}).": [
     ["*", "Add to the plan: {0}", "Edit {0}", "Edit {0}~2", "Edit {0}~3", "Fetch {0}", "Find {0}", "Finish step {0}", "Grant Codex more access", "Let Codex reach {0}", "Message {0}{1}", "Reach {0}, outside the project", "Read the plan", "Read {0}", "Read {0}~2", "Run a command", "Run a workflow", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}~2", "Search {0}", "Start step {0}", "Type {0} in the open terminal", "Update step {0}", "Update the plan", "Use a tool", "Use {0}", "Write {0}", "Write {0}~2", "{0}: {1}", "{0}: {1}~12", "{0}: {1}~13"],
@@ -2194,16 +2250,16 @@
     ["{0} minute{1:|s}", "{0} second{1:|s}"]
    ],
    "The sidekick changed while {0} worked on a brief, so Liner Code stopped the brief and ended it.": [
-    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
+    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
    ],
    "This session is Read only, so Liner Code refused “{0}” without asking{1}.": [
     ["*", "Add to the plan: {0}", "Edit {0}", "Edit {0}~2", "Edit {0}~3", "Fetch {0}", "Find {0}", "Finish step {0}", "Grant Codex more access", "Let Codex reach {0}", "Message {0}{1}", "Reach {0}, outside the project", "Read the plan", "Read {0}", "Read {0}~2", "Run a command", "Run a workflow", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}~2", "Search {0}", "Start step {0}", "Type {0} in the open terminal", "Update step {0}", "Update the plan", "Use a tool", "Use {0}", "Write {0}", "Write {0}~2", "{0}: {1}", "{0}: {1}~12", "{0}: {1}~13"],
     ["", ": git would start or take in what this repository's settings name, {0}"]
    ],
    "This session moved to {0} while {1} worked, so Liner Code stopped its turn and ended {2} and what it started.": [
-    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "{0}, {1}~8"],
-    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"],
-    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
+    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}", "{0}, {1}~8"],
+    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"],
+    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
    ],
    "This turn couldn't be saved: {0}": [
     ["!", "*"]
@@ -2242,7 +2298,7 @@
     [", with no message from you", ": {0}~2"]
    ],
    "{0} couldn't pick up its own session any more, so it starts a new one with the conversation so far.": [
-    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
+    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
    ],
    "{0} found {1} to fix.": [
     ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})"],
@@ -2252,7 +2308,7 @@
     ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})"]
    ],
    "{0} hadn't stopped {1} after Stop, so Liner Code ended it. It picks up again on your next message.": [
-    ["*", "Its tool", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"],
+    ["*", "Its tool", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"],
     ["{0} minute{1:|s}", "{0} second{1:|s}"]
    ],
    "{0} has no {1} effort, so this turn runs at the effort its tool picks.": [
@@ -2299,7 +2355,7 @@
     ["Problems", "{0} {1}~5"]
    ],
    "{0} takes over here, with the conversation so far.": [
-    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
+    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
    ],
    "{0} was about to carry on by itself{1}. {2}": [
     [],
@@ -2312,13 +2368,13 @@
     ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})"]
    ],
    "{0}'s sign-in changed, and Fast is billed extra on it, so this runs at standard speed. Turn Fast on again in the model card if you want it.": [
-    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
+    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
    ],
    "{0}'s sign-in changed, and it doesn't offer Fast on it now, so this runs at standard speed.": [
-    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
+    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
    ],
    "{0}'s usage window reopened, so this session carries on by itself.": [
-    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "The tool"]
+    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "The tool", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
    ],
    "{0}, reviewing: {1}": [
     ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})"],
@@ -2326,7 +2382,7 @@
    ],
    "{0}, so Liner Code stopped this turn and ended {1} and what it started.": [
     ["You archived this session", "You kept another take of this comparison ({0})"],
-    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "its tool"]
+    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "its tool", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
    ],
    "{0}. It resets {1}.": [
     [],
@@ -2469,7 +2525,7 @@
     ["{0} minute", "{0} minutes"]
    ],
    "Stopped: {0} waits only about {1} for an answer, and yours didn't come by then.": [
-    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "its tool"],
+    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "its tool", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"],
     ["{0} minute", "{0} minutes"]
    ],
    "The scan carries on, and stops again after {0}.": [
@@ -2548,7 +2604,7 @@
     []
    ],
    "{0} doesn't list {1}. Pick one of its models.": [
-    ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"],
+    ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"],
     ["*", "that model"]
    ],
    "{0} is written in {1}": [
@@ -2556,11 +2612,11 @@
     []
    ],
    "{0} isn't ready to scan. Sign in to it in Settings first.": [
-    ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
+    ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
    ],
    "{0} runs only in a sealed scan, and {1} can't seal a session yet.": [
     ["*", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})"],
-    ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
+    ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
    ],
    "{0} · its default model": [
     ["{0}{1}"]
@@ -2574,11 +2630,33 @@
     ["*", "a report file (.sarif)", "a scan", "the quick checks"]
    ],
    "through {0}": [
-    ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"]
+    ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
    ],
    "{0} {1} changed since it was read, so nothing was written.": [
     ["changed:"],
     []
+   ]
+  },
+  "engine/src/server-models.ts": {
+   "OpenCode, which {0} runs through, couldn't be fetched on this computer: {1}": [
+    ["*", "it"],
+    ["!", "*", "OpenCode {0} couldn't be fetched: {1}", "{0} isn't there after the fetch", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched."]
+   ],
+   "OpenCode, which {0} runs through, is still being fetched on this computer. Try again in a minute.": [
+    ["*", "it"]
+   ],
+   "What your Mac lets the bots use couldn't be kept on this computer ({0}). They use it until Liner Code restarts there.": [
+    ["*", "it couldn't be written"]
+   ],
+   "Your Mac doesn't let the bots on this computer use {0}. Switch it on for this computer in Liner Code on your Mac (Settings › Computers and devices), or pick another model.": [
+    ["*", "that API endpoint"]
+   ],
+   "{0} can't run on this computer{1} It is being tried again now.": [
+    ["*", "that API endpoint"],
+    [".", ": {0}."]
+   ],
+   "{0} waits for your Mac: its key isn't kept on this computer. Open Liner Code on your Mac, then try again.": [
+    ["*", "It"]
    ]
   },
   "engine/src/servers.ts": {
@@ -2656,6 +2734,10 @@
     [],
     ["*", "this Mac"]
    ],
+   "The Liner Code on {0} is too old for a bot on {1}. Update it in Where bots live first.": [
+    [],
+    ["*", "Liner Code's test model", "Promo", "that API endpoint"]
+   ],
    "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.": [
     ["*", "Server", "That computer"]
    ],
@@ -2689,6 +2771,12 @@
     ["*", "Server", "That computer"],
     ["*", "Server", "That computer"]
    ],
+   "{0} It is being tried there again now.": [
+    ["{0} can't run on {1}{2}"]
+   ],
+   "{0} Nothing moved.": [
+    ["!", "*", "{0} can't run on {1}{2}"]
+   ],
    "{0} answered {1}.": [
     ["*", "The server"],
     []
@@ -2716,6 +2804,10 @@
    ],
    "{0} didn't answer in time.": [
     ["*", "The server"]
+   ],
+   "{0} doesn't have {1} any more, so nothing moved.": [
+    [],
+    ["*", "Liner Code's test model", "Promo", "that API endpoint"]
    ],
    "{0} doesn't have {1} any more. Try again takes in what it gave this Mac.": [
     ["*", "this Mac"],
@@ -2747,12 +2839,20 @@
     [],
     ["*", "this Mac"]
    ],
+   "{0} is still getting {1} ready, so nothing moved. Try again in a few minutes.": [
+    [],
+    ["*", "Liner Code's test model", "Promo", "that API endpoint"]
+   ],
    "{0} lives on {1} already.": [
     [],
     ["*", "this Mac"]
    ],
    "{0} refused that.": [
     ["*", "The server"]
+   ],
+   "{0} runs on this Mac itself, where {1} can't reach it.": [
+    ["*", "Liner Code's test model", "Promo", "that API endpoint"],
+    []
    ],
    "{0} still has to hear that its bots were taken back to {1}. Let it answer once, then forget it.": [
     [],
@@ -2770,8 +2870,22 @@
    "{0} stopped answering.": [
     ["*", "The server"]
    ],
+   "{0} thinks with {1}, which runs on this Mac itself, where a server can't reach it. Give it another model first, then move it.": [
+    [],
+    ["*", "Liner Code's test model", "Promo", "that API endpoint"]
+   ],
+   "{0} thinks with {1}, which the Liner Code on {2} is too old for. Update it in Where bots live first, then move {3}.": [
+    [],
+    ["*", "Liner Code's test model", "Promo", "that API endpoint"],
+    [],
+    []
+   ],
    "{0} turned Liner Code's key away. Add it again to read its key once more.": [
     ["*", "The server"]
+   ],
+   "{0} was switched off for {1}, so nothing moved.": [
+    ["*", "Liner Code's test model", "Promo", "that API endpoint"],
+    []
    ],
    "{0} wouldn't switch over: {1}": [
     ["*", "Server", "That computer"],
@@ -2843,12 +2957,18 @@
    ]
   },
   "engine/src/ssh-env.ts": {
+   "A session works on {0} now, and an update would end its turn. Wait until it is done, or stop it.": [
+    ["*", "Server", "That computer"]
+   ],
    "Another computer uses {0} for sessions.": [
     ["*", "That computer"]
    ],
    "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.": [
     ["*", "That computer"],
     ["*", "none"]
+   ],
+   "Liner Code can't tell whether a session works on {0} now, so it wasn't stopped. Try again in a moment.": [
+    ["*", "Server", "That computer"]
    ],
    "Liner Code headless didn't install on {0}{1}": [
     ["*", "That computer"],
@@ -2876,6 +2996,13 @@
    "Node didn't unpack on {0}{1}": [
     ["*", "That computer"],
     []
+   ],
+   "The Liner Code on {0} didn't stop for the update{1}": [
+    ["*", "Server", "That computer"],
+    []
+   ],
+   "The Liner Code on {0} isn't linked to this Mac any more, so nothing was changed there. Add that computer again.": [
+    ["*", "That computer"]
    ],
    "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.": [
     ["*", "That computer"]
@@ -2925,6 +3052,10 @@
    ],
    "{0} said it paired, but this Mac has no such computer.": [
     ["*", "That computer"]
+   ],
+   "{0} sessions work on {1} now, and an update would end their turns. Wait until they are done, or stop them.": [
+    ["#"],
+    ["*", "Server", "That computer"]
    ],
    "{0} stopped answering.": [
     ["*", "That computer"]
@@ -3704,18 +3835,24 @@
   ": {0} changed here too": [
    ["", "{0} {1}~22"]
   ],
+  ": {0}.": [
+   ["!", "*", "It needs a newer Liner Code on {0}", "On a Mac, Liner Code can't tell whether {0} is signed in, so sessions here aren't offered it", "OpenCode has no build for {0} {1}", "OpenCode {0} couldn't be fetched: {1}", "This OpenCode lists none of Go's models{0}", "{0} isn't there after the fetch", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched"]
+  ],
   ": {0}{1}": [
    [],
    ["*", "[hidden: Vault couldn't check this text]", "it took longer than {0}", "it was stopped", "{0}{1}~20", "{0}~{1}~8"]
   ],
   ": {0}~10": [
-   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~2", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
+   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~2", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "OpenCode {0} couldn't be fetched: {1}", "OpenCode, which {0} runs through, couldn't be fetched on this computer: {1}", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "it is still being fetched on this computer", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} isn't there after the fetch", "{0} waits for your Mac: its key isn't kept on this computer. Open Liner Code on your Mac, then try again.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
   ],
   ": {0}~11": [
    ["", "the files that go through {0}, are too large to keep as they stand", "this repository has {0}, and you haven't trusted this folder"]
   ],
   ": {0}~12": [
    ["!", "*", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0}{1}~2"]
+  ],
+  ": {0}~13": [
+   ["!", "*", "OpenCode {0} couldn't be fetched: {1}", "This OpenCode lists none of Go's models{0}.", "{0} isn't there after the fetch", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched."]
   ],
   ": {0}~2": [
    ["*", "a command it left in the background ended", "a subagent finished", "an agent in the background needs your answer", "what it sent off came back", "{0} {1}~15"]
@@ -3724,10 +3861,10 @@
    ["Claude Code's setting crossSessionInbound holds such messages back", "that session didn't say whether it asks before it acts", "that session runs without asking, and this one asks", "this session has Full access"]
   ],
   ": {0}~4": [
-   ["!", "*", "Another computer uses {0} for sessions.", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}~2", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on {0} couldn't be made: {1}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} said it paired, but this Mac has no such computer.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details."]
+   ["!", "*", "A session works on {0} now, and an update would end its turn. Wait until it is done, or stop it.", "Another computer uses {0} for sessions.", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code can't tell whether a session works on {0} now, so it wasn't stopped. Try again in a moment.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}~2", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Liner Code on {0} didn't stop for the update{1}", "The Liner Code on {0} isn't linked to this Mac any more, so nothing was changed there. Add that computer again.", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on {0} couldn't be made: {1}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} said it paired, but this Mac has no such computer.", "{0} sessions work on {1} now, and an update would end their turns. Wait until they are done, or stop them.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details."]
   ],
   ": {0}~5": [
-   ["!", "*", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}~2", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.~2", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on {0} couldn't be made: {1}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} said it paired, but this Mac has no such computer.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details."]
+   ["!", "*", "A session works on {0} now, and an update would end its turn. Wait until it is done, or stop it.", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code can't tell whether a session works on {0} now, so it wasn't stopped. Try again in a moment.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}~2", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.~2", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Liner Code on {0} didn't stop for the update{1}", "The Liner Code on {0} isn't linked to this Mac any more, so nothing was changed there. Add that computer again.", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on {0} couldn't be made: {1}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} said it paired, but this Mac has no such computer.", "{0} sessions work on {1} now, and an update would end their turns. Wait until they are done, or stop them.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details."]
   ],
   ": {0}~6": [
    ["!", "*", "The tunnel's end on {0} couldn't be made: {1}"]
@@ -3736,10 +3873,10 @@
    ["!", "*"]
   ],
   ": {0}~8": [
-   ["!", "*", "Another computer uses {0} for sessions.", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}~3", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}~3", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on this Mac couldn't be made: {0}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} said it paired, but this Mac has no such computer.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details."]
+   ["!", "*", "A session works on {0} now, and an update would end its turn. Wait until it is done, or stop it.", "Another computer uses {0} for sessions.", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code can't tell whether a session works on {0} now, so it wasn't stopped. Try again in a moment.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}~3", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}~3", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Liner Code on {0} didn't stop for the update{1}", "The Liner Code on {0} isn't linked to this Mac any more, so nothing was changed there. Add that computer again.", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on this Mac couldn't be made: {0}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} said it paired, but this Mac has no such computer.", "{0} sessions work on {1} now, and an update would end their turns. Wait until they are done, or stop them.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details."]
   ],
   ": {0}~9": [
-   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
+   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "OpenCode {0} couldn't be fetched: {1}", "OpenCode, which {0} runs through, couldn't be fetched on this computer: {1}", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "it is still being fetched on this computer", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} isn't there after the fetch", "{0} waits for your Mac: its key isn't kept on this computer. Open Liner Code on your Mac, then try again.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
   ],
   ": {0}~{1}": [
    ["*", "[hidden: Vault couldn't check this text]", "it took longer than {0}", "it was stopped", "{0}{1}~20", "{0}~{1}~7"],
@@ -3837,6 +3974,9 @@
   "A run used {0} tokens, {1} times its usual size, so it stopped. Turn it on again to start it afresh.": [
    ["#", "{0} million", "{0} thousand"],
    ["#"]
+  ],
+  "A session works on {0} now, and an update would end its turn. Wait until it is done, or stop it.": [
+   ["*", "Server", "That computer"]
   ],
   "Add to the plan: {0}": [
    []
@@ -3983,6 +4123,9 @@
    ["*", "That computer"],
    ["*", "none"]
   ],
+  "Liner Code can't tell whether a session works on {0} now, so it wasn't stopped. Try again in a moment.": [
+   ["*", "Server", "That computer"]
+  ],
   "Liner Code headless didn't install on {0}{1}": [
    ["*", "That computer"],
    []
@@ -4082,6 +4225,20 @@
   "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.": [
    ["#"]
   ],
+  "OpenCode {0} couldn't be fetched: {1}": [
+   ["2.4.3"],
+   ["!", "*"]
+  ],
+  "OpenCode, which {0} runs through,": [
+   ["*", "Liner Code's test model", "Promo"]
+  ],
+  "OpenCode, which {0} runs through, couldn't be fetched on this computer: {1}": [
+   [],
+   ["!", "*", "OpenCode {0} couldn't be fetched: {1}", "{0} isn't there after the fetch", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched."]
+  ],
+  "OpenCode, which {0} runs through, is being downloaded on this computer.": [
+   ["*", "Liner Code's test model", "Promo"]
+  ],
   "Put back: {0}.": [
    ["*", "{0} and {1} more"]
   ],
@@ -4144,6 +4301,13 @@
   ],
   "That didn't start: {0}.": [
    ["!", "*"]
+  ],
+  "The Liner Code on {0} didn't stop for the update{1}": [
+   ["*", "Server", "That computer"],
+   []
+  ],
+  "The Liner Code on {0} isn't linked to this Mac any more, so nothing was changed there. Add that computer again.": [
+   ["*", "That computer"]
   ],
   "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.": [
    ["*", "That computer"]
@@ -4264,6 +4428,12 @@
   "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.": [
    ["*", "That computer"]
   ],
+  "This OpenCode lists none of Go's models{0}": [
+   []
+  ],
+  "This OpenCode lists none of Go's models{0}.": [
+   []
+  ],
   "This project brings files of its own for agent tools, {0}{1}": [
    ["*", "{0} and {1}", "{0} and {1}~2", "{0} more"],
    ["", ", and {0}"]
@@ -4275,7 +4445,7 @@
    ["{0}h {1}m", "{0}m {1}s", "{0}s"]
   ],
   "This session didn't start here: {0}": [
-   ["!", "*"]
+   ["!", "*", "You stopped it before it went.", "You stopped it while it waited for {0}.", "{0} is still being got ready on this computer. Send it again in a minute."]
   ],
   "This session stays on {0}, so {1} isn't used here and nothing was sent to it.": [
    ["*", "Liner Code's test model", "Promo"],
@@ -4323,6 +4493,9 @@
   ],
   "You didn't open its last {0} posts.": [
    ["#"]
+  ],
+  "You stopped it while it waited for {0}.": [
+   ["*", "Liner Code's test model", "Promo"]
   ],
   "Your Claude plan's {0} is used up.": [
    ["5-hour limit", "extra usage", "usage limit", "weekly Opus limit", "weekly Sonnet limit", "weekly limit"]
@@ -4787,6 +4960,11 @@
   "{0} background tasks": [
    ["#"]
   ],
+  "{0} can't run on {1}{2}": [
+   ["*", "Liner Code's test model", "Promo", "that API endpoint"],
+   [],
+   [".", ": {0}."]
+  ],
   "{0} changed the same place in {1}, and it couldn't be joined: {2}. Nothing in your folder was changed.": [
    ["*", "{0} and {1}", "{0} and {1} more"],
    ["*", "{0} and {1}", "{0} and {1} more"],
@@ -4875,6 +5053,9 @@
   "{0} is longer than {1} characters.": [
    ["description", "id", "name", "server.http.url", "server.stdio.command", "summary", "{0}.label", "{0}.name"],
    ["#"]
+  ],
+  "{0} is still being got ready on this computer. Send it again in a minute.": [
+   ["*", "Liner Code's test model", "OpenCode, which {0} runs through,", "Promo"]
   ],
   "{0} is too long": [
    ["a file of {0}", "a memory of {0}", "a note of {0}", "a quick ask of {0}", "a skill of {0}", "the job of {0}", "the name of a routine of {0}", "the name of a skill of {0}", "the name of bot {0}", "what “{0}” does", "when a skill of {0} is for", "where it is from"]
@@ -5048,6 +5229,10 @@
   "{0} sessions": [
    ["#"]
   ],
+  "{0} sessions work on {1} now, and an update would end their turns. Wait until they are done, or stop them.": [
+   ["#"],
+   ["*", "Server", "That computer"]
+  ],
   "{0} set to {1}": [
    [],
    []
@@ -5086,6 +5271,9 @@
   ],
   "{0} took too long to answer.": [
    ["*", "The AI pictures model"]
+  ],
+  "{0} waits for your Mac: its key isn't kept on this computer. Open Liner Code on your Mac, then try again.": [
+   ["*", "It"]
   ],
   "{0} with {1}?": [
    [],
@@ -5323,16 +5511,24 @@
    ["#", "{0} million", "{0} thousand"]
   ],
   "{0}'s {1}": [
-   ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"],
+   ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"],
    ["*", "5-hour window", "Weekly", "Weekly, Opus", "Weekly, Sonnet", "Weekly, apps"]
   ],
   "{0}'s {1}~2": [
-   ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"],
+   ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"],
    ["limit", "usage"]
   ],
   "{0}, and {1}": [
    ["a setting (core.worktree) that puts its files in {0}, outside this folder", "{0:a link|links} in its .git ({1}) that {2:leads|lead} out of it, to where git would write", "{0}, which may start a program"],
    ["a setting (core.worktree) that puts its files in {0}, outside this folder", "{0:a link|links} in its .git ({1}) that {2:leads|lead} out of it, to where git would write", "{0}, and {1}", "{0}, which may start a program"]
+  ],
+  "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched": [
+   [],
+   ["2.4.3"]
+  ],
+  "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched.": [
+   [],
+   ["2.4.3"]
   ],
   "{0}, through OpenCode{1}": [
    [],
@@ -5415,7 +5611,7 @@
    ["@{0} ({1}; {2})~2", "{0}, {1}~7"]
   ],
   "{0}, {1}~8": [
-   ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"],
+   ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"],
    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})"]
   ],
   "{0}, {1}~9": [
@@ -5450,7 +5646,7 @@
    ["secrets[{0}]"]
   ],
   "{0}.~2": [
-   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~3", "Not found", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
+   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~3", "Not found", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "OpenCode {0} couldn't be fetched: {1}", "OpenCode, which {0} runs through, couldn't be fetched on this computer: {1}", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "it is still being fetched on this computer", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} isn't there after the fetch", "{0} waits for your Mac: its key isn't kept on this computer. Open Liner Code on your Mac, then try again.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
   ],
   "{0}/undo-{1}": [
    [],
@@ -5615,7 +5811,7 @@
    ["#"]
   ],
   "{0}{1}": [
-   ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"],
+   ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"],
    []
   ],
   "{0}{1} isn't a key a manifest has here ({2} takes {3}).": [
@@ -5631,7 +5827,7 @@
    ["this repository's own {0:filter|filters} ({1}), which Liner Code doesn't run until you trust this folder"]
   ],
   "{0}{1} · {2}": [
-   ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo"],
+   ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"],
    [],
    []
   ],
@@ -5657,7 +5853,7 @@
    ["*", "[hidden: Vault couldn't check this text]"]
   ],
   "{0}{1}~14": [
-   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~6", "{0}\n{1}~7", "{0}\n{1}~9", "{0}{1}~11", "{0}{1}~266", "{0}{1}~4", "{0}{1}~9"],
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~6", "{0}\n{1}~7", "{0}\n{1}~9", "{0}{1}~11", "{0}{1}~269", "{0}{1}~4", "{0}{1}~9"],
    ["*", "[hidden: Vault couldn't check this text]"]
   ],
   "{0}{1}~15": [
@@ -5931,7 +6127,7 @@
   "AwayView.rows.detail": ["(attached on the Mac: {0})", "?", "Added", "Answered", "Approved", "Asking", "Changed", "Closed", "Connect {0}?", "Connecting", "Declined", "Denied", "Done", "Expired", "Failed", "Gone", "Its turn failed: {0}", "Let it use {0}?", "Missed {0} run{1} {2}.", "Missed {0}.", "Remember this about you? “{0}”", "Running", "Skipped", "Skipped: {0} was at {1}%.", "Skipped: {0} was out.", "Skipped: {0} was reached.", "Stopped", "Unknown", "Waits for {0} to {1}.", "You didn't open its last {0} posts.", "{0} was at {1}%.", "{0} was out.", "{0} was reached.", "{0} with {1}?", "{0} {1}~35 @engine/src/imports.ts", "{0} {1}~35 @engine/src/offers.ts", "{0} {1}~36 @engine/src/trip-copy.ts", "{0}{1}~11 @engine/src/swarm.ts", "{0}{1}~13 @engine/src/store.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~4 @engine/src/vault-hide.ts"],
   "AwayView.rows.title": ["{0} failed", "{0} paused", "{0} {1}~7 @engine/src/bot-wakes.ts"],
   "BackupChoice.label": ["V{0}", "{0} default", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1} @contracts/src/model-names.ts"],
-  "BackupChoice.note": ["{0} · {1}, {2}% used"],
+  "BackupChoice.note": ["voucher · {0}", "voucher · {0} · {1}", "{0} · {1}, {2}% used"],
   "BotAsk.why": ["{0} {1}~20 @engine/src/bot-asks.ts", "{0} {1}~20 @engine/src/bot-groups.ts", "{0} {1}~31 @engine/src/bot-asks.ts", "{0} {1}~32 @engine/src/bot-asks.ts"],
   "BotRoutine.stopped.why": ["{0}{1}~4 @engine/src/vault-hide.ts"],
   "CheckTest.said": ["{0} {1}~29 @engine/src/bot-watch.ts", "{0}{1}~2 @engine/src/vault-hide.ts"],
@@ -5965,7 +6161,7 @@
   "Question.question": ["?", "Remember this about you? “{0}”"],
   "RunningProcess.label": ["{0} sessions"],
   "ScanReaderChoice.label": ["V{0}", "{0} default", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1} @contracts/src/model-names.ts", "{0} · {1} @engine/src/security-targets.ts", "{0}{1} @engine/src/security-targets.ts", "{0}{1} · {2} @engine/src/security-targets.ts"],
-  "ScanReaderChoice.note": ["through {0}"],
+  "ScanReaderChoice.note": ["through {0}", "voucher · {0}", "voucher · {0} · {1}"],
   "ScanRecord.title": ["Issue {0}"],
   "SecurityFinding.title": ["?", "The Terraform state {0} is tracked in git", "The credentials file {0} is tracked in git", "The environment file {0} is tracked in git", "The key store {0} is tracked in git", "The package {0} has {1}", "The password file {0} is tracked in git", "The private key {0} is tracked in git", "{0} is written in {1}"],
   "SecurityItem.results.words": ["?", "Not sure: the double-check didn't finish ({0})."],
@@ -5978,6 +6174,7 @@
   "Thread.doing.text": ["Changing {0}", "Drawing {0}", "Editing {0}", "Reading {0}", "Starting {0}", "Using {0}", "for {0}", "{0} {1}~16 @contracts/src/doing.ts", "{0} {1}~19 @contracts/src/doing.ts"],
   "Thread.verdict.note": ["?", "{0} still blocking after {1}", "{0} still blocking: the fix changed nothing"],
   "ToolCheck.detail": ["Runs {0}", "{0} answered “{1}”", "{0}{1}~32 @engine/src/providers/added.ts", "{0}~9 @engine/src/doctor.ts"],
+  "ToolLimits.label": ["voucher · {0}", "voucher · {0} · {1}"],
   "ToolUpdate.error": ["{0} stopped ({1}).", "{0}{1}~2 @engine/src/vault-hide.ts"],
   "TunnelCheck.value": ["{0} ms", "{0} s"],
   "TurnProblem.message": ["{0}{1}~5 @engine/src/vault-hide.ts", "{0}~{1}~4 @engine/src/providers/types.ts"],

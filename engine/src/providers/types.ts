@@ -448,6 +448,8 @@ export interface Provider {
   */
   warms?(env: NodeJS.ProcessEnv): boolean;
   open(o: OpenOptions): ProviderSession;
+  /** What an API endpoint's models run through in this tool's place, where that is another copy of it with folders of its own (server-models.ts). */
+  endpoints?: Provider;
 }
 
 /**

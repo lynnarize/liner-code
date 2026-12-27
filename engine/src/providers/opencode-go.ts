@@ -12,7 +12,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { LimitWindow } from "../../../contracts/src/index.ts";
 
-const USAGE = "https://opencode.ai/zen/go/v1/usage";
+export const GO_USAGE = "https://opencode.ai/zen/go/v1/usage";
 
 /** An endpoint that is OpenCode Go ("https://opencode.ai/zen/go/v1", "…/inference/go/openai/v1"). */
 export const isGo = (url: string) => {
@@ -100,10 +100,10 @@ const WINDOWS = [
   The windows for the first of `keys` opencode.ai takes. Null when none is a Go key (it answers
   401 or 403 to each): there's no Go plan to show. Anything else that goes wrong says so.
 */
-export async function goUsage(keys: string[], at = USAGE): Promise<LimitWindow[] | null> {
+export async function goUsage(keys: string[], at = GO_USAGE): Promise<LimitWindow[] | null> {
   // Another address (the voucher's, on Liner Code's site) answers the same way, and is named by its host.
-  const host = at === USAGE ? "opencode.ai" : (URL.parse(at)?.host ?? at);
-  const plan = at === USAGE ? "OpenCode Go's usage" : "The plan's usage";
+  const host = at === GO_USAGE ? "opencode.ai" : (URL.parse(at)?.host ?? at);
+  const plan = at === GO_USAGE ? "OpenCode Go's usage" : "The plan's usage";
   for (const key of keys) {
     let r: Response;
     try {

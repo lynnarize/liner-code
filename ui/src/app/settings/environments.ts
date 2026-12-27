@@ -4,10 +4,11 @@
   how it stands, which of your SSH hosts the dialog offers, what each step and problem of adding one says, and what Home
   sends to one or refuses to.
 */
-import type { Computer, ComputerFacts, EnvAgent, McpReach, SshHost, SshLink, SshProblem, SshRun, SshStepKey, Thread } from "../../../../contracts/src/index.ts";
+import type { BotServer, Computer, ComputerFacts, ComputerTool, Endpoint, McpReach, ServerMayUse, SshHost, SshLink, SshProblem, SshRun, SshStepKey, Thread } from "../../../../contracts/src/index.ts";
 import { isAwake, type MarkState } from "../session-state.ts";
 import { point } from "../lang.ts";
 import { andList } from "../list-words.ts";
+import { onThisComputer } from "../place.ts";
 
 /** Said with Forget, the first time and once it's done: what a computer could still have a copy of, and that only you can revoke it. */
 export const REVOKE = "Forget stops it fetching them again. If you think that computer was misused, revoke these at each provider too.";
@@ -201,27 +202,26 @@ export function reachHow(reach: McpReach | undefined) {
 
 /**
   Why Home won't send to an environment, said under the box before anything goes, or null when it can: files don't travel
-  yet. Nothing else of this Mac's is taken along: the box offers no picker, mode or access while one is picked, and the
-  session runs with what that computer set (environments.start takes the words alone).
+  yet. Nothing else of this Mac's is taken along: the box offers no mode or access while one is picked, and the
+  session runs on what that computer has (environments.start takes the words and a model of that computer's).
 */
 export function homeRefusal(o: { files: number }, name: string, here: string) {
   return o.files ? `Files don't travel to ${name} yet. Send the words alone, or run it on ${here}.` : null;
 }
 
-/** An environment's own agent in words ("OpenCode Go", "OpenRouter · glm-5"), or none when it has nothing it may use. */
-export const envAgentLabel = (a: EnvAgent | undefined) => (a ? (a.model ? `${a.label} · ${a.model}` : a.label) : undefined);
+/** Home's box while an environment is picked, until what it can run is known (EnvModel.tsx has the chip from then on). */
+export const envWho = (name: string) => `${name}'s own model`;
 
-/** The still chip in Home's box while an environment is picked: its agent by name when it says one, else its own model. */
-export const envWho = (name: string, agent?: string) => (agent ? `${name} · ${agent}` : `${name}'s own model`);
-
-/** What Home sends to start a session on an environment: the project and the words, nothing more. */
-export const envStart = (computerId: string, projectId: string, text: string) => ({ computerId, projectId, text });
+/** What Home sends to start a session on an environment: the project, the words and the model the box shows, nothing more. */
+export const envStart = (computerId: string, projectId: string, text: string, agent?: string) => ({ computerId, projectId, text, ...(agent ? { agent } : {}) });
 
 /**
   Home's place menu asks Settings for a computer's part for sessions, on one bots live on already: the page reads (and clears) this word, its
   target, as it opens, and sets that part up at once.
 */
 export const ADD_ENV_KEY = "lc:add-environment";
+/** The message box and a stopped session's card open a computer's page at a part of it, its keys or its sign-ins (cloud-models.ts PagePart): the page reads (and clears) this word as it opens, and goes there. */
+export const ENV_PART_KEY = "lc:environment-part";
 
 /** What a computer over SSH is for. Liner Code sets each up apart, so one of the two can be added later. */
 export type ComputerFor = "both" | "sessions" | "bots";
@@ -236,4 +236,41 @@ export function oneEach<C extends { ssh?: { target: string } }, S extends { targ
     return i < 0 ? { computer } : { computer, server: left.splice(i, 1)[0] };
   });
   return [...rows, ...left.map((server) => ({ server }))];
+}
+
+/** Whose a machine's sign-ins and keys are, by what it is for: said under both groups' names on its page. */
+export const forWhom = (sessions: boolean, bots: boolean): string => (sessions && bots ? "For your sessions and bots there." : sessions ? "For your sessions there." : "For your bots there.");
+
+/** Nothing switched on yet, as a server that isn't one for sessions starts. */
+const NOTHING: ServerMayUse = { endpoints: [], opencodeGo: false, keepKeys: false };
+/** The computer for sessions that a server is as well, if it is one: the same machine by its SSH target, or both parts of one made at Instabox. */
+export const computerOfServer = <C extends Pick<Computer, "id" | "ssh">>(server: Pick<BotServer, "id" | "target">, computers: readonly C[], boxes: readonly { serverId?: string; computerId?: string }[] = []): C | undefined => {
+  const box = boxes.find((b) => b.serverId === server.id);
+  return computers.find((c) => (box ? c.id === box.computerId : c.ssh?.target.toLowerCase() === server.target.toLowerCase()));
+};
+/** Which of your keys a machine may use, its sessions and its bots alike: one set of switches, its Computer's where it is one, else its server's own. */
+export const mayUse = (c: Pick<Computer, keyof ServerMayUse> | undefined, server: Pick<BotServer, "mayUse"> | undefined): ServerMayUse => c ?? server?.mayUse ?? NOTHING;
+/** The endpoints a machine can be given: all of them for one that sessions run on, and for one that only bots live on none whose models run on this Mac itself, which it can't reach. */
+export const givable = <E extends Pick<Endpoint, "url">>(endpoints: readonly E[], sessions: boolean): E[] => endpoints.filter((e) => sessions || !onThisComputer(e.url));
+/** Those keys by name, for a row: "OpenCode Go and Fireworks", or that there are none. */
+export const mayUseNames = (m: ServerMayUse, endpoints: readonly Pick<Endpoint, "id" | "label">[]): string => andList([...(m.opencodeGo ? ["OpenCode Go"] : []), ...m.endpoints.map((id) => endpoints.find((e) => e.id === id)?.label ?? id)]) || "None yet";
+
+/**
+  Keep keys there, in its row's line. On, they are in a file there: its user can read it, and so can Codex, where it is installed on Linux, at a
+  level below Full access (`codex`). Off, they are in its memory alone, so its bots (`bots`) wait for this Mac once it has restarted.
+*/
+export const keepKeysLine = (on: boolean, here: string, o: { bots: boolean; codex: boolean }): string =>
+  on ? `In a file only its user can read, not encrypted, so it works while ${here} is off.${o.codex ? " Codex there can read that file." : ""}` : o.bots ? `In its memory only. After a restart there, bots on these keys wait for ${here}.` : `In its memory only, fetched from ${here} again when it starts.`;
+
+/**
+  What a machine says of a key that is switched on for it, from its sessions' tools and its bots' alike (ComputerTool.why): the most telling
+  one, or nothing while all is well. `who` turned the key away: opencode.ai, or an endpoint by its name.
+*/
+export function keyTrouble(tools: readonly (ComputerTool | undefined)[], who: string): { line: string; tone?: "warn"; refused?: true } | undefined {
+  const by = (why: ComputerTool["why"]) => tools.find((t) => t?.why === why);
+  if (by("refused")) return { line: `${who} turned this key away. It expired or was taken back.`, tone: "warn", refused: true };
+  const failed = by("failed");
+  if (failed) return { line: failed.detail ?? "OpenCode, which runs it, couldn’t be fetched there.", tone: "warn" };
+  if (by("fetching")) return { line: "OpenCode, which runs it, is still being fetched there." };
+  return undefined;
 }

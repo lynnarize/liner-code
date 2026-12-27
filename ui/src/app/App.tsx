@@ -1604,9 +1604,11 @@ export function App() {
       )}
       <InstaboxLate />
       {servers.length > 0 && (
-        <Suspense fallback={null}>
-          <MoveHost />
-        </Suspense>
+        <Boundary label="The move" quiet place="float">
+          <Suspense fallback={null}>
+            <MoveHost />
+          </Suspense>
+        </Boundary>
       )}
       {importing && (
         <Boundary label="Import bots" quiet place="float" onClose={() => setImporting(false)}>

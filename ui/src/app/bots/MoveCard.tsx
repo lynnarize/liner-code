@@ -15,7 +15,7 @@ import { RunSteps } from "../settings/RunSteps";
 import { ConfirmDialog } from "../system";
 import { BotFace } from "./Face";
 import { FoldsAway } from "./leaving";
-import { moveEnded, moveGoes, moveShown, moveStepAt, moveSteps, moveStepWords, moveTitle, stuckWords, takeBackWords } from "./server-words";
+import { moveEnded, moveGoes, moveShown, moveStepAt, moveSteps, moveStepWords, moveTitle, moveWaits, moveWaitsWords, stuckWords, takeBackWords } from "./server-words";
 import "../settings/environments.css";
 import "./bots.css";
 import "./server-page.css";
@@ -28,7 +28,7 @@ const READ_MS = 1500;
 const useServerName = (id: string) => useEngine((s) => s.servers.find((x) => x.id === id)?.name ?? "your server");
 
 /** What a move says and offers now: its steps, a line on how it stands, the presses that settle one that stuck, and Take it back anyway. */
-export function useMove(m: MoveState, bot: Pick<Bot, "name">): { title: string; there: string; at: string; steps: ReactNode; line: ReactNode; acts: ReactNode; back: ReactNode; going: boolean } {
+export function useMove(m: MoveState, bot: Pick<Bot, "name">): { title: string; there: string; at: string; steps: ReactNode; line: ReactNode; acts: ReactNode; back: ReactNode; going: boolean; /** What is so while it goes: the bot is held, or still works here while the move waits. */ meanwhile: string } {
   const place = useEngine((s) => s.place);
   const server = useServerName(m.serverId);
   const link = useEngine((s) => s.serverLinks[m.serverId]?.state);
@@ -49,6 +49,10 @@ export function useMove(m: MoveState, bot: Pick<Bot, "name">): { title: string; 
   const there = m.dir === "to" ? server : "this Mac";
   const here = m.dir === "to" ? "this Mac" : server;
   const steps = moveSteps(m);
+  // What the server says of its models comes with its facts, which this Mac asks for again and again while a move waits on them.
+  const bots = useEngine((s) => s.bots);
+  const models = useEngine((s) => s.servers.find((x) => x.id === m.serverId)?.facts?.models);
+  const waits = moveWaits(m, bots, models);
   const stuck = m.step === "stuck";
   const ended = moveEnded(m, bot.name, server, there);
   const take = takeBackWords(m, link === "connected", bot.name, server);
@@ -57,7 +61,8 @@ export function useMove(m: MoveState, bot: Pick<Bot, "name">): { title: string; 
     there,
     at: moveStepAt(steps),
     going,
-    steps: <RunSteps label={`Moving ${bot.name} to ${there}`} steps={steps.map((s) => ({ key: s.key, state: s.state, ...moveStepWords(s.key, m.dir, bot.name, server, s.state) }))} />,
+    meanwhile: waits ? `${bot.name} works here until then.` : `${bot.name} can’t work while it moves.`,
+    steps: <RunSteps label={`Moving ${bot.name} to ${there}`} steps={steps.map((s) => ({ key: s.key, state: s.state, ...moveStepWords(s.key, m.dir, bot.name, server, s.state), ...(waits && s.state === "working" ? { note: moveWaitsWords(waits) } : {}) }))} />,
     line: stuck ? (
       <div className="lc-env-panel" role="alert">
         <b>{stuckWords(m, server)}</b>
@@ -77,6 +82,11 @@ export function useMove(m: MoveState, bot: Pick<Bot, "name">): { title: string; 
           Try again
         </button>
       </>
+    ) : waits ? (
+      // Nothing is held yet, so it simply ends: there is no step to try again.
+      <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => act("servers.keepHere")}>
+        Keep it here
+      </button>
     ) : null,
     back: take ? (
       <>
@@ -110,8 +120,8 @@ function Card({ m, bot, onShut }: { m: MoveState; bot: Bot; onShut: () => void }
       {m.step !== "forced" && v.steps}
       {v.line}
       <footer>
-        <span>{v.going && !v.acts ? `${bot.name} can’t work while it moves.` : v.back}</span>
-        {v.going && !v.acts ? v.back : v.acts}
+        <span>{v.going && m.step !== "stuck" ? v.meanwhile : v.back}</span>
+        {v.going && m.step !== "stuck" ? (v.acts ?? v.back) : v.acts}
         {!v.going && (
           <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" onClick={onShut}>
             Got it

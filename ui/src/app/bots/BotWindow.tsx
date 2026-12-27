@@ -87,9 +87,11 @@ export function BotWindow({ id }: { id: string }) {
           <span className="l-shimmer">Reconnecting to the engine</span>
         </div>
       )}
-      <Suspense fallback={null}>
-        <MoveHost />
-      </Suspense>
+      <Boundary label="The move" quiet place="float">
+        <Suspense fallback={null}>
+          <MoveHost />
+        </Suspense>
+      </Boundary>
       <Toaster className="lc-toaster" />
       <Tips />
       <WordsMenu />

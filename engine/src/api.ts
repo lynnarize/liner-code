@@ -24,7 +24,7 @@ import { Backgrounds } from "./backgrounds.ts";
 import { findFiles, gitStatus, readInside, tree } from "./files.ts";
 import { savedModelsNamed } from "./providers/claude.ts";
 import { ensureSampleProject } from "./providers/demo.ts";
-import { detectOnce, endpointModels, withLimits } from "./providers/endpoint.ts";
+import { callsAt, detectOnce, endpointModels, withLimits } from "./providers/endpoint.ts";
 import { skillsIn, toolLevels } from "./providers/models.ts";
 import { onAcpCommands, onAcpEfforts } from "./providers/acp.ts";
 import { onOpenCodeModels } from "./providers/opencode-server.ts";
@@ -65,6 +65,8 @@ import { SourceControl, checkScmPatch, commitStyleNote, mergeMethodFor, prTempla
 import { LINEAR_HOST, useWorklists } from "./worklists.ts";
 import { checkMcpPatch, type LinerMcp } from "./mcp-http.ts";
 import type { Computers } from "./computers.ts";
+import type { ServerApis } from "./server-models.ts";
+import { GO_KEY } from "../../contracts/src/computers.ts";
 import { contextPartsOf, forMeter, instructionFiles } from "./context-parts.ts";
 import type { Instabox } from "./instabox/boxes.ts";
 import { startOn, type SshEnv } from "./ssh-env.ts";
@@ -355,7 +357,7 @@ export type ServersApi = { [M in RpcMethod as M extends `servers.${infer N}` ? (
 /** How long server.facts waits for a look at the server's tools before it answers with what is known: under any caller's own wait. */
 const LOOK_WAIT_MS = 5_000;
 /** A server's own engine (server-mode.ts), by what the api asks of it. */
-export type ServerModeApi = { name: string; zone: string; facts(): ServerFacts; /** A tool was installed or signed in there since this was last asked. */ changed(): boolean; botsNow(): ServerBot[]; restartWhenIdle(): { busy: number }; setKey(p: RpcParams<"server.setKey">): null };
+export type ServerModeApi = { name: string; zone: string; facts(): ServerFacts; /** A tool was installed or signed in there since this was last asked. */ changed(): boolean; botsNow(): ServerBot[]; restartWhenIdle(): { busy: number }; setKey(p: RpcParams<"server.setKey">): null; /** The API endpoints and Go its bots may use (server-models.ts). */ apis?: Pick<ServerApis, "set" | "look" | "listed"> };
 
 type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi; /** Sessions that go on on a server: the Mac's half (trips.ts), and a server's (trip-guest.ts). */ trips?: Trips; guests?: TripGuests; /** The person's computers at Instabox (instabox/): only the Mac's own engine has them. */ instabox?: Instabox };
 
@@ -541,6 +543,17 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   // OpenCode's server says when its models change (a sign-in, a provider or plugin added): its list is asked again then, so
   // the picker has a model's levels while the app runs.
   onOpenCodeModels(() => void askModels("opencode", true, true));
+  // On a server, OpenCode was fetched for what the person's Mac lets its bots use, or said which of Go's models it has: looked at again, and
+  // its list asked for once an ask that may be under way is over, as that one may have begun before the change.
+  const lookGo = async (go: boolean) => {
+    await detect();
+    for (let i = 0; go && asking.has("opencode") && i < 600; i++) await new Promise((r) => setTimeout(r, 200));
+    if (go) await askModels("opencode", true);
+  };
+  if (x.server?.apis) {
+    x.server.apis.listed = () => detected.find((d) => d.id === "opencode")?.models;
+    x.server.apis.look = (go) => void lookGo(go).catch((e) => console.error("[models]", e instanceof Error ? e.message : e));
+  }
   // Each tool's plan windows, asked of the tool: once its tools are found, again after a turn on
   // it (fifteen seconds apart at most: Claude Code's answer starts it), and when you press Look
   // again. A minute's answer is reused otherwise. The app is sent them as they come.
@@ -1757,7 +1770,9 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "environments.links": () => envsOf().linkStates(),
     // Refuses an environment's own project itself: the mirror guard below looks only at what starts a session of this Mac's.
     "environments.start": (p) => startOn(computersOf(), store, p),
-    "environments.agents": () => computersOf().agents(),
+    // Whether opencode.ai still takes the Go key is asked with it where that isn't known (computers.ts goWord): a moment, so an expired one isn't shown first.
+    "environments.agents": async () => (await computersOf().goWord(1500), computersOf().agents()),
+    "environments.update": ({ computerId }) => envsOf().update(computerId),
     "memory.list": ({ projectId }) => factsOf(store.home, store.project(projectId).id),
     "memory.add": ({ projectId, fact }) => remember(store.home, store.project(projectId).id, fact).facts,
     "memory.forget": ({ projectId, fact }) => forgetFact(store.home, store.project(projectId).id, fact),
@@ -2395,6 +2410,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "usage.summary": ({ days = 30, projectId }) => summarize(store, days, projectId),
     "usage.speed": ({ threadId }) => speedInsight(store, threadId),
     "keys.set": ({ provider, key }) => {
+      if (x.server && (provider.startsWith("endpoint.") || provider === GO_KEY)) throw new Error("That key comes from your Mac: change it there.");
       const other = (key || undefined) !== runtime.keys.get(provider);
       if (key) runtime.keys.set(provider, key);
       else runtime.keys.delete(provider);
@@ -2444,7 +2460,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       // A saved one by its id alone: a key kept for one address is never sent to another that a call names.
       const e = (store.settings.endpoints ?? []).find((x) => x.id === p.id);
       if (!e) throw new Error("That API endpoint isn't on this computer any more.");
-      const ids = await endpointModels(e.url, e.protocol, runtime.keys.get(endpointKey(e.id)));
+      const ids = await endpointModels(callsAt(e), e.protocol, runtime.keys.get(endpointKey(e.id)));
       // What the list says of its models' sizes is kept on it at once: a session opened after this goes by it.
       const was = store.settings.endpoints ?? [];
       const now = was.map((x) => (x.id === e.id ? withLimits(x, x) : x));
@@ -2489,6 +2505,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       return before;
     },
     "settings.save": (patch) => {
+      // A server's endpoints are the ones the person's Mac lets its bots use (server.setModels), each with its key in the relay: a window's own list never takes their place.
+      if (x.server) delete patch.endpoints;
       // A picture model's key goes only to an https address (or one on this Mac): refused before anything is kept.
       if (patch.pictures) for (const e of patch.pictures) pictures.checkEndpointUrl(e?.url);
       if (patch.openIn !== undefined && patch.openIn !== "code" && patch.openIn !== "design" && patch.openIn !== "security") throw new Error("Liner opens in Code, Design or Security.");
@@ -3119,6 +3137,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "servers.takeBack": (p) => serversOf().takeBack(p),
     "servers.settle": (p) => serversOf().settle(p),
     "servers.wakeHere": (p) => serversOf().wakeHere(p),
+    "servers.mayUse": (p) => serversOf().mayUse(p),
     // Computers at Instabox (contracts/src/instabox.ts): only the person's presses, here; no agent tool and no other computer reaches these.
     "instabox.state": (p) => boxesOf().asked(p),
     "instabox.key": (p) => boxesOf().key(p),
@@ -3193,6 +3212,17 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     },
     "server.bots": () => serverOf().botsNow(),
     "server.restartWhenIdle": () => serverOf().restartWhenIdle(),
+    "server.setModels": (p) => {
+      const apis = serverOf().apis;
+      if (!apis) throw new Error("This engine runs bots on Claude Code and Codex alone.");
+      const { endpoints, go, why } = apis.set(p);
+      // Saved here and not through settings.save, which leaves them as they are on a server: they are the Mac's to change.
+      syncProviders(store.setSettings({ endpoints }), runtime.keys, runtime.promo, runtime.stuckKeys);
+      store.emit({ type: "keys", keys: keyList() });
+      apis.look(go);
+      if (why) throw new Error(why);
+      return null;
+    },
     "server.setKey": async (p) => {
       serverOf().setKey(p);
       // Claude Code bills to its key from then on, as setup does with one added on the Mac, and to its own sign-in again without one.

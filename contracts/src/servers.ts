@@ -10,10 +10,10 @@
   One engine owns a bot. Moving bots between the Mac and a server is a move with an id (MoveState), the source frozen first
   (Bot.lives), so a bot is never awake on both. Sign-ins on the server are the person's own, made there.
 */
-import type { Item, Project, Thread } from "./index.ts";
+import type { Endpoint, Item, Project, Thread } from "./index.ts";
 import type { SkillDraft } from "./bot-kit.ts";
 import type { Bot, BotAsk, BotFace, BotGroup, BotLimit, BotPlan, BotTask } from "./bots.ts";
-import type { SshProblemKind } from "./computers.ts";
+import type { ComputerTool, SshProblemKind } from "./computers.ts";
 import type { BotRoutine, WakeRun, WakeWhen } from "./wakes.ts";
 
 /** The server engine's home under the person's home there, and the folder of the socket the tunnel reaches (0700). */
@@ -63,7 +63,19 @@ export type BotServer = {
   bots?: ServerBot[];
   /** Bots this Mac holds awake that run there as well, as the server last listed them (BotTwice): each one's row here says so. */
   twice?: BotTwice[];
+  /**
+    Which of the person's API endpoints its bots may use, whether OpenCode Go is on for them and whether the keys are kept there, for a server
+    that is no computer for sessions too. One that is both has one set of switches, its Computer's (computers.ts), and these are unset.
+  */
+  mayUse?: ServerMayUse;
 };
+/** See BotServer.mayUse. Nothing of the person's goes to a server until they switch it on. */
+export type ServerMayUse = { endpoints: string[]; opencodeGo: boolean; keepKeys: boolean };
+/**
+  What this Mac gives a server for its bots (server.setModels): the endpoints it may use and only their keys, named as runtime.keys names them,
+  and the Go key as GO_KEY names it. Sent whole as the tunnel comes up and as anything of it changes: what isn't in it is taken away there.
+*/
+export type ServerModels = { endpoints: Endpoint[]; keys: Record<string, string>; opencodeGo: boolean; keepKeys: boolean };
 /**
   A bot awake on both computers. `old`: the server's copy has an ownership number no higher than this Mac's, as when that computer was
   put back from a backup; it is told to freeze it (move.freeze) and is asked again until it has. `newer`: the server's is higher, so
@@ -112,6 +124,8 @@ export type ServerFacts = {
   room?: number;
   /** It takes an API key of its own (server.setKey). Unset: an older engine. */
   takesKeys?: true;
+  /** What its bots can run on through OpenCode there: Go and the endpoints this Mac lets it use, each with why it can't run now. Unset: an older engine, which runs bots on Claude Code and Codex alone. */
+  models?: ComputerTool[];
   /** It takes sessions that go on there while the Mac sleeps (contracts/src/trips.ts). Unset: an older engine. */
   trips?: true;
   /** It quits as soon as no bot turn runs (server.restartWhenIdle). */
@@ -203,6 +217,8 @@ export type MovePlan = {
   stays?: { telegram?: string[]; apps?: string[]; connections?: string[] };
   /** Bots whose tool is on the server and not signed in there: they move, and start once the person signs in there. */
   signIn?: { bot: string; tool: string }[];
+  /** The keys of this Mac's that the bots think with and the server hasn't been given yet, by name ("Fireworks", "OpenCode Go"): said before the press, which switches them on for it. */
+  gives?: string[];
   /** Each bot whole, when it was asked for (`parts`) and the engine it lives on can say it. */
   parts?: MoveParts[];
   can: boolean;

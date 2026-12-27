@@ -313,7 +313,7 @@ test("One tool's page is asked for by its id from outside, an old id is the same
   assert.equal(insideOf(placeOf("bots")), null);
   const st = ui("Settings.tsx");
   // Both ways in: what App wrote before Settings was drawn, and an ask while it is open.
-  assert.match(st, /const said = textRead\(sessionStorage, "lc:settings", null\);\s*return placeOf\(wordRead\(sessionStorage, "lc:settings", \[[^\]]*\], said !== null && toolAsked\(said\) \? said : initial\)\);/);
+  assert.match(st, /const said = textRead\(sessionStorage, "lc:settings", null\);\s*return placeOf\(wordRead\(sessionStorage, "lc:settings", \[[^\]]*\], said !== null && \(toolAsked\(said\) \|\| computerAsked\(said\)\) \? said : initial\)\);/);
   assert.match(st, /useState<string \| null>\(insideOf\(ask\)\)/);
   assert.match(st, /setTool\(insideOf\(to\)\);/);
   // One that isn't there any more is the list, before a page of nothing is seen.

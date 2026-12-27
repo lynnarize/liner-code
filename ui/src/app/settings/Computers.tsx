@@ -6,43 +6,46 @@
   are at work and who lives there, and the way between them moves while one is in use. Under it, picked by hand: where new sessions start, where new
   bots live, and where sessions that apps start through Liner MCP run. Then the ways to add one: Add a computer opens a pop-up of its own (AddEnvironment.tsx).
   A card opens its computer's page: how it is reached (over SSH, which this Mac set up and keeps a tunnel to, or paired with a code, which calls this
-  Mac through Liner MCP's listener) and the Liner Code it runs, who lives there, which of your keys it may use, whether a bot may answer asks, and
-  Forget. The engine holds the rest (engine/src/computers.ts, ssh-env.ts, servers.ts).
+  Mac through Liner MCP's listener) and the Liner Code it runs (LinerRow.tsx), Claude Code and Codex signed in there, which of your keys it may
+  use, both for its sessions and its bots alike, whether a bot may answer asks, who lives there, and Forget. The message box and a stopped
+  session's card open it at its keys or its sign-ins (ENV_PART_KEY). The engine holds the rest (engine/src/computers.ts, ssh-env.ts, servers.ts).
   A computer at Instabox (Instabox.tsx), made here or there, is one of these too: its card has Instabox's mark, and its page can wake it, let it sleep, resize and delete it.
 */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Access, Bot, BotServer, Computer, Endpoint, EndpointProtocol, GoKeySource, InstaboxBox, McpReach } from "@contracts";
-import { endpointKey, GO_KEY, tripsAsk } from "@contracts";
+import type { Access, Bot, BotServer, Computer, ComputerTool, Endpoint, EndpointProtocol, GoKeySource, InstaboxBox, McpReach, ServerMayUse } from "@contracts";
+import { ENDPOINT_TOOL, endpointKey, GO_KEY, tripsAsk } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
 import { BotFace } from "../bots/Face";
 import { confirmPress } from "../confirm";
 import { openBotPlaces } from "../bots/places-nav";
+import { ServerTools, SignsThere, useServerSaid } from "../bots/ServerTools";
 import { joinNames } from "../bots/server-words";
 import { liveBots } from "../bots/words";
 import { thereOnly } from "../bots/server-page";
 import { InstaboxMark } from "../colour-logos";
 import { readInstabox, rpc, rpcMac, useEngine } from "../engine";
+import { useEnvTools } from "../EnvModel";
 import { AWAKE_MS, clockAt, useEvery } from "../mirror";
 import { I } from "../icons";
 import { accessOf, agoSaid } from "../model";
 import { andList as listed } from "../list-words";
 import * as os from "../os";
-import { copyText, saidCopied, Tag } from "../ui";
+import { Tag } from "../ui";
 import { useSetting } from "./defaults";
 import { ActionRow, ChoiceRow, FactRow, Mono, OpenRow, Picture, Row, Section, SmallButton, SwitchRow, useInsideName, useInsidePage } from "./parts";
 import { strayWords } from "../trip-card";
 import { AddEnvironment, type Way } from "./AddEnvironment";
 import { useLinks } from "./env-links";
-import { ADD_ENV_KEY, cardFoot, REVOKE, oneEach, envState, factsLine, isBehind, lineState, serverState, workingHere, workingOn } from "./environments.ts";
-import { AccountMenu, BoxBots, BoxLeaving, BoxNow, BoxRows, InstaboxDialog } from "./Instabox";
+import { ADD_ENV_KEY, cardFoot, ENV_PART_KEY, forWhom, givable, keepKeysLine, keyTrouble, mayUse, REVOKE, oneEach, envState, factsLine, lineState, serverState, workingHere, workingOn } from "./environments.ts";
+import { AccountMenu, BoxBots, BoxLeaving, BoxNow, BoxRows, BoxSigns, InstaboxDialog } from "./Instabox";
 import { BotsEnd, BotsFree, useWarnBots } from "./InstaboxParts";
 import { apartWords, boxFoot, boxState, elsewhere, isSetUp, keysGiven, withBoxes } from "./instabox-words.ts";
+import { LinerRow } from "./LinerRow";
 import { calm, fail, NONE, save } from "./shared";
 import "./pictures.css";
 import "./computers.css";
 
-const copy = (text: string, said?: string) => void copyText(text).then((ok) => ok && saidCopied(said));
 /** Another place in Settings, opened over this one (Liner MCP, Agent tools). */
 const openPlace = (place: string) => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: place }));
 
@@ -61,18 +64,19 @@ export function stateLine(seenAt: number | undefined, now: number) {
 
 /**
   Where the Go key a computer would get comes from (one pasted into Liner Code, or OpenCode's own sign-in here once you
-  agreed to its being read), asked again whenever a key or that agreement changes.
+  agreed to its being read), and whether opencode.ai turned it away, asked again whenever a key or that agreement changes (`again`, for a new
+  key in the place of the old one).
 */
 function useGoSource(keys: string[]) {
   const readGoKey = useEngine((x) => x.settings.readGoKey === true);
-  const pasted = keys.includes(GO_KEY);
-  const [go, setGo] = useState<GoKeySource["source"] | null>(null);
+  const [go, setGo] = useState<GoKeySource | null>(null);
+  const [n, setN] = useState(0);
   useEffect(() => {
     let live = true;
-    void rpc("computers.goSource", {}).then((r) => live && setGo(r.source)).catch(() => live && setGo("none"));
+    void rpc("computers.goSource", {}).then((r) => live && setGo(r)).catch(() => live && setGo({ source: "none" }));
     return () => void (live = false);
-  }, [readGoKey, pasted]);
-  return go;
+  }, [readGoKey, keys, n]);
+  return { go: go?.source ?? null, refused: go?.refused === true, again: () => setN((x) => x + 1) };
 }
 
 /** A computer to show: a machine your sessions run on, a server bots live on, or both in one (environments.ts oneEach). Its page goes by its id. */
@@ -400,8 +404,32 @@ function reachSaid(outside: boolean, reach: McpReach | undefined) {
   return reach === "tailscale" ? `It calls ${os.here} through Tailscale.` : reach === "cloudflare" ? `It calls ${os.here} through Cloudflare.` : reach === "own" ? `It calls ${os.here} at your own address.` : `Only from ${os.here}: no way in from the internet.`;
 }
 
+/** What a person does to a page that is theirs to move from then on. */
+const MOVES = ["wheel", "pointerdown", "keydown"] as const;
 /** A key used from two places within this long is still news. */
 const TWO_COPIES_MS = 24 * 3600_000;
+
+/**
+  Brings up the part of a computer's page that was asked for (ENV_PART_KEY), once the page is drawn and Settings put it at its top. The word is taken,
+  so it is done once.
+*/
+function bringPart() {
+  const part = sessionStorage.getItem(ENV_PART_KEY);
+  if (!part) return;
+  sessionStorage.removeItem(ENV_PART_KEY);
+  const bring = () => document.querySelector(`.lc-st-sheet [data-anchor="there-${part}"]`)?.scrollIntoView({ block: "start" });
+  requestAnimationFrame(() => {
+    bring();
+    // What stands over it can still be on its way from that computer (its sign-ins): it is held at the top as that comes, until the person moves the page.
+    const page = document.querySelector(".lc-st-sheet .lc-st-group")?.parentElement;
+    if (!page) return;
+    const grows = new ResizeObserver(bring);
+    const stop = () => (grows.disconnect(), clearTimeout(t), MOVES.forEach((m) => window.removeEventListener(m, stop, true)));
+    const t = window.setTimeout(stop, 2500);
+    grows.observe(page);
+    MOVES.forEach((m) => window.addEventListener(m, stop, true));
+  });
+}
 
 /** One computer's page: how it stands, how it is reached and the Liner Code it runs; then, by what it is for, its sessions, its bots and the keys it may use; and Forget. */
 function MachinePage({ m, stands, lives, hasBots, now, onAdd, onOwn, onFinish }: { m: Machine; stands: ReturnType<ReturnType<typeof useMachines>["stands"]>; lives: Dweller[]; hasBots: boolean; now: number; /** Sets it up for its other part too: the same machine, by its SSH target. */ onAdd: (target: string, use: "sessions" | "bots") => void; /** Add over SSH, from the warning about bots on Instabox's free plan. */ onOwn: () => void; onFinish: (b: InstaboxBox) => void }) {
@@ -410,7 +438,7 @@ function MachinePage({ m, stands, lives, hasBots, now, onAdd, onOwn, onFinish }:
   // Deleted at Instabox, or another account's, it has nothing to set: its page says so, who lives there, and Forget.
   const gone = box?.stands === "gone" || elsewhere(box);
   const c = gone ? undefined : m.computer;
-  const here = useEngine((x) => x.version);
+  const tools = useEnvTools(c?.id);
   const outside = useEngine((x) => x.settings.outside === true);
   const reach = useEngine((x) => x.settings.mcpReach);
   // Forget, once it is pressed, and when: the row then says what goes and what that computer was given.
@@ -422,6 +450,16 @@ function MachinePage({ m, stands, lives, hasBots, now, onAdd, onOwn, onFinish }:
   // The change comes back as a `computers` event with the whole list (engine.ts keeps it), so nothing is held here.
   const update: Update = (patch) => c && void rpc("computers.update", { id: c.id, ...patch }).catch(fail);
   const word = stands.tip ? stands.tip.replace(/\.?$/, ".") : "";
+  // Its keys and its sign-ins are its sessions' and its bots' alike. The part for sessions of an older Liner Code runs on the keys alone.
+  const bots = gone ? undefined : server;
+  const signed = tools?.tools.filter((t) => t.kind === "signin") ?? NONE;
+  const older = Boolean(tools && !tools.switches);
+  // Asked for at one of its parts, as the page opens or while it is open already.
+  useEffect(() => {
+    bringPart();
+    window.addEventListener("lc:open-settings", bringPart);
+    return () => window.removeEventListener("lc:open-settings", bringPart);
+  }, []);
   return (
     <>
       {box && <BoxNow key={box.id} box={box} working={stands.working} onFinish={() => onFinish(box)} />}
@@ -431,11 +469,17 @@ function MachinePage({ m, stands, lives, hasBots, now, onAdd, onOwn, onFinish }:
           {!box && <FactRow title={stands.word} note={<span className="lc-st-whole">{word || (c ? factsLine(c.facts) : `Your server. It keeps going with ${os.here} closed.`)}</span>} fact={stands.working ? `${stands.working} running` : undefined} />}
           {c && <NameRow name={c.name} onName={(name) => update({ name })} />}
           {box ? <BoxRows box={box} /> : target ? <FactRow title="Reached over SSH" note="A private tunnel. No port is open there." fact={<Mono>ssh {target}</Mono>} /> : <FactRow title="Paired with a code" note={reachSaid(outside, reach)} />}
-          {c && isBehind(version, here) ? <ActionRow title={`Liner Code ${version}`} note={`${os.Here} has ${here}. Run liner update there.`} action="Copy" onAct={() => copy("liner update", `Copied: run liner update on ${c.name}`)} /> : version && <FactRow title="Liner Code" note="What it runs." fact={version} />}
+          <LinerRow id={m.id} name={m.name} computer={c} server={bots} tools={tools} version={version} />
         </Section>
       )}
 
-      {box && <BoxBots box={box} server={server} lives={lives} onOwn={onOwn} />}
+      {(bots || signed.length > 0) && (
+        <Section title="Signed in there" anchor="there-sign-ins" note={bots && c && older ? "For your bots there. Your sessions can use them once Liner Code there is updated." : forWhom(Boolean(c), Boolean(bots))}>
+          {bots && box ? <BoxSigns box={box} server={bots} /> : <div className="lc-ibx-tools">{bots ? <OwnSigns server={bots} /> : <SignsThere computer={c!} tools={signed} />}</div>}
+        </Section>
+      )}
+      {(c || bots) && <MayUse c={mayUse(c, bots)} update={c ? update : (patch) => void rpcMac("servers.mayUse", { id: bots!.id, ...patch }).catch(fail)} who={bots?.facts && !bots.facts.models ? (c ? "For your sessions there. Its bots can use them once Liner Code there is updated." : "Its bots can use them once Liner Code there is updated, in Where bots live.") : forWhom(Boolean(c), Boolean(bots))} there={[...(tools?.tools ?? []), ...(bots?.facts?.models ?? [])]} sessions={Boolean(c)} bots={Boolean(bots)} codex={(c?.facts?.platform ?? "linux") === "linux" && (Boolean(bots?.facts?.tools.some((t) => t.id === "codex" && t.installed)) || signed.some((t) => t.id === "codex"))} />}
+
       {c ? (
         <Section title="Its sessions">
           <ChoiceRow<Access> title="Start at" note={`Higher lets it work on while ${os.here} is off.`} words="access level permissions" value={c.access} options={LEVELS.map((l) => ({ value: l.id, label: l.label, hint: l.note }))} onPick={(access) => update({ access })} />
@@ -450,7 +494,7 @@ function MachinePage({ m, stands, lives, hasBots, now, onAdd, onOwn, onFinish }:
         )
       )}
 
-      {box ? null : server ? (
+      {box ? <BoxBots box={box} server={server} lives={lives} onOwn={onOwn} /> : server ? (
         <Section title="Its bots">
           <OpenRow title="Where bots live" note={lives.length ? `${joinNames(lives.map((b) => b.name))}. Update and Forget are there too.` : "None yet. Move one from its page."} value={lives.length || undefined} onOpen={() => openBotPlaces()} />
         </Section>
@@ -463,7 +507,6 @@ function MachinePage({ m, stands, lives, hasBots, now, onAdd, onOwn, onFinish }:
         )
       )}
 
-      {c && <MayUse c={c} update={update} />}
       {box ? <BoxLeaving box={box} computer={m.computer} server={server} lives={lives.map((b) => b.name)} /> : c && <Forget c={c} sure={sure} setSure={setSure} />}
     </>
   );
@@ -487,28 +530,57 @@ function NameRow({ name, onName }: { name: string; onName: (name: string) => voi
   );
 }
 
-/** Which of your keys go to it: OpenCode Go's, each API endpoint's, and whether they stay there. */
-function MayUse({ c, update }: { c: Computer; update: Update }) {
-  const endpoints: Endpoint[] = useEngine((x) => x.settings.endpoints) ?? NONE;
+const OwnSigns = ({ server }: { server: BotServer }) => <ServerTools server={server} {...useServerSaid(server.id)} />;
+
+/**
+  Which of your keys go to it: OpenCode Go's, each API endpoint's, and whether they stay there. One set of switches for its sessions and its bots
+  (`who` says which it has), and each says in its own row when that computer can't run on it now (`there`: what its sessions and its bots each say).
+*/
+function MayUse({ c, update, who, there, sessions, bots, codex }: { c: ServerMayUse; /** Sessions run there. */ sessions: boolean; update: (patch: Partial<ServerMayUse>) => void; who: string; there: readonly ComputerTool[]; /** Bots can live there. */ bots: boolean; /** Codex is installed there, on Linux. */ codex: boolean }) {
+  const all: Endpoint[] = useEngine((x) => x.settings.endpoints) ?? NONE;
+  const endpoints = givable(all, sessions);
   const keys = useEngine((x) => x.keys);
-  const go = useGoSource(keys);
+  const { go, refused, again } = useGoSource(keys);
   const using = new Set(c.endpoints);
   const use = (id: string, on: boolean) => update({ endpoints: on ? [...c.endpoints.filter((x) => x !== id), id] : c.endpoints.filter((x) => x !== id) });
+  // Turned away as opencode.ai says of the key itself, or as that computer met it at work.
+  const goTrouble = refused ? keyTrouble([{ id: GO_KEY, kind: "go", label: "", models: [], why: "refused" }], "opencode.ai") : c.opencodeGo ? keyTrouble(there.filter((t) => t.id === GO_KEY), "opencode.ai") : undefined;
   return (
-    <Section title="Keys it may use">
+    <Section title="Keys it may use" anchor="there-keys" note={who}>
       {/* With no key to send, the engine refuses to turn it on: the switch says so before it is pressed. One already on stays switchable, to turn off. */}
-      <SwitchRow title="OpenCode Go" note={c.opencodeGo ? "Your plan’s own key. It can’t be capped." : go === "liner" ? "With the Go key you gave Liner." : go === "opencode" ? `With OpenCode’s sign-in on ${os.here}.` : go === "none" ? "No Go key here yet." : "Looking for a Go key."} checked={c.opencodeGo} disabled={!c.opencodeGo && go !== "liner" && go !== "opencode"} onChange={(opencodeGo) => update({ opencodeGo })} />
-      {go === "none" && <GoKey />}
+      <SwitchRow title="OpenCode Go" note={goTrouble ? <Trouble tone={goTrouble.tone}>{goTrouble.line}</Trouble> : c.opencodeGo ? "Your plan’s own key. It can’t be capped." : go === "liner" ? "With the Go key you gave Liner." : go === "opencode" ? `With OpenCode’s sign-in on ${os.here}.` : go === "none" ? "No Go key here yet." : "Looking for a Go key."} checked={c.opencodeGo} disabled={!c.opencodeGo && go !== "liner" && go !== "opencode"} onChange={(opencodeGo) => update({ opencodeGo })} />
+      {(go === "none" || goTrouble?.refused) && <GoKey instead={goTrouble?.refused} onSaved={again} />}
       {endpoints.map((e) => {
         const keyless = !keys.includes(endpointKey(e.id));
-        return <SwitchRow key={e.id} title={e.label} note={`${PROTOCOL[e.protocol]}.${keyless ? ` No key on ${os.here}.` : ""}`} checked={using.has(e.id)} onChange={(on) => use(e.id, on)} />;
+        const trouble = using.has(e.id) ? keyTrouble(there.filter((t) => t.id === e.id), e.label) : undefined;
+        const note = trouble ? (
+          <Trouble tone={trouble.tone}>
+            {trouble.line}
+            {/* An endpoint's key is one for every computer, on its own page: a new one goes to each by itself. */}
+            {trouble.refused && (
+              <button type="button" className="lc-ways-l l-focus" onClick={() => openPlace(`tool:${ENDPOINT_TOOL[e.protocol]}.${e.id}`)}>
+                Put a new one in
+              </button>
+            )}
+          </Trouble>
+        ) : (
+          `${PROTOCOL[e.protocol]}.${keyless ? ` No key on ${os.here}.` : ""}`
+        );
+        return <SwitchRow key={e.id} title={e.label} note={note} checked={using.has(e.id)} onChange={(on) => use(e.id, on)} />;
       })}
       {/* With Go on it works through your plan, so no endpoint is no warning: it is only said that none was given. */}
-      {!endpoints.length && <OpenRow title="No API endpoints yet" note={c.opencodeGo ? "Add one to give it more models." : "It works only through ones you added."} value="Agent tools" onOpen={() => openPlace("tools")} />}
-      <SwitchRow title="Keep keys there" note={<span className="lc-st-whole">{c.keepKeys ? `In a file only its user can read, not encrypted, so it works while ${os.here} is off.` : `In its memory only, fetched from ${os.here} again when it starts.`}</span>} checked={c.keepKeys} onChange={(keepKeys) => update({ keepKeys })} />
+      {!endpoints.length && <OpenRow title="No API endpoints yet" note={c.opencodeGo ? "Add one to give it more models." : "Add one, and it can run its models."} value="Agent tools" onOpen={() => openPlace("tools")} />}
+      <SwitchRow title="Keep keys there" note={<span className="lc-st-whole">{keepKeysLine(c.keepKeys, os.here, { bots, codex })}</span>} checked={c.keepKeys} onChange={(keepKeys) => update({ keepKeys })} />
     </Section>
   );
 }
+
+/** Why a key isn't at work there, in its row's line, whole. */
+const Trouble = ({ tone, children }: { tone?: "warn"; children: ReactNode }) => (
+  <span className="lc-st-whole" data-tone={tone} role="status">
+    {children}
+  </span>
+);
 
 /*
   Forget can't be undone (its key stops working and its sessions here go), so it asks first, and says what that computer
@@ -549,10 +621,11 @@ function Forget({ c, sure, setSure }: { c: Computer; sure: number | null; setSur
 }
 
 /**
-  No Go key yet: a field to paste one, kept the way an endpoint's key is (the app's keychain, then the engine's memory),
-  or, while Liner Code may not read OpenCode's sign-in, the way to agree to that, in the words the app already asks with.
+  No Go key yet, or one that was turned away (`instead`): a field to paste one, kept the way an endpoint's key is (the app's keychain, then the
+  engine's memory), or, with none yet and while Liner Code may not read OpenCode's sign-in, the way to agree to that, in the words the app
+  already asks with. One pasted here goes before OpenCode's own.
 */
-function GoKey() {
+function GoKey({ instead, onSaved }: { instead?: boolean; onSaved: () => void }) {
   const readGoKey = useEngine((x) => x.settings.readGoKey === true);
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
@@ -565,6 +638,7 @@ function GoKey() {
       await bridge.keychainSet(`key:${GO_KEY}`, k);
       await rpc("keys.set", { provider: GO_KEY, key: k });
       setKey("");
+      onSaved();
       toast.success("Go key saved", { description: `Kept in ${os.keyStore()}.` });
     } catch (e) {
       fail(e);
@@ -574,13 +648,13 @@ function GoKey() {
   };
   return (
     <>
-      <Row title="Go key" note={`Kept in ${os.keyStore()}.`}>
+      <Row title={instead ? "A new Go key" : "Go key"} note={`Kept in ${os.keyStore()}.`}>
         <input className="lc-input lc-cmp-key" type="password" value={key} onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void keep()} placeholder="Paste your OpenCode Go key" spellCheck={false} autoComplete="off" aria-label="Your OpenCode Go key" />
         <SmallButton disabled={!key.trim() || busy} onClick={() => void keep()}>
           Save
         </SmallButton>
       </Row>
-      {readGoKey ? (
+      {instead ? null : readGoKey ? (
         <FactRow title="OpenCode’s sign-in" note={`OpenCode on ${os.here} isn’t signed in to Go.`} />
       ) : asking ? (
         <ActionRow title="OpenCode’s sign-in" note={<span className="lc-st-whole">Liner Code can read the Go key OpenCode saved on {os.here}, and send it only to opencode.ai, to ask what’s left, and to a computer you let use Go. It doesn’t read that sign-in until you agree.</span>} action="Read the Go key" onAct={() => save({ readGoKey: true })} />

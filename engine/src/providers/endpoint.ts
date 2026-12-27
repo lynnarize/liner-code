@@ -38,6 +38,20 @@ export function baseOf(url: string, protocol: EndpointProtocol): string {
   return protocol !== "anthropic" || /\/v1$/i.test(base) ? base : `${base}/v1`;
 }
 
+/**
+  Where an endpoint's calls go from here: its own address, but on a server of the person's the relay that holds its key there
+  (server-models.ts), with the relay's token in the key's place. What is said of the endpoint, its host and its models' sizes, stays
+  its own address's. `waits`: why it can't be called now, a sentence, while its key is still to come from the person's Mac.
+*/
+export type EndpointRelay = { at(id: string): string | undefined; waits(id: string): string | undefined };
+let through: EndpointRelay | undefined;
+export const relayEndpoints = (r?: EndpointRelay) => void (through = r);
+export function callsAt(e: Endpoint): string {
+  const waits = through?.waits(e.id);
+  if (waits) throw new Error(waits);
+  return through?.at(e.id) ?? e.url;
+}
+
 /** Whether the key goes as a bearer beside x-api-key in Anthropic's own protocol: some services that speak it take only that. Anthropic itself reads a bearer as a sign-in's token, and an API key isn't one. */
 export const bearerToo = (url: string) => !/(^|\.)anthropic\.com$/i.test(URL.parse(url.trim())?.hostname ?? "");
 /** The headers the engine's own calls to an endpoint carry its key in. */
@@ -206,7 +220,8 @@ export function endpointProvider(base: Provider, e: Endpoint, key: () => string 
     id,
     async detect(env) {
       const d = await detectOnce(base, env);
-      const lost = !key() && stuck();
+      const waits = through?.waits(e.id);
+      const lost = !key() && (stuck() || Boolean(waits));
       // A key, or one on this Mac: ready. A hosted one with no key may need none (some are free); its first answer says.
       const keyed = Boolean(key()) || (local(e.url) && !lost);
       return {
@@ -221,7 +236,7 @@ export function endpointProvider(base: Provider, e: Endpoint, key: () => string 
         modelsFrom: "builtin",
         modelsAt: undefined,
         // Its install is OpenCode's own, from the detect above, so its page offers it.
-        detail: !d.available ? `Needs OpenCode, which runs API models${d.install || !d.detail ? "" : `: ${d.detail}`}` : lost ? "Its key couldn't be opened after an update. Paste it again." : `${hostOf(e.url)}, through OpenCode${keyed ? "" : ", with no key"}`,
+        detail: !d.available ? `Needs OpenCode, which runs API models${d.install || !d.detail ? "" : `: ${d.detail}`}` : waits ? waits : lost ? "Its key couldn't be opened after an update. Paste it again." : `${hostOf(e.url)}, through OpenCode${keyed ? "" : ", with no key"}`,
       };
     },
     commands: base.commands,
@@ -230,7 +245,8 @@ export function endpointProvider(base: Provider, e: Endpoint, key: () => string 
     // voucher's, its five hours and its week, come from Liner Code's site with the voucher.
     ...((isGo(e.url) || isVoucher(e)) && {
       async limits() {
-        const k = key();
+        // Through a relay the key isn't here to ask with.
+        const k = through?.at(e.id) ? undefined : key();
         const windows = k ? await goUsage([k], isVoucher(e) ? `${VOUCHER.url}/usage` : undefined) : null;
         return windows && { plan: isVoucher(e) ? "Promo" : "Go", windows };
       },
@@ -242,7 +258,7 @@ export function endpointProvider(base: Provider, e: Endpoint, key: () => string 
       const relay = via?.();
       if (via && !relay) throw new Error("Liner Code's engine isn't ready to run the promo yet. Try again in a moment.");
       const had = relay?.key ?? key();
-      const x = endpointOptions(relay ? { ...e, url: relay.url } : e, model, had, o.env);
+      const x = endpointOptions({ ...e, url: relay?.url ?? callsAt(e) }, model, had, o.env);
       const words = () => refusedWords(e, Boolean(had));
       // A turn it begins by itself says it the same.
       const wake = o.wake && !relay ? (w: WakeTurn) => o.wake!({ ...w, run: (sink, signal) => w.run(saying(sink, words, e), signal) }) : o.wake;

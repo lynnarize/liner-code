@@ -156,7 +156,7 @@ test("The Mac's commands run through the api once each and are acked; one sent a
     { id: "c2", kind: "approval", threadId: "th_a", itemId: "it_ask", allow: true, always: true, grant: "rule", scope: "project" },
     { id: "c2b", kind: "proposal", threadId: "th_a", itemId: "it_plan", approve: true, note: "Keep it short" },
     { id: "c3", kind: "question", threadId: "th_a", itemId: "it_q", answers: { "Which file?": "tides.js" } },
-    { id: "c4", kind: "stop", threadId: "th_a" },
+    { id: "c4", kind: "stop", threadId: "th_b" },
     { id: "c5", kind: "config" },
   );
   r.start();
@@ -168,7 +168,7 @@ test("The Mac's commands run through the api once each and are acked; one sent a
       ["approval.answer", { threadId: "th_a", itemId: "it_ask", allow: true, always: true, grant: "rule", scope: "project" }],
       ["proposal.answer", { threadId: "th_a", itemId: "it_plan", approve: true, note: "Keep it short" }],
       ["question.answer", { threadId: "th_a", itemId: "it_q", answers: { "Which file?": "tides.js" } }],
-      ["thread.stop", { id: "th_a" }],
+      ["thread.stop", { id: "th_b" }],
       ["config", {}],
     ]);
     door.inbox.push({ id: "c1", kind: "send", threadId: "th_a", text: "Now the docs" });

@@ -321,9 +321,9 @@ test("With Fusion on the sidekick's row is grey, says Sidekick at its end and do
   const composer = code("Composer.tsx");
   assert.match(body(composer, "function WhoPanel("), /refuse=\{own && settings\.sidekick \? \(ref\) => \(ref === settings\.sidekick \? "Sidekick" : undefined\) : once\?\.on \? \(ref\) => \(splitModel\(ref\)\.provider !== once\.tool \? OTHER_TOOL : undefined\) : undefined\}/, "the sidekick's row isn't refused while Fusion is on");
   const row = body(code("Models.tsx"), "export function ModelRow(");
-  assert.match(row, /data-off=\{refused \? true : undefined\}/);
-  assert.match(row, /aria-disabled=\{refused \? true : undefined\}/, "the refused row doesn't say it is unavailable");
-  assert.match(row, /onClick=\{\(e\) => pressPicks\(Boolean\(refused\), e\.detail === 0\) && onPick\(/, "a click on the refused row picks it");
+  assert.match(row, /data-off=\{refused \|\| off \? true : undefined\}/);
+  assert.match(row, /aria-disabled=\{refused \|\| off \? true : undefined\}/, "the refused row doesn't say it is unavailable");
+  assert.match(row, /onClick=\{\(e\) => pressPicks\(Boolean\(refused \|\| off\), e\.detail === 0\) && onPick\(/, "a click on the refused row picks it");
   assert.match(row, /value=\{refused \?\? end\}/, "the refused row doesn't say why at its end");
   // A key's pick goes on to the panel, which says why with the toast it always gave.
   const one = composer.slice(composer.indexOf("const pickOne = "), composer.indexOf("const pickAgent = "));

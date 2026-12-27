@@ -180,6 +180,19 @@ html[data-shell="electron"] .lc-srvp-bar[data-hole] {
 .lc-srvt .lc-pl-tools li {
   min-height: 36px;
 }
+/* What the Terminal wants while a sign-in is waited for, and what the makers' own key is for, stand under the row, from its name on. */
+.lc-srvt .lc-pl-tools li[data-two] {
+  flex-wrap: wrap;
+  padding-block: 5px 8px;
+}
+.lc-srvt-how {
+  flex-basis: 100%;
+  margin-top: -4px;
+  padding-left: 24px;
+  font-size: var(--lc-t-meta);
+  line-height: 18px;
+  color: var(--l-ink-3);
+}
 .lc-srvt-key {
   display: flex;
   flex-wrap: wrap;

@@ -275,9 +275,11 @@ test("Headless looks only at the tool its endpoints run through, never starting 
     const d = w.daemons[0];
     await until(() => d.runners.states.get("opencode")?.state === "ready", 5000, "OpenCode found");
     await rpcOf(d, "headless.config");
-    const snap = (await rpcOf(d, "state.get")).result as Snapshot;
+    // The look at the tools goes on after the config is in: on a busy computer it ends later than the call that began it.
+    const ids = async () => ((await rpcOf(d, "state.get")).result as Snapshot).providers.map((p) => p.id).sort();
+    for (const end = Date.now() + 5000; !(await ids()).length && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
     await new Promise((r) => setTimeout(r, 300));
-    assert.deepEqual(snap.providers.map((p) => p.id).sort(), ["opencode", "opencode.e1"]);
+    assert.deepEqual(await ids(), ["opencode", "opencode.e1"]);
     assert.deepEqual(readdirSync(join(w.root, "marks")), [], "no other tool was started");
   } finally {
     await w.down();
@@ -761,10 +763,10 @@ test("A session an app starts through the Mac is made here under the Mac's id, o
     await sent(w, { kind: "start", threadId: "th_from_mac", text: "Fix the tide offset", agent: "@opencode:opencode-go/kimi-k3" });
     assert.equal(d.store.threads.filter((x) => x.id === "th_from_mac").length, 1);
     assert.equal(d.store.timeline("th_from_mac").filter((x) => x.kind === "user").length, 1, "its message not sent twice");
-    // No agent named, or one this computer hasn't: the first it can run (Go's first model), in a folder of the name given.
-    await sent(w, { kind: "start", threadId: "th_any", text: "Tidy up", folder: "../My Lab", agent: "@claude:claude-opus-5-5" });
+    // No agent named, or one this computer hasn't: the first it can run (the Go model last named), in a folder of the name given.
+    await sent(w, { kind: "start", threadId: "th_any", text: "Tidy up", folder: "../My Lab", agent: "@hermes:glm-5.4" });
     const any = d.store.thread("th_any");
-    assert.equal(any.agent, "@opencode:opencode-go/hy4-flash-free");
+    assert.equal(any.agent, "@opencode:opencode-go/kimi-k3");
     assert.equal(d.store.project(any.projectId).path, join(w.home, "work", "My-Lab"), "one folder under work/, nothing outside it");
     assert.equal((await w.cli("sessions", "--json")).out.length, 2, "both show in liner sessions");
   } finally {

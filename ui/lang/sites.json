@@ -87,8 +87,6 @@
    "3b33c00 it.text 2\tItem.text<\"notice\">",
    "3b4b183 it.text 1\tItem.text<\"notice\">",
    "3ddb16d f.label 1",
-   "3f3ea42 it.message 1",
-   "3f3ea42 it.text 1\tItem.text<\"notice\">",
    "482c9cb it.message 1",
    "614575f it.message 1",
    "74b643c a.checked 1\tPanelAsk.checked<\"panel\">",
@@ -98,6 +96,8 @@
    "abefa2a quiet?.text 1\tItem.text<\"notice\">",
    "b0cb862 quiet!.text 1\tItem.text<\"notice\">",
    "b29ea75 quiet.text 1\tItem.text<\"notice\">",
+   "caf2268 it.message 1",
+   "caf2268 it.text 1\tItem.text<\"notice\">",
    "db29c19 m.why 2",
    "e944fca opusModel?.label 1\tModelInfo.label",
    "f1bd3d8 a.moved 2"
@@ -108,19 +108,19 @@
    "e16a028 a.error 1"
   ],
   "ui/src/app/Usage.tsx": [
-   "1557080 t.label 1",
-   "1557080 t.label 2",
-   "8fe98d8 t.label 1",
-   "c167fe2 t.label 1",
+   "1557080 t.label 1\tToolLimits.label",
+   "1557080 t.label 2\tToolLimits.label",
+   "8fe98d8 t.label 1\tToolLimits.label",
+   "c167fe2 t.label 1\tToolLimits.label",
    "e4d3a70 t.detail 1"
   ],
   "ui/src/app/UsageRing.tsx": [
    "3f51950 w.label 1",
-   "5d2a44f tool.label 1",
-   "5d2a44f tool.label 2",
-   "6e9f44b tool.label 1",
+   "5d2a44f tool.label 1\tToolLimits.label",
+   "5d2a44f tool.label 2\tToolLimits.label",
+   "6e9f44b tool.label 1\tToolLimits.label",
    "6e9f44b w.label 1",
-   "acde343 tool.label 1"
+   "acde343 tool.label 1\tToolLimits.label"
   ],
   "ui/src/app/bots/AwayCard.tsx": [
    "7f8c9fd r.title 1\tAwayView.rows.title"
@@ -131,7 +131,7 @@
   ],
   "ui/src/app/bots/BotPlaces.tsx": [
    "890bb7b s.fact 1",
-   "f4210f3 links[s.id]?.error 1"
+   "f40307a links[s.id]?.error 1"
   ],
   "ui/src/app/bots/BotRoutines.tsx": [
    "53a55dd paused.why 1\tBotRoutine.stopped.why",
@@ -235,6 +235,9 @@
   "ui/src/app/bots/settings/Tools.tsx": [
    "1c4246a view!.why 1"
   ],
+  "ui/src/app/bots/settings/kit-words.ts": [
+   "42c6e52 t.detail 2"
+  ],
   "ui/src/app/bots/telegram/CustomerCard.tsx": [
    "946c1af it.trouble 1",
    "d7e8bca it.trouble 2"
@@ -265,6 +268,11 @@
   ],
   "ui/src/app/bots/words.ts": [
    "89a4356 chat.doing?.text 1\tThread.doing.text"
+  ],
+  "ui/src/app/cloud-models.ts": [
+   "cc93ed7 m.label 1\tModelInfo.label",
+   "db54e27 t.detail 2",
+   "eed5d40 t.detail 2"
   ],
   "ui/src/app/design/BuildTab.tsx": [
    "016b34f b?.changed 1\tFrameBuild.changed"
@@ -455,10 +463,9 @@
    "f4f569b t.problem?.message 1\tTurnProblem.message"
   ],
   "ui/src/app/settings/environments.ts": [
+   "2d1be7c failed.detail 1",
    "2f83616 p.message 1",
    "7ddcf3a p.message 1",
-   "833dbbf a.label 1",
-   "833dbbf a.label 2",
    "898dba8 p.message 1",
    "bb0d1fe link.error 1",
    "f2e0d48 p.message 1"
@@ -477,14 +484,14 @@
   ],
   "ui/src/app/usage-page.ts": [
    "9cc9e00 w.label 1",
-   "c85ed30 top.tool.label 1"
+   "c85ed30 top.tool.label 1\tToolLimits.label"
   ],
   "ui/src/app/vault-catch.ts": [
    "df15faa found[0]?.what 1"
   ],
   "ui/src/app/worklists-logic.ts": [
-   "5a408ce best.tool.label 1",
-   "93ba5ea tool.label 1",
+   "5a408ce best.tool.label 1\tToolLimits.label",
+   "93ba5ea tool.label 1\tToolLimits.label",
    "ed4a175 w.label 1"
   ]
  },
@@ -773,7 +780,6 @@
    "e593f10 opus 1"
   ],
   "ui/src/app/Agentic.tsx": [
-   "1424caa nobody 1",
    "448601c bounded 1",
    "448601c none 1",
    "448601c open 1",

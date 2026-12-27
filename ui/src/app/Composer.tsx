@@ -156,10 +156,11 @@ type Props = {
   */
   facts?: { onPr: () => void };
   /**
-    Home, with one of your environments picked under the box: what runs there, said as a still chip ("devbox's own model")
-    in place of the picker, the access menu, the + and the mode, none of which travel there (only the words go).
+    Home, with one of your environments picked over the box: the chip that picks what runs there (EnvModel.tsx EnvWho), or words that say it
+    still ("devbox's own model") until that computer's models are known, in place of this Mac's picker, the access menu, the + and the mode,
+    none of which travel there (only the words and the model go).
   */
-  remoteWho?: string;
+  remoteWho?: ReactNode;
   /** A session's own box and the New session page: @ offers your bots too, and `onHanded` hears that a message went to them. */
   mates?: { onHanded?: (bots: Bot[]) => void };
   /**
@@ -555,7 +556,7 @@ const toBase64 = (f: File) =>
   });
 
 export function Composer({ variant, project, thread, draftKey: draftAt, settings: runsNow, onSettings: change, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, dock, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false, facts, remoteWho, bot, mates }: Props) {
-  // A session mirrored from another computer (Thread.remote): it takes words only, and what it runs with is set there.
+  // A session mirrored from another computer (Thread.remote): it takes words only, and runs on what that computer has.
   const mirrored = variant === "session" && Boolean(thread?.remote);
   // Whether the line under the box shows the session's changes and pull request (Settings, Appearance).
   const look = useLook();
@@ -2204,14 +2205,18 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
           */}
           <div className="lc-card-row" ref={tray}>
             {mirrored && thread ? (
-              // A mirrored session runs with what its computer set: a plain chip, with no +, picker, effort or access menu (mirror.tsx).
-              <MirrorChip thread={thread} />
+              // A mirrored session runs on its computer, on a model of that computer's: its chip, with no +, effort or access menu (mirror.tsx).
+              <MirrorChip thread={thread} align={hang} />
             ) : remoteWho ? (
-              // Home on one of your environments: it runs with what that computer set, so nothing of this Mac's is offered here.
-              <span className="lc-mirror-chip lc-remote-who" title="Set on that computer; only your words go there">
-                <I.server size={14} />
-                <span className="lc-mirror-chip-m">{remoteWho}</span>
-              </span>
+              // Home on one of your environments: what runs there is picked from what that computer has, so nothing of this Mac's is offered here.
+              typeof remoteWho === "string" ? (
+                <span className="lc-mirror-chip lc-remote-who" title="Set on that computer; only your words go there">
+                  <I.server size={14} />
+                  <span className="lc-mirror-chip-m">{remoteWho}</span>
+                </span>
+              ) : (
+                remoteWho
+              )
             ) : bot ? (
               plus
             ) : (

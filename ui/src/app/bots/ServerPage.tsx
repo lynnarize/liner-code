@@ -60,6 +60,7 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
       else if (m.liner === "state") setAt({ ready: m.ready, gone: m.gone });
       else if (m.liner === "open") on.current.onShow(m.show);
       else if (m.liner === "window") openBotPlaces({ add: m.ask === "places-add" });
+      else if (m.liner === "settings") window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: m.place }));
       // Back to this Mac: the pop-up is the window's, over everything, and names the bot this page is of.
       else if (m.liner === "move" && on.current.bot?.id === m.bot) askMove({ bot: on.current.bot, serverId: server.id, dir: "from" });
       else if (m.liner === "go") on.current.onGo(m.place, m.bot);

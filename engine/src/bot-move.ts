@@ -28,6 +28,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Bot, BotAsk, BotGroup, BotPlan, BotRoutine, BotTask, Item, MoveBundle, MoveParts, MovePlan, MoveProject, Project, ProviderInfo, Thread, WakeRun } from "../../contracts/src/index.ts";
 import { emptyUsage, ENDPOINT_TOOL, GROUP_BOTS_MAX, isEndpoint, isOwnProject, membersOf, MOVE_BUNDLE_MAX, MOVE_RUNS_DAYS, planWord, rowKey, SERVER_PROJECTS, splitModel, toolWord } from "../../contracts/src/index.ts";
+import { GO_KEY } from "../../contracts/src/computers.ts";
 import { botDir, botHome, putRawBotMemory, rawBotMemory } from "./bot-memory.ts";
 import { checkWhen, engineZone, nextAt } from "./bot-wakes.ts";
 import { BotMain } from "./bot-main.ts";
@@ -36,6 +37,7 @@ import { Apps } from "./apps-composio/service.ts";
 import type { Bots, BotsRuntime } from "./bots.ts";
 import { run } from "./exec.ts";
 import { cloneUrlProblem, defaultBranchOf, originOf, repoKey } from "./land.ts";
+import { onThisComputer } from "./offline.ts";
 import type { Store } from "./store.ts";
 
 const DAY_MS = 24 * 3_600_000;
@@ -189,10 +191,15 @@ export class BotMove {
     return telegram.length || apps.length || connections.length ? { ...(telegram.length ? { telegram } : {}), ...(apps.length ? { apps } : {}), ...(connections.length ? { connections } : {}) } : undefined;
   }
 
+  /** move's other half asks this of the Mac's own bots (servers.ts LocalMove): the model each thinks with, and the others it may go on with: its backup, and the ones its work is given. */
+  uses(p: { ids: string[] }): { id: string; agent: string; also: string[] }[] {
+    return this.store.bots.filter((b) => p.ids.includes(b.id)).map((b) => ({ id: b.id, agent: b.agent, also: [b.onBackup?.model, b.backup, b.work?.agent, b.strong?.agent].filter((x): x is string => Boolean(x) && x !== "none") }));
+  }
+
   /**
-    A server has Claude Code and Codex, signed in there by the person; OpenCode, Antigravity CLI, API endpoints and any second account of a tool are set
-    up on this computer alone, so a bot that thinks with one could say nothing there. Whether the server has its tool is asked of the
-    server (servers.ts planMove).
+    A server has Claude Code and Codex, signed in there by the person, and whichever of their API endpoints and OpenCode Go this Mac lets it
+    use. Antigravity CLI, OpenCode's other models and any second account of a tool are set up on this computer alone, so a bot that thinks with
+    one could say nothing there. Whether the server has its tool, or can be given its key, is asked of the server (servers.ts planMove).
   */
   private noTool(bots: Bot[]): string | undefined {
     const on = (x: Bot) => splitModel(x.agent.replace(/^@/, "")).provider;
@@ -201,8 +208,14 @@ export class BotMove {
       const account = this.store.settings.accounts?.find((a) => `${a.provider}.${a.id}` === on(second))?.label;
       return `${second.name} thinks with ${account ? `your ${account} account` : "a second account of yours"}, which is only on this Mac. Give it a model of Claude Code or Codex without an account's name first, then move it.`;
     }
-    const b = bots.find((x) => /^@(?:opencode|antigravity)\b/.test(x.agent) || isEndpoint(on(x)));
-    return b && `${b.name} thinks with ${toolWord(b, this.store.settings.endpoints?.map((e) => ({ id: `${ENDPOINT_TOOL[e.protocol]}.${e.id}`, label: e.label })) as ProviderInfo[] | undefined)}, and a server has only Claude Code and Codex. Give it a model of one of those first, then move it.`;
+    const endpoint = (x: Bot) => this.store.settings.endpoints?.find((e) => `${ENDPOINT_TOOL[e.protocol]}.${e.id}` === on(x));
+    const mine = (x: Bot) => endpoint(x) !== undefined;
+    // A model of this computer's own (LM Studio, Ollama): there, its address is that computer's, where nothing answers, or something else does.
+    const here = bots.find((x) => onThisComputer(endpoint(x)?.url));
+    if (here) return `${here.name} thinks with ${endpoint(here)!.label}, which runs on this Mac itself, where a server can't reach it. Give it another model first, then move it.`;
+    const go = (x: Bot) => on(x) === "opencode" && splitModel(x.agent.replace(/^@/, "")).model.startsWith(`${GO_KEY}/`);
+    const b = bots.find((x) => (/^@(?:opencode|antigravity)\b/.test(x.agent) || isEndpoint(on(x))) && !go(x) && !mine(x));
+    return b && `${b.name} thinks with ${toolWord(b, this.store.settings.endpoints?.map((e) => ({ id: `${ENDPOINT_TOOL[e.protocol]}.${e.id}`, label: e.label })) as ProviderInfo[] | undefined)}, and a server has only Claude Code, Codex, OpenCode Go and the API endpoints in Settings. Give it a model of one of those first, then move it.`;
   }
 
   /** Why the bots can't move now, or undefined: each reason the ruling names, in the person's words. */

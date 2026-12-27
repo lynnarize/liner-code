@@ -8,6 +8,7 @@
   of (thereOnly): New bot made them there. No React and no alias imports, so plain Node can test it (engine/test/servers-ui-frame.test.ts).
 */
 import type { Bot, BotServer, ServerBot } from "../../../../contracts/src/index.ts";
+import { computerAsked, toolAsked } from "../settings/places.ts";
 
 /** What a server's page shows: a bot's chat, or a page opened from it (a session it runs, that server's usage). */
 export type Show = { bot: string; page?: { kind: "session"; id: string; /** A surface of its panel to bring up. */ tab?: string } | { kind: "usage" } };
@@ -24,6 +25,8 @@ export type ToWindow =
   | { liner: "open"; show: Show }
   /** A page or pop-up of the window's: Where bots live, Add a computer. */
   | { liner: "window"; ask: "places" | "places-add" }
+  /** A place in this Mac's own Settings, where a key that server was given is changed: an endpoint's page, or that server's (settings/places.ts placeOf). */
+  | { liner: "settings"; place: string }
   /** The Move pop-up for this bot, back to this Mac. */
   | { liner: "move"; bot: string }
   /** A bot of another computer's (""  is this Mac): the window opens it. */
@@ -43,6 +46,8 @@ const ID = /^[A-Za-z0-9_-]{1,80}$/;
 const id = (v: unknown): v is string => typeof v === "string" && ID.test(v);
 const words = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : "");
 
+/** Whether a place asked for in a server's page is this Mac's to show: the keys of its endpoints and of Go are changed here, and handed to it. */
+export const macPlace = (place: string) => computerAsked(place) !== undefined || /^tool:[a-z]+\.api-/.test(toolAsked(place) ? place.trim() : "");
 /** What to show as it is read from a message, or from where the window kept it: its known fields alone, or nothing. */
 export function readShow(v: unknown): Show | undefined {
   const s = v as { bot?: unknown; page?: { kind?: unknown; id?: unknown; tab?: unknown } } | null;
@@ -70,6 +75,8 @@ export function readToWindow(v: unknown): ToWindow | undefined {
     }
     case "window":
       return m.ask === "places" || m.ask === "places-add" ? { liner: "window", ask: m.ask } : undefined;
+    case "settings":
+      return typeof m.place === "string" && macPlace(m.place) ? { liner: "settings", place: m.place } : undefined;
     case "move":
       return id(m.bot) ? { liner: "move", bot: m.bot } : undefined;
     case "go":

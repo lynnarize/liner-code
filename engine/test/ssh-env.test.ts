@@ -453,20 +453,22 @@ test("The pairing code goes to the server in an environment variable, never on a
   assert.match(cleanupScript("cmp_1"), /grep -q '"computerId": \*"cmp_1"'/);
 });
 
-test("What an environment starts with by default is OpenCode Go when it is on and fetched, else its first endpoint once OpenCode is fetched, else what it will use then", async () => {
+test("What an environment on an older Liner Code runs is told from the endpoints it may use and OpenCode being fetched there", async () => {
   const r = rig();
   try {
     r.store.setSettings({ endpoints: [{ id: "codex", label: "Codex API", url: "https://x.invalid/v1", protocol: "responses", models: ["c"] }, { id: "ds", label: "DeepSeek", url: "https://x.invalid/v1", protocol: "chat", models: ["deepseek-v4"] }, { id: "an", label: "Anthropic", url: "https://x.invalid", protocol: "anthropic", models: ["sonnet"] }] });
     const { computerId } = await pairThroughDoor(r);
-    assert.deepEqual(r.computers.agents(), {}, "nothing it may use");
+    assert.deepEqual(r.computers.agents(), { [computerId]: { tools: [] } }, "nothing it may use");
     r.computers.update(computerId, { endpoints: ["codex", "ds", "an"] });
-    assert.deepEqual(r.computers.agents()[computerId], { label: "Codex API", model: "c", ready: false }, "nothing fetched yet");
+    const all = r.computers.agents()[computerId];
+    assert.deepEqual(all.tools.map((t) => [t.id, t.why, t.models.map((m) => m.ref)]), [["codex", "failed", ["opencode.codex:c"]], ["ds", "fetching", ["opencode.ds:deepseek-v4"]], ["an", "fetching", ["opencode.an:sonnet"]]]);
+    assert.equal(all.first, undefined, "nothing fetched yet");
     const other = (await pairThroughDoor(r, "other", ["opencode"])).computerId;
     r.computers.update(other, { endpoints: ["codex", "ds", "an"] });
-    assert.deepEqual(r.computers.agents()[other], { label: "Codex API", model: "c", ready: true }, "one that speaks Responses runs there as the others do");
+    assert.equal(r.computers.agents()[other].first, "opencode.ds:deepseek-v4", "one that speaks Responses waits for a newer Liner Code there");
     const old = (await pairThroughDoor(r, "old", ["claude"])).computerId;
     r.computers.update(old, { endpoints: ["an"] });
-    assert.deepEqual(r.computers.agents()[old], { label: "Anthropic", model: "sonnet", ready: false }, "Claude Code there runs no endpoint");
+    assert.equal(r.computers.agents()[old].first, "opencode.an:sonnet", "Claude Code, fetched there for it, runs Anthropic's protocol on that version");
   } finally {
     r.envs.stop();
   }

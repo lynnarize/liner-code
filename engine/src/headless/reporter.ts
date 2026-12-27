@@ -11,7 +11,10 @@
   far, and as itself once it ends. The facts go with the first push and then every minute, with or without events.
 
   In: the Mac's inbox is long-polled; each command runs through the engine's own api (a message, a stop, an answer to an
-  ask, the config again, forget) and is acked. One already run (its ack was lost) is acked again, not run twice.
+  ask, the config again, forget) and is acked. One already run (its ack was lost) is acked again, not run twice. One that may take
+  long (a start with its clone, a message that waits for its tool) runs on its own, the messages and stops of its session after it in
+  their order, each acked once it ran. A stop ends all that came before it for its session and still waits, also what came in the same
+  answer; none of it runs later, as the Mac hands a session's commands out together and in order, all of them again after this Liner started anew.
 
   A batch the door refuses as such (413, a 4xx other than 401, 408 or 429) is split, down to its head event, which is then
   left out with a line in the log and a notice in its session, so the queue never stalls behind it. Each push carries the
@@ -72,6 +75,9 @@ function trimmed(e: EngineEvent): EngineEvent {
   return e;
 }
 
+/** Thrown by what runs a command when this computer's Liner stops first: it isn't acked, so the Mac hands it out again. */
+export class NotRun extends Error {}
+
 export type ReporterOptions = {
   store: Store;
   home: string;
@@ -94,7 +100,14 @@ export type ReporterOptions = {
   /** The most one push may weigh, in bytes (PUSH_MAX_BYTES), for tests. */
   pushMaxBytes?: number;
   /** A session an app started through the Mac, to make here (InboxCommand "start"); it says any refusal in the session itself. */
-  onStart?: (c: Extract<InboxCommand, { kind: "start" }>) => Promise<void>;
+  onStart?: (c: Extract<InboxCommand, { kind: "start" }>, stop: AbortSignal) => Promise<void>;
+  /** Whether a message of the Mac's may have to wait before it goes (its tool is still being got ready). One with another model always may. */
+  mayWait?: (threadId: string) => boolean;
+  /**
+    Before a message of the Mac's goes: its session's tool is ready once this resolves, and the session on the model it came with (InboxCommand
+    "send" with `agent`). False where it can't go, or a stop came for it (`stop`): it isn't sent, and its session says why.
+  */
+  beforeSend?: (c: Extract<InboxCommand, { kind: "send" }>, stop: AbortSignal) => Promise<boolean>;
   /** Why a message mustn't start a turn now (the memory limit, Teamwork asked for), or undefined when it may. */
   refuseSend?: (threadId: string, text: string) => string | undefined;
   /** Shorter waits, for tests. */
@@ -123,6 +136,10 @@ export class Reporter {
     the inbox goes on meanwhile, so a stop or an answer for another session isn't held up behind it.
   */
   private starting = new Map<string, Promise<void>>();
+  /** The commands that run on their own now or wait their turn to, by id, so one handed out again meanwhile isn't run twice, and what stops each. */
+  private onOwn = new Map<string, { threadId: string; stop: AbortController }>();
+  /** Whether the Mac was asked since this Liner started (Door.inbox `fresh`). */
+  private asked = false;
   /** Items with text streamed in since the last fold, by "<thread>\0<item>". */
   private streaming = new Map<string, { threadId: string; itemId: string }>();
   private factsAt = 0;
@@ -438,18 +455,25 @@ export class Reporter {
     while (!this.stopped) {
       try {
         this.polling = new AbortController();
-        const r = await this.o.door.inbox(this.polling.signal);
+        const r = await this.o.door.inbox(this.polling.signal, !this.asked);
+        this.asked = true;
         this.pollFails = 0;
         this.o.onReach?.(true);
         const commands = Array.isArray(r?.commands) ? r.commands : [];
         if (!commands.length) continue;
         const ids: string[] = [];
         let forget = false;
-        for (const c of commands) {
+        for (const [i, c] of commands.entries()) {
           if (!c || typeof c.id !== "string") continue;
-          // A start is made on its own and acked once its session is there; handed out again meanwhile, it's the same start.
-          if (c.kind === "start" && !this.done.includes(c.id)) {
-            this.startOnItsOwn(c);
+          if (this.onOwn.has(c.id)) continue;
+          const did = this.done.includes(c.id);
+          if (!did && c.kind === "stop") this.stopWaits(c.threadId);
+          // Stopped by a later one of the same answer, as after this computer was away: it isn't begun.
+          const stopped = (c.kind === "send" || c.kind === "start") && commands.slice(i + 1).some((x) => x?.kind === "stop" && x.threadId === c.threadId && !this.done.includes(x.id));
+          // A start is made on its own, and so is a message that may wait, with the messages and stops behind it, in the order the Mac sent them.
+          // An answer to an ask isn't held up: the turn that asks goes on meanwhile.
+          if (!did && (c.kind === "start" || ((c.kind === "send" || c.kind === "stop") && (stopped || this.starting.has(c.threadId) || (c.kind === "send" && (c.agent !== undefined || this.o.mayWait?.(c.threadId))))))) {
+            this.runOnItsOwn(c, stopped);
             continue;
           }
           ids.push(c.id);
@@ -457,12 +481,8 @@ export class Reporter {
             forget = true;
             break;
           }
-          if (this.done.includes(c.id)) continue;
-          // For a session still being made: after it, in the order the Mac sent them.
-          const of = "threadId" in c ? c.threadId : undefined;
-          const making = of ? this.starting.get(of) : undefined;
-          if (of && making) this.after(of, making.then(() => this.run(c)));
-          else await this.run(c);
+          if (did) continue;
+          await this.run(c);
           this.done.push(c.id);
           this.keep();
         }
@@ -478,17 +498,29 @@ export class Reporter {
     }
   }
 
-  /** A start the Mac asked for, made without holding up the inbox, then remembered as run and acked by itself. */
-  private startOnItsOwn(c: Extract<InboxCommand, { kind: "start" }>) {
-    if (this.starting.has(c.threadId)) return;
+  /** A command run without holding up the inbox, after what its session waits for already, then remembered as run and acked by itself. */
+  private runOnItsOwn(c: Extract<InboxCommand, { threadId: string }>, stopped = false) {
+    const stop = new AbortController();
+    if (stopped) stop.abort();
+    this.onOwn.set(c.id, { threadId: c.threadId, stop });
     this.after(
       c.threadId,
-      this.run(c).then(async () => {
-        this.done.push(c.id);
-        this.keep();
-        if (!this.stopped) await this.o.door.ack([c.id]).catch(() => {});
-      }),
+      (this.starting.get(c.threadId) ?? Promise.resolve())
+        .then(() => (this.stopped ? Promise.reject(new NotRun()) : this.run(c, stop.signal)))
+        .then(async () => {
+          this.done.push(c.id);
+          this.keep();
+          if (!this.stopped) await this.o.door.ack([c.id]).catch(() => {});
+        })
+        .catch((e: unknown) => {
+          if (!(e instanceof NotRun)) throw e;
+        })
+        .finally(() => this.onOwn.delete(c.id)),
     );
+  }
+  /** A stop for a session: whatever came for it before and still waits ends, however much of it there is. */
+  stopWaits(threadId: string) {
+    for (const o of this.onOwn.values()) if (o.threadId === threadId) o.stop.abort();
   }
   /** `work` is now the last thing to wait for on `threadId`; the session counts as made once it has ended. */
   private after(threadId: string, work: Promise<void>) {
@@ -511,7 +543,7 @@ export class Reporter {
   }
 
   /** One command from the Mac, through the engine's api. A failed one is said in the session and still acked. */
-  async run(c: InboxCommand) {
+  async run(c: InboxCommand, stop: AbortSignal = new AbortController().signal) {
     try {
       switch (c.kind) {
         case "send": {
@@ -520,6 +552,10 @@ export class Reporter {
             this.notice(c.threadId, no);
             return;
           }
+          if (this.o.beforeSend ? !(await this.o.beforeSend(c, stop)) : stop.aborted) return;
+          // It may have waited a while: others may be at work now.
+          const full = this.o.refuseSend?.(c.threadId, c.text);
+          if (full) return this.notice(c.threadId, full);
           await this.o.call("thread.send", { id: c.threadId, text: String(c.text ?? "") });
           return;
         }
@@ -539,10 +575,11 @@ export class Reporter {
           await this.o.onConfig();
           return;
         case "start":
-          await this.o.onStart?.(c);
+          await this.o.onStart?.(c, stop);
           return;
       }
     } catch (e) {
+      if (e instanceof NotRun) throw e;
       const why = e instanceof Error ? e.message : String(e);
       console.error(`[reporter] ${c.kind} ${c.id}: ${why}`);
       if ("threadId" in c) this.notice(c.threadId, `What your Mac sent didn't run here: ${why}`);

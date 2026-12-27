@@ -19,6 +19,10 @@
   restart: the target prepares the projects, the source freezes the bots and hands the bundle over, the target adopts it, the
   source marks them gone. One engine owns a bot at any moment; only Take it back anyway (the server gone) may leave two, and
   says so, and the server is told to freeze its copy the next time it answers.
+
+  A server's bots may also think with the person's API endpoints and OpenCode Go, each only once it is switched on for it. The switches
+  are the ones of the computer for sessions on the same machine where there is one (computers.ts), else the server's own (BotServer.mayUse),
+  and what they give goes through the tunnel whole (server.setModels): as it comes up, and as a key, an endpoint or a switch changes.
 */
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -26,14 +30,17 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { request, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { EngineEvent } from "../../contracts/src/index.ts";
+import type { Endpoint, EngineEvent } from "../../contracts/src/index.ts";
 import { BOT_LIMITS, BOT_NAME_MAX, BOT_SHAPES, BOT_TINTS, type BotFace } from "../../contracts/src/bots.ts";
-import { tripsSwitch } from "../../contracts/src/index.ts";
+import { isEndpoint, splitModel, tripsSwitch } from "../../contracts/src/index.ts";
 import type { SshHost } from "../../contracts/src/computers.ts";
-import { SERVER_SOCKET, SERVER_STEPS, type BotLives, type BotServer, type BotTwice, type MoveBundle, type MoveParts, type MovePlan, type MoveProject, type MoveState, type MoveStep, type ServerBot, type ServerFacts, type ServerLink, type ServerProblem, type ServerProblemKind, type ServerRun, type ServerStepKey } from "../../contracts/src/servers.ts";
+import { GO_KEY } from "../../contracts/src/computers.ts";
+import { SERVER_SOCKET, SERVER_STEPS, type BotLives, type BotServer, type BotTwice, type MoveBundle, type MoveParts, type MovePlan, type MoveProject, type MoveState, type MoveStep, type ServerBot, type ServerFacts, type ServerLink, type ServerMayUse, type ServerModels, type ServerProblem, type ServerProblemKind, type ServerRun, type ServerStepKey } from "../../contracts/src/servers.ts";
 import { writeAtomic } from "./atomic.ts";
 import { checkWhen } from "./bot-wakes.ts";
+import { toolsOf } from "./computers.ts";
 import { cleanName } from "./mcp-apps.ts";
+import { onThisComputer } from "./offline.ts";
 import { BUNDLED, enginePath } from "./paths.ts";
 import { WORDS_COPY } from "./say.ts";
 import { fetchNodeScript, lastLine, okTarget, platformOf, problemOf, routeProblem, RUN_KEPT_MS, saidOf, shq, sshArgs, sshHosts, type SshRoute } from "./ssh-env.ts";
@@ -51,6 +58,10 @@ const UP_MS = 60_000;
 const IDLE_WAIT_MS = 30 * 60_000;
 /** How often a kept tunnel asks the server how it is, so its state and the server's card stay true. */
 const PING_MS = 60_000;
+/** How long a move waits for a server to be able to run the models its bots think with (OpenCode is fetched there once a key is switched on) before it gives up. */
+const FETCH_MS = 10 * 60_000;
+/** How long a new bot waits for its key to have reached its server. */
+const GIVE_MS = 15_000;
 /** How often a move that lost an answer goes on by itself before it waits for the person: a line that drops at each try would send its whole bundle for ever. */
 const CARRY_ON = 5;
 /** Moves that ended are kept this long, for the app to read how they went. */
@@ -80,7 +91,33 @@ export type LocalMove = MoveSide & {
   freeze(p: { botId: string; epoch: number; to: { id: string; name: string } }): { frozen: boolean };
   own(p: { bots: { id: string; above: number }[] }): unknown;
   remove(p: { ids: string[] }): unknown;
+  /** Each bot's models: the one it thinks with, and the others it may go on with (its backup, the ones its work is given). */
+  uses?(p: { ids: string[] }): { id: string; agent: string; also: string[] }[];
 };
+/** What this Mac has to let a server's bots use, and the switches of the computers sessions run on (computers.ts), as main.ts hands them over. */
+export type MayUse = {
+  /** The switches of the computer for sessions on the machine at this SSH target, which are the server's too. */
+  of(target: string): ({ id: string } & ServerMayUse) | undefined;
+  /** That computer's switches changed, as its page changes them. */
+  set(computerId: string, p: Partial<ServerMayUse>): unknown;
+  /** What switches give: the endpoints Settings has, only their keys, and Go's where there is one. */
+  gives(may: ServerMayUse): ServerModels;
+  endpoints(): Pick<Endpoint, "id" | "label" | "url">[];
+  /** Whether there is a Go key to give. */
+  go(): boolean;
+};
+/**
+  Whether what a model runs on failed on a server, as it says of it; for one that isn't on there yet, whether OpenCode did, by what the
+  server says of the others it runs there: a key given then would be given for nothing. Go alone may also fail for its list, which says nothing of the endpoints.
+*/
+export const failedThere = (facts: ServerFacts | undefined, id: string, on: boolean) => facts?.models?.find((t) => t.why === "failed" && (on ? t.id === id : t.kind === "endpoint" || !/^This OpenCode lists none/.test(t.detail ?? "")));
+const cantRun = (label: string, name: string, detail: string | undefined) => `${label} can't run on ${name}${detail ? `: ${detail.replace(/\.$/, "")}.` : "."}`;
+const NO_GO = "There's no OpenCode Go key to give it. Paste your Go key in Settings › Agent tools, or let Liner Code read the one OpenCode signed in with.";
+/** What of this Mac's a model runs on: an API endpoint, by its id, or OpenCode Go (GO_KEY); undefined for a tool's own sign-in. */
+export function needOf(agent: string): string | undefined {
+  const { provider, model } = splitModel(agent.replace(/^@/, ""));
+  return isEndpoint(provider) ? provider.slice(provider.indexOf(".") + 1) : provider === "opencode" && model.startsWith(`${GO_KEY}/`) ? GO_KEY : undefined;
+}
 
 export type ServerPackage = { file: string; version: string; sha256: string };
 
@@ -102,6 +139,8 @@ export type ServersOptions = {
   livesAt?: (botId: string) => string | undefined;
   /** The ownership number of a bot's record here, frozen or not. */
   epochOf?: (botId: string) => number | undefined;
+  /** The person's API endpoints and Go for the bots there; unset: none goes to any server. */
+  may?: MayUse;
   /** This Mac's records of bots that went to a server, or are on their way there or back. */
   heldFor?: (serverId: string) => { id: string; name: string }[];
   log?: (line: string) => void;
@@ -117,7 +156,7 @@ export type ServersOptions = {
   /** Where Node is fetched from, and the SHA-256 to check, for a test's own server; nodejs.org and ssh-env's NODE_SHA256 otherwise. */
   nodeDist?: { url: string; sha256: Record<string, string> };
   /** Waits, for a test: a call's answer, a server engine coming up, the wait for running turns and its polling, the tunnel's ping; and how often a move is carried on by itself. */
-  waits?: { rpcMs?: number; upMs?: number; idleMs?: number; pollMs?: number; pingMs?: number; carryOn?: number };
+  waits?: { rpcMs?: number; upMs?: number; idleMs?: number; pollMs?: number; pingMs?: number; carryOn?: number; fetchMs?: number };
   /** Servers reached another way than through the person's SSH config, and `wake`, which the person's own presses use: up and connected, or it fails with why. */
   route?: SshRoute & { wake(target: string): Promise<void> };
 };
@@ -446,7 +485,7 @@ export async function serverPackage(env: NodeJS.ProcessEnv = process.env): Promi
   What a server says about itself, as this Mac keeps it: only the fields ServerFacts has, each of its kind, strings clipped and
   at most a few tools, so an engine there that isn't what it was can't fill servers.json or the window with anything else.
 */
-export function cleanFacts(raw: unknown): ServerFacts | undefined {
+export function cleanFacts(raw: unknown, /** The API endpoints it may use, by id: it speaks of no other. */ endpoints: string[] = []): ServerFacts | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const f = raw as Record<string, unknown>;
   const str = (v: unknown, n = 120) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, n) : "");
@@ -455,7 +494,8 @@ export function cleanFacts(raw: unknown): ServerFacts | undefined {
     .filter((t): t is Record<string, unknown> => Boolean(t) && typeof t === "object" && (t.id === "claude" || t.id === "codex"))
     .slice(0, 4)
     .map((t) => ({ id: t.id as "claude" | "codex", label: str(t.label, 40) || String(t.id), installed: t.installed === true, ...(typeof t.signedIn === "boolean" ? { signedIn: t.signedIn } : {}), ...(typeof t.version === "string" ? { version: str(t.version, 40) } : {}), ...(t.key === true ? { key: true as const } : {}) }));
-  return { host: str(f.host), os: str(f.os), arch: str(f.arch, 40), uptime: num(f.uptime), memTotal: num(f.memTotal), memFree: num(f.memFree), version: str(f.version, 40), zone: str(f.zone, 60), tools, bots: num(f.bots), busy: num(f.busy), ...(typeof f.running === "number" && Number.isFinite(f.running) && f.running >= 0 ? { running: f.running } : {}), ...(f.kit === true ? { kit: true as const } : {}), ...(typeof f.room === "number" && Number.isFinite(f.room) && f.room >= 0 ? { room: Math.min(1000, Math.floor(f.room)) } : {}), ...(f.takesKeys === true ? { takesKeys: true as const } : {}), ...(f.trips === true ? { trips: true as const } : {}), ...(f.restarting === true ? { restarting: true } : {}), ...(typeof f.nextWake === "number" && Number.isFinite(f.nextWake) && f.nextWake > 0 ? { nextWake: f.nextWake } : {}) };
+  const models = toolsOf(f.models, endpoints)?.filter((t) => t.kind !== "signin");
+  return { host: str(f.host), os: str(f.os), arch: str(f.arch, 40), uptime: num(f.uptime), memTotal: num(f.memTotal), memFree: num(f.memFree), version: str(f.version, 40), zone: str(f.zone, 60), tools, bots: num(f.bots), busy: num(f.busy), ...(typeof f.running === "number" && Number.isFinite(f.running) && f.running >= 0 ? { running: f.running } : {}), ...(f.kit === true ? { kit: true as const } : {}), ...(typeof f.room === "number" && Number.isFinite(f.room) && f.room >= 0 ? { room: Math.min(1000, Math.floor(f.room)) } : {}), ...(f.takesKeys === true ? { takesKeys: true as const } : {}), ...(models ? { models } : {}), ...(f.trips === true ? { trips: true as const } : {}), ...(f.restarting === true ? { restarting: true } : {}), ...(typeof f.nextWake === "number" && Number.isFinite(f.nextWake) && f.nextWake > 0 ? { nextWake: f.nextWake } : {}) };
 }
 
 /** What a server says stays there with a move, for the pop-up: names, and few of them. */
@@ -650,6 +690,9 @@ class Link {
   answered = false;
   error?: string;
   stopped = false;
+  /** What its bots may use, as this connection last gave it (a hash), and the giving under way (Servers.give). */
+  gave?: string;
+  giving?: Promise<void>;
   private s: Servers;
   private delay: number;
   private timer?: NodeJS.Timeout;
@@ -728,6 +771,7 @@ class Link {
     this.child = child;
     this.startedAt = began;
     this.answered = false;
+    this.gave = undefined;
     this.error = undefined;
     this.s.changed();
     child.stderr?.on("data", (b: Buffer) => void (err.length < 16_384 && (err += b.toString("utf8"))));
@@ -844,7 +888,7 @@ export class Servers {
   readonly env: NodeJS.ProcessEnv;
   readonly now: () => number;
   readonly retry: { first: number; max: number };
-  readonly waits: { rpcMs: number; upMs: number; idleMs: number; pollMs: number; pingMs: number; carryOn: number };
+  readonly waits: { rpcMs: number; upMs: number; idleMs: number; pollMs: number; pingMs: number; carryOn: number; fetchMs: number };
   readonly sshBin = "ssh";
   private o: ServersOptions;
   private dir: string;
@@ -868,7 +912,7 @@ export class Servers {
     this.now = o.now ?? Date.now;
     this.retry = o.retryMs ?? { first: 2000, max: 60_000 };
     const w = o.waits ?? {};
-    this.waits = { rpcMs: w.rpcMs ?? RPC_MS, upMs: w.upMs ?? UP_MS, idleMs: w.idleMs ?? IDLE_WAIT_MS, pollMs: w.pollMs ?? 3000, pingMs: w.pingMs ?? PING_MS, carryOn: w.carryOn ?? CARRY_ON };
+    this.waits = { rpcMs: w.rpcMs ?? RPC_MS, upMs: w.upMs ?? UP_MS, idleMs: w.idleMs ?? IDLE_WAIT_MS, pollMs: w.pollMs ?? 3000, pingMs: w.pingMs ?? PING_MS, carryOn: w.carryOn ?? CARRY_ON, fetchMs: w.fetchMs ?? FETCH_MS };
     this.dir = join(o.home, "servers");
     this.file = join(o.home, "servers.json");
     this.saved = this.read();
@@ -1010,6 +1054,7 @@ export class Servers {
       }
     }
     this.changed(true);
+    this.settleMay();
     void this.resume();
   }
 
@@ -1123,14 +1168,15 @@ export class Servers {
       // What it owes first: nothing else is asked of it until it has frozen the bots taken back from it.
       await this.owed(l.id);
       if (this.owes(l.id)) return;
-      const facts = cleanFacts(await this.viaLink(l, "server.facts", {}, Math.min(this.waits.rpcMs, 15_000)));
       const s = this.find(l.id);
+      const facts = this.factsFrom(s, await this.viaLink(l, "server.facts", {}, Math.min(this.waits.rpcMs, 15_000)));
       if (s && facts && typeof facts === "object") {
         s.facts = facts;
         s.factsAt = this.now();
         if (typeof facts.version === "string") s.version = facts.version;
         this.save();
         this.changed(true);
+        await this.give(s.id);
         // Also with no window open: a server put back from a backup is told of the bots it holds no more as soon as it answers.
         await this.bots({ id: s.id });
         this.carryOn(s.id);
@@ -1646,7 +1692,8 @@ export class Servers {
   /** link: the socket and the token there checked, the token read into the 0600 file here, the tunnel opened, the server saved. */
   private async linkStep(live: Live, name: string): Promise<string> {
     const link = await this.openLink(live, name, Math.round(this.waits.upMs / 1000));
-    const facts = cleanFacts(
+    const facts = this.factsFrom(
+      this.find(live.id) ?? { target: live.run.target },
       await this.viaLink(link, "server.facts", {}, 15_000).catch((e: unknown) => {
         throw stop("unreachable", `Liner Code on ${name} didn't answer through the SSH tunnel: ${words(e)}`);
       }),
@@ -1667,7 +1714,8 @@ export class Servers {
     }
     this.save();
     this.changed(true);
-    void this.owed(live.id);
+    this.settleMay();
+    void this.owed(live.id).then(() => this.give(live.id));
     if (live.pack && facts?.version && facts.version !== live.pack.version) {
       // An update that changed nothing is none, whatever went well before: said, with a way to try again.
       if (live.run.update) throw stop("other", `${name} still runs ${facts.version}. Try again.`);
@@ -1702,17 +1750,187 @@ export class Servers {
     return `${s.name}, at its new address · no port opened`;
   }
 
+  /* ---------------------------------------------------------------- what its bots may use of this Mac's */
+
+  /** The switches that rule for a server's bots: the computer's for sessions on the same machine, else its own. Undefined where nobody ever switched anything. */
+  private mayOf(s: Pick<BotServer, "target" | "mayUse">): ServerMayUse | undefined {
+    const c = this.o.may?.of(s.target);
+    return c ? { endpoints: c.endpoints, opencodeGo: c.opencodeGo, keepKeys: c.keepKeys } : s.mayUse;
+  }
+  private factsFrom(s: Pick<BotServer, "target" | "mayUse"> | undefined, raw: unknown) {
+    return cleanFacts(raw, s ? this.mayOf(s)?.endpoints : []);
+  }
+
+  /** servers.mayUse: what the bots on a server may use, switched on its page: its own switches, or those of the computer for sessions on the same machine. */
+  mayUse(p: { id?: unknown; endpoints?: unknown; opencodeGo?: unknown; keepKeys?: unknown; bot?: unknown }): null | Promise<null> {
+    const s = this.get(p?.id);
+    if (p.bot !== undefined) return this.forBot(s, String(p.bot));
+    const { endpoints, opencodeGo, keepKeys } = p;
+    if (endpoints !== undefined && (!Array.isArray(endpoints) || endpoints.some((e) => typeof e !== "string"))) throw new Error("endpoints is a list of endpoint ids.");
+    if ([opencodeGo, keepKeys].some((v) => v !== undefined && typeof v !== "boolean")) throw new Error("OpenCode Go and keeping the keys are on or off.");
+    this.allow(s, { ...(endpoints !== undefined ? { endpoints: [...new Set(endpoints as string[])] } : {}), ...(opencodeGo !== undefined ? { opencodeGo: opencodeGo as boolean } : {}), ...(keepKeys !== undefined ? { keepKeys: keepKeys as boolean } : {}) });
+    return null;
+  }
+  /**
+    What a bot about to be made on a server thinks with, made sure of before it is: its key is given there first, as the engine there makes no
+    bot on what it wasn't given, and waited for, as the two go by different ways. Where OpenCode couldn't be fetched there, or lists none of Go's
+    models, nothing is switched on: said why, and tried there once more meanwhile, for the next press.
+  */
+  private async forBot(s: BotServer, agent: string): Promise<null> {
+    const need = needOf(agent);
+    if (!need) return null;
+    if (!this.connected(s.id)) throw new Error(`${s.name} can't be reached right now.`);
+    const label = this.called(need);
+    const { facts } = await this.facts({ id: s.id });
+    if (!facts?.models) throw new Error(`The Liner Code on ${s.name} is too old for a bot on ${label}. Update it in Where bots live first.`);
+    if (this.runsHere(need)) throw new Error(`${label} runs on this Mac itself, where ${s.name} can't reach it.`);
+    const cant = failedThere(facts, need, this.isOn(this.mayOf(s), need));
+    if (cant) {
+      void this.give(s.id, true);
+      throw new Error(`${cantRun(label, s.name, cant.detail)} It is being tried there again now.`);
+    }
+    if (!this.isOn(this.mayOf(s), need)) this.switchOn(s, [need]);
+    let late: NodeJS.Timeout | undefined;
+    await Promise.race([this.give(s.id), new Promise<void>((r) => (late = setTimeout(r, GIVE_MS)))]).finally(() => clearTimeout(late));
+    return null;
+  }
+  /** These switched on for a server beside what is on already. */
+  private switchOn(s: BotServer, ids: string[]) {
+    const more = ids.filter((id) => id !== GO_KEY);
+    this.allow(s, { ...(more.length ? { endpoints: [...(this.mayOf(s)?.endpoints ?? []), ...more] } : {}), ...(ids.includes(GO_KEY) ? { opencodeGo: true } : {}) });
+  }
+  private allow(s: BotServer, p: Partial<ServerMayUse>) {
+    const may = this.o.may;
+    if (!may) throw new Error("This Liner Code has nothing to give a server.");
+    const have = new Set(may.endpoints().map((e) => e.id));
+    const c = may.of(s.target);
+    const was = c ?? s.mayUse;
+    // One that was on and has been taken out of Settings since is dropped without a word: the page still sends it with the one that was pressed.
+    const gone = p.endpoints?.find((e) => !have.has(e) && !was?.endpoints.includes(e));
+    if (gone !== undefined) throw new Error(`There's no endpoint ${gone.slice(0, 60)} in Settings.`);
+    if (p.endpoints) p = { ...p, endpoints: p.endpoints.filter((e) => have.has(e)) };
+    const here = p.endpoints?.find((e) => !was?.endpoints.includes(e) && this.runsHere(e));
+    if (!c && here !== undefined) throw new Error(`${this.called(here)} runs on this Mac itself, where ${s.name} can't reach it.`);
+    if (c) {
+      may.set(c.id, p);
+      this.joined.set(s.id, this.mayOf(s)!);
+    } else {
+      const had = s.mayUse ?? { endpoints: [], opencodeGo: false, keepKeys: false };
+      if (p.opencodeGo && !had.opencodeGo && !may.go()) throw new Error(NO_GO);
+      s.mayUse = { ...had, endpoints: had.endpoints.filter((e) => have.has(e)), ...p };
+      this.save();
+      this.changed(true);
+    }
+    this.stir();
+    void this.give(s.id);
+  }
+  /** Whether an endpoint's models run on this Mac itself (LM Studio, Ollama): on a server its address is that computer's own, so it is never given to one. */
+  private runsHere(id: string) {
+    return onThisComputer(this.o.may?.endpoints().find((e) => e.id === id)?.url);
+  }
+  /** What a server gets of what its switches say. The computer for sessions on the same machine may have an endpoint of this Mac's own on: its bots are still not told of it. */
+  private givesTo(may: ServerMayUse): ServerModels {
+    return this.o.may!.gives({ ...may, endpoints: may.endpoints.filter((e) => !this.runsHere(e)) });
+  }
+
+  /** The switches of the computer for sessions on each server's machine, as they were last seen: what its bots keep should that computer be forgotten. */
+  private joined = new Map<string, ServerMayUse>();
+  private settling?: NodeJS.Immediate;
+  /** A key, an endpoint or a switch of this Mac's may have changed (main.ts): looked at once, after all that changed with it. */
+  given() {
+    if (!this.o.may || this.settling || this.quitting) return;
+    this.settling = setImmediate(() => {
+      this.settling = undefined;
+      this.settleMay();
+      this.stir();
+      for (const s of this.saved.servers) void this.give(s.id);
+    });
+    this.settling.unref?.();
+  }
+  /**
+    One set of switches to a machine, through its becoming a computer for sessions too and stopping to be one. What its bots had stays on in
+    the computer's, and keys that go along with that aren't kept there where they weren't to be; and it stays theirs once that computer is forgotten.
+  */
+  private settleMay() {
+    const may = this.o.may;
+    if (!may) return;
+    for (const s of this.saved.servers) {
+      const c = may.of(s.target);
+      const was = this.joined.get(s.id);
+      if (!c) {
+        if (!was) continue;
+        this.joined.delete(s.id);
+        s.mayUse = was;
+        this.save();
+        this.changed(true);
+        continue;
+      }
+      const own = s.mayUse;
+      if (own) {
+        delete s.mayUse;
+        this.save();
+        const more = own.endpoints.filter((e) => !c.endpoints.includes(e) && !this.runsHere(e) && may.endpoints().some((x) => x.id === e));
+        const go = own.opencodeGo && !c.opencodeGo && may.go();
+        try {
+          if (more.length || go) may.set(c.id, { ...(more.length ? { endpoints: [...c.endpoints, ...more] } : {}), ...(go ? { opencodeGo: true } : {}), ...(own.keepKeys ? {} : { keepKeys: false }) });
+        } catch (e) {
+          this.log(`${s.name}: what its bots may use couldn't be joined with what its sessions may: ${words(e)}`);
+        }
+        this.changed(true);
+      }
+      this.joined.set(s.id, this.mayOf(s)!);
+    }
+  }
+
+  /**
+    What this Mac lets a server's bots use, sent through its tunnel when it isn't what this connection gave last, or when the server says it
+    hasn't got it (its engine started again behind the same tunnel, and keeps no keys). Never waits for a server, nor wakes one: what
+    changes meanwhile goes as its tunnel comes up. One whose engine is too old for it doesn't say `models`, and isn't sent any. `again`: sent
+    though it is the same, which has the server try once more what failed there (OpenCode's fetch, Go's list).
+  */
+  private give(id: string, again = false): Promise<void> {
+    const l = this.links.get(id);
+    if (!l || !this.o.may) return Promise.resolve();
+    l.giving = (l.giving ?? Promise.resolve()).then(() => this.giveNow(id, l, again)).catch(() => {});
+    return l.giving;
+  }
+  private async giveNow(id: string, l: Link, again: boolean) {
+    const s = this.find(id);
+    const may = s && this.mayOf(s);
+    if (!s || !may || !s.facts?.models || this.links.get(id) !== l || !this.connected(id) || this.owes(id)) return;
+    const models = this.givesTo(may);
+    const print = createHash("sha256").update(JSON.stringify(models)).digest("hex");
+    const there = s.facts.models;
+    const lacks = models.endpoints.some((e) => !there.some((t) => t.id === e.id)) || (models.opencodeGo && !there.some((t) => t.id === GO_KEY)) || there.some((t) => t.why === "no-key" && models.keys[t.id === GO_KEY ? GO_KEY : `endpoint.${t.id}`]);
+    if (l.gave === print && !lacks && !again) return;
+    try {
+      await this.viaLink(l, "server.setModels", models);
+    } catch (e) {
+      // No answer: again as it answers. A refusal isn't sent again and again, and its words aren't written down: they come from what holds the keys.
+      if (e instanceof Lost) return;
+      this.log(`${s.name}: it didn't take what its bots may use.`);
+    }
+    l.gave = print;
+    const facts = this.factsFrom(s, await this.viaLink(l, "server.facts", {}, Math.min(this.waits.rpcMs, 15_000)));
+    if (!facts || !this.find(id)) return;
+    s.facts = facts;
+    s.factsAt = this.now();
+    this.save();
+    this.changed(true);
+  }
+
   /* ---------------------------------------------------------------- facts, bots, forget */
 
   async facts(p: { id?: unknown }): Promise<{ facts?: ServerFacts; at?: number; stale: boolean }> {
     const s = this.get(p?.id);
     try {
-      const facts = cleanFacts(await this.rpcVia(s.id, "server.facts", {}, 15_000));
+      const facts = this.factsFrom(s, await this.rpcVia(s.id, "server.facts", {}, 15_000));
       if (!facts) throw new Error("Its facts weren't facts.");
       s.facts = facts;
       s.factsAt = this.now();
       if (typeof facts?.version === "string") s.version = facts.version;
       this.save();
+      void this.give(s.id);
       return { facts, at: s.factsAt, stale: false };
     } catch {
       return { ...(s.facts ? { facts: s.facts } : {}), ...(s.factsAt ? { at: s.factsAt } : {}), stale: true };
@@ -1778,6 +1996,13 @@ export class Servers {
     if (this.saved.moves.some((m) => m.serverId === s.id && LIVE_STEPS.includes(m.step))) throw new Error(`A move with ${s.name} is under way. Finish it or keep the bots where they were first.`);
     // A server that still has to hear that bots were taken back from it would run its copies for good once forgotten.
     if (this.owes(s.id)) throw new Error(`${s.name} still has to hear that its bots were taken back to ${this.macName()}. Let it answer once, then forget it.`);
+    // What this Mac let its bots use goes from there first. One that can't be reached keeps what it was given.
+    if (this.connected(s.id) && s.facts?.models?.length && (this.mayOf(s) ?? this.joined.get(s.id))) {
+      return this.rpcVia(s.id, "server.setModels", { endpoints: [], keys: {}, opencodeGo: false, keepKeys: false } satisfies ServerModels, 15_000).then(
+        () => this.letServerGo(s),
+        () => (this.log(`${s.name}: it may still have the keys its bots were given, as it didn't answer.`), this.letServerGo(s)),
+      );
+    }
     return this.letServerGo(s);
   }
 
@@ -1787,7 +2012,9 @@ export class Servers {
     rmSync(this.socketFile(s.id), { force: true });
     this.tokens.delete(s.id);
     this.saved.servers = this.saved.servers.filter((x) => x.id !== s.id);
+    this.stir();
     this.saved.disown = this.saved.disown.filter((d) => d.serverId !== s.id);
+    this.joined.delete(s.id);
     this.save();
     this.changed(true);
     this.trips?.forgot(s.id);
@@ -1925,6 +2152,11 @@ export class Servers {
 
   /** What a move would take, for the Move pop-up: asked of the engine the bots live on now. */
   async planMove(p: { botId?: unknown; serverId?: unknown; dir?: unknown; parts?: unknown }): Promise<MovePlan> {
+    return (await this.planned(p)).plan;
+  }
+  /** The plan, with what the press on Move does: `on`, what it switches on there, and `needs`, what must run there before a bot goes. */
+  private async planned(p: { botId?: unknown; serverId?: unknown; dir?: unknown; parts?: unknown }): Promise<{ plan: MovePlan; on: string[]; needs: string[] }> {
+    const of = (plan: MovePlan, on: string[] = [], needs: string[] = []) => ({ plan, on, needs });
     const s = this.get(p?.serverId);
     if (typeof p.botId !== "string" || (p.dir !== "to" && p.dir !== "from")) throw new Error("That isn't a move Liner Code can make.");
     await this.wake(s.id);
@@ -1939,51 +2171,152 @@ export class Servers {
       else delete plan.stays;
       // A bot this Mac holds live is newer here than any copy there (it was taken back): nothing of that copy comes back.
       const mine = plan.bots.find((b) => this.o.ownEpoch?.(b.id) !== undefined);
-      if (mine) return { ...plan, can: false, why: `${mine.name} lives on ${this.macName()} already.` };
+      if (mine) return of({ ...plan, can: false, why: `${mine.name} lives on ${this.macName()} already.` });
       // It comes back from the server it went to, whatever another says it has: adopt would refuse it with the bot held in between.
       const away = plan.bots.find((b) => (this.at(b.id) ?? s.id) !== s.id);
-      return away ? { ...plan, can: false, why: `${away.name} lives on another computer of yours, not on ${s.name}.` } : this.nameHere(plan);
+      return of(away ? { ...plan, can: false, why: `${away.name} lives on another computer of yours, not on ${s.name}.` } : this.nameHere(plan));
     }
     // With each bot whole for what it thinks with, which the pop-up itself has no use for.
     const { parts, ...plan } = await this.o.move.plan({ botId: p.botId, server: true, parts: true });
-    if (plan.can && !this.connected(s.id)) return { ...plan, can: false, why: `${s.name} can't be reached right now.` };
+    if (plan.can && !this.connected(s.id)) return of({ ...plan, can: false, why: `${s.name} can't be reached right now.` });
     if (plan.can) {
       // A copy there that is awake would refuse this one with it held in between: an old one is told to hold first, a newer one is the person's to settle.
       await this.oneOwner(s, cleanBots(await this.rpcVia(s.id, "server.bots", {})));
       const t = s.twice?.find((x) => plan.botIds.includes(x.id));
       const name = plan.bots.find((b) => b.id === t?.id)?.name ?? "It";
-      if (t) return { ...plan, can: false, why: t.kind === "newer" ? `A newer copy of ${name} runs on ${s.name}. Open ${name}'s chat to pick which one stays.` : `An old copy of ${name} still runs on ${s.name}. Update Liner Code there, then move it.` };
+      if (t) return of({ ...plan, can: false, why: t.kind === "newer" ? `A newer copy of ${name} runs on ${s.name}. Open ${name}'s chat to pick which one stays.` : `An old copy of ${name} still runs on ${s.name}. Update Liner Code there, then move it.` });
     }
     const going = this.underWay(plan.botIds);
-    if (plan.can && going) return { ...plan, can: false, why: "A move of these bots is under way." };
+    if (plan.can && going) return of({ ...plan, can: false, why: "A move of these bots is under way." });
+    const on: string[] = [];
+    const needs: string[] = [];
     if (plan.can) {
       const tool = await this.toolsThere(s, plan, parts ?? []);
-      if (tool.why) return { ...plan, can: false, why: tool.why };
+      if (tool.why) return of({ ...plan, can: false, why: tool.why });
       if (tool.signIn.length) Object.assign(plan, { signIn: tool.signIn });
+      if (tool.on.length) Object.assign(plan, { gives: tool.on.map((id) => this.called(id)) });
+      on.push(...tool.on);
+      needs.push(...tool.needs);
     }
     if (plan.can) {
       const taken = await this.nameThere(s, plan);
-      if (taken !== undefined) return { ...plan, can: false, why: `You have a bot called ${taken} on ${s.name} already. Rename one of them first, then move.` };
+      if (taken !== undefined) return of({ ...plan, can: false, why: `You have a bot called ${taken} on ${s.name} already. Rename one of them first, then move.` });
     }
     // A server whose engine is older than skills and files would drop them: they stay here, and the person is told before the move.
-    return plan.kit && !s.facts?.kit ? { ...plan, kitStays: true } : plan;
+    return of(plan.kit && !s.facts?.kit ? { ...plan, kitStays: true } : plan, on, needs);
+  }
+  /** An endpoint, or Go, as Settings calls it. */
+  private called(id: string) {
+    return id === GO_KEY ? "OpenCode Go" : (this.o.may?.endpoints().find((e) => e.id === id)?.label ?? "that API endpoint");
   }
 
   /**
     Whether the server has the tools the moving bots think with, asked of it now: one that isn't installed there would leave its bot with
     nothing to answer with, while the copy here is held. One not signed in there, and with no key of its own, only keeps it waiting.
+    One that thinks with an API endpoint or OpenCode Go takes that key along (`on`: the ones not switched on for the server yet), and so do
+    the other models it may go on with (LocalMove.uses), though none of those is a reason to stay.
   */
-  private async toolsThere(s: BotServer, plan: MovePlan, parts: MoveParts[]): Promise<{ why?: string; signIn: NonNullable<MovePlan["signIn"]> }> {
-    const { facts, stale } = await this.facts({ id: s.id });
+  private async toolsThere(s: BotServer, plan: MovePlan, parts: MoveParts[]): Promise<{ why?: string; signIn: NonNullable<MovePlan["signIn"]>; on: string[]; needs: string[] }> {
+    let { facts, stale } = await this.facts({ id: s.id });
     const signIn: NonNullable<MovePlan["signIn"]> = [];
-    if (stale) return { signIn };
+    const on = new Set<string>();
+    const needs = new Set<string>();
+    const no = (why: string) => ({ why, signIn, on: [], needs: [] });
+    const may = this.mayOf(s);
+    const uses = this.o.move.uses?.({ ids: plan.botIds }) ?? parts.map((x) => ({ id: x.id, agent: x.agent, also: [] }));
+    const have = (id: string) => (id === GO_KEY ? Boolean(this.o.may?.go()) : Boolean(this.o.may?.endpoints().some((e) => e.id === id)) && !this.runsHere(id));
+    const isOn = (id: string) => this.isOn(may, id);
+    // What couldn't be fetched or listed there may have had no way out at the time: tried once more, now that a bot needs it.
+    if (uses.some((u) => ((id) => id && failedThere(facts, id, isOn(id)))(needOf(u.agent)))) {
+      await this.give(s.id, true);
+      ({ facts, stale } = await this.facts({ id: s.id }));
+    }
     for (const b of plan.bots) {
-      const provider = parts.find((x) => x.id === b.id)?.agent.replace(/^@/, "").split(":")[0];
+      const u = uses.find((x) => x.id === b.id);
+      const need = u && needOf(u.agent);
+      if (need) {
+        const label = this.called(need);
+        if (!facts?.models) return no(`${b.name} thinks with ${label}, which the Liner Code on ${s.name} is too old for. Update it in Where bots live first, then move ${b.name}.`);
+        if (this.runsHere(need)) return no(`${b.name} thinks with ${label}, which runs on this Mac itself, where a server can't reach it. Give it another model first, then move it.`);
+        if (!have(need)) return no(need === GO_KEY ? `${b.name} thinks with OpenCode Go, and there's no Go key here to give ${s.name}. Paste yours in Settings › Agent tools first, then move it.` : `${b.name} thinks with an API endpoint that isn't in Settings any more. Give it another model first, then move it.`);
+        const cant = failedThere(facts, need, isOn(need));
+        if (cant) return no(cantRun(label, s.name, cant.detail));
+        if (!isOn(need)) on.add(need);
+        needs.add(need);
+      }
+      if (facts?.models) for (const x of u?.also ?? []) ((id) => id && have(id) && !isOn(id) && on.add(id))(needOf(x));
+      if (stale || need) continue;
+      const provider = u?.agent.replace(/^@/, "").split(":")[0];
       const t = facts?.tools.find((x) => x.id === provider);
-      if (t && !t.installed) return { why: `${t.label} isn't on ${s.name} yet. Install it in Where bots live first, then move ${b.name}.`, signIn };
+      if (t && !t.installed) return no(`${t.label} isn't on ${s.name} yet. Install it in Where bots live first, then move ${b.name}.`);
       if (t?.signedIn === false && !t.key) signIn.push({ bot: b.name, tool: t.label });
     }
-    return { signIn };
+    return { signIn, on: [...on], needs: [...needs] };
+  }
+
+  private isOn(may: ServerMayUse | undefined, id: string) {
+    return id === GO_KEY ? may?.opencodeGo === true : may?.endpoints.includes(id) === true;
+  }
+
+  /** Why a move can't go on for want of what its bots think with: switched off since, or its server isn't in the list. */
+  private switchedOff(m: MoveState, needs: string[]): string | undefined {
+    const s = this.find(m.serverId);
+    if (!s) return "That server isn't in Liner Code's list any more, so nothing moved.";
+    const off = needs.find((id) => !this.isOn(this.mayOf(s), id));
+    return off === undefined ? undefined : `${this.called(off)} was switched off for ${s.name}, so nothing moved.`;
+  }
+  /** Whether a move goes on once its server can run what its bots think with: it ends here where that can't be. */
+  private async readied(m: MoveState, needs: string[]): Promise<boolean> {
+    const why = await this.canThink(m, needs).catch((e: unknown) => `${words(e)} Nothing moved.`);
+    if (!this.still(m, "prepare")) return false;
+    if (why) this.failed(m, "prepare", why);
+    return !why;
+  }
+
+  /** The moves that wait in canThink, each to look again at once: a switch changed, or the person kept its bots here. */
+  private waiting = new Set<() => void>();
+  private stir() {
+    for (const go of [...this.waiting]) go();
+  }
+  /**
+    Waits until a server says that what the moving bots think with can run there, as OpenCode is fetched there once the first key is switched
+    on: a bot that arrived before it could only say so. A sentence why it can't: after `fetchMs`, as soon as the server says it won't (asked
+    once to try again), or as one of them is switched off, or isn't taken there. Nothing is held meanwhile, so the person may end it (keepHere).
+    A key its service turned away is no reason: it is no better here.
+  */
+  private async canThink(m: MoveState, needs: string[]): Promise<string | undefined> {
+    const end = this.now() + this.waits.fetchMs;
+    let tried = false;
+    let missed = 0;
+    for (;;) {
+      const off = this.switchedOff(m, needs);
+      if (off) return off;
+      const s = this.get(m.serverId);
+      await this.give(s.id);
+      const { facts, stale } = await this.facts({ id: s.id });
+      if (!this.still(m, "prepare")) return undefined;
+      const there = needs.map((id) => ({ label: this.called(id), t: facts?.models?.find((x) => x.id === id) }));
+      const no = stale ? undefined : there.find(({ t }) => t?.why === "failed");
+      if (no && tried) return `${cantRun(no.label, s.name, no.t!.detail)} Nothing moved.`;
+      if (no) {
+        tried = true;
+        await this.give(s.id, true);
+        continue;
+      }
+      // Given on this very connection, and twice not there: whoever took it off, waiting won't bring it back.
+      const gone = !stale && this.links.get(s.id)?.gave !== undefined ? there.find(({ t }) => !t) : undefined;
+      if (gone && ++missed > 1) return `${s.name} doesn't have ${gone.label} any more, so nothing moved.`;
+      if (!gone) missed = 0;
+      const late = there.find(({ t }) => stale || !t || (t.why !== undefined && t.why !== "refused"));
+      if (!late) return undefined;
+      if (this.now() >= end) return `${s.name} is still getting ${late.label} ready, so nothing moved. Try again in a few minutes.`;
+      await new Promise<void>((r) => {
+        const go = () => (clearTimeout(timer), this.waiting.delete(go), r());
+        const timer = setTimeout(go, this.waits.pollMs);
+        this.waiting.add(go);
+      });
+      if (!this.still(m, "prepare")) return undefined;
+    }
   }
 
   /** The name another bot on the server has already, asked of it before anything freezes. An engine too old for the question answers with the bots it lists. */
@@ -2006,21 +2339,26 @@ export class Servers {
 
   /**
     Starts a move; it goes on by itself, step by step, each saved before it's taken (`server.move` events). Moves to the same computer
-    go one after another, in the order they were started: two at once would each clone a project neither found there. One that sticks
-    or fails lets the next go on.
+    go one after another, in the order they were started: two at once would each clone a project neither found there. One that waits for
+    that computer to be ready for its bots' models (canThink) takes its place once it is. One that sticks or fails lets the next go on.
   */
   async move(p: { botId?: unknown; serverId?: unknown; dir?: unknown }): Promise<MoveState> {
     const s = this.get(p?.serverId);
-    const plan = await this.planMove(p);
+    const { plan, on, needs } = await this.planned(p);
     if (!plan.can) throw new Error(plan.why ?? "These bots can't move now.");
     const botIds = plan.botIds.length ? plan.botIds : [String(p.botId)];
     if (this.underWay(botIds)) throw new Error("A move of these bots is under way.");
+    // The pop-up said which keys go with them (MovePlan.gives): this press switches them on there.
+    if (on.length) this.switchOn(s, on);
     const now = this.now();
     const m: MoveState = { id: `mv_${randomBytes(6).toString("hex")}`, serverId: s.id, dir: p.dir as "to" | "from", botId: String(p.botId), botIds, groupIds: plan.groupIds ?? [], bots: plan.bots, step: "prepare", createdAt: now, updatedAt: now };
     this.saved.moves.push(m);
     this.put(m);
     const to = m.dir === "to" ? s.id : "mac";
-    this.lines.set(to, (this.lines.get(to) ?? Promise.resolve()).then(() => this.drive(m.id, plan.projects ?? [])));
+    const line = () => void this.lines.set(to, (this.lines.get(to) ?? Promise.resolve()).then(() => this.drive(m.id, plan.projects ?? [], needs)));
+    // What it waits for there first, outside the line: another's bot that needs none of it would wait those minutes for nothing.
+    if (needs.length) void this.readied(m, needs).then((ready) => ready && line());
+    else line();
     return structuredClone(m);
   }
 
@@ -2081,11 +2419,11 @@ export class Servers {
   }
 
   /** A move driven from the step it names to done, or until a step's answer is lost (stuck) or it is refused before anything froze (failed). */
-  private async drive(id: string, projects: MoveProject[] = []) {
+  private async drive(id: string, projects: MoveProject[] = [], needs: string[] = []) {
     if (this.driving.has(id)) return;
     this.driving.add(id);
     try {
-      await this.steps(id, projects);
+      await this.steps(id, projects, needs);
     } finally {
       this.driving.delete(id);
     }
@@ -2122,13 +2460,16 @@ export class Servers {
   }
 
   /** The steps themselves, for the one that holds the move's claim. */
-  private async steps(id: string, projects: MoveProject[]) {
+  private async steps(id: string, projects: MoveProject[], needs: string[] = []) {
     try {
       const m = this.moveOf(id);
       const { source, target } = this.sides(m);
       const to = { id: target.id, name: target.name };
       const from = { id: source.id, name: source.name };
       if (m.step === "prepare") {
+        // Ready as it took its place in the line, which may be a while ago.
+        const off = this.switchedOff(m, needs);
+        if (off) return this.failed(m, "prepare", off);
         try {
           const r = await target.side.prepare({ projects });
           if (!this.still(m, "prepare")) return;
@@ -2254,10 +2595,16 @@ export class Servers {
 
   /**
     Keep it here: a stuck move undone, only once the target says it doesn't hold the bots; then the source unfreezes them.
-    Refused while the target can't be asked.
+    Refused while the target can't be asked. One still getting ready (its projects, or what its bots think with, canThink) just ends:
+    nothing is held yet, and its steps go no further once it isn't at `prepare` any more (still).
   */
   async keepHere(p: { id?: unknown }): Promise<MoveState> {
     const m = this.moveOf(p?.id);
+    if (m.step === "prepare") {
+      this.failed(m, "prepare", `Kept on ${this.sides(m).source.name}.`);
+      this.stir();
+      return structuredClone(m);
+    }
     return this.claim(m.id, () => this.keepIt(m));
   }
   private async keepIt(m: MoveState): Promise<MoveState> {

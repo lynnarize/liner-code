@@ -27,6 +27,7 @@ import { Dialog, type Done } from "../system";
 import { ConfirmRow, Pop, Row as MenuRow, Sep, StillRow, useConfirm } from "../ui";
 import { apartWords, boxLine, boxName, boxState, canSize, deleteLine, elsewhere, ELSEWHERE_FORGET, endsLine, firstForm, fixFor, forgetKeys, freshName, fullLine, halfWay, idleHint, idleLine, isSetUp, keysGiven, lateLine, makeWords, money, otherLine, priceLine, rests, runMode, SHARED_OPEN, sizeWords, sleeps, specWords, TIERS, withStays, yoursLine } from "./instabox-words.ts";
 import { CommandBox } from "./AddEnvironment";
+import { mayUseNames } from "./environments.ts";
 import { BotsFree, useWarnBots } from "./InstaboxParts";
 import { ActionRow, ChoiceRow, FactRow, Row, Section, SmallButton } from "./parts";
 import { fail } from "./shared";
@@ -488,7 +489,7 @@ function Steps({ run }: { run?: InstaboxRun }) {
   );
 }
 
-/** Ready: the keys your sessions there may use, and the tools its bots work with, signed in to as any server's are. Neither goes by the other's. */
+/** Ready: the keys of yours it may use, and Claude Code and Codex there, signed in to as any server's are. Its sessions and its bots both go by either. */
 function Ready({ box, onKeys }: { box?: InstaboxBox; onKeys?: () => void }) {
   const server = useEngine((s) => s.servers.find((x) => x.id === box?.serverId));
   // One made here starts with them. One of the person's own has what they put on it.
@@ -498,13 +499,13 @@ function Ready({ box, onKeys }: { box?: InstaboxBox; onKeys?: () => void }) {
       <p className="lc-ibx-p">{bare ? "It has no agent tools yet. Install one below." : "Its agent tools are there already."}</p>
       {box?.computerId && (
         <div className="lc-ibx-part">
-          <h3>Your sessions there</h3>
+          <h3>Keys it may use</h3>
           <KeysRow id={box.computerId} onKeys={onKeys} />
         </div>
       )}
       {server && (
         <div className="lc-ibx-part">
-          <h3>Bots there</h3>
+          <h3>Signed in there</h3>
           <SignedIn server={server} />
         </div>
       )}
@@ -512,17 +513,16 @@ function Ready({ box, onKeys }: { box?: InstaboxBox; onKeys?: () => void }) {
   );
 }
 const SignedIn = ({ server }: { server: BotServer }) => <ServerTools server={server} {...useServerSaid(server.id)} />;
-/** Which of your keys sessions there may use, in one row; they are picked on the computer's page. */
+/** Which of your keys its sessions and bots may use, in one row; they are picked on the computer's page. */
 function KeysRow({ id, onKeys }: { id: string; onKeys?: () => void }) {
   const c = useEngine((s) => s.computers.find((x) => x.id === id));
   const endpoints = useEngine((s) => s.settings.endpoints) ?? [];
   if (!c) return null;
-  const names = [...(c.opencodeGo ? ["OpenCode Go"] : []), ...c.endpoints.map((e) => endpoints.find((x) => x.id === e)?.label ?? e)];
   return (
     <div className="lc-ibx-keys">
       <I.key size={16} />
       <b>Your API keys</b>
-      <span>{names.length ? names.join(", ") : "None yet"}</span>
+      <span>{mayUseNames(c, endpoints)}</span>
       {onKeys && (
         <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" onClick={onKeys}>
           Pick keys
@@ -622,7 +622,17 @@ export function BoxRows({ box: b }: { box: InstaboxBox }) {
   );
 }
 
-/** Signed in there, and who lives there, each with the way home. */
+/** Claude Code and Codex there, for its sessions and its bots, with a word where signing in wakes it. */
+export function BoxSigns({ box, server }: { box: InstaboxBox; server: BotServer }) {
+  return (
+    <div className="lc-ibx-tools">
+      {sleeps(box) && <p className="lc-pl-none">{box.name} is asleep. Signing in wakes it.</p>}
+      <SignedIn server={server} />
+    </div>
+  );
+}
+
+/** Who lives there, each with the way home. */
 export function BoxBots({ box, server, lives, onOwn }: { box: InstaboxBox; server?: BotServer; lives: MoveAsk["bot"][]; onOwn: () => void }) {
   const warn = useWarnBots(server?.id);
   if (!server) return null;
@@ -645,25 +655,17 @@ export function BoxBots({ box, server, lives, onOwn }: { box: InstaboxBox; serve
       </Section>
     ) : null;
   return (
-    <>
-      <Section title="Signed in there" note="What its bots work with.">
-        <div className="lc-ibx-tools">
-          {sleeps(box) && <p className="lc-pl-none">{box.name} is asleep. Signing in wakes it.</p>}
-          <SignedIn server={server} />
-        </div>
-      </Section>
-      <Section title="Lives there">
-        {lives.map((bot) => (
-          <Row key={bot.id} lead={<BotFace face={bot.face} who={bot.id} size={26} />} title={bot.name}>
-            <SmallButton label={`Move home: ${bot.name}`} onClick={() => askMove({ bot, serverId: server.id, dir: "from" })}>
-              Move home
-            </SmallButton>
-          </Row>
-        ))}
-        {!lives.length && <FactRow title="No bots yet" note="Move one from its page." />}
-        {warn && lives.length > 0 && <BotsFree quiet onOwn={onOwn} />}
-      </Section>
-    </>
+    <Section title="Lives there">
+      {lives.map((bot) => (
+        <Row key={bot.id} lead={<BotFace face={bot.face} who={bot.id} size={26} />} title={bot.name}>
+          <SmallButton label={`Move home: ${bot.name}`} onClick={() => askMove({ bot, serverId: server.id, dir: "from" })}>
+            Move home
+          </SmallButton>
+        </Row>
+      ))}
+      {!lives.length && <FactRow title="No bots yet" note="Move one from its page." />}
+      {warn && lives.length > 0 && <BotsFree quiet onOwn={onOwn} />}
+    </Section>
   );
 }
 

@@ -7,7 +7,8 @@
   bot's chat; while group chats are on (contracts GROUPS_ON) it is With bots, and more bots or the Helper start one. Home opens on a code
   session every time, and without a bot there is no trace of them.
   With environments of your own (Settings › Environments), the place picker runs the session on one of them instead: only the
-  words go there (environments.start), and what can't go is said under the box before anything is sent.
+  words go there (environments.start), on a model picked from what that computer can run (EnvModel.tsx), and what can't go is said under the
+  box before anything is sent.
   Styles: home.css, over app.css.
 */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -32,11 +33,12 @@ import { HomeImport } from "./CarryOn";
 import * as os from "./os";
 import { afterStart, leaveHome } from "./arrive";
 import { useEvery } from "./mirror";
+import { useHomeEnv } from "./EnvModel";
 import { InstaboxMark } from "./colour-logos";
 import { useLinks } from "./settings/env-links";
 import { useBox } from "./settings/InstaboxParts";
 import { apartWords, elsewhere, rests, sleeps } from "./settings/instabox-words.ts";
-import { ADD_ENV_KEY, envAgentLabel, envFact, envStart, envWho, homeRefusal, workingOn, oneEach } from "./settings/environments.ts";
+import { ADD_ENV_KEY, envFact, envStart, homeRefusal, workingOn, oneEach } from "./settings/environments.ts";
 import "./settings/environments.css";
 import { canName } from "./at-bots.ts";
 import { StartBots } from "./bots/StartBots";
@@ -146,16 +148,8 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   // The one line under the box when what was written can't go to that environment; a new place or a send clears it.
   const [say, setSay] = useState<string | null>(null);
   useEffect(() => setSay(null), [env?.id]);
-  // What a session started there would run on (environments.agents), for the box's still chip; asked each time one is picked.
-  const [envAgent, setEnvAgent] = useState<{ id: string; label?: string } | null>(null);
-  useEffect(() => {
-    if (!env) return;
-    let live = true;
-    void rpc("environments.agents", {})
-      .then((all) => live && setEnvAgent({ id: env.id, label: envAgentLabel(all[env.id]) }))
-      .catch(() => live && setEnvAgent({ id: env.id }));
-    return () => void (live = false);
-  }, [env?.id]);
+  // The model a session started there has: the one picked for that computer in the box, kept by computer (EnvModel.tsx).
+  const envRuns = useHomeEnv(env, settings.agent.startsWith("@") ? (settings.model ?? settings.agent.slice(1)) : undefined);
 
   const add = async (path: string | null) => {
     if (!path) return;
@@ -257,7 +251,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
     if (opens) setSending(true);
     try {
       if (env) {
-        const t = await rpc("environments.start", envStart(env.id, project.id, m.text));
+        const t = await rpc("environments.start", envStart(env.id, project.id, m.text, await envRuns.runs()));
         if (afterStart({ here: here.current, quietly }) === "toast") toast("Started in the background", { description: `On ${env.name}. It's in the sidebar.`, action: { label: "Open", onClick: () => onStarted(t.id) }, duration: 6000 });
         else {
           const tray = box.current?.querySelector(".lc-tray");
@@ -374,7 +368,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
               mode={mode_}
               // Nor is a draft checked on an environment: its split would start sessions on this Mac.
               checkOff={mode_ === "creator" || Boolean(env)}
-              remoteWho={env ? envWho(env.name, envAgent?.id === env.id ? envAgent.label : undefined) : undefined}
+              remoteWho={env ? (envRuns.chip ?? envRuns.still) : undefined}
             />
             <Unfold open={Boolean(say)}>
               <p className="lc-home-env-say" role="alert">

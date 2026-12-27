@@ -5,6 +5,7 @@
 */
 import type { Thread } from "../../../contracts/src/index.ts";
 import { familyOf, isEndpoint, planWord, problemWords, splitModel, stillGoes, teamWaits } from "../../../contracts/src/index.ts";
+import { refusedKey } from "./cloud-models.ts";
 import { tr } from "./lang.ts";
 
 export type Bucket = "pinned" | "needs" | "working" | "open" | "snoozed" | "settled";
@@ -169,6 +170,7 @@ export const limitWords = (t: Pick<Thread, "agent">) => (noPlan(t) ? "Hit its mo
 export function endWords(t: Thread, at: (ms: number) => string): { text: string; tone?: "danger" | "warn" } | undefined {
   if (t.status === "error") {
     if (waitsForLine(t)) return { text: "Waits for the internet" };
+    if (refusedKey(t)) return { text: "Stopped: its key was refused", tone: "danger" };
     const kind = t.problem && problemWords(t.problem);
     return { text: kind ? `Stopped: ${kind}` : "Ran into a problem", tone: "danger" };
   }

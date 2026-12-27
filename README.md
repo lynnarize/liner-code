@@ -227,7 +227,10 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   Settings › About › Anonymous counts, and LINER_NO_USAGE=1 turns it off too. Liner
   Code doesn't read the Claude Code or Codex sign-ins. It reads the OpenCode Go key OpenCode or
   Hermes saved, and sends it to opencode.ai only to show Go's limits, once you agree to that in
-  Usage or in Settings › General (OpenCode Go limits). Besides its own releases from GitHub and the tools'
+  Usage or in Settings › General (OpenCode Go limits), and to ask whether it still takes the Go key your
+  other computers get (that one, or the one you pasted): while the page of one of them is open in
+  Settings, which has the switch for Go, and, once Go is on for any of them, while one is picked on
+  Home or a session of one is open, and as a session starts there; at most every five minutes. Besides its own releases from GitHub and the tools'
   versions on npm, it fetches the Agent Client Protocol registry when you look for agents to add;
   adding one from it downloads the archive its entry names, or runs `npx -y` or `uvx` on its
   package each time it starts. An add-on from a GitHub address is shallow-cloned from github.com,
@@ -386,15 +389,18 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   for 10 minutes, through Liner MCP's listener and the way in you picked (under `/computers/v1`).
   From then on it starts every call; this Mac never connects to it. It sends here its sessions as
   they stand, their timelines (its agents' words, steps, asks and changes), what it says of itself
-  (system, cores, memory, Node, git, Liner Code's version) and when it was last heard from; they
+  (system, cores, memory, Node, git, Liner Code's version, the models it can run and, for one it
+  can't, why: a key that was refused, a tool you aren't signed in to there) and when it was last heard from; they
   show as a project of its own. This Mac sends it what you do to those sessions (a message, a stop,
-  an answer to an ask), its name, the access level its sessions start at, and the API endpoints you
+  an answer to an ask), the model you pick for one, its name, the access level its sessions start at, and the API endpoints you
   let it use with their keys, only those, and, if you turn on OpenCode Go for it, your Go key (the
   one you pasted into Liner Code, else, with your OK, the one OpenCode signed in with here): that's
   your plan's key on that computer, and what it runs there counts on your plan. Unless you switch Keep keys on that computer off, it keeps
   those keys on its own disk (readable only by its user, not encrypted), so it works while this Mac
   is off. Where it lacks OpenCode, which runs your endpoints, it fetches that by itself from
-  OpenCode's releases on GitHub, checked against a SHA-256 Liner Code pins. Forget takes its key back at once and removes what it sent. Apps you let in through Liner
+  OpenCode's releases on GitHub, checked against a SHA-256 Liner Code pins. Claude Code and Codex
+  run sessions there only on a sign-in you made on that computer, only once you pick them or
+  nothing else works there; Liner Code sees that the sign-in's file is there and never reads it. Forget takes its key back at once and removes what it sent. Apps you let in through Liner
   MCP don't see that computer's sessions, except one you let them start there: with Settings ›
   Computers and devices set to run apps' sessions on that computer (or to ask you each time, in the app's own
   chat, and you say that computer), an app's new session is sent there, never
@@ -415,7 +421,8 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   Node does that server download Node from nodejs.org, checked against a SHA-256 Liner Code pins.
   A session you start there from Home sends its words, the project's repository address (passwords
   taken out) and its folder's name, never its files. That computer clones the repository, or fetches it
-  again, with the git sign-in it has there. Forgetting that server runs one more `ssh`
+  again, with the git sign-in it has there. Update on its page copies this Liner Code there again the
+  same way and starts it anew. Forgetting that server runs one more `ssh`
   there, which removes what Liner Code set up to start it and stops it.
 - **Ping an app, if you set it up.** Give an https address under Settings › MCP and add-ons › Ping an
   app when a session needs you, and whenever a session starts waiting on you Liner Code posts one line there: that a session
@@ -521,10 +528,19 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   and call their own makers on that server's plan; Liner Code never copies a sign-in from this Mac.
   Sign in and Install there open your Terminal here on that tool's own command, run on the server by your
   `ssh`. An API key you type for a server goes to that server alone, over the same tunnel, and stays there
-  in a file only you can read. This Mac asks each server now and then what its bots are doing, for your
+  in a file only you can read. Its bots can use your API endpoints and OpenCode Go too, each only once you
+  switch it on for that server (or for the computer, where your sessions run on it as well), or press Move for a bot
+  that thinks with one, or make one there, where the pop-up names the keys that go along; one whose models run on this Mac itself (localhost) never goes. This Mac then sends that endpoint and its key
+  through the tunnel, again when you change one, and takes them back when you switch them off or forget the server
+  while it answers. There they are held by the engine, not by the bots or their tools, which call your endpoints and
+  opencode.ai through it; with “keep keys” on they also stay in a file only your account there can read, so the bots
+  go on after a restart with this Mac closed. OpenCode, which runs these models, is downloaded there from its GitHub
+  releases the first time one is switched on, unless it is there already, and Go's limits are read from opencode.ai with
+  your Go key, as here. This Mac asks each server now and then what its bots are doing, for your
   Bots list and Inbox. What a server sends stays in its own page: it can't open an address, a file or
   a page on this Mac, and web pages from there aren't shown yet. Forget takes away this Mac's key to it and
-  removes nothing there: Liner Code goes on running, and your sign-ins and any API key you gave it stay.
+  removes nothing else there: Liner Code goes on running, and your sign-ins and any API key you typed for it stay.
+  One that can't be reached then keeps the endpoints' keys it was told to keep.
   For a server that can't be reached any more you pick, for each bot that went there, whether its copy on this
   Mac wakes or is deleted. The same server added under a new address stays one entry, known by its key.
   The server pushes only when you press Land there: the work's own branch to the project's remote,
@@ -825,6 +841,7 @@ docs/BACKEND.md            what the backend needs, now and later
 | With `LINER_TRIPS=1`: sessions on their way back from a server of yours, until they are in, and under `kept/` what couldn't go into a project's folder, until you delete it; which are away is in `state.json`, with a print of this Mac's hardware id | `~/.liner-code/trips/`, readable only by you |
 | With it, on a server of yours: sessions that go on there, their copies and what goes back, for seven days after, and longer what is nowhere else | `~/.liner-server/trips/`, readable only by your account there; the code in `~/Liner Projects` |
 | On a server of yours: what its engine keeps as here, with its token, the socket it is reached by, and the keys you gave it (tools, a Telegram bot, Composio) | `~/.liner-server/token`, `~/.liner-server/run/`, `~/.liner-server/server-keys.json`, `~/.liner-server/telegram-keys.json`, `~/.liner-server/composio-keys.json`, readable only by your account there |
+| On a server whose bots may use your API endpoints or OpenCode Go: which ones, and their keys where you had them kept there; OpenCode, with what it keeps of their chats, for them | `~/.liner-server/server-models/`, `~/.liner-server/runners/`, readable only by your account there |
 | A Linear key, a Bitbucket app password, Ping an app's secret | with the API keys, in `keys.json` |
 | What it can make again: the tools, models and agents it last found, this week's failures, the last clean-up, servers it put to sleep, the port of Liner MCP | `~/.liner-code/tools.json`, `~/.liner-code/models.json`, `~/.liner-code/acp-registry.json`, `~/.liner-code/failures.json`, `~/.liner-code/maintenance.json`, `~/.liner-code/servers-asleep.json`, `~/.liner-code/mcp-port.json` |
 | Folders it works in while it runs: helper programs, tools started apart from your settings or only looked at, the shell held at Read only, a running session's own key | `~/.liner-code/bin/`, `~/.liner-code/apart/`, `~/.liner-code/probe/`, `~/.liner-code/check/`, `~/.liner-code/wall/`, `~/.liner-code/surface-keys/` |

@@ -122,6 +122,37 @@
   "tokens in {0}": "token dalam {0}",
   "{0} tokens in {1}": "{0} token dalam {1}"
  },
+ "@ui/src/app/design/IconSets.tsx": {
+  "Review": "Tinjau"
+ },
+ "@ui/src/app/pr-over.ts": {
+  "reading": "membaca",
+  "{0}s": "{0}"
+ },
+ "@ui/src/app/security/Overview.tsx": {
+  "Review": "Tinjau"
+ },
+ "@ui/src/app/security/ScanSession.tsx": {
+  "Review": "Tinjau"
+ },
+ "@ui/src/app/settings/Agents.tsx": {
+  "edit": "ubah, edit"
+ },
+ "@ui/src/app/settings/Archive.tsx": {
+  "Started": "Dimulai"
+ },
+ "@ui/src/app/ship-words.ts": {
+  "commit": "commit",
+  "commits": "commit"
+ },
+ "@ui/src/app/side-folders.ts": {
+  "now": "barusan"
+ },
+ "@ui/src/app/trail-words.ts": {
+  "file": "file",
+  "note": "catatan",
+  "{0}s": "{0}"
+ },
  "@ui/src/app/usage-page.ts": {
   "A deleted session": "Sesi yang sudah dihapus",
   "All of the cost to {0}": "Semua biaya ke {0}",
@@ -154,47 +185,16 @@
   "{0} is nearly used": "{0} hampir habis",
   "{0} is used up": "{0} sudah habis",
   "{0} {1} to {2}": "{1} sampai {2} {0}",
-  "{0}% of the cost to {1}": "{0}% biaya ke {1}",
-  "{0}% to {1}": "{0}% ke {1}",
-  "{0}, asking a model": "{0}, bertanya ke model",
   "{0} · nothing": "{0} · tidak ada",
   "{0} · {1} tokens": "{0} · {1} token",
   "{0} · {1} tokens on a plan": "{0} · {1} token lewat paket",
+  "{0}% of the cost to {1}": "{0}% biaya ke {1}",
+  "{0}% to {1}": "{0}% ke {1}",
+  "{0}, asking a model": "{0}, bertanya ke model",
   "{0}’s limit": "Batas {0}",
   "{0}’s month": "Batas bulanan {0}",
   "{0}’s week": "Batas mingguan {0}",
   "{0}’s {1}": "Batas {1} {0}"
- },
- "@ui/src/app/design/IconSets.tsx": {
-  "Review": "Tinjau"
- },
- "@ui/src/app/pr-over.ts": {
-  "reading": "membaca",
-  "{0}s": "{0}"
- },
- "@ui/src/app/security/Overview.tsx": {
-  "Review": "Tinjau"
- },
- "@ui/src/app/security/ScanSession.tsx": {
-  "Review": "Tinjau"
- },
- "@ui/src/app/settings/Agents.tsx": {
-  "edit": "ubah, edit"
- },
- "@ui/src/app/settings/Archive.tsx": {
-  "Started": "Dimulai"
- },
- "@ui/src/app/ship-words.ts": {
-  "commit": "commit",
-  "commits": "commit"
- },
- "@ui/src/app/side-folders.ts": {
-  "now": "barusan"
- },
- "@ui/src/app/trail-words.ts": {
-  "file": "file",
-  "note": "catatan",
-  "{0}s": "{0}"
  },
  "A bot, a folder or a file": "Bot, folder, atau file",
  "A check failed": "Ada pemeriksaan yang gagal",
@@ -227,11 +227,11 @@
  "Add: files, commands, skills{0}": "Tambah: file, perintah, keahlian{0}",
  "Adding": "Menambahkan",
  "After a while with no answer": "Kalau lama tidak menjawab",
- "And trusts a check it reports": "Dan percaya pemeriksaan yang dilaporkan",
  "Agent": "Agen",
  "All finished": "Semua selesai",
  "Allow": "Izinkan",
  "Allowed": "Diizinkan",
+ "And trusts a check it reports": "Dan percaya pemeriksaan yang dilaporkan",
  "Another maker than the lead's": "Model dari pembuat yang berbeda dengan pemimpin",
  "Another tool takes over, with the conversation so far": "Alat lain mengambil alih, dengan percakapan sejauh ini",
  "Any folder on {0}": "Folder mana pun di {0}",
@@ -478,6 +478,7 @@
  "Inspect {0}": "Periksa {0}",
  "Install it in Terminal": "Pasang di Terminal",
  "Isolated worktrees": "Worktree terpisah",
+ "It carries on where it stopped": "Dilanjutkan dari tempat berhentinya",
  "It has not started yet.": "Agen ini belum mulai.",
  "It has reset.": "Batasnya sudah direset.",
  "It is in your folder. Nothing was committed for you.": "Hasilnya ada di folder kamu. Tidak ada yang di-commit.",
@@ -499,8 +500,8 @@
  "It takes over here, with the conversation so far": "Mengambil alih di sini, dengan percakapan sejauh ini",
  "It was closed on GitHub without merging.": "Pull request ini ditutup di GitHub tanpa di-merge.",
  "It was stopped while it waited its turn, so nothing was done.": "Dihentikan saat menunggu giliran, jadi belum ada yang dikerjakan.",
- "It works out the how": "Caranya dicari sendiri",
  "It works in the background; {0} hears when it ends.": "Bekerja di latar belakang; {0} diberi tahu saat selesai.",
+ "It works out the how": "Caranya dicari sendiri",
  "It would {0}, so it asks again. v{1} stays until you say.": "Versi ini akan {0}, jadi izinnya diminta lagi. v{1} tetap dipakai sampai kamu memutuskan.",
  "It writes there, and its work joins yours when everyone is done": "Agen menulis di sana, dan hasilnya masuk ke folder kamu setelah semua selesai",
  "It's in the sidebar.": "Ada di bilah samping.",
@@ -724,6 +725,7 @@
  "Pushing {0}": "Sedang push {0}",
  "Pushing {0} and opening it": "Sedang push {0} dan membuka pull request",
  "Pushing {0} to {1}": "Sedang push {0} ke {1}",
+ "Put a new key in": "Masukkan kunci baru",
  "Put all to sleep": "Tidurkan semua",
  "Put it in the message": "Masukkan ke pesan",
  "Put text in the composer, for you to send": "Menaruh teks di kotak pesan, kamu yang mengirimnya",
@@ -836,9 +838,9 @@
  "Show {0} {1}": "Tampilkan {0} {1}",
  "Shown": "Ditampilkan",
  "Sidekick": "Pendamping",
- "Sidekick · {0}": "Pendamping · {0}",
  "Sidekick gets": "Pendamping dapat",
  "Sidekick looks around": "Pendamping melihat-lihat",
+ "Sidekick · {0}": "Pendamping · {0}",
  "Sidekick: {0}. Change it": "Pendamping: {0}. Ubah",
  "Sign in": "Masuk",
  "Sign in again": "Masuk lagi",
@@ -940,8 +942,8 @@
  "The session it's beside: its title, changes and commands": "Sesi di sampingnya: judul, perubahan, dan perintahnya",
  "The sessions it would start": "Sesi yang akan dimulai",
  "The shared folder": "Folder bersama",
- "The sidekick's effort": "Upaya pendamping",
  "The shared folder, reads": "Folder bersama, membaca",
+ "The sidekick's effort": "Upaya pendamping",
  "The tests were stopped, so nothing was pushed.": "Test dihentikan, jadi tidak ada yang di-push.",
  "The turn at work": "Giliran yang sedang berjalan",
  "The turn's steps": "Langkah-langkah giliran ini",
@@ -1047,8 +1049,8 @@
  "Which channel": "Pilih saluran",
  "Which files go in": "File yang ikut",
  "While a session works, for every session": "Selama ada sesi yang bekerja, untuk semua sesi",
- "Who does which job, and how the two work together. Only this session changes": "Siapa mengerjakan apa, dan cara keduanya bekerja sama. Hanya sesi ini yang berubah",
  "Who does step {0}": "Siapa yang mengerjakan langkah {0}",
+ "Who does which job, and how the two work together. Only this session changes": "Siapa mengerjakan apa, dan cara keduanya bekerja sama. Hanya sesi ini yang berubah",
  "Who else worked on it": "Siapa lagi yang mengerjakannya",
  "Who helps": "Yang membantu",
  "Who reads": "Yang membaca",
@@ -1117,7 +1119,12 @@
  "Your work is saved, and this session goes on from here once you sign in.": "Pekerjaan kamu tersimpan, dan sesi ini lanjut dari sini begitu kamu masuk.",
  "Your work is saved. Add its key again in Settings, then go on from here.": "Pekerjaan kamu tersimpan. Tambahkan lagi kuncinya di Pengaturan, lalu lanjutkan dari sini.",
  "Your work is saved. Put a new key in Settings, then go on from here.": "Pekerjaan kamu tersimpan. Masukkan kunci baru di Pengaturan, lalu lanjut dari sini.",
+ "Your work is saved. Put a new key in, or pick another model.": "Pekerjaan kamu tersimpan. Masukkan kunci baru, atau pilih model lain.",
+ "Your work is saved. Put a new key in, then go on from here.": "Pekerjaan kamu tersimpan. Masukkan kunci baru, lalu lanjut dari sini.",
+ "Your work is saved. Sign in there, or pick another model.": "Pekerjaan kamu tersimpan. Masuk di sana, atau pilih model lain.",
+ "Your work is saved. Sign in there, then go on from here.": "Pekerjaan kamu tersimpan. Masuk di sana, lalu lanjut dari sini.",
  "Your work is saved. Sign in to it on {0}, then go on from here.": "Pekerjaan kamu tersimpan. Masuk ke akunnya di {0}, lalu lanjut dari sini.",
+ "Your work is saved. Your next message goes on with {0}.": "Pekerjaan kamu tersimpan. Pesan kamu berikutnya lanjut dengan {0}.",
  "`{0}` changed": "`{0}` berubah",
  "`{0}` failed on {1}: {2}. Nothing was pushed. {3} can fix it; then open it again.": "`{0}` gagal di {1}: {2}. Tidak ada yang di-push. {3} bisa memperbaikinya; setelah itu buka lagi.",
  "`{0}` moved on while {1} worked: Mara made the label show each tide's height, on the same lines as yours. {2} can bring `{3}` in and keep both sides.": "`{0}` sudah maju selagi {1} bekerja: Mara membuat labelnya menampilkan ketinggian tiap pasang, di baris yang sama dengan punya kamu. {2} bisa memasukkan `{3}` dan mempertahankan kedua sisi.",
@@ -1298,6 +1305,7 @@
  "{0} can't take a message mid-turn: it goes when the turn ends": "{0} tidak bisa menerima pesan di tengah giliran: terkirim saat gilirannya selesai",
  "{0} can't take a message mid-turn: queued": "{0} tidak bisa menerima pesan di tengah giliran: mengantre",
  "{0} couldn't sign in": "{0} tidak bisa masuk",
+ "{0} couldn’t sign in on {1}": "{0} tidak bisa masuk di {1}",
  "{0} didn't apply": "{0} gagal diterapkan",
  "{0} didn't get it": "{0} tidak menerimanya",
  "{0} didn't start": "{0} gagal dimulai",
@@ -1347,6 +1355,7 @@
  "{0} reads each change before it's yours, and sends back what must be fixed.{1}": "{0} membaca setiap perubahan sebelum sampai ke kamu, dan mengembalikan apa yang harus diperbaiki.{1}",
  "{0} refused its key": "{0} menolak kuncinya",
  "{0} refused this request": "{0} menolak permintaan ini",
+ "{0} refused {1}’s key": "{0} menolak kunci milik {1}",
  "{0} removed": "{0} dihapus",
  "{0} scripts": "Skrip {0}",
  "{0} sent": "{0} dikirim",

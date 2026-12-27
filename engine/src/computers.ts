@@ -16,8 +16,9 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, sta
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { Access, Endpoint, EngineEvent, GrantKind, Item, ProblemKind, Thread } from "../../contracts/src/index.ts";
-import { ENDPOINT_TOOL, endpointKey } from "../../contracts/src/index.ts";
-import { COMPUTERS_PATH, GO_KEY, INBOX_WAIT_MS, PACKAGE_FILE, PACKAGE_PATH, PAIR_CODE_MS, PUSH_MAX_BYTES, PUSH_MAX_EVENTS, type Computer, type ComputerConfig, type ComputerFacts, type ComputerPairing, type EnvAgent, type GoKeySource, type InboxCommand, type PairRequest, type PushRequest, type SshVia } from "../../contracts/src/computers.ts";
+import { endpointKey } from "../../contracts/src/index.ts";
+import { COMPUTERS_PATH, GO_KEY, INBOX_WAIT_MS, PACKAGE_FILE, PACKAGE_PATH, PAIR_CODE_MS, PUSH_MAX_BYTES, PUSH_MAX_EVENTS, type Computer, type ComputerConfig, type ComputerFacts, type ComputerPairing, type ComputerTool, type EnvTools, type GoKeySource, type InboxCommand, type PairRequest, type PushRequest, type SshVia } from "../../contracts/src/computers.ts";
+import { awayFrom, endpointModelsOf, firstTool, unasked } from "./headless/go.ts";
 import { cleanName, sha256 } from "./mcp-apps.ts";
 import { goKeys } from "./providers/opencode-go.ts";
 import type { Store } from "./store.ts";
@@ -98,6 +99,10 @@ export type ComputersOptions = {
   pack?: string | null;
   /** MIRROR_BYTES and MIRROR_THREADS; a test lowers them. */
   caps?: { bytes?: number; threads?: number };
+  /** Whether opencode.ai takes a Go key (headless/go.ts goTaken): false when it turns it away, a throw when it can't be told. Unset: never asked. */
+  goTaken?: (key: string) => Promise<boolean>;
+  /** Go's models as this Mac's own OpenCode lists them ("opencode-go/glm-5.4"), for a computer whose Liner Code doesn't say its own. */
+  goModels?: () => { id: string; label: string }[];
   /** Something the person did, or a session they started, waits for a computer: one that sleeps until it is used is woken for it (instabox/boxes.ts). */
   waits?: (id: string) => void;
   log?: (line: string) => void;
@@ -130,15 +135,64 @@ const STATUSES = new Set(["idle", "running", "waiting", "done", "error", "limite
 const PROBLEM_KINDS: ProblemKind[] = ["auth", "rate-limit", "network", "timeout", "model", "runner", "unknown"];
 const ACCESSES = new Set(["read", "ask", "auto", "edits", "review", "full"]);
 
-/** What a computer says of itself, kept only in the shape the Computers page reads, each piece short. */
-export function factsOf(x: unknown): ComputerFacts | undefined {
+/** A computer's own words, on one line and short. */
+const said = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
+/** How a tool there stands: why it can't run now, or that nothing says it can. */
+type Stands = Pick<ComputerTool, "why" | "detail" | "doubt">;
+const WHYS: NonNullable<ComputerTool["why"]>[] = ["fetching", "failed", "no-key", "refused", "signed-out"];
+/** What the two that run on a sign-in of their own are called: never the computer's word for them. */
+const SIGN_INS: Record<string, string> = { claude: "Claude Code", codex: "Codex" };
+/** How many models a computer may say it has, in all. */
+const MODELS_MAX = 1000;
+/**
+  What a computer says it can run (ComputerFacts.tools), each field checked: only tools it may have (Go, Claude Code, Codex, and the endpoints
+  whose ids are `endpoints`), each once, and only models that are its own by their ref, since what the person picks among them is sent back as
+  it is and shown on its sessions. Names and counts are capped.
+*/
+export function toolsOf(x: unknown, endpoints: string[]): ComputerTool[] | undefined {
+  if (!Array.isArray(x)) return undefined;
+  const out: ComputerTool[] = [];
+  let left = MODELS_MAX;
+  for (const r of list(x, 100)) {
+    const id = typeof r.id === "string" ? r.id : "";
+    const kind = id === GO_KEY ? "go" : Object.hasOwn(SIGN_INS, id) ? "signin" : endpoints.includes(id) ? "endpoint" : undefined;
+    if (!kind || r.kind !== kind || out.some((t) => t.id === id)) continue;
+    const starts = kind === "go" ? `opencode:${GO_KEY}/` : kind === "signin" ? `${id}:` : `opencode.${id}:`;
+    const models = list(r.models, left).flatMap((m) => (typeof m.ref === "string" && m.ref.startsWith(starts) && m.ref.length > starts.length && /^[\x21-\x7e]{1,240}$/.test(m.ref) ? [{ ref: m.ref, label: said(m.label, 80) || m.ref.slice(starts.length) }] : []));
+    left -= models.length;
+    const why = r.why === undefined ? undefined : oneOf(r.why, WHYS, "failed");
+    const detail = why ? said(r.detail, 300) : "";
+    out.push({ id, kind, label: kind === "signin" ? SIGN_INS[id] : kind === "go" ? "OpenCode Go" : said(r.label, 80) || id, models, ...(why ? { why } : {}), ...(detail ? { detail } : {}), ...(!why && r.doubt === true ? { doubt: true as const } : {}) });
+  }
+  return out;
+}
+
+/** What a computer says of itself, kept only in the shape the Computers page reads, each piece short. `endpoints`: the ids of those it may use. */
+export function factsOf(x: unknown, endpoints: string[] = []): ComputerFacts | undefined {
   if (!x || typeof x !== "object" || Array.isArray(x)) return undefined;
   const f = x as Record<string, unknown>;
   const s = (k: string) => cleanName(f[k], "").slice(0, 80);
   const n = (k: string) => Math.max(0, num(f[k]) ?? 0);
   const runners = Array.isArray(f.runners) ? f.runners.filter((r): r is string => typeof r === "string" && /^[\w.-]{1,30}$/.test(r)).slice(0, 10) : [];
-  return { platform: s("platform"), arch: s("arch"), ...(s("os") ? { os: s("os") } : {}), cores: Math.floor(n("cores")), memoryTotal: n("memoryTotal"), memoryFree: n("memoryFree"), node: s("node"), ...(s("git") ? { git: s("git") } : {}), version: s("version"), runners, maxAgents: Math.floor(n("maxAgents")) };
+  return { platform: s("platform"), arch: s("arch"), ...(s("os") ? { os: s("os") } : {}), cores: Math.floor(n("cores")), memoryTotal: n("memoryTotal"), memoryFree: n("memoryFree"), node: s("node"), ...(s("git") ? { git: s("git") } : {}), version: s("version"), runners, maxAgents: Math.floor(n("maxAgents")), ...((tools) => (tools ? { tools } : {}))(toolsOf(f.tools, endpoints)) };
 }
+
+/** Whether version `a` is older than `b`, by their numbers; one that says none is. */
+function older(a: string | undefined, b: string) {
+  const n = (v: string) => (/^(\d+)\.(\d+)\.(\d+)/.exec(v) ?? []).slice(1).map(Number);
+  const [x, y] = [n(a ?? ""), n(b)];
+  if (!x.length) return true;
+  const i = x.findIndex((v, k) => v !== y[k]);
+  return i >= 0 && x[i] < (y[i] ?? 0);
+}
+/** How long opencode.ai's word on a Go key is good for, and how soon it is asked again at the earliest, also where it couldn't be reached. */
+const GO_SAID_MS = 5 * 60_000;
+const GO_AGAIN_MS = 30_000;
+/** How long a yes is good for where nobody looks at the key itself, and how long a no stands when nothing new can be heard. */
+const GO_GOOD_MS = 30 * 60_000;
+const GO_KEPT_MS = 24 * 3_600_000;
+/** How long a session that is about to start waits for that word. */
+const GO_WAIT_MS = 3000;
 
 export class Computers {
   readonly file: string;
@@ -166,6 +220,10 @@ export class Computers {
     changed or an endpoint taken out of Settings queues its config, so it stops using what it no longer may. In memory only.
   */
   private given = new Map<string, string>();
+  /** The keys each computer has from this Mac as they were then, hashed, by the tool they are for: another one ends what its service said of the last. In memory only. */
+  private keyed = new Map<string, Record<string, string>>();
+  /** opencode.ai's word on the Go key last asked about, by the key's hash (askGo): `is` unset, it couldn't be told yet. */
+  private goSaid?: { key: string; askedAt: number; saidAt: number; is?: boolean; asking?: Promise<void> };
   /** When the list was last sent to the app because a computer was heard from, so a push every two seconds isn't an event each. */
   private toldSeen = new Map<string, number>();
 
@@ -189,15 +247,7 @@ export class Computers {
     // or OpenCode's own read or not): that computer hears, and only it. Never a throw out of here: this runs inside the
     // store's emit, for whatever saved the key or the setting. One whose inbox is full hears from its next config anyway.
     for (const c of this.data.computers) this.given.set(c.id, this.givenOf(c));
-    o.store.on((e) => {
-      if (e.type !== "keys" && e.type !== "settings") return;
-      for (const c of this.data.computers) {
-        const now = this.givenOf(c);
-        if (now === this.given.get(c.id)) continue;
-        this.given.set(c.id, now);
-        if (c.inbox.length < INBOX_MAX && !c.inbox.some((x) => x.kind === "config" && !x.sent)) this.queue(c, { id: randomUUID(), kind: "config" });
-      }
-    });
+    o.store.on((e) => void ((e.type === "keys" || e.type === "settings") && this.giveAgain()));
     // Each computer's project and its empty folder are there, whatever happened to them while the engine was off.
     for (const c of this.data.computers) {
       const folder = this.folderOf(c.id);
@@ -207,6 +257,22 @@ export class Computers {
     // This Liner Code updated (another version or package) since a computer last read its config: it hears, so it can say
     // `liner update` there.
     for (const c of this.data.computers) this.nudge(c);
+  }
+
+  /** Each computer whose config gives it something else than it was last told hears, and a refusal of a key that is another one now is over. */
+  private giveAgain() {
+    let over = false;
+    for (const c of this.data.computers) {
+      const had = this.keyed.get(c.id) ?? {};
+      const was = this.given.get(c.id);
+      const now = this.givenOf(c);
+      if (now === was) continue;
+      this.given.set(c.id, now);
+      const keys = this.keyed.get(c.id) ?? {};
+      for (const t of c.facts?.tools ?? []) if ((t.why === "refused" || t.doubt) && keys[t.id] !== had[t.id]) (delete t.why, delete t.detail, delete t.doubt, (over = true));
+      if (c.inbox.length < INBOX_MAX && !c.inbox.some((x) => x.kind === "config" && !x.sent)) this.queue(c, { id: randomUUID(), kind: "config" });
+    }
+    if (over) (this.save(), this.emit());
   }
 
   /** This Liner Code's version and package, as a computer's config says them. */
@@ -324,25 +390,62 @@ export class Computers {
     const id = this.madeBy.get(plainCode(code));
     return id && this.data.computers.some((c) => c.id === id) ? id : undefined;
   }
-  /** The headless package this Liner Code carries, with its SHA-256, for an SSH run to copy; undefined for none. */
   /**
-    By computer id, what a session started there with no agent named runs on (EnvAgent), worked out here the way the headless
-    picks its first (headless/daemon.ts firstAvailable) from what this Mac knows: what the computer may use, in Settings order,
-    and the tools it said it has fetched. Go's model isn't known here (the headless lists it), so it is left out.
+    By computer id, what a session there can run on (EnvTools): what the computer said itself, held to what it may use now. Its endpoints, their
+    names and their models are Settings' own, so one switched on since it last spoke is there and one switched off isn't; only why one can't
+    run is its word. One on an older Liner Code says nothing, and is told from the same by what its version runs (before), with the Go models
+    this Mac's OpenCode knows.
   */
-  agents(): Record<string, EnvAgent> {
-    const out: Record<string, EnvAgent> = {};
-    for (const c of this.data.computers) {
-      const { endpoints, opencodeGo } = this.configOf(c);
-      const fetched = new Set(c.facts?.runners ?? []);
-      const of = (e: Endpoint, ready: boolean): EnvAgent => ({ label: e.label, ...(e.models[0] ? { model: e.models[0] } : {}), ready });
-      const e = endpoints.find((x) => fetched.has(ENDPOINT_TOOL[x.protocol]));
-      const a: EnvAgent | undefined = opencodeGo && fetched.has("opencode") ? { label: "OpenCode Go", ready: true } : e ? of(e, true) : opencodeGo ? { label: "OpenCode Go", ready: false } : endpoints[0] ? of(endpoints[0], false) : undefined;
-      if (a) out[c.id] = a;
+  agents(): Record<string, EnvTools> {
+    return Object.fromEntries(this.data.computers.map((c) => [c.id, this.toolsFor(c)]));
+  }
+  private toolsFor(c: Stored): EnvTools {
+    const { endpoints, opencodeGo } = this.configOf(c);
+    const said = c.facts?.tools;
+    const of = (id: string) => said?.find((t) => t.id === id);
+    const has = (runner: string) => c.facts?.runners.includes(runner) ?? false;
+    // Every endpoint, and Go, runs through OpenCode, which it fetches once one is on.
+    const fetched: Stands = has("opencode") ? {} : { why: "fetching" };
+    const stands = (t: ComputerTool | undefined): Stands => (t ? { ...(t.why ? { why: t.why } : {}), ...(t.detail ? { detail: t.detail } : {}), ...(t.doubt ? { doubt: true } : {}) } : fetched);
+    // Up to 0.3.9 an endpoint in Anthropic's protocol ran through Claude Code there, fetched for it, and one in OpenAI's Responses not at all.
+    // A build after it runs the first through OpenCode and says neither which it is: it may be picked, and comes after what surely works.
+    const before = (e: Endpoint): Stands => (e.protocol === "responses" ? { why: "failed", detail: `It needs a newer Liner Code on ${c.name}.` } : e.protocol === "chat" ? fetched : has("claude") ? {} : has("opencode") ? { doubt: true } : { why: "fetching" });
+    const tools: ComputerTool[] = [];
+    if (c.opencodeGo) {
+      const go = of(GO_KEY);
+      // Known here or there: this Mac may have asked opencode.ai before a session there ran into it.
+      const why: Stands = !opencodeGo ? { why: "no-key" } : this.goRefused() ? { why: "refused" } : stands(go);
+      const known = () => (this.o.goModels?.() ?? []).filter((m) => m.id.startsWith(`${GO_KEY}/`)).map((m) => ({ ref: `opencode:${m.id}`, label: m.label }));
+      tools.push({ id: GO_KEY, kind: "go", label: "OpenCode Go", models: go?.models.length ? go.models : known(), ...why });
     }
-    return out;
+    for (const e of endpoints) tools.push({ id: e.id, kind: "endpoint", label: e.label, models: endpointModelsOf(e), ...(said ? stands(of(e.id)) : before(e)) });
+    for (const t of said ?? []) if (t.kind === "signin") tools.push(t);
+    const first = firstTool(unasked(tools, endpoints));
+    return { tools: awayFrom(endpoints, tools), ...(first && !first.why ? { first: first.models[0].ref } : {}), ...(said ? { switches: true as const } : {}), ...(c.ssh && this.pack && (!said || older(c.facts?.version, VERSION)) ? { behind: true as const } : {}) };
+  }
+  /** The model `asked` for a session on `c`, as an agent's name without its "@", or a sentence why it can't be: what the person picks is checked here before anything goes. */
+  private pick(c: Stored, asked: unknown): string {
+    const ref = typeof asked === "string" ? asked.trim().replace(/^@/, "") : "";
+    const { tools } = this.toolsFor(c);
+    // One still on its way may not have said its models yet: it goes by its name alone, and that computer looks at the model once it knows them.
+    const t = tools.find((x) => x.models.some((m) => m.ref === ref)) ?? tools.find((x) => (x.kind === "signin" && ref.startsWith(`${x.id}:`)) || (x.kind === "go" && x.why === "fetching" && ref.startsWith(`opencode:${GO_KEY}/`)));
+    // That computer waits for it (headless/daemon.ts held). An older Liner Code refuses instead.
+    if (t?.why === "fetching" && c.facts?.tools && /^[\x21-\x7e]{1,240}$/.test(ref)) return ref;
+    if (t?.why === "signed-out") throw new Error(t.detail ?? `${t.label} isn't signed in on ${c.name}. Sign in to it on that computer's page first, or pick another model.`);
+    if (t?.why === "refused") throw new Error(`${t.label} turned the key ${c.name} has away. Put a new one in, or pick another model.`);
+    if (t?.why === "no-key") throw new Error(`There's no key for ${t.label} to give ${c.name}. Put one in, or pick another model.`);
+    if (t?.why === "failed") throw new Error(`${t.label} can't run on ${c.name}${t.detail ? `: ${t.detail}` : "."}`);
+    if (t?.why) throw new Error(`${c.name} is still getting ${t.label} ready. Try again in a minute, or pick another model.`);
+    if (!t) throw new Error(`${c.name} has no model called ${ref.slice(0, 120) || "that"}. Pick another.`);
+    return ref;
+  }
+  /** pick, for a session the person starts there (ssh-env.ts startOn), with opencode.ai's word on the Go key as it is now. */
+  async pickFor(id: string, asked: unknown): Promise<string> {
+    if (typeof asked === "string" && asked.includes(`${GO_KEY}/`)) await this.goWord(GO_WAIT_MS);
+    return this.pick(this.get(id), asked);
   }
 
+  /** The headless package this Liner Code carries, with its SHA-256, for an SSH run to copy; undefined for none. */
   packInfo(): { bytes: Buffer; sha256: string } | undefined {
     return this.pack;
   }
@@ -371,9 +474,10 @@ export class Computers {
     if (p.endpoints !== undefined) {
       if (!Array.isArray(p.endpoints) || p.endpoints.some((e) => typeof e !== "string")) throw new Error("endpoints is a list of endpoint ids.");
       const have = new Set((this.o.store.settings.endpoints ?? []).map((e) => e.id));
-      const gone = p.endpoints.find((e) => !have.has(e));
+      // One that was on and was taken out of Settings since is dropped: a page sends the whole list, so it would be refused for good.
+      const gone = p.endpoints.find((e) => !have.has(e) && !c.endpoints.includes(e));
       if (gone) throw new Error(`There's no endpoint ${gone.slice(0, 60)} in Settings.`);
-      c.endpoints = [...new Set(p.endpoints)];
+      c.endpoints = [...new Set(p.endpoints.filter((e) => have.has(e)))];
     }
     if (p.botAnswers !== undefined) c.botAnswers = p.botAnswers === true;
     if (p.keepKeys !== undefined) c.keepKeys = p.keepKeys === true;
@@ -417,8 +521,16 @@ export class Computers {
     Refused, the mirror goes. The computer's pushes fill the mirror as for any of its sessions: the ids line up.
   */
   async startFor(o: { computerId: string; message: string; title: string; folder: string; repo?: string; agent?: string; startedBy?: Thread["startedBy"] }, allow?: (t: Thread) => Promise<boolean>): Promise<Thread | null> {
+    if (!o.agent && this.get(o.computerId).opencodeGo) await this.goWord(GO_WAIT_MS);
     const c = this.get(o.computerId);
     const store = this.o.store;
+    // With none named the computer picks, which knows best what works there. But where this Mac knows better (one on an older Liner Code takes
+    // Go's first by the alphabet, whatever became of its key; a key found out here to be refused), it is told. Never Claude Code or Codex, which
+    // run on the person's own sign-in there and nobody picked: that computer turns to them itself, where nothing else is on its way.
+    const { tools, first } = this.toolsFor(c);
+    const own = firstTool(unasked(c.facts?.tools ?? [], this.configOf(c).endpoints).filter((t) => tools.some((x) => x.id === t.id)))?.models[0].ref;
+    const sure = first !== own && tools.some((t) => t.kind !== "signin" && t.models.some((m) => m.ref === first));
+    const agent = o.agent ?? (sure ? first : undefined);
     const threadId = `th_${randomBytes(8).toString("hex")}`;
     const now = this.now();
     const awake = now - (c.seenAt ?? 0) < 120_000;
@@ -426,7 +538,7 @@ export class Computers {
       id: mirrorId(c.id, threadId),
       projectId: c.projectId,
       title: cleanName(o.title, "A session").slice(0, 200),
-      agent: o.agent ? `@${o.agent}` : "@remote:remote",
+      agent: agent ? `@${agent}` : "@remote:remote",
       status: "running",
       doing: { text: awake ? `Starting on ${c.name}…` : `Waiting for ${c.name} to wake` },
       access: accessOf(c.access),
@@ -446,7 +558,7 @@ export class Computers {
       this.removeMirror(t.id);
       throw new Error("That computer isn't paired any more.");
     }
-    this.queue(c, { id: randomUUID(), kind: "start", threadId, text: o.message, title: t.title, folder: o.folder, ...(o.repo ? { repo: o.repo } : {}), ...(o.agent ? { agent: o.agent } : {}) });
+    this.queue(c, { id: randomUUID(), kind: "start", threadId, text: o.message, title: t.title, folder: o.folder, ...(o.repo ? { repo: o.repo } : {}), ...(agent ? { agent } : {}) });
     return store.thread(t.id);
   }
 
@@ -486,7 +598,13 @@ export class Computers {
       const text = typeof p.text === "string" ? p.text : "";
       if (!text.trim()) throw new Error("Write something to send.");
       if (text.length > 100_000) throw new Error("That message is too long to send to another computer.");
-      return this.queue(c, { id, kind: "send", threadId, text });
+      if (p.agent === undefined || p.agent === null) return this.queue(c, { id, kind: "send", threadId, text });
+      if (!c.facts?.tools) throw new Error(`The Liner Code on ${c.name} is too old to change a session's model. Update it on that computer's page first.`);
+      const agent = this.pick(c, p.agent);
+      this.queue(c, { id, kind: "send", threadId, text, agent });
+      // Shown at once as what it goes on with. Where that computer couldn't take it, its session says so and its next push puts this right.
+      this.o.store.patchThread(t.id, { agent: `@${agent}`, model: undefined });
+      return null;
     }
     if (method === "thread.stop") return this.queue(c, { id, kind: "stop", threadId });
     const itemId = p.itemId;
@@ -539,8 +657,59 @@ export class Computers {
     }
     return { source: "none" };
   }
-  goSource(): GoKeySource {
-    return { source: this.goKey().source };
+  /** computers.goSource, for the page that shows it: where the key comes from, and whether opencode.ai turned it away (askGo). One OpenCode signed in with anew since goes to the computers that use Go. */
+  async goSource(): Promise<GoKeySource> {
+    this.giveAgain();
+    await this.askGo(GO_SAID_MS);
+    const { source } = this.goKey();
+    return { source, ...(this.goRefused() ? { refused: true as const } : {}) };
+  }
+  /**
+    opencode.ai's word on the Go key, asked for where a computer uses Go and the last one is old, so a key that expired isn't put first for a
+    computer that can't say so itself. Waited for `ms` at most: the ask goes on, and the app hears when it changes what a computer can run.
+  */
+  async goWord(ms: number) {
+    const ask = this.data.computers.some((c) => c.opencodeGo) ? this.askGo(GO_GOOD_MS) : undefined;
+    if (!ask) return;
+    let t: NodeJS.Timeout | undefined;
+    await Promise.race([ask, new Promise<void>((r) => (t = setTimeout(r, ms)))]);
+    clearTimeout(t);
+  }
+  /**
+    Asks opencode.ai whether it takes the Go key there is now (goTaken), unless it said so lately: a yes is good for `good` ms, a no is asked
+    again after GO_SAID_MS, as the key may have been put right there. No answer isn't a no, and what was said before stands. The ask, or nothing to wait for.
+  */
+  private askGo(good: number): Promise<void> | undefined {
+    const { key } = this.goKey();
+    if (!key || !this.o.goTaken) return undefined;
+    const mark = sha256(key);
+    if (this.goSaid?.key !== mark) this.goSaid = { key: mark, askedAt: -Infinity, saidAt: -Infinity };
+    const s = this.goSaid;
+    if (s.asking) return s.asking;
+    const now = this.now();
+    if (now - s.askedAt < GO_AGAIN_MS || (s.is !== undefined && now - s.saidAt < (s.is ? good : GO_SAID_MS))) return undefined;
+    s.askedAt = now;
+    const was = this.goRefused();
+    s.asking = this.o
+      .goTaken(key)
+      .then((is) => void Object.assign(s, { is, saidAt: this.now() }), () => {})
+      .then(() => {
+        s.asking = undefined;
+        // What the computers can run changed with it.
+        if (this.goRefused() !== was) this.emit();
+      });
+    return s.asking;
+  }
+  /** Whether opencode.ai turned away the Go key there is now, by its last word, for a day at most. Asks nothing. */
+  private goRefused() {
+    const s = this.goSaid;
+    return s?.is === false && this.now() - s.saidAt < GO_KEPT_MS && s.key === sha256(this.goKey().key ?? "");
+  }
+  /** A computer's Go works, by what it said since: this Mac's own word against the key is over, and is asked for again. */
+  private goWorks() {
+    if (!this.goRefused()) return;
+    delete this.goSaid!.is;
+    this.emit();
   }
   /**
     What a computer's config gives it, as a hash (`given`). The Go key is only looked for while that computer uses Go
@@ -548,20 +717,29 @@ export class Computers {
   */
   private givenOf(c: Stored) {
     const { endpoints, keys, opencodeGo } = this.configOf(c);
+    this.keyed.set(c.id, Object.fromEntries([...endpoints.map((e) => [e.id, keys[endpointKey(e.id)]]), [GO_KEY, keys[GO_KEY]]].flatMap(([id, k]) => (id && k ? [[id, sha256(k)]] : []))));
     return sha256(JSON.stringify({ endpoints, keys, opencodeGo }));
   }
 
-  /** What the computer may use: its endpoints and only their keys, and the Go key when it may use Go and there is one. */
-  configOf(c: Stored): ComputerConfig {
-    const endpoints: Endpoint[] = (this.o.store.settings.endpoints ?? []).filter((e) => c.endpoints.includes(e.id));
+  /**
+    What a set of switches gives (a computer's, or a server's for its bots, servers.ts): the endpoints it names that Settings has, only their
+    keys, and the Go key when Go is on and there is one. `opencodeGo` is false without a key.
+  */
+  gives(may: Pick<Computer, "endpoints" | "opencodeGo" | "keepKeys">): Pick<ComputerConfig, "endpoints" | "keys" | "opencodeGo" | "keepKeys"> {
+    const endpoints: Endpoint[] = (this.o.store.settings.endpoints ?? []).filter((e) => may.endpoints.includes(e.id));
     const keys: Record<string, string> = {};
     for (const e of endpoints) {
       const k = this.o.key(endpointKey(e.id));
       if (k) keys[endpointKey(e.id)] = k;
     }
-    const go = c.opencodeGo ? this.goKey().key : undefined;
+    const go = may.opencodeGo ? this.goKey().key : undefined;
     if (go) keys[GO_KEY] = go;
-    return { name: c.name, endpoints, keys, botAnswers: c.botAnswers, keepKeys: c.keepKeys, access: accessOf(c.access), opencodeGo: Boolean(go), version: VERSION, ...(this.pack ? { packageSha256: this.pack.sha256 } : {}) };
+    return { endpoints, keys, opencodeGo: Boolean(go), keepKeys: may.keepKeys };
+  }
+  /** What the computer may use, as it is told. */
+  configOf(c: Stored): ComputerConfig {
+    const { endpoints, keys, opencodeGo, keepKeys } = this.gives(c);
+    return { name: c.name, endpoints, keys, botAnswers: c.botAnswers, keepKeys, access: accessOf(c.access), opencodeGo, version: VERSION, ...(this.pack ? { packageSha256: this.pack.sha256 } : {}) };
   }
 
   /**
@@ -579,7 +757,15 @@ export class Computers {
 
   /** A push: what it says of itself, its sessions as they stand, and its events in order, each kept once. Returns how far it got. */
   push(c: Stored, body: PushRequest): number {
-    const facts = factsOf(body.facts);
+    const config = this.configOf(c);
+    // The keys this Mac sends it, taken out of whatever it sends back before anything is kept (redact).
+    this.sent.set(c.id, Object.values(config.keys).filter((k) => k.length >= 8));
+    const facts = redact(factsOf(body.facts, config.endpoints.map((e) => e.id)), this.sent.get(c.id)!);
+    // What it can run changed: the app hears with this push, not in half a minute (seen).
+    if (facts && JSON.stringify(facts.tools) !== JSON.stringify(c.facts?.tools)) this.toldSeen.delete(c.id);
+    // Its service took the key after it had turned it away there.
+    const go = (f?: ComputerFacts) => f?.tools?.find((t) => t.id === GO_KEY);
+    if (go(c.facts)?.why === "refused" && go(facts) && !go(facts)!.why && !go(facts)!.doubt) this.goWorks();
     if (facts) c.facts = facts;
     // A numbering started afresh there (its first start, or its record of what it sent lost): seq is taken from there, not
     // read as repeats of the old numbering's.
@@ -590,8 +776,6 @@ export class Computers {
       c.epoch = body.epoch;
       c.seq = 0;
     }
-    // The keys this Mac sends it, taken out of whatever it sends back before anything is kept (redact).
-    this.sent.set(c.id, Object.values(this.configOf(c).keys).filter((k) => k.length >= 8));
     const threads = new Map<string, Thread>();
     for (const t of Array.isArray(body.threads) ? body.threads : []) if (t && typeof t === "object" && idOk(t.id)) threads.set(t.id, t);
     for (const t of threads.values()) this.safely(c, () => this.mirror(c, t));
@@ -690,13 +874,15 @@ export class Computers {
       ...(t.limit && typeof t.limit.message === "string" ? { limit: { message: t.limit.message.slice(0, 500), provider: String(t.limit.provider ?? "").slice(0, 60), ...(num(t.limit.until) ? { until: num(t.limit.until) } : {}) } } : {}),
       ...(t.goal && typeof t.goal.text === "string" ? { goal: { text: t.goal.text.slice(0, 2000), status: t.goal.status === "met" || t.goal.status === "stopped" ? t.goal.status : "active", turns: num(t.goal.turns) ?? 0, max: num(t.goal.max) ?? 0 } } : {}),
       // Why its last turn failed, whether its turns come back empty, and when a limited one tries again: what that computer says of them.
-      ...(t.problem && typeof t.problem.message === "string" ? { problem: { kind: PROBLEM_KINDS.includes(t.problem.kind) ? t.problem.kind : "unknown", message: t.problem.message.slice(0, 1000), ...(num(t.problem.exitCode) !== undefined ? { exitCode: num(t.problem.exitCode) } : {}), ...(str(t.problem.stderr, 2000) ? { stderr: str(t.problem.stderr, 2000) } : {}), at: num(t.problem.at) ?? now } } : {}),
+      ...(t.problem && typeof t.problem.message === "string" ? { problem: { kind: PROBLEM_KINDS.includes(t.problem.kind) ? t.problem.kind : "unknown", message: t.problem.message.slice(0, 1000), ...(num(t.problem.exitCode) !== undefined ? { exitCode: num(t.problem.exitCode) } : {}), ...(str(t.problem.stderr, 2000) ? { stderr: str(t.problem.stderr, 2000) } : {}), ...(typeof t.problem.tool === "string" && /^(?:opencode|claude|codex)(?:\.[\w-]{1,80})?$/.test(t.problem.tool) ? { tool: t.problem.tool } : {}), at: num(t.problem.at) ?? now } } : {}),
       ...(num(t.emptyTurns) ? { emptyTurns: Math.max(0, Math.floor(num(t.emptyTurns)!)) } : {}),
       ...(t.retry && num(t.retry.at) !== undefined ? { retry: { at: num(t.retry.at)!, n: num(t.retry.n) ?? 0, of: num(t.retry.of) ?? 0, ...(t.retry.gaveUp === true ? { gaveUp: true as const } : {}) } } : {}),
     }, this.sent.get(c.id) ?? []);
     const was = had ? JSON.stringify({ title: had.title, agent: had.agent, status: had.status, access: had.access, turns: had.turns, usage: had.usage, model: had.model, effort: had.effort, effortNow: had.effortNow, sidekick: had.sidekick, doing: had.doing, limit: had.limit, goal: had.goal, problem: had.problem, emptyTurns: had.emptyTurns, retry: had.retry }) : "";
     const next = { title: pick.title, agent: pick.agent, status: pick.status, access: pick.access, turns: pick.turns, usage: pick.usage, model: pick.model, effort: pick.effort, effortNow: pick.effortNow, sidekick: pick.sidekick, doing: pick.doing, limit: pick.limit, goal: pick.goal, problem: pick.problem, emptyTurns: pick.emptyTurns, retry: pick.retry };
     if (had && was === JSON.stringify(next)) return had;
+    // A turn on Go that ended well: its key works, whatever this Mac heard of it before.
+    if (had?.status === "running" && status === "done" && !pick.problem && !pick.emptyTurns && pick.agent!.startsWith(`@opencode:${GO_KEY}/`)) this.goWorks();
     // Finished, failed or asking where it was working: news until you open it, as a session of this Mac's is.
     const news = !had || (had.status === "running" && status !== "running");
     const keep: Partial<Thread> = had ? { startedBy: had.startedBy, pinned: had.pinned, snoozedUntil: had.snoozedUntil, done: had.done, group: had.group, icon: had.icon, archived: had.archived, archivedAt: had.archivedAt, unread: had.unread || news } : { unread: true };
@@ -813,7 +999,7 @@ export class Computers {
     if (rest === "/inbox") {
       if (method !== "GET") return answer(res, 405, { error: "Ask with a GET." }, { allow: "GET" });
       const wait = url.searchParams.get("wait") === "1";
-      return this.inbox(c, res, wait);
+      return this.inbox(c, res, wait, url.searchParams.get("fresh") === "1");
     }
     if (rest === "/inbox/ack") {
       if (method !== "POST") return answer(res, 405, { error: "Ack with a POST." }, { allow: "POST" });
@@ -935,10 +1121,18 @@ export class Computers {
   }
 
   /** What waits for it: at once when something does, else after the wait with none. One long-poll at a time; a newer one ends the older. */
-  private inbox(c: Stored, res: ServerResponse, wait: boolean) {
+  private inbox(c: Stored, res: ServerResponse, wait: boolean, fresh = false) {
+    /*
+      A session's commands go together and in the order they were given: with one that is due, those before it that weren't acked go again.
+      One that computer still works at it knows by its id. Without this, a computer that started anew would take a message, or a Stop, before
+      the ones it was given a moment earlier and never ran, and run what was stopped when its minute is over. Just started (`fresh`), it is given all of them.
+    */
     const take = () => {
       const now = this.now();
-      const out = c.inbox.filter((x) => !x.sent || now - x.sent >= RESEND_MS);
+      const due = (x: Stored["inbox"][number]) => fresh || !x.sent || now - x.sent >= RESEND_MS;
+      const sessions = new Set(c.inbox.flatMap((x) => ("threadId" in x && due(x) ? [x.threadId] : [])));
+      const out = c.inbox.filter((x) => due(x) || ("threadId" in x && sessions.has(x.threadId)));
+      fresh = false;
       for (const x of out) x.sent = now;
       if (out.length) this.save();
       return out.map(({ at: _at, sent: _sent, ...cmd }) => cmd as InboxCommand);

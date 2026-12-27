@@ -21,6 +21,7 @@ import { onlyReads } from "../reads.ts";
 import { linerTitle } from "../agent-tools.ts";
 import { TOOLS } from "../liner-tools.ts";
 import { GROUP_TOOL_NAMES } from "../bot-tools.ts";
+import { signInFiles } from "../sign-ins.ts";
 import { OWN_CHAT_TOOL_NAMES } from "../bot-wake-tools.ts";
 import { acpCommands, acpModelRequest, acpModels, agyModels, opencodeApiIn, thoughtLevels } from "./models.ts";
 import { imagePart } from "./attachments.ts";
@@ -1176,7 +1177,7 @@ export const secretFile = (path: string, platform = process.platform) =>
   skills); a shell's history, where tokens get typed; a browser's cookies and saved logins; Liner Code's own keys (its /outside
   door's, the dev build's engine token, the surfaces'), and what agy keeps of bots' chats and work, whole (agy-chat.ts).
 */
-const CREDENTIAL = /(?:^|[\\/])(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.password-store|Keychains|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.pgpass|\.my\.cnf|\.terraformrc|id_(?:rsa|ed25519|ecdsa|dsa)[^\\/]*|[^\\/]*\.(?:pem|key|p12|pfx|keychain|keychain-db|kdbx))(?:[\\/]|$)|[\\/]\.config[\\/](?:gh|gcloud|op|hub|git[\\/]credentials|github-copilot)(?:[\\/]|$)|[\\/]\.codex[\\/](?:auth\.json$|shell_snapshots(?:[\\/]|$))|[\\/]\.claude\.json$|[\\/]\.claude[\\/]\.credentials\.json$|[\\/]opencode[\\/]auth\.json$|[\\/]\.hermes[\\/]auth\.json$|[\\/]\.gemini[\\/](?:oauth_creds|google_accounts|mcp-oauth-tokens)\.json$|[\\/]\.grok[\\/]user-settings\.json$|[\\/]\.cursor[\\/]cli-config\.json$|[\\/]\.liner-(?:code|server)[\\/](?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|instabox|token|server-keys\.json|telegram-keys\.json|composio-keys\.json|agy|bots[\\/][^\\/]+[\\/](?:telegram|agy|apps\.json))(?:[\\/]|$)|[\\/]\.liner-headless(?:[\\/]|$)|^[\\/]proc[\\/][^\\/]+[\\/](?:task[\\/][^\\/]+[\\/])?(?:environ|cmdline|mem|maps)$|[\\/]\.(?:zsh|bash|sh|python|node_repl|psql|mysql|sqlite|irb|rediscli)_history$|[\\/]\.zhistory$|[\\/]fish_history$|[\\/]\.lesshst$|[\\/]cookies\.sqlite$|[\\/]Library[\\/]Cookies(?:[\\/]|$)|[\\/]Application Support[\\/].*[\\/](?:Cookies|Login Data)$/i;
+const CREDENTIAL = /(?:^|[\\/])(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.password-store|Keychains|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.pgpass|\.my\.cnf|\.terraformrc|id_(?:rsa|ed25519|ecdsa|dsa)[^\\/]*|[^\\/]*\.(?:pem|key|p12|pfx|keychain|keychain-db|kdbx))(?:[\\/]|$)|[\\/]\.config[\\/](?:gh|gcloud|op|hub|git[\\/]credentials|github-copilot)(?:[\\/]|$)|[\\/]\.codex[\\/](?:auth\.json$|shell_snapshots(?:[\\/]|$))|[\\/]\.claude\.json$|[\\/]\.claude[\\/]\.credentials\.json$|[\\/]opencode[\\/]auth\.json$|[\\/]\.hermes[\\/]auth\.json$|[\\/]\.gemini[\\/](?:oauth_creds|google_accounts|mcp-oauth-tokens)\.json$|[\\/]\.grok[\\/]user-settings\.json$|[\\/]\.cursor[\\/]cli-config\.json$|[\\/]\.liner-(?:code|server)[\\/](?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|instabox|token|server-keys\.json|server-models|telegram-keys\.json|composio-keys\.json|agy|bots[\\/][^\\/]+[\\/](?:telegram|agy|apps\.json))(?:[\\/]|$)|[\\/]\.liner-headless(?:[\\/]|$)|^[\\/]proc[\\/][^\\/]+[\\/](?:task[\\/][^\\/]+[\\/])?(?:environ|cmdline|mem|maps)$|[\\/]\.(?:zsh|bash|sh|python|node_repl|psql|mysql|sqlite|irb|rediscli)_history$|[\\/]\.zhistory$|[\\/]fish_history$|[\\/]\.lesshst$|[\\/]cookies\.sqlite$|[\\/]Library[\\/]Cookies(?:[\\/]|$)|[\\/]Application Support[\\/].*[\\/](?:Cookies|Login Data)$/i;
 /**
   A key or a folder of them by its path alone: ~/.ssh, a .pem, a cloud's sign-in and the like (a .env file is risk.ts namesSecret's),
   Liner Code's own (linerKey), and a process's environment and memory under /proc, where a running engine's keys can be read.
@@ -1197,11 +1198,13 @@ function headlessHome(home: string, paths: PlatformPath) {
 
 /** Liner Code's own keys where LINER_HOME moves its home, as CREDENTIAL names them in ~/.liner-code; all of a headless home. */
 function linerKey(path: string, paths: PlatformPath) {
+  // Claude Code's and Codex's sign-ins where CLAUDE_CONFIG_DIR and CODEX_HOME move them: CREDENTIAL names their usual places.
+  if (Object.values(signInFiles(process.env)).some((f) => paths.resolve(f) === paths.resolve(path))) return true;
   const home = process.env.LINER_HOME;
   if (!home) return false;
   const rel = paths.relative(paths.resolve(home), paths.resolve(path));
   if (!stays(rel, paths)) return false;
-  return headlessHome(home, paths) || /^(?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|instabox|token|server-keys\.json|telegram-keys\.json|composio-keys\.json|agy|bots[\\/][^\\/]+[\\/](?:telegram|agy|apps\.json))(?:[\\/]|$)/.test(rel);
+  return headlessHome(home, paths) || /^(?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|instabox|token|server-keys\.json|server-models|telegram-keys\.json|composio-keys\.json|agy|bots[\\/][^\\/]+[\\/](?:telegram|agy|apps\.json))(?:[\\/]|$)/.test(rel);
 }
 
 /** A key, a password or a sign-in, as far as its path can tell: a .env file, a key folder or file, or a name that says secret. */

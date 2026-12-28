@@ -81,6 +81,8 @@ export function inboxRows(s: InboxState, more: InboxMore = {}, now = Date.now(),
   const taskOf = new Map(s.botTasks.map((t) => [t.id, t]));
   for (const t of s.threads) {
     const row = { key: `session:${t.id}`, kind: "session" as const, threadId: t.id, at: t.updatedAt };
+    // One only opened from Imported waits there until you carry it on: its answer was read in its own tool.
+    if (t.imported) continue;
     if (asksNow(t, now)) rows.push({ ...row, tab: "needs" });
     else if (putAway(t, now) || t.turns === 0) continue;
     else if (isReady(t, t.work && taskOf.get(t.work.taskId))) rows.push({ ...row, tab: "ready" });

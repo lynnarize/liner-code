@@ -5,7 +5,7 @@
   saved checks read running is looked at too, so its row doesn't say "Checks running" forever.
 */
 import type { Thread } from "../../contracts/src/index.ts";
-import { keptSince, prChecksOf, sameChecks, stillGoes } from "../../contracts/src/index.ts";
+import { keptSince, prChecksOf, prTitle, stillGoes } from "../../contracts/src/index.ts";
 import { run } from "./exec.ts";
 import { filtersOut, unsureOf } from "./own-git.ts";
 import { ghCheck } from "./surfaces.ts";
@@ -79,7 +79,7 @@ export class Watch {
         if (t.archived) continue;
         try {
           // Nothing has happened for days and nothing waits on you: it settles into Done.
-          if (s.settleDays > 0 && !t.done && !t.pinned && t.status === "done" && !t.toReview && !t.unread && !stillGoes(t) && !t.teamAsks && now - t.updatedAt > s.settleDays * 86400000) this.settle(t, `Nothing happened for ${s.settleDays} days`);
+          if (s.settleDays > 0 && !t.done && !t.pinned && !t.imported && t.status === "done" && !t.toReview && !t.unread && !stillGoes(t) && !t.teamAsks && now - t.updatedAt > s.settleDays * 86400000) this.settle(t, `Nothing happened for ${s.settleDays} days`);
           // Checks still running are followed on their own too, but only their facts change for that: nothing settles or wakes.
           const running = t.pr?.checks?.state === "running" && now - (t.pr.checks.since ?? now) < CHECKS_FOR;
           if (!paused && t.pr && t.pr.state === "OPEN" && (s.settleOnMerge || t.wake || running)) await this.followPr(t);
@@ -93,13 +93,15 @@ export class Watch {
   }
 
   private async followPr(t: Thread) {
-    const r = await run("gh", ["pr", "view", String(t.pr!.number), "--json", "state,statusCheckRollup,comments,reviews"], { cwd: this.cwd(t), env: this.env, timeout: 30000 });
+    const r = await run("gh", ["pr", "view", String(t.pr!.number), "--json", "state,title,statusCheckRollup,comments,reviews"], { cwd: this.cwd(t), env: this.env, timeout: 30000 });
     if (r.code !== 0) return;
-    const v = JSON.parse(r.stdout) as { state: string; statusCheckRollup?: { status?: string; state?: string; conclusion?: string }[]; comments?: unknown[]; reviews?: unknown[] };
+    const v = JSON.parse(r.stdout) as { state: string; title?: string; statusCheckRollup?: { status?: string; state?: string; conclusion?: string }[]; comments?: unknown[]; reviews?: unknown[] };
     // How its checks stand comes with the read it makes anyway, so the session's row says it as of this minute (prChecksOf).
     // Running, when they were first read so is kept with the session (keptSince): the two hours above outlast a restart.
     const checks = keptSince(t.pr!.checks, prChecksOf((v.statusCheckRollup ?? []).map(ghCheck)));
-    if (v.state !== t.pr!.state || !sameChecks(t.pr!.checks, checks) || t.pr!.checks?.since !== checks?.since) this.store.patchThread(t.id, { pr: { number: t.pr!.number, url: t.pr!.url, state: v.state, ...(checks ? { checks } : {}) } });
+    // Its title comes with the same read; an answer without one keeps the title it had.
+    const title = prTitle(v.title) ?? t.pr!.title;
+    this.store.readPr(t.id, { number: t.pr!.number, url: t.pr!.url, state: v.state, ...(checks ? { checks } : {}), ...(title ? { title } : {}) });
     const wake = (why: string) => {
       this.store.patchThread(t.id, { snoozedUntil: undefined, wake: undefined, unread: true });
       this.store.emit({ type: "notify", threadId: t.id, kind: "done", title: why, body: t.title });

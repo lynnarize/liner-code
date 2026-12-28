@@ -182,7 +182,7 @@ test("The dialog's main buttons are the ink pill, not the action colour, and Wit
   assert.match(ui("settings/environments.css"), /\.lc-env-dlg \.lc-btn\[data-kind="ink"\] \{\s*background: var\(--lc-ctl\);\s*color: var\(--lc-ctl-ink\);/);
   // The two ways are the pop-up's tabs; the page's own card for a server offers the code as its quieter way.
   assert.match(dlg, /\{ value: "code", label: "With a code" \}/);
-  assert.match(ui("icons.tsx"), /  key: ph\(KeyIcon\),/);
+  assert.match(ui("icons.tsx"), /  key: icon\(set\.Key\),/);
 });
 
 test("Each step says what it will do, what it does now and what it did, with one quiet line that is its fact once done.", () => {

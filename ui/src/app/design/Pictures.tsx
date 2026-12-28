@@ -24,12 +24,14 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } fr
 import type { DesignFile, DesignFrame, Item, PictureChange, PictureEndpoint, PictureInfo, PictureLook, PictureModel, Project, Rect, Thread } from "@contracts";
 import { CODEX_PICTURES, pictureKey } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
-import { ArrowsOutIcon, CropIcon, MagnifyingGlassPlusIcon, PaletteIcon, ScissorsIcon, SquaresFourIcon, type Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { CropIcon, MagnifyingGlassPlusIcon } from "@phosphor-icons/react";
 import { bridge } from "../bridge";
 import { getState, onStream, rpc, useEngine, useItems } from "../engine";
 import { pairOf } from "../Crew";
 import type { DesignTab } from "../face";
-import { I, ModelMark, StateMark, WEIGHT, type MarkKind } from "../icons";
+import { icon } from "../icon-draw";
+import { Cut, Expand, Palette, Tiles } from "../icon-set";
+import { I, ModelMark, ph, StateMark, type MarkKind } from "../icons";
 import { agentOf, duration, money } from "../model";
 import * as os from "../os";
 import { MenuFind, MenuFoot, MenuNone, MenuScroll, PanelHead, Pop, Row, SendButton, Sep, StillRow, SubMenu, takeFocus, Unfold } from "../ui";
@@ -43,12 +45,8 @@ import { D, insert } from "./Rail";
 import { design, getDesign, onCanvasEvent, useDesign, type DesignState } from "./store";
 import "./pictures.css";
 
-/** The picture parts' own glyphs, from the app's one icon family at its one weight, as the rail's are. */
-const g = (Glyph: PhosphorIcon) => {
-  const Icon = ({ size = 16 }: { size?: number }) => <Glyph size={size} weight={WEIGHT} aria-hidden focusable={false} />;
-  return Icon;
-};
-export const P = { cutout: g(ScissorsIcon), extend: g(ArrowsOutIcon), sharpen: g(MagnifyingGlassPlusIcon), recolour: g(PaletteIcon), set: g(SquaresFourIcon), size: g(CropIcon) };
+/** The picture parts' own icons, from the app's one set, and by `ph` at the same line where the set has none, as the rail's are. */
+export const P = { cutout: icon(Cut), extend: icon(Expand), sharpen: ph(MagnifyingGlassPlusIcon), recolour: icon(Palette), set: icon(Tiles), size: ph(CropIcon) };
 
 // ---------- Who makes pictures: the engine's list (pictures.models), asked again when Settings' endpoints or Codex change
 

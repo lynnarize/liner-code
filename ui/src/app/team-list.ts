@@ -237,6 +237,40 @@ export function sentStand(tools: readonly AgentItem[]): { sent: number; working:
   return { sent: all.length, working: on.length - waits - back, waits, back, done: all.length - on.length };
 }
 
+/**
+  The agents a turn sent, in the few words its own line has for them (Crew.tsx SentButton): how many, then what isn't as it should be, first
+  so that it is never what a narrow line cuts, then how far they are. `live`: the turn still works, so that they do goes without saying and
+  how many are done is news; once it is over it is the other way round. A team's agents report later, in lines of their own (SentBack.tsx), so
+  the turn only started them. `side`: which of them are the lead's own sidekick, which was handed briefs and is no agent sent.
+*/
+export function sentSaid(tools: readonly AgentItem[], side: (t: AgentItem) => boolean, live: boolean): { head: string; bad: string[]; rest: string[] } {
+  const all = tools.filter((t) => !isLeadRow(t));
+  const n = all.length;
+  const briefs = all.filter(side).length;
+  const others = n - briefs;
+  const agents = others === 1 ? "1 agent" : `${others} agents`;
+  const team = all.every((t) => t.agent?.taskId?.startsWith("swarm:"));
+  const head = briefs && others ? `its sidekick and ${agents}` : briefs ? (briefs === 1 ? "1 brief to its sidekick" : `${briefs} briefs to its sidekick`) : !team ? agents : others === 1 ? "started 1 agent" : `started ${others} agents`;
+  const { working, waits, back, done } = sentStand(all);
+  const failed = all.filter((t) => agentState(t) === "failed").length;
+  const stopped = all.filter((t) => agentState(t) === "stopped").length;
+  const well = done - failed - stopped;
+  const on = working + back;
+  // Of one alone the number is said already.
+  const one = n === 1;
+  const say = (k: number, words: string, alone: string) => (k > 0 ? [one ? alone : words] : []);
+  return {
+    head,
+    bad: say(failed, `${failed} failed`, "failed"),
+    rest: [
+      ...say(stopped, `${stopped} stopped`, "stopped"),
+      ...(live ? (on + waits > 0 && !one ? say(well, `${well} done`, "done") : []) : say(on, `${on} still working`, "still working")),
+      ...say(waits, waits === 1 ? "1 waits" : `${waits} wait`, "waits its turn"),
+      ...(live ? say(back, `${back} in the background`, "in the background") : []),
+    ],
+  };
+}
+
 /** How far it is, at the end of the team's row: who asks first (in amber), else how many of them are done. */
 export function teamSays(t: Team): { words: string; asks?: true } {
   const all = counted(t);

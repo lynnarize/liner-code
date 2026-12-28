@@ -205,9 +205,10 @@ test("Speed and the context ask for their numbers as they are reached, so what t
   assert.equal(first(app, ".lc-under-pre", "display"), "contents");
 });
 
-test("A list that opens in the model picker's place fades in; the + menu's lists and Home's branches open beside their row, as every menu's do", () => {
+test("A list that opens in the model picker's place fades in; the + menu's lists open beside their row, as every menu's do, and Home's branches are in their picker", () => {
   assert.doesNotMatch(composer + src("Home.tsx"), /<Turned/, "a list takes the menu's place again");
   assert.match(composer.slice(composer.indexOf("function PlusMenu("), composer.indexOf("export function Composer(")), /<SubMenu /);
-  assert.match(src("Home.tsx"), /<SubMenu title="Another branch"/);
+  // Under one field that finds a branch since the pickers became one wide shape (2026-12-28), so nothing opens for them.
+  assert.match(src("Home.tsx"), /<PanelHead>A new worktree from<\/PanelHead>\s*<BaseRows /);
   assert.match(src("Models.tsx"), /pageWas\.current = page;\s*freshen\(/);
 });

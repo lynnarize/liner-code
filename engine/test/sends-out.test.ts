@@ -46,7 +46,7 @@ function calls(): string[] {
 /** Every one there is, with what the README says of it. */
 const SAID: Record<string, string> = {
   "api.ts: gh api user": "`gh auth status`, `gh api user`, `gh api user/repos`",
-  "api.ts: gh api user/repos": "The GitHub list in Add project asks `gh` whether you're signed in, your name and the repositories you can reach",
+  "api.ts: gh api user/repos": "The GitHub list in Add project, and the folder menu as you search in it or open its GitHub list, asks `gh` whether you're signed in, your name and the repositories you can reach",
   "api.ts: gh auth status": "The GitHub list in Add project",
   "api.ts: gh pr list": "It also lists a project's open pull requests through `gh` when you type `#` in the message box",
   "api.ts: git clone": "and `git clone` brings the one you pick",

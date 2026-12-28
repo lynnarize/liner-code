@@ -91,7 +91,7 @@ test("A folder's label is one line: its name at 13/600 in the project's own colo
   assert.match(block(".lc-sb-fd-tile"), /width: 16px;/);
   assert.match(block(".lc-sb-ln-p"), /calc\(var\(--lc-sb-x\) \+ var\(--lc-sb-in, 0px\)\)/);
   assert.match(block(".lc-sb-fd-n"), /font-size: var\(--lc-t-ui\);\s*font-weight: 600;/);
-  assert.match(side, /tint: x\.id === DESIGNS \? DESIGNS_TINT : x\.id \? projectTint\(x\.id\) : NO_PROJECT_TINT,/);
+  assert.match(side, /tint: x\.id === DESIGNS \? DESIGNS_TINT : tintOf\(x\.id, x\.name\),/);
   // Its buttons lie over the label and show for the pointer and the keyboard, the folded sign and the chevron giving way to them.
   assert.match(block(".lc-sb-fd-acts"), /position: absolute;[\s\S]*opacity: 0;\s*pointer-events: none;/);
   assert.match(bare, /:has\(> \.lc-sb-fd-acts\) > \.lc-sb-fd-b > :is\(\.lc-sb-fd-mk, svg\) \{\s*display: none;/);
@@ -208,7 +208,7 @@ test("The open session is a plain fill where it stands, with no ring or lift, jo
 });
 
 test("No line runs down a project and no state's mark stands in a column before its rows: the sign is inside the last line, right before its words", () => {
-  assert.match(lineRow, /<span className="lc-sb-ln-s">\s*\{sign && <span className="lc-sb-ln-sg">\{sign\}<\/span>\}\s*<span ref=\{line\} className="lc-sb-ln-w" data-tone=\{tone\}>/);
+  assert.match(lineRow, /<span className="lc-sb-ln-s">\s*\{before && <span className="lc-sb-ln-sg">\{before\}<\/span>\}\s*<span ref=\{line\} className="lc-sb-ln-w" data-tone=\{tone\}>/);
   assert.doesNotMatch(bare, /--lc-sb-rail|--lc-sb-gap|--lc-sb-axis|--lc-sb-words|\.lc-sb-nd\b|\.lc-sb-kids::before|\.lc-sb-kids::after|data-line\b|data-mark/);
   assert.doesNotMatch(side + parts, /data-line=|data-mark=|lc-sb-nd/);
 });

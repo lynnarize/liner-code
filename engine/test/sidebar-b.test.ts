@@ -63,7 +63,7 @@ test("With no bot the list shows your main one asleep, with what it waits for, a
 });
 
 test("A bot's own chat is never a session in the list, and a bot's home is never a folder", () => {
-  assert.match(side, /const threads = useMemo\(\(\) => everyThread\.filter\(\(t\) => !t\.security && !t\.bot\), \[everyThread\]\);/);
+  assert.match(side, /const threads = useMemo\(\(\) => everyThread\.filter\(\(t\) => !t\.security && !t\.bot && !t\.imported\), \[everyThread\]\);/);
   assert.match(side, /const own = projects\.filter\(isOwnProject\);/);
   assert.equal(isOwnProject({ kind: "bot" }), false);
   assert.equal(isOwnProject({ kind: "design" }), false);

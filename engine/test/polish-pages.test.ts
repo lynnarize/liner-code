@@ -119,7 +119,9 @@ test("The project picker's hint is the folder above the project's, or nothing wh
   assert.deepEqual([...sharedNames([{ id: "a", name: "shop" }, { id: "b", name: "docs" }, { id: "c", name: "shop" }])], ["a", "c"]);
   assert.equal(sharedNames([{ id: "a", name: "shop" }, { id: "b", name: "docs" }]).size, 0, "a name of its own is given its folder too");
   // Said beside a name only where another project has it too; every row's tooltip has the whole path (2026-12-25).
-  assert.match(src("Projects.tsx"), /which=\{shared\.has\(p\.id\) \? parentHint\(p\.name, tilde\(p\.path\)\) \?\? tilde\(p\.path\) : undefined\} whichPath note=\{tilde\(p\.path\)\}/, "the picker still shows the whole path, cut from the left");
+  const menu = src("FolderMenu.tsx");
+  assert.match(menu, /twins\.has\(path\) \? \(parentHint\(name, os\.tilde\(path\)\) \?\? os\.tilde\(path\)\) : undefined/);
+  assert.match(menu, /which=\{where\(path, name\)\}\s*whichPath\s*(?:\/\/[^\n]*\s*)?note=\{\[os\.tilde\(path\), /, "the picker still shows the whole path, cut from the left");
 });
 
 test("Pull requests and Issues count the whole list in their head, and a search that hides it all says so and offers to clear", () => {

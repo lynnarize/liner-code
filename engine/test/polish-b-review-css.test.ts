@@ -40,21 +40,21 @@ test("A stopped plan's line under its rows is a grey 12px line with the step's n
 
 test("With a session scrolled up, the chat fades out above the line under the box and never reads through beside This Mac", () => {
   const css = sheet("app.css");
-  // The line under the box is 30 high and the foot keeps 8 under it: the end is clear for those 38 and fades above them.
-  assert.equal(one(css, ".lc-under", "height"), "30px");
+  // The line under the box is 34 high (30 until its words grew to 14, 2026-12-28) and the foot keeps 8 under it: the end is clear for those 42 and fades above them.
+  assert.equal(one(css, ".lc-under", "height"), "34px");
   const fade = blocks(css, "html:not([data-bg]) .lc-thread .lc-stage::after").find((b) => value(b, "height")) ?? "";
   const height = Number.parseFloat(value(fade, "height") ?? "0");
   const solidAt = Number.parseFloat((value(fade, "background") ?? "").match(/var\(--lc-paper\) (\d+)px/)?.[1] ?? "NaN");
-  assert.ok(height - solidAt >= 38, `the paper is solid for only ${height - solidAt}px at the stage's foot`);
-  // Over a picture it is masked out from the foot's top down, whatever stands in the foot, and from 38 where its height isn't known yet.
+  assert.ok(height - solidAt >= 42, `the paper is solid for only ${height - solidAt}px at the stage's foot`);
+  // Over a picture it is masked out from the foot's top down, whatever stands in the foot, and from 42 where its height isn't known yet.
   const mask = one(css, ".lc-thread .lc-scroll", "mask-image") ?? "";
   const clear = Number.parseFloat(mask.match(/transparent calc\(100% - var\(--lc-dock-h, (\d+)px\)\)\)/)?.[1] ?? "0");
-  assert.ok(clear >= 38, `over a picture the chat is masked out only ${clear}px from the foot`);
+  assert.ok(clear >= 42, `over a picture the chat is masked out only ${clear}px from the foot`);
   // The same with the bottom panel open, where the foot stands on the panel's top line.
   const surfaces = sheet("surfaces.css");
   const below = blocks(surfaces, "html:not([data-bg]) .lc-thread[data-below=\"up\"] .lc-stage::after")[0] ?? "";
   const belowSolid = Number.parseFloat(value(below, "height") ?? "0") - Number.parseFloat((value(below, "background") ?? "").match(/var\(--lc-paper\) (\d+)px/)?.[1] ?? "NaN");
-  assert.ok(belowSolid >= 38, `with the bottom panel open the paper is solid for only ${belowSolid}px`);
+  assert.ok(belowSolid >= 42, `with the bottom panel open the paper is solid for only ${belowSolid}px`);
   assert.equal(one(surfaces, "html[data-bg] .lc-thread[data-below=\"up\"] .lc-scroll", "mask-image"), undefined, "over a picture with the bottom panel open the chat has a mask of its own, which ends lower than the foot's");
 });
 

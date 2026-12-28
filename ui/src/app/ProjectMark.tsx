@@ -6,7 +6,11 @@ import { useSyncExternalStore, type CSSProperties } from "react";
 import { I } from "./icons";
 import { tileLetters } from "./letters";
 import { look } from "./project-mark";
+import { NO_PROJECT_SAID } from "./no-project.ts";
 import { NO_PROJECT_TINT, projectTint } from "./project-tint";
+
+/** The colour a project is drawn in: its own from its id, and always the one for work with no project, whose folder has an id like any other. */
+export const tintOf = (id: string | undefined, name?: string) => (id && name !== NO_PROJECT_SAID ? projectTint(id) : NO_PROJECT_TINT);
 
 export const useProjectLook = () => useSyncExternalStore(look.on, look.get);
 
@@ -19,7 +23,7 @@ export function ProjectRowMark({ id, name = "", size = 16 }: { id?: string; name
   const now = useProjectLook();
   if (id && now === "letters") return <ProjectMark id={id} name={name} className="lc-crumb-tile" />;
   return (
-    <span className="lc-pmark" style={{ "--lc-tile": id ? projectTint(id) : NO_PROJECT_TINT, width: size, height: size } as CSSProperties} aria-hidden>
+    <span className="lc-pmark" style={{ "--lc-tile": tintOf(id, name), width: size, height: size } as CSSProperties} aria-hidden>
       <I.folder size={size} />
     </span>
   );
@@ -29,7 +33,7 @@ export function ProjectRowMark({ id, name = "", size = 16 }: { id?: string; name
 export function ProjectMark({ id, name, className, open }: { id: string; name: string; className: "lc-crumb-tile" | "lc-home-tile"; open?: boolean }) {
   const now = useProjectLook();
   if (now === "none") return null;
-  const tint = { "--lc-tile": projectTint(id) } as CSSProperties;
+  const tint = { "--lc-tile": tintOf(id, name) } as CSSProperties;
   if (now === "folder")
     return (
       <span className="lc-pmark" style={tint} aria-hidden>

@@ -7,10 +7,12 @@ import { useState } from "react";
 import type { Project, Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { AllowedHere } from "./Allowed";
+import { inYourList } from "./row-menu";
 import { getState, rpc, useEngine } from "./engine";
 import { I } from "./icons";
 import { folderOf, OpenInRows } from "./Env";
 import { MoveTo } from "./MoveProject";
+import { RetitleRow } from "./Retitle";
 import { reviewerSaid, ReviewerWord, type ReviewerSay } from "./OnSession";
 import { lastAnswer } from "./session-copy.ts";
 import { sessionLink } from "./session-link.ts";
@@ -108,7 +110,7 @@ function CopyRows({ t, project, close }: { t: Thread; project?: Project; close: 
 }
 
 /**
-  The page's ··· menu: everything that acts on the session itself. The page in two (`splits`, where the page has halves), its name, its pin
+  The page's ··· menu: everything that acts on the session itself. The page in two (`splits`, where the page has halves), its name (yours, or a new one written from what was said), its pin
   and its icon, whether this computer stays awake for its sessions, a copy of it that goes on by itself, where it goes on and where it
   belongs, what can be copied of it, the apps its folder opens in, and Archive. What the session holds (its changes, its files, the
   Reviewer) is the list at the page's right (OnSession.tsx); only while that isn't on the page (the panel is open, an app's view is up, or
@@ -141,8 +143,9 @@ export function SessionMore({ thread: t, project, splits, onRename, onOpen, revi
               <Sep />
             </>
           )}
-          {!t.archived && <Row title={t.pinned ? "Unpin" : "Pin"} icon={<I.pin size={16} />} onPick={() => (close(), void rpc("thread.update", { id: t.id, pinned: !t.pinned }).catch(fail))} />}
+          {!t.archived && inYourList(t) && <Row title={t.pinned ? "Unpin" : "Pin"} icon={<I.pin size={16} />} onPick={() => (close(), void rpc("thread.update", { id: t.id, pinned: !t.pinned }).catch(fail))} />}
           <Row title="Rename" icon={<I.edit size={16} />} end="F2" onPick={() => (close(), onRename())} />
+          <RetitleRow t={t} close={close} size={16} />
           {own && (
             <SubMenu title="Edit icon" icon={<I.smile size={16} />} label="Edit icon">
               {() => <EditIconMenu thread={t} close={close} />}
@@ -151,8 +154,8 @@ export function SessionMore({ thread: t, project, splits, onRename, onOpen, revi
           {!there && <Row title={`Keep ${os.here} awake`} note="While a session works, for every session" icon={<I.coffee size={16} />} sw={keepAwake} onPick={() => void rpc("settings.save", { keepAwake: !keepAwake }).catch(fail)} />}
           <Sep />
           {own && <Row title="Fork" note="A copy of this session, which goes on by itself" icon={<I.fork size={16} />} onPick={() => (close(), void rpc("thread.create", { projectId: t.projectId, forkOf: t.id }).then((f) => onOpen(f.id), fail))} />}
-          {!t.archived && (own || t.lives) && <ContinueOn t={t} close={close} />}
-          {!t.archived && <MoveTo t={t} close={close} />}
+          {!t.archived && inYourList(t) && (own || t.lives) && <ContinueOn t={t} close={close} />}
+          {!t.archived && inYourList(t) && <MoveTo t={t} close={close} />}
           {(own || Boolean(t.lives)) && <Sep />}
           <SubMenu title="Copy" icon={<I.copy size={16} />} label="Copy">
             {() => <CopyRows t={t} project={project} close={close} />}

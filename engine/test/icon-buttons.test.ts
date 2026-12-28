@@ -29,6 +29,9 @@ const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }
   no longer counts it as icon-only.
 */
 const KEPT: [file: string, mark: string][] = [
+  // The import's round close buttons and the × on a row of the folder menu, at the sizes the owner's boards of 2026-12-28 draw them.
+  ["ImportCard.tsx", 'className="lc-im-x l-focus"'],
+  ["FolderMenu.tsx", 'className="lc-fm-x l-focus"'],
   ["Composer.tsx", "aria-label={clear.label}"],
   ["Composer.tsx", "aria-label={`Remove ${file.name}`}"],
   ["design/Dock.tsx", "aria-label={`Leave ${nameOf(x.frame, x.node)} out`}"],
@@ -46,6 +49,8 @@ const KEPT: [file: string, mark: string][] = [
   // The session's list folds and opens by a double arrow, smaller than the rows' own icons beside it (2026-12-26).
   ["OnSession.tsx", "lc-on-fd"],
   ["OnSession.tsx", "lc-on-big"],
+  // Folded, the list's icons are its rows' own 18 (the owner, 2026-12-28).
+  ["OnSession.tsx", 'triggerClass="lc-on-b"'],
   ["AddonsPage.tsx", "lc-ao-split-more"],
   ["Inbox.tsx", "lc-ibx-split-more"],
   ["Ask.tsx", "lc-dask-arrow"],

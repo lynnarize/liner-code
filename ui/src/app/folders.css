@@ -1,0 +1,424 @@
+/*
+  The folder menu and the two pickers beside it over New session's box (FolderMenu.tsx, Home.tsx), the import's offer and card
+  (ImportCard.tsx), and the Imported row in the list of sessions (Imported.tsx). Loads after app.css, whose menus, rows and list these are.
+*/
+
+/* ---------- The wide pickers: a field, a list that scrolls in itself, a foot ---------- */
+/* The panel is a pop-up like every other but for its width (menu-place.ts FOLDER_W): its field and its foot run edge to edge, each parted by a whole line. */
+.l-pop.lc-pop-panel:has(> .lc-fm) {
+  padding: 0;
+  overflow: hidden;
+}
+.lc-fm {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  /* What the panel was fitted to, so only the list in the middle scrolls. */
+  max-height: inherit;
+}
+.lc-fm > .lc-pop-find {
+  flex: none;
+  gap: 10px;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 15px;
+  border-bottom: 1px solid var(--lc-hair);
+}
+.lc-fm > .lc-pop-find > input {
+  height: 43px;
+}
+.lc-fm-list {
+  min-height: 0;
+  max-height: 440px;
+  padding: 6px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.lc-fm-list:is([data-up], [data-down]) {
+  --lc-fm-up: 0px;
+  --lc-fm-down: 0px;
+  mask-image: linear-gradient(transparent, #000 var(--lc-fm-up), #000 calc(100% - var(--lc-fm-down)), transparent);
+}
+.lc-fm-list[data-up] {
+  --lc-fm-up: 14px;
+}
+.lc-fm-list[data-down] {
+  --lc-fm-down: 14px;
+}
+/* A group's name at the top brings its own room. */
+.lc-fm-list:has(> .lc-pop-head:first-child) {
+  padding-top: 2px;
+}
+.lc-fm-foot {
+  flex: none;
+  padding: 6px;
+  border-top: 1px solid var(--lc-hair);
+}
+.lc-fm .lc-pop-head {
+  align-items: flex-end;
+  min-height: 32px;
+  color: var(--l-ink-3);
+}
+.lc-fm .lc-pop-head > span:first-child {
+  line-height: 28px;
+  color: var(--l-ink-3);
+}
+.lc-fm .lc-row {
+  gap: 10px;
+}
+.lc-fm .lc-row-end {
+  color: var(--l-ink-3);
+}
+.lc-fm .lc-row-end > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--l-ink-3);
+}
+.lc-fm .lc-sep {
+  margin: 6px 9px 2px;
+}
+.lc-fm .lc-pop-none {
+  padding: 8px 9px 10px;
+}
+.lc-fm .lc-pop-foot {
+  padding: 2px 9px 4px;
+}
+.lc-fm .lc-pc-warn {
+  margin: 4px 9px;
+}
+/* Where a folder is, when another has its name: right after the name, not across the row from it. */
+.lc-fm .lc-row-which {
+  text-align: left;
+}
+.lc-fm .lc-row-tick,
+.lc-fm > .lc-pop-find {
+  color: var(--l-ink-3);
+}
+/* A row with an × of its own beside it. */
+.lc-fm-r {
+  position: relative;
+}
+/* What Enter takes while you type: the first row, until the pointer or the keyboard is on another. */
+.lc-fm-list:not(:hover, :focus-within) > .lc-fm-r[data-lit] > .lc-row {
+  background: var(--lc-menu-hl);
+}
+.lc-fm-x {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  color: var(--l-ink-3);
+  opacity: 0;
+  cursor: pointer;
+}
+.lc-fm-r:is(:hover, :focus-within) > .lc-fm-x {
+  opacity: 1;
+}
+/* It stands in the tick's place while it shows, on a plate of its own under the pointer. */
+.lc-fm-r:is(:hover, :focus-within):has(> .lc-fm-x) > .lc-row > .lc-row-end {
+  visibility: hidden;
+}
+/* The row stays lit while the pointer is on its ×. */
+@media (hover: hover) {
+  .lc-fm-r:hover > .lc-row:not(:disabled) {
+    background: var(--lc-menu-hl);
+  }
+  .lc-fm-x:hover {
+    background: var(--l-wash-2);
+    color: var(--l-ink);
+  }
+}
+
+/* ---------- The import: the tools' marks on their way to this app's ---------- */
+/* Tiles that overlap a little, a plain line, and the app's own. Three sizes: the offer's, the card's with several tools, and with one. */
+.lc-im-tiles {
+  --lc-im-t: 34px;
+  --lc-im-r: 10px;
+  --lc-im-o: -7px;
+  --lc-im-l: 18px;
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.lc-im-tiles[data-size="card"] {
+  --lc-im-t: 38px;
+  --lc-im-r: 11px;
+  --lc-im-o: -8px;
+  --lc-im-l: 22px;
+  min-height: 56px;
+}
+.lc-im-tiles[data-size="one"] {
+  --lc-im-t: 56px;
+  --lc-im-r: 15px;
+  --lc-im-l: 26px;
+}
+.lc-im-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--lc-im-t);
+  height: var(--lc-im-t);
+  border-radius: var(--lc-im-r);
+  background: var(--lc-float);
+  box-shadow: 0 0 0 0.5px var(--lc-line2), 0 1px 3px rgba(0, 0, 0, 0.06);
+  color: var(--l-ink);
+}
+.lc-im-tile + .lc-im-tile {
+  margin-left: var(--lc-im-o);
+}
+.lc-im-tile > .lc-mark {
+  fill: var(--lc-tint, currentColor);
+}
+/* It thins out at both ends. */
+.lc-im-line {
+  width: var(--lc-im-l);
+  height: 1.5px;
+  margin: 0 6px;
+  background: linear-gradient(90deg, transparent, var(--l-ink-3) 30%, var(--l-ink-3) 70%, transparent);
+  opacity: 0.55;
+}
+.lc-im-tiles[data-size="one"] > .lc-im-line {
+  margin: 0 7px;
+}
+
+/* The offer at the foot of New session: one card 64 high, all of it one press but for the way to close it. */
+.lc-im-offer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  max-width: 100%;
+  height: 64px;
+  box-sizing: border-box;
+  padding: 0 12px 0 0;
+  border-radius: 18px;
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+  animation: lc-focus-in 520ms 200ms var(--l-ease-enter) backwards;
+}
+.lc-im-offer[data-closing] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--lc-menu-out) var(--lc-ease-in);
+}
+.lc-im-go {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  height: 64px;
+  padding: 0 0 0 14px;
+  border: 0;
+  border-radius: 18px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--l-ink);
+  cursor: pointer;
+}
+.lc-im-words {
+  display: grid;
+  min-width: 0;
+}
+.lc-im-words > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-im-words > b {
+  font-size: var(--lc-t-read);
+  font-weight: 500;
+  line-height: 20px;
+}
+.lc-im-words > span {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--l-ink-3);
+}
+.lc-im-x {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--l-wash-2);
+  color: var(--l-ink-2);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lc-im-x:hover {
+    background: color-mix(in oklab, var(--l-ink) 12%, transparent);
+    color: var(--l-ink);
+  }
+}
+
+/* ---------- The import's card: 320 wide in the middle of the window, over the one scrim (sheet.ts) ---------- */
+.lc-sheet.lc-im {
+  width: min(320px, calc(100vw - 32px));
+  max-width: none;
+}
+.lc-im > .lc-sheet-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  max-height: calc(100vh - 48px);
+  padding: 16px;
+  overflow: hidden auto;
+  border-radius: var(--lc-r-box);
+  background: var(--lc-float);
+  color: var(--l-ink);
+}
+.lc-im .lc-im-x {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+.lc-im-t {
+  margin: 14px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  text-align: center;
+}
+.lc-im-say {
+  margin: 6px 0 0;
+  font-size: var(--lc-t-read);
+  line-height: 20px;
+  color: var(--l-ink-2);
+  text-align: center;
+  text-wrap: pretty;
+}
+.lc-im-box {
+  align-self: stretch;
+  flex: none;
+  margin-top: 18px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--l-wash);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+}
+.lc-im-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-read);
+  text-align: left;
+  color: var(--l-ink);
+  cursor: pointer;
+}
+.lc-im-row + .lc-im-row {
+  border-top: 1px solid var(--lc-hair);
+}
+.lc-im-row > .lc-mark {
+  flex: none;
+  fill: var(--lc-tint, currentColor);
+}
+.lc-im-n {
+  flex: 1;
+  min-width: 0;
+}
+.lc-im-n > span {
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-3);
+}
+.lc-im-look {
+  margin: 18px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--l-ink-3);
+  text-align: center;
+  text-wrap: balance;
+}
+/* A tick in the ink, not in the action colour: the one coloured thing in the card is its button. */
+.lc-im-ck {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--lc-r-tag);
+  background: var(--lc-float);
+  box-shadow: inset 0 0 0 1px var(--lc-line2);
+  color: transparent;
+}
+[aria-checked="true"] > .lc-im-ck {
+  background: var(--l-ink);
+  box-shadow: none;
+  color: var(--lc-float);
+}
+.lc-im .lc-im-btn {
+  align-self: stretch;
+  flex: none;
+  justify-content: center;
+  height: 38px;
+  margin-top: 16px;
+  border-radius: var(--lc-r-pill);
+  font-size: var(--lc-t-read);
+  font-weight: 500;
+}
+
+/* ---------- Imported: the last row of the list of sessions ---------- */
+.lc-sb-fd.lc-sb-im {
+  margin-top: 0;
+}
+/* Parted from your own sessions by a line, 8 in from each side as a menu's. */
+.lc-sb-im::before {
+  content: "";
+  display: block;
+  height: 1px;
+  margin: 12px 8px 4px;
+  background: var(--lc-hair);
+}
+.lc-sb-im .lc-sb-fd-b > svg {
+  margin-right: 3px;
+}
+/* It is no folder of yours, so its name is not a folder's: lighter, in the second ink. */
+.lc-sb-im .lc-sb-fd-n {
+  flex: 1;
+  font-weight: 500;
+  color: var(--l-ink-2);
+}
+.lc-sb-im .lc-sb-fd-n > em {
+  margin-left: 6px;
+  font-style: normal;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-3);
+}
+/* A folder of one of them, in its own colour before its name. */
+.lc-sb-im .lc-sb-ln-sg > .lc-pmark > svg,
+.lc-sb-im .lc-sb-ln-sg > .lc-pmark {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---------- Over the message box of one opened from Imported ---------- */
+.lc-trow.lc-im-from {
+  gap: 9px;
+  padding: 0 16px;
+}
+.lc-trow.lc-im-from > .lc-mark {
+  width: 16px;
+  height: 16px;
+  color: var(--l-ink-2);
+}

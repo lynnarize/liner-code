@@ -180,7 +180,7 @@ test("Dragging the list's edge starts from the list's own width, not the rail's 
 
 test("Folders' labels, status headings and Show N more glide with the rows, and a row's answers coming or going moves what is under it", () => {
   const follow = side.slice(side.indexOf("follow.current = () => {"), side.indexOf("const foldProject = "));
-  assert.match(follow, /pick: "\[data-row\], \.lc-sb-fd-h, \.lc-sb-bh, \.lc-sb-more,/);
+  assert.match(follow, /pick: "\[data-row\], \[data-imported\], \.lc-sb-fd-h, \.lc-sb-bh, \.lc-sb-more,/);
   assert.match(follow, /key: placeKey,\s*view,\s*scroller: scroller\.current,/);
   // Its height is watched too: the answers aren't in what the list says it draws.
   assert.match(side, /const ro = new ResizeObserver\(\(\) => \(follow\.current\(\), look\(\)\)\);/);

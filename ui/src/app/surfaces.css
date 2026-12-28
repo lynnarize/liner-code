@@ -3202,6 +3202,19 @@ html[data-motion="full"] .lc-blk[data-spot] {
     background-color 160ms ease,
     color 160ms ease;
 }
+/* With agents the line has two buttons, its steps' and theirs (crew.css .lc-sentb), each as wide as its words, then what was done. */
+.lc-trail-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.lc-trail-row > .lc-trail-sum {
+  /* How long it worked is whole; the agents' words give way to it. */
+  flex: none;
+  max-width: 70%;
+  width: auto;
+  margin-right: 0;
+}
 /* A turn with no step has the line for its time and cost, with nothing to open. */
 .lc-trail-sum:disabled {
   cursor: default;
@@ -3301,7 +3314,7 @@ html[data-motion="full"] .lc-blk[data-spot] {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* A result's mark (Timeline.tsx Passed, Failed): Phosphor's at 12, on the words' line. */
+/* A result's mark (Timeline.tsx Passed, Failed): an icon at 12, on the words' line. */
 .lc-tstep-mark {
   margin-right: 4px;
   vertical-align: -2px;
@@ -4274,9 +4287,9 @@ html:not([data-bg]) .lc-br-stage:is([data-width="tablet"], [data-width="phone"])
 }
 /* Over the bottom panel's top line the thread doesn't run on to the window's edge, so nothing of it
    shows in the strip under the composer: the fade ends solid at the card's foot, over the line under the box and the 8
-   below it (38), as it does without the panel; at 14 up the chat still read through beside "This Mac". */
+   below it (42), as it does without the panel; at 14 up the chat still read through beside "This Mac". */
 html:not([data-bg]) .lc-thread[data-below="up"] .lc-stage::after {
-  height: 52px;
+  height: 56px;
   background: linear-gradient(transparent, var(--lc-paper) 14px);
 }
 .lc-below {

@@ -10,6 +10,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Access, Item, Project, SecurityFinding, Thread } from "../../contracts/src/index.ts";
+import { onlyOpened } from "../../contracts/src/index.ts";
 import type { IssueItem, PrItem, WorklistResult } from "../../contracts/src/worklists.ts";
 import type { McpLevel } from "../../contracts/src/mcp.ts";
 import type { McpResult } from "./agent-tools.ts";
@@ -146,9 +147,10 @@ export class Outside {
     Another computer's sessions (computers.ts) are not an app's to see or reach: their mirrors and their project are left out,
     so nothing an app says can get to that computer through this Mac. They are the person's alone, in Liner Code.
   */
-  private theirs(p: { id: string; path: string; kind?: Project["kind"] }) {
-    // A bot's home is the bot's alone too: no app lists it or starts a session there.
-    return (p.id.startsWith("pc_") && p.path.startsWith(join(this.store.home, "computers"))) || p.kind === "bot";
+  private theirs(p: { id: string; path: string; kind?: Project["kind"]; imported?: true }) {
+    // A bot's home is the bot's alone too: no app lists it or starts a session there. Nor is a folder that is here only for a session
+    // the person looked at in Imported: it is no project of theirs yet.
+    return p.imported === true || (p.id.startsWith("pc_") && p.path.startsWith(join(this.store.home, "computers"))) || p.kind === "bot";
   }
 
   /**
@@ -184,6 +186,8 @@ export class Outside {
   private mine(t: Thread, appId?: string) {
     // A bot's own chat is the person's and the bot's: an app can't list it, read it, send to it or stop it.
     if (t.bot !== undefined) return false;
+    // One the person only opened from Imported is another tool's still, and so is its side chat: no app hears of it before they carry it on.
+    if (onlyOpened(t, this.store.threads)) return false;
     return !t.remote || Boolean(appId && t.startedBy?.appId === appId);
   }
 

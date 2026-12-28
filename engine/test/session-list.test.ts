@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import * as dock from "../../ui/src/app/dock.ts";
 import { tipPlace } from "../../ui/src/app/motion.ts";
-import { ASIDE_AFTER_MS, asideIn, BACK_AFTER_MS, CARD_LEAVE_MS, CARD_OPEN_MS, foldList, listShape, listSmall, onFoldList, openMenus, RAIL_FROM, roomOfPage, rowsCard, setListSmall, showList, WIDE_FROM } from "../../ui/src/app/session-list.ts";
+import { ASIDE_AFTER_MS, asideIn, BACK_AFTER_MS, CARD_LEAVE_MS, CARD_OPEN_MS, chatRoom, foldList, listRows, listShape, listSmall, onFoldList, openMenus, RAIL_FROM, roomOfPage, rowsCard, setListSmall, showList, WIDE_FROM } from "../../ui/src/app/session-list.ts";
 import { ALWAYS, MENU_ORDER, prShort, START_HERE, surfaceRows } from "../../ui/src/app/surface-row.ts";
 
 const at = (path: string) => new URL(`../../ui/src/app/${path}`, import.meta.url);
@@ -219,6 +219,9 @@ test("Aside, the title says it opens something, names how many files are changed
   assert.match(wide, /<Unfold open=\{!aside\}>\s*<Rows [^\n]*onOpen=\{onOpen\} menus=\{menus\} \/>\s*<\/Unfold>\s*<Unfold open=\{aside\}>\s*<ReadyRow thread=\{thread\} \/>\s*<ReviewerRow reviewer=\{reviewer\} menus=\{menus\} there=\{reviewer\.state === "blocked"\} \/>\s*<\/Unfold>/);
   // The card has the list's own rows, and a row of it takes you there and shuts it.
   assert.match(wide, /<Rows [^\n]*onOpen=\{\(t\) => \(card\.shut\(\), onOpen\(t\)\)\} menus=\{menus\} \/>/);
+  // The open tabs go into the card with them, so the team stands right under the title.
+  assert.match(wide, /<Unfold open=\{!aside && open\.length > 0\}>\s*<OpenTabs /);
+  assert.match(wide, /\{open\.length > 0 && <OpenTabs [^\n]*onOpen=\{\(t\) => \(card\.shut\(\), onOpen\(t\)\)\} \/>\}/);
   const css = sheet("session-page.css");
   assert.equal(value(css, ".lc-on-card", "position"), "absolute", "the card pushes the list down");
   assert.equal(value(css, ".lc-on-card", "overflow"), "hidden auto");
@@ -255,9 +258,9 @@ test("The Reviewer's row says the model that will read, whole or by its short na
 
 test("The Reviewer has its own icon wherever it is meant, and Design one icon in the list, the rail and Liner Design", () => {
   const icons = read("icons.tsx");
-  assert.match(icons, /\n {2}reviewer: ph\(EyeglassesIcon\),/);
-  assert.match(icons, /\n {2}design: ph\(PaintBrushIcon\),/);
-  for (const n of ["design: n(PaintBrushIcon)", 'designOn: n(PaintBrushIcon, { weight: "fill" })', "newDesign: withPlus(PaintBrushIcon)"]) assert.ok(icons.includes(n), n);
+  assert.match(icons, /\n {2}reviewer: icon\(set\.Reviewer\),/);
+  assert.match(icons, /\n {2}design: icon\(set\.Design\),/);
+  for (const n of ["design: n(set.Design)", "designOn: n(set.DesignActive)", "newDesign: n(set.NewDesign)"]) assert.ok(icons.includes(n), n);
   assert.doesNotMatch(icons, /PenNib/);
   for (const file of ["OnSession.tsx", "SessionTop.tsx", "Crew.tsx", "Review.tsx", "Agentic.tsx", "PrOver.tsx"]) {
     assert.match(read(file), /<I\.reviewer size=/, file);
@@ -296,14 +299,17 @@ test("Folded or opened by its key with the keyboard in the list, the keyboard go
   assert.match(read("Session.tsx"), /const fold = \(\) => \{[^\n]*\n[^\n]*\n\s*if \(document\.activeElement\?\.closest\("\.lc-on-at"\)\) pressed\.current = true;\s*if \(over\)/);
 });
 
-test("The list has Changes, Files, Terminal, Browser and Design, the pull request only once there is one, then the Reviewer, what is allowed here while there is something, and the team", () => {
+test("The list has Files, Changes, the pull request only once there is one, Terminal, Browser and Design, then the Reviewer, what is allowed here while there is something, and the team", () => {
   const list = read("OnSession.tsx");
-  assert.match(list, /const parts: Part\[\] = PANEL_FIRST\.map\(/);
-  assert.match(list, /if \(thread\.pr\) \{\s*const pr = prShort\(thread\.pr\);/);
+  // Files first and the pull request beside Changes, where it was last (the owner, 2026-12-28).
+  assert.deepEqual(listRows([], true).rows, ["files", "changes", "pr", "terminal", "browser", "design"]);
+  assert.deepEqual(listRows([], false).rows, ["files", "changes", "terminal", "browser", "design"]);
+  assert.match(list, /listRows\(left\.current, Boolean\(thread\.pr\)\)/);
+  assert.match(list, /LIST_ORDER\.filter\(\(id\) => id !== "pr" \|\| thread\.pr\)\.map\(partOf\)/, "the rail has another order than the list");
   const rows = span(list, "function Rows(", "\n}\n");
-  assert.match(rows, /\{p\.id === "changes" && <ReadyRow thread=\{thread\} \/>\}/, "what the agents have ready isn't right under Changes");
+  assert.match(span(list, "function PartRows(", "\n}\n"), /\{p\.id === "changes" && <ReadyRow thread=\{thread\} \/>\}/, "what the agents have ready isn't right under Changes");
   assert.match(rows, /const n = allowed\.yeses\.length;[\s\S]*<MenuRow\s*there=\{n > 0\}/, "Allowed here shows with nothing allowed");
-  assert.ok(rows.indexOf("parts.map") < rows.indexOf("<ReviewerRow") && rows.indexOf("<ReviewerRow") < rows.indexOf("Allowed here"));
+  assert.ok(rows.indexOf("<PartRows ") >= 0 && rows.indexOf("<PartRows ") < rows.indexOf("<ReviewerRow") && rows.indexOf("<ReviewerRow") < rows.indexOf("Allowed here"));
   const wide = span(list, "export function OnSession(", "export function OnSessionRail(");
   assert.ok(wide.indexOf("<Rows ") < wide.indexOf("<TeamRows"));
   // No setup, no way to add a script, no bot, no Land: the owner's rules for it.
@@ -329,38 +335,94 @@ test("A pull request's row says its checks in a word or two, with how many faile
   assert.equal(pr("CLOSED").word, "Closed");
 });
 
-/** The room the chat gives up, from the stylesheet's own words, in a page `w` wide with a measure of `m`, for a list or a rail (`room`). */
-const roomAt = (expr: string, w: number, m: number, room: number) => {
-  const js = expr.replace(/var\(--lc-room-w\)/g, String(room)).replace(/var\(--lc-room-at\)/g, String(w)).replace(/var\(--lc-measure\)/g, String(m)).replace(/(\d+(?:\.\d+)?)px/g, "$1").replace(/\bmax\(/g, "Math.max(").replace(/\bmin\(/g, "Math.min(");
-  assert.match(js, /^[\d\s.+\-*/(),Mathmaxin]+$/, `the room is no longer plain arithmetic: ${js}`);
-  return Function(`return ${js};`)() as number;
-};
+test("The tabs the panel was shut with stand over the list as open tabs, in the order they were opened, and none is named twice", () => {
+  assert.deepEqual(listRows(["browser", "side", "changes"], true), { open: ["browser", "side", "changes"], rows: ["files", "pr", "terminal", "design"] });
+  assert.deepEqual(listRows(["pr"], true).rows, ["files", "changes", "terminal", "browser", "design"]);
+  assert.deepEqual(listRows([], true).open, [], "a group with nothing in it");
+  // The terminal is the drawer under the chat, and the old guide no place to go back to: neither is a tab, whatever a kept layout holds.
+  assert.deepEqual(listRows(["guide", "terminal", "files", "files"], false), { open: ["files"], rows: ["changes", "terminal", "browser", "design"] });
+  // Shut, the panel keeps its tabs, and a press on one shows that one again with the others still there.
+  const shut = dock.hideDock(dock.openTab(dock.openTab(dock.emptyDock(), "changes"), "browser"));
+  assert.deepEqual(shut.panes.flatMap((p) => p.tabs), ["changes", "browser"]);
+  const back = dock.openTab(shut, "changes");
+  assert.deepEqual([back.open, back.panes[0].tab, back.panes[0].tabs], [true, "changes", ["changes", "browser"]]);
+  const session = read("Session.tsx");
+  assert.match(session, /const tabs = dock\.panes\.flatMap\(\(p\) => p\.tabs\);/);
+  assert.equal((session.match(/<OnSession [^\n]* tabs=\{tabs\} /g) ?? []).length, 2, "the list laid over a narrow page doesn't know the open tabs");
+  const list = read("OnSession.tsx");
+  // The row you press opens its tab while the list fades, and must not jump up into the group on its way out.
+  assert.match(list, /if \(!closing\) left\.current = tabs;/);
+  // One that isn't among the list's own rows has the name and the icon it has in the panel's head.
+  assert.match(list, /const \{ nameOf, iconOf \} = useTabFace\(thread\);/);
+  assert.match(read("Panel.tsx"), /const \{ asks, nameOf \} = useTabFace\(thread\);/);
+});
 
-test("The chat and the message box never run under the list or the rail, and folding the list never moves the chat to the left", () => {
+test("The pull request's row is its number and title once that is known, and says what it is until then; failed, it is red in the rail too", () => {
+  const part = span(read("OnSession.tsx"), "function usePart(", "\n}\n");
+  assert.match(part, /const whole = title \? `#\$\{number\} \$\{title\}` : undefined;/);
+  assert.match(part, /label: whole \?\? label, whole,/);
+  assert.match(part, /said: `Pull request #\$\{number\}\$\{title \? `, \$\{title\}` : ""\}, \$\{pr\.word\}`/, "a screen reader hears a number and no word of what it is");
+  assert.match(read("OnSession.tsx"), /title=\{p\.whole\}/, "a title cut at the row's end can't be read anywhere");
   const css = sheet("session-page.css");
-  const foot = (room: string) => `.lc-thread[data-room="${room}"] > .lc-thread-foot`;
-  const both = '.lc-thread:is([data-room="list"], [data-room="rail"]) > .lc-thread-foot';
+  assert.match(css, /\.lc-on-r > em:is\(\[data-tone="bad"\], \[data-state="blocked"\]\) \{\s*color: var\(--l-danger-text\);/);
+  assert.equal(value(css, '.lc-on-rail .lc-on-b[data-tone="bad"]', "color"), "var(--l-danger-text)");
+});
+
+test("The list is 240 wide with rows of 32, words at 14 and icons at 18, its agents' rows on the same columns, and the rail's icons are 18 too", () => {
+  const css = sheet("session-page.css");
+  assert.equal(value(css, ".lc-on", "width"), "240px");
+  assert.deepEqual(["height", "gap", "padding", "font-size"].map((p) => value(css, ".lc-on .lc-on-r", p)), ["32px", "9px", "0 9px", "var(--lc-t-read)"]);
+  assert.deepEqual(["height", "font-size"].map((p) => value(css, ".lc-on-h", p)), ["26px", "var(--lc-t-ui)"]);
+  assert.equal(value(css, ".lc-on-r > em", "font-size"), "var(--lc-t-ui)");
+  const team = read("team-list.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(team, /\.lc-on :is\(\.lc-squad-row, \.lc-squad-line\) \{\s*gap: 9px;\s*height: 32px;\s*padding: 0 9px;\s*font-size: var\(--lc-t-read\);/, "an agent's row is smaller than the list's own");
+  const list = read("OnSession.tsx");
+  assert.doesNotMatch(list, /size=\{16\}/, "a row's icon kept its old size");
+  assert.equal((list.match(/<p\.icon size=\{18\} \/>/g) ?? []).length, 2);
+});
+
+test("The arrow that folds the list shows while the list is pointed at or has the keyboard, and always where it is the way to put the list away or nothing can point", () => {
+  const css = sheet("session-page.css");
+  assert.match(css, /@media \(hover: hover\) \{\s*\.lc-on:not\(\[data-over\], :hover, :has\(:focus-visible\)\) > \.lc-on-h > \.lc-on-fd \{\s*opacity: 0;/);
+  assert.doesNotMatch(css, /\.lc-on-fd \{[^}]*(?:visibility|display: none)/, "the keyboard can't reach it");
+});
+
+test("The chat and the message box stand in the middle of what the list leaves, at every page width, and never under the list or the rail", () => {
+  const css = sheet("session-page.css");
   const app = sheet("app.css");
-  const expr = value(app, ".lc-thread > .lc-thread-foot", "--lc-card-room")!;
-  assert.ok(expr, "the room isn't worked out where the message box is");
-  assert.equal(value(app, ".lc-thread > .lc-stage > .lc-scroll", "--lc-card-room"), expr, "the chat and the box make different room");
-  assert.doesNotMatch(css, /--lc-card-room:/, "the room is worked out in two places");
-  const wide = parseInt(value(css, both, "--lc-room-w")!);
-  const small = parseInt(value(css, foot("rail"), "--lc-room-w")!);
-  const right = 12;
-  assert.equal(value(css, ".lc-on-at", "right"), `${right}px`);
-  const listW = parseInt(value(css, ".lc-on", "width")!);
-  const railW = parseInt(value(css, ".lc-on-rail", "width")!);
-  assert.deepEqual([listW, railW], [216, 36]);
+  // The words you read and the box you write in keep the same room, a share of the one width said by data-room.
+  // A scrollbar with a width of its own counts as part of that room, or has as much on the chat's other side: it pushed the chat 5.5 left of the box.
+  assert.equal(value(app, ".lc-thread > .lc-stage > .lc-scroll", "padding-right"), "max(0px, var(--lc-room-k) * var(--lc-room-w) - var(--lc-bar, 0px))");
+  assert.equal(value(app, ".lc-thread > .lc-stage > .lc-scroll", "padding-left"), "max(0px, var(--lc-bar, 0px) - var(--lc-room-k) * var(--lc-room-w))");
+  assert.match(read("Session.tsx"), /el\.style\.setProperty\("--lc-bar", `\$\{el\.offsetWidth - el\.clientWidth\}px`\)/);
+  assert.equal(value(app, ".lc-thread > .lc-thread-foot", "right"), "calc(var(--lc-room-k) * var(--lc-room-w))");
+  // Changed on purpose, 2026-12-28 (the owner): before, a wide page kept its chat in the page's middle and moved it only as far as it must.
+  assert.doesNotMatch(app + css, /--lc-room-at|--lc-card-room/, "the room is cut down to what the chat must give up again");
+  const roomW = (room: string) => {
+    const of = [".lc-stage > .lc-scroll", ".lc-thread-foot"].map((part) => parseInt(value(css, `.lc-thread[data-room="${room}"] > ${part}`, "--lc-room-w")!));
+    assert.equal(of[0], of[1], `${room}: the chat and the box keep different room`);
+    return of[0];
+  };
+  const right = parseInt(value(css, ".lc-on-at", "right")!);
+  const listFrom = right + parseInt(value(css, ".lc-on", "width")!);
+  const railFrom = right + parseInt(css.match(/\n\.lc-on-rail \{[^}]*\sright: (-?\d+px);/)![1]) + parseInt(value(css, ".lc-on-rail", "width")!);
+  assert.deepEqual([listFrom, railFrom], [252, 46]);
+  // The list's column is its width, what is between it and the page's edge, and 8 before it.
+  assert.equal(roomW("list"), listFrom + 8);
+  assert.equal(roomW("rail"), railFrom + 8);
+  assert.equal(roomW("middle"), 0);
   const measure = (w: number) => (w >= 1120 ? Math.min(840, Math.max(720, 0.58 * w)) : 720);
-  /** Where the box ends, from the page's left. It stands in the middle of what is left, as wide as the measure and its sides, 14 in from its own edge. */
-  const boxEnd = (w: number, room: number) => (w - room + Math.min(w - room, measure(w) + 60)) / 2 - 14;
-  for (const w of [WIDE_FROM, 900, 968, 1100, 1184, 1400, 1600, 1900]) assert.ok(boxEnd(w, roomAt(expr, w, measure(w), wide)) <= w - right - listW - 8, `at ${w} the message box runs under the list`);
-  for (const w of [RAIL_FROM, 420, 480, 560, 700, WIDE_FROM, 968, 1184, 1600]) {
-    const rail = roomAt(expr, w, measure(w), small);
-    assert.ok(boxEnd(w, rail) <= w - right - railW - 8, `at ${w} the message box runs under the rail`);
-    if (w >= WIDE_FROM) assert.ok(rail <= roomAt(expr, w, measure(w), wide), `at ${w} folding the list takes more room from the chat`);
-  }
+  for (let w = RAIL_FROM; w <= 2600; w++)
+    for (const [half, small] of [[false, false], [false, true], [true, false]]) {
+      const room = roomOfPage(w);
+      const shape = listShape({ room, half, small });
+      const kept = roomW(chatRoom(shape, room));
+      const box = Math.min(w - kept, measure(w) + 60) - 28;
+      const left = (w - kept - box) / 2;
+      assert.ok(left + box <= w - (shape === "list" ? listFrom : railFrom) - 6, `at ${w} the message box runs under the ${shape}`);
+    }
+  // A small list in a wide page leaves the page to the chat, which is in its middle; the panel open, or no list, there is no room to keep.
+  assert.deepEqual([chatRoom("list", "wide"), chatRoom("rail", "wide"), chatRoom("rail", "narrow"), chatRoom("none", "wide")], ["list", "middle", "rail", ""]);
   // Up as the session opened it moves nothing; a change seen here eases the chat over (app.css, data-card).
   const session = read("Session.tsx");
   assert.match(session, /const cardRoom = roomOf \? \(listMoved\.current \? "open" : "on"\) : listMoved\.current \? "shut" : undefined;/);

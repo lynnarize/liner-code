@@ -8,7 +8,7 @@
   tool is its row, named after its model, with the files it changed as Liner Code measured them;
   and it's named as the pair's even before its first brief. A Swarm and a Teamwork are read from their snapshot instead. Both become one shape
   (team-list.ts) and one row (TeamRow.tsx), shown in the session's list (TeamList.tsx), in the Agents surface here, where one agent
-  opens on its own, and in the card at the end of a chat that has no list beside it. The fan-out under a turn's work says what was sent there. An agent in the background (Claude Code's by
+  opens on its own, and in the card at the end of a chat that has no list beside it. The agents a turn sent are said on that turn's own line, and open under it (SentButton, Fanout). An agent in the background (Claude Code's by
   default, Codex's past its turn) outlives the turn that sent it and ends on its own row, turns
   later: until then it counts wherever agents at work do, whichever message is the latest.
 */
@@ -28,7 +28,7 @@ import { PANE_PICK, PANE_ROW, PANE_TOOL, PaneButton, PaneHead, PaneNote, PaneRow
 import { agentsReach, firstSentence, leadSaid, leadTaken } from "./chat-cards";
 import { crewMessages } from "./crew-messages.ts";
 import { roleJob, roleSaid, WRITER_SAID } from "./agent-rows";
-import { atOnce, canPause, cardShows, changeLetter, filesSaid, folderInTheWay, groupsOf, isLeadRow, jobOf, kindWords, LEAD, listed, memberName, noFiles, onePress, postText, postTo, postWho, restWords, sentStand, sentTeam, stepWords, teamOf, teamSays, timeSaid, toldOthers, writtenSoFar, type JobRow, type Sent, type Team } from "./team-list.ts";
+import { atOnce, canPause, cardShows, changeLetter, filesSaid, folderInTheWay, groupsOf, isLeadRow, jobOf, kindWords, LEAD, listed, memberName, noFiles, onePress, postText, postTo, postWho, restWords, sentSaid, sentTeam, stepWords, teamOf, teamSays, timeSaid, toldOthers, writtenSoFar, type JobRow, type Sent, type Team } from "./team-list.ts";
 import { JobLine, TeamBar, useMinute } from "./TeamRow";
 import { SendBox } from "./Composer";
 import { locale, point, tr } from "./lang.ts";
@@ -107,11 +107,10 @@ export function agentNow(t: Tool) {
 }
 /** How long it has run: its clock while it's at work (in the background too), else what the engine kept at its end. */
 const secsOf = (t: Tool, now: number) => (stateOf(t) === "running" ? Math.max(0, (now - t.at) / 1000) : t.seconds);
+/** "12 tools · 18k" */
+const agentCounts = (t: Tool) => [t.agent?.tools ? plural(t.agent.tools, "tool") : null, t.agent?.tokens ? compact(t.agent.tokens) : null].filter(Boolean).join(" · ");
 /** "12 tools · 18k · 41s" */
-export function agentStats(t: Tool, now: number) {
-  const a = t.agent;
-  return [a?.tools ? plural(a.tools, "tool") : null, a?.tokens ? compact(a.tokens) : null, duration(secsOf(t, now)) || null].filter(Boolean).join(" · ");
-}
+export const agentStats = (t: Tool, now: number) => [agentCounts(t), duration(secsOf(t, now))].filter(Boolean).join(" · ");
 
 /* ---------- the crew of the latest message ---------- */
 
@@ -298,7 +297,6 @@ function Face({ t, size = 12 }: { t: Tool; size?: number }) {
 }
 const STATE_WORD: Record<State, string> = { running: "Working", done: "Finished", failed: "Ran into a problem", stopped: "Stopped" };
 const STEP_OF: Record<State, StepState> = { running: "working", done: "done", failed: "failed", stopped: "skipped" };
-const HEAD_WORD: Record<StepState, string> = { working: "Working", done: "All finished", failed: "One ran into a problem", skipped: "Stopped", waiting: "Waiting" };
 /**
   How it stands, as the Plan list's marks (icons.tsx StepMark, the state mark): the working light
   at work, the finished shape when done, the problem shape when it ran into one, the faint shape
@@ -521,30 +519,53 @@ function reviewWord(r: Review) {
   return "no verdict";
 }
 
-/* ---------- the fan-out under a turn's work ---------- */
+/* ---------- the agents a turn sent, on its line and under it ---------- */
 
 /**
-  The agents a part of a turn sent, under its work: "Started 3 agents", each on a branch under
-  the one that sent it, with what it's doing now, its model and its counts; once they're done,
-  what each sent back. Pressing one opens its newest steps in place (Peek), with Open in Agents for its
-  whole trail in the Agents surface. Whether they're at work is
-  theirs to say, not the trail's: a trail the model has gone on past (a plan, a word) is no longer
-  live, while the agents it sent still are. A pair's sidekick reads as itself: its model, its brief,
-  its steps live, and once it's back its report and the files it changed, as Liner Code measured them.
+  The agents a part of a turn sent, on that part's own line after its time (Timeline.tsx Live, Summary): "3 agents, 1 failed ›". They had a
+  line of their own under it, pushed in and saying the same count a second time (the owner, 2026-12-28). All of a part's agents are said here
+  together, wherever between its steps they were sent. A press opens them under the line; the steps have the button before it, and
+  neither opens the other. `first`: nothing stands before it on the line, so no dot does either.
 */
-export function Fanout({ threadId, tools: rows }: { threadId: string; tools: Tool[] }) {
+export function SentButton({ tools, live, open, first, onOpen }: { tools: Tool[]; live?: boolean; open: boolean; first?: boolean; onOpen: () => void }) {
+  const { head, bad, rest } = sentSaid(tools, isSidekick, Boolean(live));
+  const words = [head, ...bad, ...rest].join(", ");
+  return (
+    <>
+      {!first && (
+        <span className="lc-sentb-dot" aria-hidden>
+          ·
+        </span>
+      )}
+      <button type="button" className="lc-sentb l-focus" aria-expanded={open} aria-label={`${words}: ${live ? "what each is doing" : "what each sent back"}`} title={words} onClick={onOpen}>
+        <span className="lc-sentb-t l-num">
+          {head}
+          {bad.length > 0 && <>, <b>{bad[0]}</b></>}
+          {rest.length > 0 && `, ${rest.join(", ")}`}
+        </span>
+        <I.chevR size={12} className="lc-sum-chev" />
+      </button>
+    </>
+  );
+}
+
+/**
+  Those agents, opened under the line: each on a row from the text's own edge, one that another sent on a branch under it, with what
+  it's doing now, and once it's done what it sent back. A row is as high at work as it is after, so one that ends moves nothing. Pressing one opens its newest steps in place (Peek),
+  with Open in Agents for its whole trail in the Agents surface. Whether they're at work is theirs to say, not the turn's: one that is
+  over may have left some in the background. A pair's sidekick reads as itself: its model, its brief, its steps live, and once it's
+  back its report and the files it changed, as Liner Code measured them. `kept`: which rows are open, carried from the live line to the
+  folded one that takes its place (turn-steps.ts).
+*/
+export function Fanout({ threadId, tools, kept }: { threadId: string; tools: Tool[]; kept?: { peeked: string[] } }) {
   const providers = useEngine((s) => s.providers);
-  // A team's lead is the session itself, so it is no agent sent.
-  const tools = useMemo(() => rows.filter((t) => !isLeadRow(t)), [rows]);
-  // One quiet line until it is opened (SPEC rule 6): who works is the card at the chat's end; this is what was sent here.
-  const [open, setOpen] = useState(false);
-  // The rows opened in place, by item id: kept while the trail is on screen.
-  const [peeked, setPeeked] = useState<ReadonlySet<string>>(() => new Set());
-  const peek = (id: string) => setPeeked((was) => {
-    const next = new Set(was);
+  const [peeked, setPeeked] = useState<ReadonlySet<string>>(() => new Set(kept?.peeked));
+  const peek = (id: string) => {
+    const next = new Set(peeked);
     if (!next.delete(id)) next.add(id);
-    return next;
-  });
+    if (kept) kept.peeked = [...next];
+    setPeeked(next);
+  };
   const anyRunning = tools.some(running);
   const now = useNow(anyRunning);
   const roots = useMemo(() => {
@@ -557,9 +578,6 @@ export function Fanout({ threadId, tools: rows }: { threadId: string; tools: Too
     }
     return out;
   }, [tools]);
-  if (!tools.length) return null;
-  const { done, back, working, waits } = sentStand(tools);
-  const ongoing = working + back + waits > 0;
   const branch = (nodes: AgentNode[]): ReactNode =>
     nodes.map((n, i) => {
       const t = n.it;
@@ -593,13 +611,13 @@ export function Fanout({ threadId, tools: rows }: { threadId: string; tools: Too
               <b>{whoIs(t, providers)}</b>
               {n.kids.length > 0 && <span className="lc-quiet">({plural(n.kids.length, "subagent")})</span>}
               {side && <span className="lc-fan-tag">Sidekick</span>}
-              <span className="lc-fan-task">{on ? task : agentNow(t)}</span>
-              {on ? !side && model && <span className="lc-fan-m">{model}</span> : <span className="lc-fan-m l-num">{duration(secsOf(t, now))}</span>}
+              <span className="lc-fan-task">{side && on ? task : doing}</span>
+              <span className="lc-fan-m l-num">{duration(secsOf(t, now))}</span>
             </span>
-            {on && (
+            {/* A sidekick's row has a second line at work too, where what it changed will stand: one that ends moves nothing under it. */}
+            {side && on && (
               <span className="lc-fan-2">
-                <span className="lc-fan-now">{agentNow(t)}</span>
-                <span className="lc-fan-m l-num">{agentStats(t, now)}</span>
+                <span className="lc-fan-now">{doing}</span>
               </span>
             )}
             {(files || frames.length > 0) && !unstarted(t) && (
@@ -613,32 +631,15 @@ export function Fanout({ threadId, tools: rows }: { threadId: string; tools: Too
             )}
           </button>
           <Unfold open={peeked.has(t.id)}>
-            <Peek threadId={threadId} t={t} />
+            <Peek threadId={threadId} t={t} about={[!(side && on) && task, !side && model, agentCounts(t)].filter(Boolean).join(" · ")} />
           </Unfold>
           {n.kids.length > 0 && <div className="lc-fan-kids">{branch(n.kids)}</div>}
         </div>
       );
     });
-  // The header's mark says how they all stand: at work while any is, else finished only when every one
-  // is, the problem shape when one ran into a problem, the faint shape when one was stopped.
-  const states = tools.map(stateOf);
-  const head: StepState = ongoing ? "working" : states.every((s) => s === "done") ? "done" : states.includes("failed") ? "failed" : states.includes("stopped") ? "skipped" : "working";
-  // A pair's lead hands work over; it doesn't start "1 agent".
-  const whom = onWhom(tools);
-  const handed = tools.every(isSidekick);
-  // A team's agents report to their lead, and the chat says that where it happened (SentBack.tsx): here only that they were started.
-  const team = tools.every((t) => t.agent?.taskId?.startsWith("swarm:"));
   return (
-    <div className="lc-fan" role="group" aria-label={handed ? "Handed to its sidekick" : `${plural(tools.length, "agent")} sent`} data-open={open || undefined}>
-      <button type="button" className="lc-fan-h l-focus" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <StepMark size={14} state={head} label={HEAD_WORD[head]} />
-        {ongoing || team ? (handed ? "Handed work to its sidekick" : `Started ${whom}`) : handed ? `Handed ${plural(tools.length, "brief")} to its sidekick` : `With ${whom}`}
-        {(ongoing || !team) && <span className="lc-quiet">· {ongoing ? (handed && tools.length === 1 ? "at work" : [done && `${done} finished`, working && `${plural(working, "agent")} working`, waits && `${waits} ${waits === 1 ? "waits" : "wait"}`, back && `${back} in the background`].filter(Boolean).join(", ")) : tools.length === 1 ? "what it sent back" : "what each sent back"}</span>}
-        <I.chevR size={12} className="lc-sum-chev" />
-      </button>
-      <Unfold open={open}>
-        <div className="lc-fan-kids">{branch(roots)}</div>
-      </Unfold>
+    <div className="lc-fan" role="group" aria-label={tools.every(isSidekick) ? "Handed to its sidekick" : "The agents it sent"}>
+      {branch(roots)}
     </div>
   );
 }
@@ -652,16 +653,17 @@ function earlierOf(t: Tool, kept: AgentStep[]) {
 const clockAt = (at: number) => new Date(at).toLocaleTimeString(locale("en-GB"), { hour: "2-digit", minute: "2-digit" });
 
 /**
-  An agent's row opened in place: its last few steps under it, a thought in quiet italics, the one at
+  An agent's row opened in place: what it was sent to do, on which model and its counts (`about`), then its last few steps, a thought in quiet italics, the one at
   work with its mark, how many came before, and Open in Agents for the whole trail. The same for every tool; one whose tool
   says nothing of its steps (OpenCode, Antigravity) says so.
 */
-function Peek({ threadId, t }: { threadId: string; t: Tool }) {
+function Peek({ threadId, t, about }: { threadId: string; t: Tool; about: string }) {
   const steps = t.agent?.steps ?? [];
   const shown = steps.slice(-4);
   const earlier = earlierOf(t, shown);
   return (
     <div className="lc-fan-peek">
+      {about && <span className="lc-fan-more l-num">{about}</span>}
       {earlier > 0 && <span className="lc-fan-more">+ {plural(earlier, "earlier step")}</span>}
       {shown.length ? (
         <ul className="lc-fan-steps" role="list">

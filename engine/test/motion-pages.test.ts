@@ -52,7 +52,7 @@ test("Delete, Remove, Forget and Save close their dialog with Cancel's fade, and
   assert.equal(vault.match(/\.then\(\(\) => done\(onBack\), fail\)/g)?.length, 2, "a removed secret's page goes under its dialog");
   assert.equal(vault.match(/done\(\(\) => onAdded\(/g)?.length, 2, "a new secret's page comes before its dialog has gone");
   assert.equal(vault.match(/onEnter=\{\(\) => save\(done\)\}/g)?.length, 2, "Enter in the last field closes another way than Save");
-  assert.match(src("CarryOn.tsx"), /if \(all\) done\(\);/);
+  assert.match(src("ImportCard.tsx"), /\.then\([^\n]*\);\s*closeSheet\(ref\.current, onClose\);/);
   // A failed one keeps its form: done only ever follows success where the dialog waits for an answer.
   for (const line of vault.split("\n").filter((l) => l.includes("onConfirm={(done)"))) assert.match(line, /\.then\(\(\) => done\(/, "a failure closes the dialog");
 });

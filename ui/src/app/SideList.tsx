@@ -79,8 +79,10 @@ const SIGN: Partial<Record<RowSign, (p: { size?: number }) => ReactNode>> = {
 };
 /** What a sign that is no state of MARK_WORD's says to a screen reader, before the words it stands beside. */
 const SIGN_WORD: Record<Exclude<RowSign, MarkState>, string> = { here: "Runs on", there: "Runs on", held: "Blocked", asleep: "Snoozed", offline: "Offline" };
+/** Whether a sign says which computer a session is on, not how it stands: a row draws the first beside its words and the second before its title (SideCards.tsx LineRow). */
+export const saysWhere = (s: RowSign) => s === "here" || s === "there";
 /**
-  How a session stands, in every list of sessions, right before what its row says (and at a row's end where there are no words): the state mark twinkling while it works, a hand in amber while it
+  How a session stands, in every list of sessions, before its title (and at a row's end where there are no words): the state mark twinkling while it works, a hand in amber while it
   asks you (in grey once you have seen it), a blue dot for an answer you haven't opened, a ringed tick for work that is ready,
   the merge mark for what landed, a tick for an answer, and a warning, a clock or a square for one that failed, hit its plan's
   limit or was stopped. The shape says it as well as the colour. `ready`: changes are left for you, so a finished one is ready

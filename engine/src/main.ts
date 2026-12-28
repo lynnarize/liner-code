@@ -38,7 +38,7 @@ import { guardLog, Vault } from "./vault.ts";
 import { Sources } from "./sources.ts";
 import { DshHosts } from "./dsh-hosts.ts";
 import type { PrItem, Thread } from "../../contracts/src/index.ts";
-import { HOME_HELD, ROUTINES_ON, SERVER_HOME, tripsSwitch } from "../../contracts/src/index.ts";
+import { HOME_HELD, onlyOpened, ROUTINES_ON, SERVER_HOME, tripsSwitch } from "../../contracts/src/index.ts";
 import { NO_BROWSER, ServerMode, serverSocket, serverToken } from "./server-mode.ts";
 import { ServerApis } from "./server-models.ts";
 import { serverPackage, Servers } from "./servers.ts";
@@ -213,7 +213,8 @@ tools.launch = launch;
 const outside: { now?: Outside } = {};
 // Ported DeepSeek Harness plugins' own programs: each in a process of its own, never in the engine.
 const dsh = new DshHosts(addons, env, store.home);
-dsh.projects = () => [...store.projects.map((p) => p.path), ...store.threads.flatMap((t) => (t.worktree?.path ? [t.worktree.path] : []))];
+// A folder that is here only for a session looked at in Imported is no project yet: an import opens nothing to them.
+dsh.projects = () => [...store.projects.filter((p) => !p.imported).map((p) => p.path), ...store.threads.flatMap((t) => (t.worktree?.path && !onlyOpened(t, store.threads) ? [t.worktree.path] : []))];
 // Bots: their work is made through the api's handlers (bound as it is made), and their chats call their tools through the agent tools.
 const bots = new Bots(store, runtime, env);
 tools.bots = bots;

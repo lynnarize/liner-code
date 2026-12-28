@@ -9,17 +9,16 @@ type Tool = Extract<Item, { kind: "tool" }>;
 /**
   What a finished part did, as the folded line's small tags (board Main), in the order the steps happened and one counting
   form for all: "Read 1 · Searched 1 · Edited 1 · Ran 1". Files read or edited are counted once each where the call names
-  one; the agents it sent are one tag, at the first one's place.
+  one. The agents it sent are not among them (the owner, 2026-12-28): the line says those itself, beside how long it worked.
 */
-export function didTags(tools: Tool[], sent: Tool[] = []): string[] {
-  const own = tools.filter((t) => !sent.includes(t));
+export function didTags(tools: Tool[]): string[] {
   const kinds = new Map<string, { at: number; calls: Tool[] }>();
   const add = (verb: string, t: Tool) => {
     const k = kinds.get(verb);
     if (k) (k.calls.push(t), (k.at = Math.min(k.at, t.at)));
     else kinds.set(verb, { at: t.at, calls: [t] });
   };
-  for (const t of own) {
+  for (const t of tools) {
     const k = stepKind(t);
     if (k === "file") add(t.toolKind === "read" ? "Read" : "Edited", t);
     else if (k === "search") add("Searched", t);
@@ -28,7 +27,6 @@ export function didTags(tools: Tool[], sent: Tool[] = []): string[] {
     else if (k === "canvas") add("Drew", t);
     else if (k === "agent") add("Sent", t);
   }
-  for (const t of sent) add("Sent", t);
   const files = (ts: Tool[]) => new Set(ts.map((t) => t.path ?? t.id)).size;
   return [...kinds].sort((a, b) => a[1].at - b[1].at).map(([verb, { calls }]) => `${verb} ${verb === "Read" || verb === "Edited" ? files(calls) : calls.length}`);
 }

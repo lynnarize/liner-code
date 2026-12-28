@@ -11,7 +11,7 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, closeSync, copyFileSync, existsSync, fchmodSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
-import { APP_CHANGES, APP_SLUG, endpointRef, NO_PROJECT, SWARM_MAX_DEFAULT, swarmMaxOf, tripOpen, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
+import { APP_CHANGES, APP_SLUG, endpointRef, NO_PROJECT, sameChecks, SWARM_MAX_DEFAULT, swarmMaxOf, tripOpen, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
 import type { BotPlan, BotTalk, ConnectedApp, Access, AgentProfile, Bot, BotAsk, BotFolder, BotGroup, BotRoutine, BotTask, BotWait, EngineEvent, Item, LimitWindow, ModelPicks, MoveTook, Project, ProviderId, Settings, SidebarGroup, Thread, Trip, UsageRecord, WakeRun } from "../../contracts/src/index.ts";
 import { readFile } from "node:fs/promises";
 import { Streams, UNCHECKED, type Hider } from "./vault-hide.ts";
@@ -1057,7 +1057,14 @@ export class Store {
       for (const k of ["archived", "archivedAt", "done", "snoozedUntil", "group", "wake"] as const) delete t[k];
       if (!t.pinned || t.room !== undefined || t.seat !== undefined) delete t.pinned;
     }
-    t.updatedAt = Date.now();
+    // One opened from Imported is a session like any other, for good, once a message goes to it (its turn runs or it waits in the queue,
+    // whichever way it came: carried does it sooner, as it is sent) or the person archives it, gives it a goal or a team. Until then it
+    // keeps its own time, so looking at it moves nothing.
+    if (t.imported && (t.status === "running" || t.queue?.length || t.archived || t.goal || t.swarm?.enabled)) {
+      t = { ...t };
+      delete t.imported;
+    }
+    if (!t.imported) t.updatedAt = Date.now();
     this.removed.delete(t.id);
     // Only a running turn is doing anything: a session that stops, ends, fails or waits on you says so at once.
     if (t.doing && t.status !== "running") t = { ...t, doing: undefined };
@@ -1078,7 +1085,18 @@ export class Store {
     else this.state.threads[i] = t;
     this.save();
     this.emit({ type: "thread", thread: t });
+    // A message in its side chat is written in the session too.
+    if (t.sideOf && (t.status === "running" || t.queue?.length)) this.carried(t.sideOf);
     return t;
+  }
+  /**
+    A message is on its way to a session, or to its side chat: one opened from Imported is carried on from this moment, before anything
+    waits, so nothing that lets go of Imported meanwhile takes the message with it. Nothing for any other session.
+  */
+  carried(id: string) {
+    const t = this.state.threads.find((x) => x.id === id);
+    const own = t?.sideOf ? this.state.threads.find((x) => x.id === t.sideOf) : t;
+    if (own?.imported) this.patchThread(own.id, { imported: undefined });
   }
   patchThread(id: string, patch: Partial<Thread>) {
     const t = this.thread(id);
@@ -1113,6 +1131,21 @@ export class Store {
     if (!doing) delete next.doing;
     this.state.threads[i] = next;
     this.emit({ type: "thread", thread: next });
+  }
+  /**
+    A session's pull request, read again (pr.status, the minute's watch), saved only where it says something new. A title alone, read for
+    the first time or reworded on GitHub, is no news of the session's: it doesn't move it in the sidebar (updatedAt).
+  */
+  readPr(id: string, pr: NonNullable<Thread["pr"]>) {
+    const i = this.state.threads.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    const was = this.state.threads[i].pr;
+    if (was?.number !== pr.number || was.state !== pr.state || !sameChecks(was.checks, pr.checks) || was.checks?.since !== pr.checks?.since) return void this.patchThread(id, { pr });
+    if (was.title === pr.title) return;
+    const next = this.cleanThread({ ...this.state.threads[i], pr });
+    this.state.threads[i] = next;
+    this.emit({ type: "thread", thread: next });
+    this.save();
   }
   /**
     A compaction beside the chat began or ended (Thread.compacting), with what its end changes. The person sees a session at rest, so it
@@ -1324,6 +1357,21 @@ export class Store {
       for (const it of list) if ((it.kind === "text" || it.kind === "reasoning") && it.streaming && it.text) this.logLine(threadId, { ...it, text: it.text + (this.hiding?.streams.end(it.id) ?? ""), streaming: false });
   }
 
+  /**
+    A new session's whole timeline at once, before the session itself is put: one write and no event an item, so one brought in with
+    thousands of steps doesn't hold the engine or flood the app, which loads it as it opens it.
+  */
+  fillTimeline(threadId: string, items: Item[]) {
+    const kept = this.hiding ? items.map((it) => this.cleanItem(it)) : [...items];
+    writeFileSync(this.logFile(threadId), kept.map((it) => `${JSON.stringify(it)}\n`).join(""));
+    this.items.set(threadId, kept);
+    this.usedAt.set(threadId, Date.now());
+  }
+  /** Words from elsewhere as they may be shown and saved: known values are in them by their names. */
+  wordsKept(text: string): string {
+    return this.hiding ? this.hiding.hider.deep(text) : text;
+  }
+
   /** An item as its log and the app get it, for whoever compares one with what is there: known values are in it by their names. */
   asKept(item: Item): Item {
     return this.hiding ? this.hiding.hider.deep(item) : item;
@@ -1530,6 +1578,19 @@ export class Store {
     if (!h?.on || !state.threads.some((t) => t.queue?.length)) return state;
     return { ...state, threads: state.threads.map((t) => (t.queue?.length ? { ...t, queue: h.deep(t.queue) } : t)) };
   }
+  /** Saves now what still waits to be saved, if anything does, for a file that must never say more than state.json does. Throws as flush does. */
+  flushDue() {
+    if (this.saveTimer) this.flush();
+  }
+  private onSaved = new Set<() => void>();
+  /**
+    Runs `then` once what waits to be saved is on disk, or now when nothing waits: for such a file whose news can wait. Saving at once
+    would put half of a change of several sessions on disk (a design that moves into a project, design-start.ts), which is one save.
+  */
+  onceSaved(then: () => void) {
+    if (this.saveTimer) this.onSaved.add(then);
+    else then();
+  }
   /** Saves now. Throws when it can't, for whoever goes on only once it is on disk; it is tried again by itself either way. */
   flush() {
     if (this.saveTimer) clearTimeout(this.saveTimer);
@@ -1545,6 +1606,9 @@ export class Store {
     if (this.unsaved) console.error("[store] state.json is saved again");
     this.unsaved = 0;
     this.saveBeside(state);
+    const then = [...this.onSaved];
+    this.onSaved.clear();
+    for (const fn of then) fn();
   }
   /** The bots' part as it stands in BOTS_BESIDE. */
   private beside: string | undefined;

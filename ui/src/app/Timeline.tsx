@@ -38,7 +38,7 @@ import { holdSteps, keptSteps, type StepsKept } from "./turn-steps.ts";
 import { useGrow } from "./bots/leaving";
 import { Late } from "./Late";
 import { MOTION } from "./motion";
-import { agentName, agentNow, agentSent, CrewCard, Fanout, isSidekick, LoneStop, useCardFold } from "./Crew";
+import { agentName, agentNow, agentSent, CrewCard, Fanout, isSidekick, LoneStop, SentButton, useCardFold } from "./Crew";
 import { newsIn, planCount, planLine, shownWords, turnDesigns } from "./chat-cards";
 import { SentBack } from "./SentBack";
 import { toast } from "@liner/components/toast/toast";
@@ -539,8 +539,7 @@ const Turn = memo(function Turn({ threadId, n, items, latest, agents, providers,
   // An offer to make an app shows once its turn has ended, after the answer.
   if (!running) for (const o of offers) blocks.push({ key: o.id, node: <OfferCard threadId={threadId} it={o} who={whoOf(at ?? marker, agents, providers)} /> });
   // A part's groups as one: its steps, its rows and the agents it sent, at its first group's place, so the part folds to
-  // one line above what it said. While the part works its steps are the live line's (LiveLine), and only the agents it
-  // sent stay in the chat, each with what it does; the line comes in once the part is over.
+  // one line above what it said. While the part works they are the live line's (LiveLine); the line comes in once the part is over.
   const gathered = new Map<string, TrailIn>();
   for (const b of blocks) {
     if (!b.trail) continue;
@@ -565,8 +564,8 @@ const Turn = memo(function Turn({ threadId, n, items, latest, agents, providers,
   // What the turn cost, its marks' own added up, however it ended (stopped and failed turns cost too); nothing when no tool said.
   const cost = !running ? marks.reduce((n, m) => n + (m.costUsd ?? 0), 0) : 0;
   // Each part's one line sits in its first row (board 3 topic 2): under its head, or in a turn of one part after your message
-  // and the notices that open the turn (the effort it runs at, a switch of tool). While the part works it is the live line,
-  // with the agents it sent under it; once the part is over it is the folded line in the same place, under the same key:
+  // and the notices that open the turn (the effort it runs at, a switch of tool). While the part works it is the live line;
+  // once the part is over it is the folded line in the same place, under the same key:
   // only its words change, so the answer under it never moves when the turn ends.
   const said = new Set(items.flatMap((x) => (x.kind === "notice" ? [x.id] : [])));
   const rowOf = (part: string) => {
@@ -577,7 +576,7 @@ const Turn = memo(function Turn({ threadId, n, items, latest, agents, providers,
     return at;
   };
   const busyPart = running ? ([...parts.keys()].findLast(working) ?? partOf.get(marker?.id ?? "") ?? "") : undefined;
-  if (busyPart !== undefined && !chat) blocks.splice(rowOf(busyPart), 0, { key: `line-${busyPart}`, still: true, node: <TurnLive threadId={threadId} part={busyPart} items={items} docked={docked} draw={draw} sent={gathered.get(busyPart)?.sent} /> });
+  if (busyPart !== undefined && !chat) blocks.splice(rowOf(busyPart), 0, { key: `line-${busyPart}`, still: true, node: <TurnLive threadId={threadId} part={busyPart} items={items} docked={docked} draw={draw} /> });
   for (const [part, all] of gathered) if (part !== busyPart && !chat) blocks.splice(rowOf(part), 0, { key: `line-${part}`, id: firstOf.get(part), part, still: true, trail: all });
   // A turn that ended with no step at all still has its line, how long it worked and what it cost, in the same row: the
   // answer ends with Copy alone. Its mark stands for it, so a turn that ended before the session opened doesn't come in again.
@@ -819,10 +818,10 @@ function workOf(items: Item[], docked: boolean, draw?: Props["draw"]) {
 /** Each kind of step's mark (contracts/doing.ts stepKind): one place, so the live line, a step's row and the folded line agree. */
 const KIND_MARK: Record<StepKind, typeof I.file> = { file: I.file, search: I.search, command: I.terminal, web: I.globe, agent: I.agents, canvas: I.design, other: I.tool };
 const stepsIn = (rows: Row[]) => rows.flatMap((r) => (r.kind === "step" ? [r.step] : []));
-/** How many steps a part took (an agent it sent is one) and how many didn't work. */
-function countOf(rows: Row[], sent: Tool[]) {
+/** How many steps a part took and how many didn't work. The agents it sent are said apart, with how they stand (Crew.tsx SentButton). */
+function countOf(rows: Row[]) {
   const steps = stepsIn(rows);
-  return { steps, n: steps.length + sent.length, failed: steps.filter((s) => s.state === "failed").length + sent.filter((t) => t.status === "failed").length, tools: [...steps.flatMap((s) => s.tools), ...sent] };
+  return { steps, n: steps.length, failed: steps.filter((s) => s.state === "failed").length, tools: steps.flatMap((s) => s.tools) };
 }
 
 /** One step on the live line, in the trail's words for it: its kind's mark, the verb, and what it touches as the trail's mono chip. */
@@ -975,10 +974,9 @@ function TurnStop({ threadId }: { threadId: string }) {
 
 /**
   A working turn's first row (board 3 topic 2): the live line in the turn itself, where its folded line will be once it
-  ends, on the folded line's own frame (.lc-trail), so the answer under it never moves; the agents it sent hang under it.
-  Its steps open under it, as the folded line's do. Scrolled out of view, the same line pins over the message box.
+  ends, on the folded line's own frame (.lc-trail), so the answer under it never moves. Its steps and the agents it sent open under it, as the folded line's do. Scrolled out of view, the same line pins over the message box.
 */
-function TurnLive({ threadId, part, items: shape, docked, draw, sent }: { threadId: string; /** The part of the turn it is the line of: the folded line that takes its place finds its open steps by it. */ part: string; items: Item[]; docked?: boolean; draw?: Props["draw"]; sent?: Tool[] }) {
+function TurnLive({ threadId, part, items: shape, docked, draw }: { threadId: string; /** The part of the turn it is the line of: the folded line that takes its place finds its open steps by it. */ part: string; items: Item[]; docked?: boolean; draw?: Props["draw"] }) {
   const row = useRef<HTMLDivElement>(null);
   useTurnRowWatch(threadId, row);
   // The turn's shape keeps an older object of a thought that streams (turn-shape.ts): the live line says its newest words.
@@ -989,7 +987,6 @@ function TurnLive({ threadId, part, items: shape, docked, draw, sent }: { thread
   return (
     <div ref={row} className="lc-trail" data-live>
       <LiveLine threadId={threadId} items={items} docked={Boolean(docked)} draw={draw} pin={false} inTurn part={part} end={<TurnStop threadId={threadId} />} />
-      {sent && sent.length > 0 && <Fanout threadId={threadId} tools={sent} />}
     </div>
   );
 }
@@ -997,7 +994,7 @@ function TurnLive({ threadId, part, items: shape, docked, draw, sent }: { thread
 /**
   A working turn as one live line: the working mark, the newest step (which slides up into place as the next one starts),
   the clock, a ›, and what it did so far as tags at its end; one that waits on you says so first, in the needs-you colour.
-  Pressed, it opens the steps so far. A turn with no step yet shows the mark and its clock alone. A tool gone quiet says
+  Pressed, it opens the steps so far. The agents it sent have a button of their own after its clock ("3 agents, 1 done"), which opens those. A turn with no step yet shows the mark and its clock alone. A tool gone quiet says
   so on the clock's line, with Stop. It is the turn's first row in the chat (TurnLive, `inTurn`), and the session, Liner
   Design's chat, a scan and the side chat each pin it at their chat's foot while that row is out of view (`pin`, on unless
   told). When the turn ends the row says "Worked for" in its place (Summary). `docked`: the chat docks asks at the
@@ -1028,9 +1025,10 @@ function Live({ threadId, turn, marks, entries, rows, sent, asks, quiet, end, ex
   // Its ETA, as its sidebar row says it (Thread.eta): read as numbers, so a new thread object with the same one redraws nothing.
   const etaFrom = useEngine((s) => threadOf(s, threadId)?.eta?.from);
   const etaMs = useEngine((s) => threadOf(s, threadId)?.eta?.ms);
-  const { steps, n, failed, tools } = countOf(rows, sent);
+  const [agentsOpen, setAgentsOpen] = useAgentsOpen(kept);
+  const { steps, n, failed, tools } = countOf(rows);
   // What it did so far, as the folded line's tags at the row's end, so the row ends the same when the turn does.
-  const tags = didTags(tools, sent);
+  const tags = didTags(tools);
   // The newest of what it's at: thinking since its last step, else its newest step or agent sent.
   const step = steps.at(-1);
   const agent = sent.at(-1);
@@ -1095,10 +1093,12 @@ function Live({ threadId, turn, marks, entries, rows, sent, asks, quiet, end, ex
   // goes to the tooltip. Pressed, the steps so far open: under the row in the turn, over it when it is pinned on the box.
   // Pinned it opens at once: folding there would change the room over the message box, and the chat's end with it, on every frame.
   const opened = list.length > 0 && <StepList rows={list} asks={asks} live kept={kept} />;
+  const agents = sent.length > 0 && <Fanout threadId={threadId} tools={sent} kept={kept} />;
   return (
     <div className={className ? `lc-ll ${className}` : "lc-ll"} role="group" aria-label="The turn at work" data-in-turn={inTurn || undefined}>
       {!inTurn && open && opened}
-      <div className="lc-ll-row">
+      {!inTurn && agentsOpen && agents && <div className="lc-ll-agents">{agents}</div>}
+      <div className="lc-ll-row" data-sent={sent.length > 0 || undefined}>
         <button type="button" className="lc-ll-head l-focus" aria-expanded={list.length ? open : undefined} disabled={!list.length} aria-label={`${MARK_WORD[state]}. ${n ? `${plural(n, "step")} so far` : "Thinking"}${failed ? `, ${failed} didn't work` : ""}${list.length ? `. ${open ? "Hide them" : "Show them"}` : ""}`} onClick={() => setOpen(!open)}>
           <StateMark state={state} size={16} />
           {waiting && clock}
@@ -1106,11 +1106,13 @@ function Live({ threadId, turn, marks, entries, rows, sent, asks, quiet, end, ex
           {!waiting && clock}
           {list.length > 0 && <I.chevR size={12} className="lc-sum-chev" />}
         </button>
+        {sent.length > 0 && <SentButton tools={sent} live open={agentsOpen} onOpen={() => setAgentsOpen(!agentsOpen)} />}
         {stop}
         {(tags.length > 0 || failed > 0) && <DidTags tags={tags} failed={failed} className="lc-ll-tags" />}
         {end && <span className="lc-ll-end">{end}</span>}
       </div>
       {inTurn && <Unfold open={open && list.length > 0}>{opened}</Unfold>}
+      {inTurn && <Unfold open={agentsOpen && sent.length > 0} className="lc-trail-agents">{agents}</Unfold>}
     </div>
   );
 }
@@ -1310,7 +1312,7 @@ const canvasStep = (t: Tool, kind: string, running: boolean, names?: FrameNamer)
 export type TrailStep ={ key: string; tools: Tool[]; verb: string; target?: string; /** The target is a frame's name, in the Design face: plain type, not mono. */ plainTarget?: boolean; result?: ReactNode; state: "running" | "done" | "failed"; at: number; seconds: number; tail?: string; diff?: string };
 type Row = { kind: "step"; step: TrailStep } | Exclude<Entry, { kind: "tool" }>;
 
-/** A result's mark, Phosphor's at 12 as the rows' icons are, not a glyph of the font: done, or didn't work. */
+/** A result's mark, an icon at 12 as the rows' are, not a glyph of the font: done, or didn't work. */
 const Passed = () => <I.check size={12} className="lc-tstep-mark" />;
 const Failed = () => <I.close size={12} className="lc-tstep-mark" />;
 /** A line of output that says what went wrong. */
@@ -1475,7 +1477,7 @@ type TrailIn = { entries: Entry[]; rows: Row[]; sent: Tool[]; cp?: Checkpoint; w
 function rowsOf(all: Entry[], cp?: Checkpoint, names?: FrameNamer): { rows: Row[]; sent: Tool[] } {
   // A team's lead has a row of its own to hang its agents on, but it is the session itself: neither a step nor an agent it sent.
   const entries = all.filter((e) => e.kind !== "tool" || !isLeadRow(e.it));
-  // Agents this part sent off (Claude Code's Agent tool): they fan out under the trail, each with what it does (Crew.tsx), not as steps.
+  // Agents this part sent off (Claude Code's Agent tool): the line says them and opens them, each with what it does (Crew.tsx), not as steps.
   const sent = entries.flatMap((e) => (e.kind === "tool" && e.it.toolKind === "task" && isStep(e.it) ? [e.it] : []));
   const rows: Row[] = [];
   let tools: Tool[] = [];
@@ -1501,6 +1503,11 @@ const LONG_OUT = 200;
 function useOpen(kept?: StepsKept): [boolean, (open: boolean) => void] {
   const [open, setOpen] = useState(kept?.open ?? false);
   return [open, (v) => (kept && (kept.open = v), setOpen(v))];
+}
+/** The same for the agents a line sent, which open apart from its steps. */
+function useAgentsOpen(kept?: StepsKept): [boolean, (open: boolean) => void] {
+  const [open, setOpen] = useState(kept?.agents ?? false);
+  return [open, (v) => (kept && (kept.agents = v), setOpen(v))];
 }
 /** How long a new row takes to come in. Only while you watch, and only its opacity. */
 const ROW_IN = 160;
@@ -1577,7 +1584,7 @@ function StepList({ rows, asks, cp, live, kept, onReview }: { rows: Row[]; asks:
   A part of a turn once it is over, folded to one grey line above what it said: how long it worked (or that it was
   stopped, or ran into a problem), how many steps, how many didn't work, the kinds of step it used, and what it cost when
   the tools said. Pressed, it opens every step (StepList): each opens its own detail, an edit opens Changes at its file,
-  and the agents it sent are under the line, each with what it does. A part's head says its time instead ("built it in
+  and the agents it sent have a button of their own on the line ("3 agents"), which opens what each sent back. A part's head says its time instead ("built it in
   46s"), so a part's line leads with its steps. A turn with no step has the line too, for its time and cost, with nothing
   to open.
 */
@@ -1587,24 +1594,44 @@ function Summary({ threadId, part, rows, sent, asks, cp, lead, cost, onReview }:
   const [open, setOpen] = useOpen(kept);
   // Its steps stay while the fold shuts over them (app.css .lc-fold), then go: kept mounted only while they show.
   const steps = usePresence(open, MOTION.fold);
-  const { n, failed, tools } = countOf(rows, sent);
+  const [agentsOpen, setAgentsOpen] = useAgentsOpen(kept);
+  const { n, failed, tools } = countOf(rows);
   const has = rows.length > 0;
   // What was done, as small tags at the line's end (board Main), in the order it was done: "Read 6 · Edited 2". With none to say, the count of steps stays in the words.
-  const tags = didTags(tools, sent);
+  const tags = didTags(tools);
   const said = [lead, n > 0 && !tags.length ? plural(n, "step") : !lead && has && !n ? "Thought it through" : undefined].filter(Boolean).join(" · ");
+  const agents = sent.length > 0;
+  const did = tags.length > 0 || failed > 0 ? <DidTags tags={tags} failed={failed} /> : <span className="lc-grow" />;
+  const words = said !== "" || cost !== undefined;
+  // With agents the line has two buttons, its steps' and theirs, so what was done stands after both; with none the whole line is the steps' one.
+  const own = (words || has) && (
+    <button type="button" className="lc-trail-sum l-focus" aria-expanded={has ? open : undefined} disabled={!has} aria-label={agents && has ? `${[said || "The turn", cost !== undefined && money(cost)].filter(Boolean).join(" · ")}: its steps` : undefined} onClick={() => (open || (kept.top = 0), setOpen(!open))}>
+      {/* The words first and the chevron after them, so "Worked for" starts on the column's edge whether or not it opens. */}
+      {said && <span className="lc-trail-parts l-num">{said}</span>}
+      {cost !== undefined && <span className="l-num">{said ? `· ${money(cost)}` : money(cost)}</span>}
+      {has && <I.chevR size={12} className="lc-sum-chev" />}
+      {!agents && did}
+    </button>
+  );
   return (
     <div className="lc-trail" data-open={open || undefined}>
-      <button type="button" className="lc-trail-sum l-focus" aria-expanded={has ? open : undefined} disabled={!has} onClick={() => (open || (kept.top = 0), setOpen(!open))}>
-        {/* The words first and the chevron after them, so "Worked for" starts on the column's edge whether or not it opens. */}
-        {said && <span className="lc-trail-parts l-num">{said}</span>}
-        {cost !== undefined && <span className="l-num">{said ? `· ${money(cost)}` : money(cost)}</span>}
-        {has && <I.chevR size={12} className="lc-sum-chev" />}
-        {tags.length > 0 || failed > 0 ? <DidTags tags={tags} failed={failed} /> : <span className="lc-grow" />}
-      </button>
+      {agents ? (
+        <div className="lc-trail-row">
+          {own}
+          <SentButton tools={sent} open={agentsOpen} first={!own} onOpen={() => setAgentsOpen(!agentsOpen)} />
+          {did}
+        </div>
+      ) : (
+        own
+      )}
       <div className="lc-fold">
         <div>{steps.mounted && has && <StepList rows={rows} asks={asks} cp={cp} kept={kept} onReview={onReview} />}</div>
       </div>
-      <Fanout threadId={threadId} tools={sent} />
+      {agents && (
+        <Unfold open={agentsOpen} className="lc-trail-agents">
+          <Fanout threadId={threadId} tools={sent} kept={kept} />
+        </Unfold>
+      )}
     </div>
   );
 }

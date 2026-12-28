@@ -33,9 +33,9 @@ const sub = (title: string) => {
   return menu.slice(from, menu.indexOf("</SubMenu>", from));
 };
 
-test("The list's ··· menu is Group by, Sort by and Look opening beside them, then a rule, New group and Add a project", () => {
+test("The list's ··· menu is Group by, Sort by and Look opening beside them, then a rule, New group, Add a project and Import sessions…", () => {
   const rows = [...top.matchAll(/<(SubMenu|Row) title="([^"]+)"|<(Sep) \/>/g)].map((m) => m[2] ?? m[3]);
-  assert.deepEqual(rows, ["Group by", "Sort by", "Look", "Sep", "New group", "Add a project"]);
+  assert.deepEqual(rows, ["Group by", "Sort by", "Look", "Sep", "New group", "Add a project", "Import sessions…"]);
   // One purpose, one control: Add a project came back into the menu when the + beside it went (the rail, 2026-12-22).
   assert.doesNotMatch(side, /aria-label="Add a project"/);
   // No head and no choice left at the top: every choice is in a side list.
@@ -87,7 +87,7 @@ test("Every choice keeps its stored key and its values, so nobody's setting is l
 
 test("A side list opens on a press, Enter, Space or the right arrow, goes back to its row on the left arrow or Escape, and opens on the menu's other side when the right has no room", () => {
   // Its row is a button (a press, Enter and Space) that also opens on →.
-  assert.match(ui, /onClick=\{\(\) => setOpen\(!open\)\}\s*onKeyDown=\{\(e\) => \{\s*if \(e\.key === "ArrowRight" && !open\) \(e\.preventDefault\(\), setOpen\(true\)\);/);
+  assert.match(ui, /setOpen\(!open\)\)\)\}\s*onKeyDown=\{\(e\) => \{\s*[^\n]*\n[^\n]*e\.key === "ArrowLeft" && open\) [^\n]*done\(\)[^\n]*\n\s*if \(e\.key !== "ArrowRight"\) return;\s*e\.preventDefault\(\);\s*if \(open\) goIn\(\);\s*else setOpen\(true\);/);
   // ← and Escape close it alone (the menu stays for a second Escape); ← in a text field stays the caret's.
   assert.equal(backFromSide("Escape", false), true);
   assert.equal(backFromSide("ArrowLeft", false), true);

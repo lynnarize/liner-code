@@ -43,7 +43,7 @@ import { ProjectQuickPick } from "../Projects";
 import { AllowedHere } from "../Allowed";
 import { projectTint } from "../project-tint";
 import { FolderLabel, LineRow, ProjectTile } from "../SideCards";
-import { listArrows, MakerMark, rowWords, SideMark, SideSign, useWindowFocused } from "../SideList";
+import { listArrows, MakerMark, rowWords, saysWhere, SideMark, SideSign, useWindowFocused } from "../SideList";
 import { asksYou, bucketOf, markLabelOf, markStateOf, worksNow, needsYou } from "../session-state";
 import { foldedMark, hereIs, liveNow, QUIET_MARKS, rowAgo, rowLine, type RowLine } from "../side-folders.ts";
 import { ConfirmRow, ContextMenu, Pop, Row, Sep, SubMenu } from "../ui";
@@ -682,6 +682,7 @@ function SideDesign({ e, flat, current, inView, looking, fix, menu, now }: { e: 
   const onServer = useEngine((x) => hereIs(x).onServer);
   // A session that was opened and never asked anything says nothing of the design, which may be full of frames.
   const line: RowLine = f.unreadable ? { sign: "problem", text: "Can't be read", tone: "danger" } : s && (s.turns > 0 || busy) ? rowLine(s, rowWords(s, { busy, seenQ: mark === "seen", now }), { busy, mark, here, onServer }) : { sign: onServer ? "there" : "here", text: here };
+  const sign = <SideSign state={line.sign} label={s && line.sign === mark ? markLabelOf(s, mark) : undefined} size={14} />;
   const renaming = menu.renaming === k;
   const open = () => !renaming && openEntry(e);
   const facts = `${factsOf(e, build)}${fix > 0 ? ` · ${fix} to fix` : ""}`;
@@ -700,7 +701,8 @@ function SideDesign({ e, flat, current, inView, looking, fix, menu, now }: { e: 
       ago={rowAgo(f.updated, now)}
       words={e.code ? "From Code" : line.text}
       tone={line.tone}
-      sign={e.code ? <span className="lc-sign" aria-hidden><I.code size={14} /></span> : <SideSign state={line.sign} label={s && line.sign === mark ? markLabelOf(s, mark) : undefined} size={14} />}
+      state={e.code || saysWhere(line.sign) ? undefined : sign}
+      sign={e.code ? <span className="lc-sign" aria-hidden><I.code size={14} /></span> : saysWhere(line.sign) ? sign : undefined}
       by={model ? <MakerMark model={model} /> : undefined}
       acts={
         renaming || e.code ? undefined : (

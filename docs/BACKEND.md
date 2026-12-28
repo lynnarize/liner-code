@@ -123,6 +123,16 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   session is gone), and `library.start` through the launcher's Run, which keeps its ask. An app's picture is a PNG of at most
   4 MB in `library-shots/`. Nothing of it goes over the network, and none of it is reachable from Liner MCP, panels or headless.
   `botId` names the bot whose work made a thing, kept in the index so it outlives the session.
+- **Sessions from other tools** (`imports.ts`, a reader a tool in `imports/`, the list in `imported.ts`, types in `contracts/src/imports.ts`). The sources are Claude Code, OpenCode,
+  Codex, T3 Code and Hermes, each read from its own store and never written to (`imports/db.ts` opens a database read-only). `imports.sources` counts what each has, `imports.bring` takes the
+  sources that stand from now on and lets go of the rest, `imports.list` gives the rows, `imports.open` reads one transcript (its newest 4,000 items) and makes its session, and `imports.clear` takes
+  them all off. The event `{type: "imports"}` goes out only when the list changed. Nothing runs on a timer: `imports.list` answers at once and then, at most once a minute, reads the stores of the sources
+  that stand. The list is `<home>/imports.json`: the sources, the rows, and the tools' sessions that were here once, so one deleted here doesn't come back.
+  A session opened and not carried on has `Thread.imported`, keeps its own time and lists no folder (`Project.imported` is one made only for it); its first message takes the mark
+  off (`store.ts`), and it goes on by the tool's own id (an OpenCode one with no folder is told what was said instead). A session T3 Code ran carries on in the tool that ran it. Left out: folders that are gone, temporary ones and Liner Code's own, runs of a program or a
+  sub-agent, archived sessions, and those already here. No request goes out for any of it.
+- **One folder, one row** (`main-folder.ts`). A folder is known by its real path, and a git worktree by the folder it came from, read from git's own files without running it: `project.add`, `projects.scan`,
+  `github.repos` (`path`, `projectId` of a copy that is here) and the imports all go by it. `project.update` with `offRecents` keeps when a folder was taken off Recents (`Project.offRecents`); it is back once a session there is newer.
 - **Search** (`search.ts`, types in `contracts/src/search.ts`). The person's own ⌘K search, never an agent's (theirs is
   `sessions_search`, inside one project). `search.messages` looks through every session that isn't archived and every bot's chat (none
   while bots are hidden), one hit a session; what was said is kept in memory by each log's size and time, at most 40 million

@@ -2401,6 +2401,7 @@ export class Runtime {
   */
   async send(threadId: string, text: string, mode: "queue" | "steer" = "queue", anchor?: TurnOptions["anchor"], files?: string[], design?: DesignMark, shown?: UserShown, once?: string | OnceRun, from?: Sender, reply?: ReplyTo) {
     if (this.mirror(threadId)) throw new Error(MIRROR);
+    this.store.carried(threadId);
     // What the person writes to a session that is on a server waits in its queue here, and goes as it is back.
     if (this.away(threadId)) {
       if (from) throw new Error(this.away(threadId));
@@ -2860,6 +2861,7 @@ export class Runtime {
   */
   private turn(threadId: string, text: string, agentId: string, o: TurnOptions = {}): Promise<TurnEnd | null> {
     if (this.mirror(threadId) || this.away(threadId)) return Promise.resolve(null);
+    this.store.carried(threadId);
     return this.hold(threadId, () => (this.halted.has(threadId) || this.quitting || this.away(threadId) ? Promise.resolve(null) : this.turnNow(threadId, text, agentId, o)));
   }
   private async turnNow(threadId: string, text: string, agentId: string, o: TurnOptions = {}): Promise<TurnEnd | null> {
@@ -3385,6 +3387,7 @@ export class Runtime {
     const said = this.store.timeline(threadId).some((x) => x.turn > (t.freshAfter ?? -1) && ((x.kind === "user" && !COMPACT.test(x.text)) || x.kind === "text"));
     if (provider === "demo" || !said) throw new Error("There is nothing to compact yet.");
     const going: Compaction = { abort: new AbortController(), sent: new Set(), ...o };
+    this.store.carried(threadId);
     this.compactions.set(threadId, going);
     this.store.setCompacting(threadId, { at: Date.now() });
     return this.hold(threadId, () => this.compactNow(threadId, going), going).catch((e) => console.error("[runtime] compact", e));
@@ -3546,6 +3549,7 @@ export class Runtime {
   */
   review(threadId: string, turn: number, round: number, since?: string): Promise<void> {
     if (this.mirror(threadId) || this.away(threadId)) return Promise.resolve();
+    this.store.carried(threadId);
     return this.hold(threadId, () => (this.halted.has(threadId) || this.quitting || this.away(threadId) ? Promise.resolve() : this.reviewNow(threadId, turn, round, since)));
   }
   private async reviewNow(threadId: string, turn: number, round: number, since?: string): Promise<void> {
@@ -5527,6 +5531,16 @@ export class Runtime {
     this.turnGrants.delete(threadId);
     this.toldOnce.delete(threadId);
     return this.ending(threadId, sessions);
+  }
+
+  /**
+    Closes what was opened ahead for a session at rest, one still opening too: what its tool goes on with was added to elsewhere, and a
+    process that is up already would answer without it. A turn that has begun meanwhile is left alone.
+  */
+  async closeAhead(threadId: string) {
+    const pending = () => [...this.opening].find(([key]) => key.startsWith(`${threadId}:`))?.[1];
+    for (let p = pending(); p; p = pending()) await p.catch(() => {});
+    if (!this.isRunning(threadId)) await this.closeThread(threadId);
   }
 
   /**

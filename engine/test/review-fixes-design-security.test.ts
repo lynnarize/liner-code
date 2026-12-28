@@ -65,7 +65,8 @@ test("The design's menu keeps itself whole: Build in a project opens the chooser
   assert.match(more, /<SubMenu title="Build in a project"[\s\S]*?<ProjectQuickPick/, "Build in a project no longer opens the chooser to the menu's side");
   assert.doesNotMatch(more, /ld-own-back|setChoosing/, "the ··· still swaps the chooser in for the menu, with its own back row");
   // Going in, the chooser's own Find field takes the focus as it mounts.
-  assert.match(app("Projects.tsx").slice(app("Projects.tsx").indexOf("export function ProjectQuickPick(")), /<MenuFind label="Find a project"/);
+  assert.match(app("Projects.tsx").slice(app("Projects.tsx").indexOf("export function ProjectQuickPick(")), /return <FolderMenu /);
+  assert.match(app("FolderMenu.tsx"), /<div className="lc-fm">\s*<MenuFind /);
   assert.match(span(app("ui.tsx"), "export function MenuFind(", "\n}\n"), /data-autofocus/, "the chooser's Find field no longer takes the focus when it opens");
   assert.match(app("menu-keys.ts"), /const FIRST_FOCUS = [^\n]*data-autofocus/, "a side menu doesn't look for the field to start in");
 });

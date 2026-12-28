@@ -12,7 +12,7 @@ The app as built also contains the software below, each under its own terms.
 | [Instrument Sans](https://github.com/Instrument/instrument-sans) (via Fontsource) | 5.x | SIL Open Font License 1.1 | The app's text face |
 | [Geist Mono](https://github.com/vercel/geist-font) (via Fontsource) | 5.x | SIL Open Font License 1.1, © Vercel | Code and numbers |
 | [Inter](https://github.com/rsms/inter) (via Fontsource) | 5.x | SIL Open Font License 1.1 | Text in the app |
-| [Phosphor Icons](https://github.com/phosphor-icons/react) (@phosphor-icons/react) | 2.1.10 | MIT, © 2023 Phosphor Icons | Every icon in the app, set in `ui/src/app/icons.tsx` and Liner Design's tool row |
+| [Phosphor Icons](https://github.com/phosphor-icons/react) (@phosphor-icons/react) | 2.1.10 | MIT, © 2023 Phosphor Icons | The few icons the app's own set (`docs/brand/icons`) has no drawing for: Liner Design's alignment, spacing, frame, text, picture, crop and sharpen tools, and a planet and a crosshair on an agent's disc (`ph` in `ui/src/app/icons.tsx`) |
 | [Lobe Icons](https://github.com/lobehub/lobe-icons) (@lobehub/icons-static-svg) | 1.101.0 | MIT, © LobeHub | The drawings of the makers' and tools' logos, one colour, in `ui/src/app/brands.ts`, and their colours in `ui/src/app/colour-logos.tsx` |
 | [gilbarbara/logos](https://github.com/gilbarbara/logos), [Simple Icons](https://github.com/simple-icons/simple-icons) | – | CC0 1.0 | The logos of apps a bot may use, in `ui/src/app/bots/apps/AppLogo.tsx`: Gmail, Slack, Figma and Trello from the first, HubSpot, Linear and Stripe from the second. Notion's there is Lobe Icons', and Google Drive's, Outlook's, Excel's, Teams', Discord's, Dropbox's, LinkedIn's, Instagram's and YouTube's are Phosphor's |
 | [Bloub](https://github.com/meowsora/bloub) (packages/core) | 1b73d065 | MIT, © 2026 Jérémy Perret, © 2026 MeowSora | Bots' faces: their outlines, eyes, movements and the Matrix, Sticker and Flat looks, in `ui/src/app/bots/bloub`. Its licence is below |
@@ -44,9 +44,12 @@ How Claude Code is told where to compact and how late Codex starts the summary i
 ## Names of other products
 
 Claude, Claude Code, Codex, OpenAI, Gemini, Grok, DeepSeek, Qwen, Kimi, GLM, MiniMax, Cursor,
-OpenCode, Hermes and the other tool and model names and logos in the app are trademarks of their
+OpenCode, Hermes, T3 Code and the other tool and model names and logos in the app are trademarks of their
 owners. Liner Code shows them only to say which tool or model does the work, and it isn't made,
 endorsed or supported by any of them.
+T3 Code's name is written in the app's own type where its sessions are brought in from, and no T3 artwork is in the app: the MIT
+licence below covers its source code and not its names or logos ([its trademark policy](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md)).
+Liner Code is unofficial, and not affiliated with T3 Tools Inc.
 The names and logos of the apps a bot may use (Gmail, Slack, Notion and others) are trademarks of their owners too, shown
 only to say which app is meant.
 

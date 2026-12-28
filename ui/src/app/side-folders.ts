@@ -16,8 +16,11 @@ import { bucketOf, needsYou, prLine, reviewHeld, waitsAnswer, waitsForLine, work
 */
 export const agentsWorking = (t: Pick<Thread, "swarm" | "sideOf" | "agentsAtWork">, rows: () => number) => (isSwarm(t) ? (t.agentsAtWork ?? 0) : Math.max(rows(), t.agentsAtWork ?? 0));
 
-/** Put away: snoozed, settled or archived. Nothing put away is live, in a project or in the flat list. */
-const putAway = (t: Thread, now: number) => t.archived || bucketOf(t, now) === "snoozed" || bucketOf(t, now) === "settled";
+/**
+  Put away: snoozed, settled or archived. Nothing put away is live, in a project or in the flat list. Nor is a session brought in from
+  another tool that you have not written in here (Thread.imported): it is in the Imported row alone, and moves nothing in the list.
+*/
+const putAway = (t: Thread, now: number) => t.archived || Boolean(t.imported) || bucketOf(t, now) === "snoozed" || bucketOf(t, now) === "settled";
 
 /**
   The live sessions, in the order given (the list's own sort): Needs you (needsYou, as the Dock counts it, so a pinned one or
@@ -125,10 +128,10 @@ export function folderSort(ts: Thread[], now = Date.now()): Thread[] {
   return ts.map((t, i) => ({ t, i, r: rank(t) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.t);
 }
 
-/** When a folder was last used: the newest updatedAt among its sessions that are not archived, or null with none. */
+/** When a folder was last used: the newest updatedAt among its sessions that are not archived, or null with none. One only brought in is not a use of it. */
 export function lastUsed(ts: Thread[]): number | null {
   let at: number | null = null;
-  for (const t of ts) if (!t.archived && (at === null || t.updatedAt > at)) at = t.updatedAt;
+  for (const t of ts) if (!t.archived && !t.imported && (at === null || t.updatedAt > at)) at = t.updatedAt;
   return at;
 }
 
@@ -152,7 +155,8 @@ export function listedProjects(ids: readonly string[], ts: Thread[], o: { now?: 
   const now = o.now ?? Date.now();
   const shows = (t: Thread) => !putAway(t, now) && !t.pinned && !(t.group && o.groups?.has(t.group));
   const has = new Set(ts.filter(shows).map((t) => t.projectId));
-  const holds = o.current ? ts.find((t) => t.id === o.current)?.projectId : undefined;
+  // One opened from Imported lists no folder: it is lit in its own row there.
+  const holds = o.current ? ts.find((t) => t.id === o.current && !t.imported)?.projectId : undefined;
   return ids.filter((id) => has.has(id) || id === holds);
 }
 

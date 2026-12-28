@@ -18,7 +18,7 @@ export const ALWAYS = ["changes", "files", "browser"];
 
 /**
   The five the panel's head always names, in this order, open or not (the redesign, 2026-12-22), and the same five "On this
-  session" lists while the panel is shut (OnSession.tsx). Terminal stands with them and opens the drawer under the chat, where
+  session" lists while the panel is shut, in an order of its own with the pull request among them (session-list.ts LIST_ORDER). Terminal stands with them and opens the drawer under the chat, where
   the shells live. Anything else open in the panel is a tab after them, with its own close.
 */
 export const PANEL_FIRST = ["changes", "files", "terminal", "browser", "design"] as const;

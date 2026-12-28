@@ -20,7 +20,7 @@ import { chmodSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { freemem, homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import type { ComputerConfig, ComputerFacts, ComputerTool } from "../../../contracts/src/computers.ts";
-import { ACCESS, ACCESS_NAMES, CodedError, ENDPOINT_TOOL, rpcErrorCode, type Access, type Endpoint, type Item, type ProblemKind, type Question, type Thread } from "../../../contracts/src/index.ts";
+import { ACCESS, ACCESS_NAMES, CodedError, ENDPOINT_TOOL, onlyOpened, rpcErrorCode, type Access, type Endpoint, type Item, type ProblemKind, type Question, type Thread } from "../../../contracts/src/index.ts";
 import { problemOf } from "../problems.ts";
 import { took, WRAP_TEXT } from "./watch.ts";
 import { createApi } from "../api.ts";
@@ -775,8 +775,13 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
 
   const own: Record<string, (p: Record<string, unknown>) => unknown> = {
     "headless.status": () => status(),
-    "headless.sessions": () => store.threads.filter((t) => !t.archived && !t.sideOf).map((t) => view(t)),
-    "headless.session": (p) => detail(store.thread(String(p.id ?? ""))),
+    "headless.sessions": () => store.threads.filter((t) => !t.archived && !t.sideOf && !t.imported).map((t) => view(t)),
+    // One only opened from Imported, or its side chat, isn't this computer's to tell of: it is as if there were none by that id.
+    "headless.session": (p) => {
+      const t = store.thread(String(p.id ?? ""));
+      if (onlyOpened(t, store.threads)) throw new Error(`No thread ${t.id}`);
+      return detail(t);
+    },
     "headless.wrap": async (p) => {
       const id = String(p.id ?? "");
       store.thread(id);

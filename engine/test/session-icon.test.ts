@@ -72,7 +72,7 @@ test("There are eighteen icons and seven colours, each with a picture, a name to
   const icons = read("icons.tsx");
   const glyphs = icons.slice(icons.indexOf("export const SESSION_GLYPHS"), icons.indexOf("};", icons.indexOf("export const SESSION_GLYPHS")));
   for (const n of SESSION_ICONS) {
-    assert.match(glyphs, new RegExp(`\\b${n}: ph\\(`), n);
+    assert.match(glyphs, new RegExp(`\\b${n}: icon\\(set\\.`), n);
     assert.ok(ICON_WORDS[n], n);
   }
   const css = read("session-icon.css");
@@ -86,7 +86,7 @@ test("There are eighteen icons and seven colours, each with a picture, a name to
 });
 
 test("The icon stands in the row's left column, where the title doesn't move for it, and only when one is picked", () => {
-  assert.match(read("Sidebar.tsx"), /icon=\{t\.icon && <SessionIcon thread=\{t\} \/>\}/);
+  assert.match(read("Sidebar.tsx"), /icon=\{drawnIcon\(t\.icon\) && <SessionIcon thread=\{t\} \/>\}/);
   assert.match(read("session-icon.css"), /\.lc-sb-ln-ic \{\s*position: absolute;/);
   const menu = read("SessionIcon.tsx");
   // The sidebar's menu holds the session as it was when it opened: the list reads it as it is now, so an icon picked after a colour keeps that colour.
@@ -116,4 +116,11 @@ test("The arrow keys move in the Edit icon list as in the grid it is, on into th
   const menu = read("SessionIcon.tsx");
   assert.match(menu, /b\.tabIndex = i === at\.current \? 0 : -1/);
   assert.match(menu, /e\.stopPropagation\(\);\s*all\[to\]\?\.focus\(\);/);
+});
+
+test("A row under a folder with no icon of its own has a small dot in the folder icon's column, and a row that names its project has none", () => {
+  const row = read("SideCards.tsx");
+  assert.match(row, /\{\(icon \|\| !project\) && !far && <span className="lc-sb-ln-ic">\{icon \|\| state \|\| <i className="lc-sb-dot" aria-hidden \/>\}<\/span>\}/);
+  // 6 across in the 16 the icons have, so its middle is the folder icon's.
+  assert.match(read("session-icon.css"), /\.lc-sb-dot \{\s*display: block;\s*width: 6px;\s*height: 6px;\s*margin: 5px;\s*border-radius: 50%;/);
 });

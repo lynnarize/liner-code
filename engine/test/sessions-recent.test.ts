@@ -184,7 +184,7 @@ test("sessions.recent: a first line longer than the head still gives the session
   const found = (await w.api().call("sessions.recent", { limit: 50 })) as RecentSession[];
   assert.equal(found.find((s) => s.id === "long")?.title.startsWith("Read this log x"), true);
   assert.equal(found.find((s) => s.id === "long-codex")?.title, "After long instructions");
-  // Past a megabyte, a first line is left unread rather than read whole.
-  writeFileSync(join(w.cdir, "huge.jsonl"), w.user(`Huge ${"z".repeat(1_200_000)}`));
+  // Past two megabytes, a first line is left unread rather than read whole. (One, before: what Claude Code attaches before a first message runs to more.)
+  writeFileSync(join(w.cdir, "huge.jsonl"), w.user(`Huge ${"z".repeat(2_400_000)}`));
   assert.deepEqual(await w.ids(), ["g1", "good", "long", "long-codex"]);
 });

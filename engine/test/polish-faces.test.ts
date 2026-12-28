@@ -98,7 +98,7 @@ test("The HTML tab with a whole frame picked says to pick something inside it an
 
 test("The open designs menu ticks the open one once, at its end, and each design row has a frame's icon", () => {
   const tabs = src("app/design/Tabs.tsx");
-  assert.match(tabs, /<Row title=\{nameOf\(t\)\} icon=\{<HashIcon size=\{16\} weight=\{WEIGHT\} aria-hidden focusable=\{false\} \/>\} on=\{k === at\} keepIcon/, "a design row has no icon of its own, so its tick shows twice");
+  assert.match(tabs, /<Row title=\{nameOf\(t\)\} icon=\{<FrameIcon size=\{16\} \/>\} on=\{k === at\} keepIcon/, "a design row has no icon of its own, so its tick shows twice");
   assert.match(tabs, /triggerClass="lc-tt ld-tt" trigger=\{<><span className="lc-title">\{name\}<\/span><I\.caret size=\{16\} \/><\/>\}/, "the design's title is not the Code face's title pick");
 });
 

@@ -41,6 +41,24 @@ export const roomOfPage = (width: number): PageRoom => (width >= WIDE_FROM ? "wi
 
 /** What stands at the page's right. `half`: one of two sessions on the page, which has the rail whatever its width. */
 export const listShape = (o: { room: PageRoom; half: boolean; small: boolean }): "list" | "rail" | "none" => (o.room === "tight" ? "none" : o.half || o.room === "narrow" || o.small ? "rail" : "list");
+/**
+  What the chat keeps free on its right for that (session-page.css data-room), so it stands in the middle of what is left: the list's
+  column, the rail's in a narrow page, and nothing for the rail in a wide one ("middle"), where a chat in the page's middle is clear of it.
+*/
+export const chatRoom = (shape: "list" | "rail" | "none", room: PageRoom) => (shape === "none" ? "" : shape === "rail" && room === "wide" ? "middle" : shape);
+
+/* ---------- Its rows ---------- */
+
+/** What the list names, in its order; the pull request only once there is one. */
+export const LIST_ORDER = ["files", "changes", "pr", "terminal", "browser", "design"] as const;
+/**
+  The list's rows in two parts. `open`: the tabs the panel was shut with, in the order they were opened. `rows`: the rest, as an open one
+  isn't said twice. The terminal is the drawer under the chat and never a tab here, though a layout kept from before may hold one.
+*/
+export function listRows(tabs: readonly string[], pr: boolean): { open: string[]; rows: string[] } {
+  const open = [...new Set(tabs)].filter((t) => t !== "guide" && t !== "terminal");
+  return { open, rows: LIST_ORDER.filter((id) => (id !== "pr" || pr) && !open.includes(id)) };
+}
 
 /* ---------- The rows step aside while a team works ---------- */
 

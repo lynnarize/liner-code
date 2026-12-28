@@ -10,7 +10,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { emptyUsage, type Item } from "../../contracts/src/index.ts";
-import { listed, sentStand, teamOf, teamSays, worksIn } from "../../ui/src/app/team-list.ts";
+import { listed, sentSaid, sentStand, teamOf, teamSays, worksIn } from "../../ui/src/app/team-list.ts";
 import { providers, Runtime } from "../src/runtime.ts";
 import type { OpenOptions, Provider } from "../src/providers/types.ts";
 import { Store } from "../src/store.ts";
@@ -57,6 +57,7 @@ test("With one worker at work and one waiting its turn, the list, the chat and t
     assert.equal(teamSays(team).words, "0 of 2 done");
     assert.equal(listed(team).rows.filter((r) => r.key !== "coordinator").length, 1);
     assert.deepEqual(sentStand(rows), { sent: 2, working: 1, waits: 1, back: 0, done: 0 }, "the line in the chat");
+    assert.deepEqual(sentSaid(rows, () => false, true), { head: "started 2 agents", bad: [], rest: ["1 waits"] }, "the words on the turn's line");
     assert.equal(store.thread("t").agentsAtWork, 1, "the sidebar's count (runtime.ts countAgents)");
   } finally {
     release();

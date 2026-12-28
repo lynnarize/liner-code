@@ -1,17 +1,20 @@
 /*
   "On this session": the one list of what a session has, at the page's right while the panel is shut (2026-12-26; the session details card
-  that said most of it a second time is gone). Changes with how many files, what its agents have ready under it, then the other surfaces the
-  panel's head names, the port of what the session runs on Browser, and its pull request once it has one; a gap; the Reviewer with its last word,
+  that said most of it a second time is gone). Files; Changes with how many files, what its agents have ready under it; its pull request once it
+  has one, by number and title; Terminal; Browser with the port of what the session runs; Design; a gap; the Reviewer with its last word,
   and what the session no longer asks about while there is something; a gap; its team (TeamList.tsx). A press opens the thing in the panel,
   the Terminal under the chat.
+
+  The tabs the panel was shut with stand over all that as "Open tabs" (the owner, 2026-12-28), each with all its row says and not named a second
+  time under it; a press goes back to the tab as it was left. With none left there is no such part.
 
   While a team works, or two agents and more that a model sent (team-list.ts takesList), its agents are what you look for, so all over
   them steps aside and the title alone stays, with how many files are changed: it opens those rows as a card over the list, so nothing under it moves (session-list.ts asideIn, rowsCard). What must not be
   missed keeps its row: a change the Reviewer blocked, and what the agents have ready or ask.
 
   » folds it to a small rail of icons, a number under one that has one, and « opens it again; which one stands is session-list.ts's to
-  say. In a page with no room for the wide list, « lays it over the page (`over`) until you press elsewhere. The chat steps aside for
-  either (session-page.css). Long, it scrolls in itself, and it ends over the terminal.
+  say. » shows while the list is pointed at or has the keyboard. In a page with no room for the wide list, « lays it over the page (`over`) until you press elsewhere. The chat stands in the
+  middle of what either leaves (session-page.css). Long, it scrolls in itself, and it ends over the terminal.
 */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { isSwarm, type LocalServer, type Thread } from "@contracts";
@@ -20,10 +23,11 @@ import { rpc } from "./engine";
 import { I } from "./icons";
 import { AllowedRows, useAllowed } from "./Allowed";
 import { MOTION } from "./motion";
-import { asideIn, openMenus, rowsCard } from "./session-list.ts";
-import { surfaceOf, type Tab } from "./Surfaces";
-import { PANEL_FIRST, prShort } from "./surface-row";
+import { asideIn, LIST_ORDER, listRows, openMenus, rowsCard } from "./session-list.ts";
+import type { Tab } from "./Surfaces";
+import { prShort } from "./surface-row";
 import { keys } from "./Switcher";
+import { useTabFace } from "./tab-face";
 import { takesList, type Team } from "./team-list.ts";
 import { ReadyRow, TeamRail, TeamRows } from "./TeamList";
 import { MenuNone, Pop, Unfold, usePresence } from "./ui";
@@ -37,6 +41,8 @@ type ListProps = {
   changes: number;
   reviewer: ReviewerSay;
   onOpen: (t: Tab) => void;
+  /** The tabs the panel was shut with (dock.ts). */
+  tabs: readonly Tab[];
   /** Whether the terminal is up: one that has just started something may have a port to show. */
   below: boolean;
   /** It takes its place while you watch, so it fades in; there as the session opens, it is simply there. */
@@ -46,7 +52,7 @@ type ListProps = {
 };
 
 /** One row of the list, or one icon of the rail. */
-type Part = { id: Tab; label: string; icon: (p: { size?: number }) => ReactNode; end?: string; tone?: string; said: string };
+type Part = { id: Tab; label: string; icon: (p: { size?: number }) => ReactNode; end?: string; tone?: string; said: string; /** The whole of a label that may be cut. */ whole?: string };
 
 /** The port of the page this session runs: asked as the list comes, as a turn starts or ends, as the terminal comes or goes, and as you reach for it. */
 function usePort(thread: Thread, below: boolean) {
@@ -61,19 +67,22 @@ function usePort(thread: Thread, below: boolean) {
   return { port, reach: () => void (performance.now() - asked.current > 3000 && look()) };
 }
 
-/** What the list's first part holds now, the same for the wide list and the rail. */
-function partsOf(thread: Thread, changes: number, port: number | undefined): Part[] {
-  const parts: Part[] = PANEL_FIRST.map((id) => {
-    const s = surfaceOf(id);
-    const label = s?.label ?? id;
+/** What a row says now, for any surface or open tab, the same in the wide list and the rail. */
+function usePart(thread: Thread, changes: number, port: number | undefined): (id: Tab) => Part {
+  const { nameOf, iconOf } = useTabFace(thread);
+  return (id) => {
+    const label = nameOf(id);
+    const icon = iconOf(id);
+    if (id === "pr" && thread.pr) {
+      const pr = prShort(thread.pr);
+      const { number, title } = thread.pr;
+      // Its title is known once the pull request has been read; until then the row says what it is.
+      const whole = title ? `#${number} ${title}` : undefined;
+      return { id, label: whole ?? label, whole, icon, end: pr.word, tone: pr.tone, said: `Pull request #${number}${title ? `, ${title}` : ""}, ${pr.word}` };
+    }
     const end = id === "changes" && changes > 0 ? String(changes) : id === "browser" && port ? `:${port}` : undefined;
-    return { id, label, icon: s?.icon ?? I.app, end, said: id === "changes" && changes > 0 ? `${label}, ${changes} ${changes === 1 ? "file" : "files"}` : end ? `${label}, localhost${end}` : label };
-  });
-  if (thread.pr) {
-    const pr = prShort(thread.pr);
-    parts.push({ id: "pr", label: "Pull request", icon: I.pr, end: pr.word, tone: pr.tone, said: `Pull request #${thread.pr.number}, ${pr.word}` });
-  }
-  return parts;
+    return { id, label, icon, end, said: id === "changes" && changes > 0 ? `${label}, ${changes} ${changes === 1 ? "file" : "files"}` : end ? `${label}, localhost${end}` : label };
+  };
 }
 const withKey = (id: Tab, words: string) => (keys(`surface.${id}`) ? `${words} (${keys(`surface.${id}`)})` : words);
 
@@ -124,7 +133,7 @@ const ReviewerRow = ({ reviewer, menus, there }: { reviewer: ReviewerSay; menus:
     tip={reviewer.tip}
     trigger={
       <>
-        <I.reviewer size={16} />
+        <I.reviewer size={18} />
         <span className="lc-on-n">Reviewer</span>
         <ReviewerWord key={reviewer.word} reviewer={reviewer} />
       </>
@@ -134,31 +143,47 @@ const ReviewerRow = ({ reviewer, menus, there }: { reviewer: ReviewerSay; menus:
   </MenuRow>
 );
 
-/** The rows from Changes to what is allowed here, in the list or in the card over it. */
+/** Rows that open something in the panel, or the Terminal under the chat. */
+function PartRows({ thread, parts, onOpen }: { thread: Thread; parts: Part[]; onOpen: (t: Tab) => void }) {
+  return parts.map((p) => (
+    <div key={p.id} className="lc-on-one">
+      <button type="button" className="lc-on-r l-focus" aria-label={p.said} title={p.whole} onClick={() => onOpen(p.id)}>
+        <p.icon size={18} />
+        <span className="lc-on-n">{p.label}</span>
+        {keys(`surface.${p.id}`) && (
+          <kbd className="lc-on-k" aria-hidden>
+            {keys(`surface.${p.id}`)}
+          </kbd>
+        )}
+        {p.end && (
+          <em className="l-num" data-tone={p.tone}>
+            {p.end}
+          </em>
+        )}
+      </button>
+      {p.id === "changes" && <ReadyRow thread={thread} />}
+    </div>
+  ));
+}
+
+/** The tabs the panel was shut with, under their own heading, with the gap to what comes after. */
+const OpenTabs = ({ thread, parts, onOpen }: { thread: Thread; parts: Part[]; onOpen: (t: Tab) => void }) => (
+  <div role="group" aria-label="Open tabs">
+    <div className="lc-on-h" aria-hidden>
+      Open tabs
+    </div>
+    <PartRows thread={thread} parts={parts} onOpen={onOpen} />
+    <span className="lc-on-gap" aria-hidden />
+  </div>
+);
+
+/** The rows from Files to what is allowed here, in the list or in the card over it. */
 function Rows({ thread, parts, reviewer, onOpen, menus }: { thread: Thread; parts: Part[]; reviewer: ReviewerSay; onOpen: (t: Tab) => void; menus: Menus }) {
   const allowed = useAllowed(thread);
   const n = allowed.yeses.length;
   return (
     <>
-      {parts.map((p) => (
-        <div key={p.id} className="lc-on-one">
-          <button type="button" className="lc-on-r l-focus" aria-label={p.said} onClick={() => onOpen(p.id)}>
-            <p.icon size={16} />
-            <span className="lc-on-n">{p.label}</span>
-            {keys(`surface.${p.id}`) && (
-              <kbd className="lc-on-k" aria-hidden>
-                {keys(`surface.${p.id}`)}
-              </kbd>
-            )}
-            {p.end && (
-              <em className="l-num" data-tone={p.tone}>
-                {p.end}
-              </em>
-            )}
-          </button>
-          {p.id === "changes" && <ReadyRow thread={thread} />}
-        </div>
-      ))}
+      <PartRows thread={thread} parts={parts} onOpen={onOpen} />
       <span className="lc-on-gap" aria-hidden />
       <ReviewerRow reviewer={reviewer} menus={menus} />
       <MenuRow
@@ -168,7 +193,7 @@ function Rows({ thread, parts, reviewer, onOpen, menus }: { thread: Thread; part
         tip="What this session no longer asks you about"
         trigger={
           <>
-            <I.hand size={16} />
+            <I.hand size={18} />
             <span className="lc-on-n">Allowed here</span>
             {n > 0 && <em className="l-num">{n}</em>}
           </>
@@ -316,14 +341,19 @@ function useAside(thread: Thread, team: Team | null, nav: RefObject<HTMLElement 
   return { aside, title, panel, shown, card, menus };
 }
 
-export function OnSession({ thread, changes, reviewer, onOpen, below, onSmall, over, came, closing }: ListProps & { /** Folds it to the rail, or puts it away where it lies over the page. */ onSmall: () => void; over?: boolean }) {
+export function OnSession({ thread, changes, reviewer, onOpen, tabs, below, onSmall, over, came, closing }: ListProps & { /** Folds it to the rail, or puts it away where it lies over the page. */ onSmall: () => void; over?: boolean }) {
   const { port, reach } = usePort(thread, below);
   const team = useTeam(thread);
   const nav = useRef<HTMLElement>(null);
   const { aside, title, panel, shown, card, menus } = useAside(thread, team, nav);
   const life = usePresence(shown, MOTION.menuOut);
   const id = useId();
-  const parts = partsOf(thread, changes, port);
+  const partOf = usePart(thread, changes, port);
+  // A row pressed opens its tab as the list goes: on its way out the list stays as it was pressed, and the row doesn't jump up under the pointer.
+  const left = useRef(tabs);
+  if (!closing) left.current = tabs;
+  const listed = listRows(left.current, Boolean(thread.pr));
+  const [open, parts] = [listed.open.map(partOf), listed.rows.map(partOf)];
   // It ends where the list may, over the terminal and the message box, and scrolls in itself.
   useLayoutEffect(() => {
     const el = panel.current;
@@ -332,6 +362,12 @@ export function OnSession({ thread, changes, reviewer, onOpen, below, onSmall, o
   }, [life.mounted]);
   return (
     <nav ref={nav} className="lc-on" aria-label="On this session" data-over={over || undefined} data-aside={aside || undefined} data-came={came || undefined} data-closing={closing || undefined} inert={closing || undefined} onPointerEnter={reach}>
+      {/* With the rows aside the open tabs are in the card with them, so the team stands right under the title. */}
+      <div className="lc-on-tabs">
+        <Unfold open={!aside && open.length > 0}>
+          <OpenTabs thread={thread} parts={open} onOpen={onOpen} />
+        </Unfold>
+      </div>
       <div className="lc-on-h">
         {aside ? (
           <button ref={title} type="button" className="lc-on-t l-focus" aria-expanded={shown} aria-controls={life.mounted ? id : undefined} aria-label={changes > 0 ? `On this session, ${changes} ${changes === 1 ? "file" : "files"} changed` : undefined} onClick={(e) => card.press(pressedBy(e.nativeEvent))}>
@@ -349,6 +385,7 @@ export function OnSession({ thread, changes, reviewer, onOpen, below, onSmall, o
         )}
         {life.mounted && (
           <div ref={panel} id={id} className="lc-on-card" role="group" aria-label="On this session" data-closing={life.closing || undefined} inert={life.closing || undefined} onTransitionEnd={life.onEnd}>
+            {open.length > 0 && <OpenTabs thread={thread} parts={open} onOpen={(t) => (card.shut(), onOpen(t))} />}
             <Rows thread={thread} parts={parts} reviewer={reviewer} onOpen={(t) => (card.shut(), onOpen(t))} menus={menus} />
           </div>
         )}
@@ -372,26 +409,27 @@ export function OnSession({ thread, changes, reviewer, onOpen, below, onSmall, o
   );
 }
 
-export function OnSessionRail({ thread, changes, reviewer, onOpen, below, onBig, lit, came, closing }: ListProps & { onBig: () => void; /** The wide list lies over the page, from here. */ lit?: boolean }) {
+export function OnSessionRail({ thread, changes, reviewer, onOpen, below, onBig, lit, came, closing }: Omit<ListProps, "tabs"> & { onBig: () => void; /** The wide list lies over the page, from here. */ lit?: boolean }) {
   const { port, reach } = usePort(thread, below);
+  const partOf = usePart(thread, changes, port);
   return (
     <nav className="lc-on-rail" aria-label="On this session, small" data-tips="left" data-came={came || undefined} data-closing={closing || undefined} inert={closing || undefined} onPointerEnter={reach}>
       <button type="button" className="lc-on-b lc-on-big l-focus" aria-label="Open the list" aria-expanded={Boolean(lit)} data-tip={withKey("session", "Open the list")} onClick={onBig}>
         <I.big size={15} />
       </button>
-      {partsOf(thread, changes, port).map((p) => {
+      {LIST_ORDER.filter((id) => id !== "pr" || thread.pr).map(partOf).map((p) => {
         // Only how many files are changed is a number under its icon: a port and a pull request's state are words for the tip.
         const n = p.id === "changes" ? p.end : undefined;
         return (
-          <button key={p.id} type="button" className="lc-on-b l-focus" data-has={n ? "" : undefined} aria-label={p.said} data-tip={withKey(p.id, p.end && !n ? `${p.label}: ${p.end}` : p.label)} onClick={() => onOpen(p.id)}>
-            <p.icon size={16} />
+          <button key={p.id} type="button" className="lc-on-b l-focus" data-has={n ? "" : undefined} data-tone={p.tone} aria-label={p.said} data-tip={withKey(p.id, p.end && !n ? `${p.label}: ${p.end}` : p.label)} onClick={() => onOpen(p.id)}>
+            <p.icon size={18} />
             {n && <span className="lc-on-c l-num">{n}</span>}
           </button>
         );
       })}
       {/* Off, it has nothing to say here; the wide list turns it on. */}
       {reviewer.on && (
-        <Pop label={reviewerSaid(reviewer)} menu side="left" triggerClass="lc-on-b" tip={`Reviewer: ${reviewer.word}`} trigger={<I.reviewer size={16} />}>
+        <Pop label={reviewerSaid(reviewer)} menu side="left" triggerClass="lc-on-b" tip={`Reviewer: ${reviewer.word}`} trigger={<I.reviewer size={18} />}>
           {reviewer.menu}
         </Pop>
       )}

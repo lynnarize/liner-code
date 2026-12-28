@@ -27,6 +27,7 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { PUSH_MAX_BYTES, PUSH_MAX_EVENTS, type ComputerFacts, type InboxCommand, type PushedEvent, type PushRequest } from "../../../contracts/src/computers.ts";
 import type { EngineEvent, Item, Thread } from "../../../contracts/src/index.ts";
+import { onlyOpened } from "../../../contracts/src/index.ts";
 import { uid, type Store } from "../store.ts";
 import { DoorError, type Door } from "./door.ts";
 import { filesOf, readJson, writeJson } from "./home.ts";
@@ -223,6 +224,10 @@ export class Reporter {
       return;
     }
     if (!SENT.has(e.type)) return;
+    // A session only opened from Imported is this computer's own look at another tool's: the Mac hears of it once it is carried on.
+    const about = threadOf(e);
+    const t = e.type === "thread" ? e.thread : about ? this.o.store.threads.find((x) => x.id === about) : undefined;
+    if (t && onlyOpened(t, this.o.store.threads)) return;
     if (e.type === "item") this.streaming.delete(`${e.threadId}\0${e.item.id}`);
     this.append(e);
   }

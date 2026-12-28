@@ -40,8 +40,8 @@
    "e7004d8 r.kept 1"
   ],
   "ui/src/app/Home.tsx": [
-   "cce8e8b box.why 1",
-   "cce8e8b box.why 2"
+   "87cf868 box.why 1",
+   "87cf868 box.why 2"
   ],
   "ui/src/app/InboxWaits.tsx": [
    "65539f3 landing.why 2"
@@ -822,13 +822,11 @@
   ],
   "ui/src/app/Composer.tsx": [
    "1b00bed demo 2",
-   "2a6255f access 1",
-   "2a6255f context 1",
-   "2a6255f pr 1",
-   "2a6255f speed 1",
-   "6214c12 context 1",
-   "6214c12 pr 1",
-   "6214c12 speed 1",
+   "4556f17 context 1",
+   "4556f17 speed 1",
+   "b1923e7 access 1",
+   "b1923e7 context 1",
+   "b1923e7 speed 1",
    "ce3464c demo 4",
    "fd7f7e3 {0}px 2",
    "fd7f7e3 {0}px 3"
@@ -906,16 +904,18 @@
    "57112cc Folder 1",
    "ac89d8b open 1",
    "b161efc S  {0} 1",
-   "b9ff4e5 band 1",
-   "b9ff4e5 fd 1",
-   "b9ff4e5 hint 1",
-   "b9ff4e5 more 1",
-   "b9ff4e5 name 1",
-   "b9ff4e5 none 1",
+   "bac308c all 1",
+   "bac308c open 1",
    "c4a033d back 1",
    "c713293 none 1",
    "c937c87 own 1",
-   "f6c9480 Folder 1"
+   "f6c9480 Folder 1",
+   "ff18995 band 1",
+   "ff18995 fd 1",
+   "ff18995 hint 1",
+   "ff18995 more 1",
+   "ff18995 name 1",
+   "ff18995 none 1"
   ],
   "ui/src/app/Speed.tsx": [
    "2f33622 now 1"

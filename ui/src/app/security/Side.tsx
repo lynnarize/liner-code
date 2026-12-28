@@ -243,15 +243,16 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
         aria-current={o.current ? "page" : undefined}
         project={o.shape === "loose" ? { name: project, mark: <ProjectTile id={o.projectId} name={project} />, tint: projectTint(o.projectId) } : undefined}
         // How bad it is, by the triangle's colour; the words beside it say it too.
-        sign={
+        state={
           o.level ? (
             <span className="ls-side-lv" data-sev={o.level} aria-hidden>
               <I.alert size={14} />
             </span>
-          ) : (
-            <SideSign state={sign} label={o.rests ? undefined : o.seen ? "Waits for your answer" : o.label} size={14} />
+          ) : o.rests ? undefined : (
+            <SideSign state={sign} label={o.seen ? "Waits for your answer" : o.label} size={14} />
           )
         }
+        sign={o.rests && !o.level ? <SideSign state={sign} size={14} /> : undefined}
         current={o.current}
         title={<span title={o.rests ? `${o.name}: ${o.say[0]}` : o.name}>{fit.title(o.title, o.shape, at)}</span>}
         ago={at}

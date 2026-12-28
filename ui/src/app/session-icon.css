@@ -76,7 +76,20 @@
 .lc-sb-ln-ic {
   position: absolute;
   top: 10px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
   left: calc(8px + var(--lc-sb-in, 0px));
+}
+/* One with no icon of its own says there how it stands (SideList.tsx SideSign), and has a small grey dot while there is nothing to say: under its folder's icon, a mark that a row is one of the folder's. */
+.lc-sb-dot {
+  display: block;
+  width: 6px;
+  height: 6px;
+  margin: 5px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--l-ink) 20%, transparent);
 }
 /* A row with its project over it starts at the row's edge and has no such column: the icon stands before the title, which makes room. */
 .lc-sb-ln[data-lines="3"] > .lc-sb-ln-p > .lc-sb-ln-ic {

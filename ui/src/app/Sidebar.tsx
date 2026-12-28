@@ -4,9 +4,9 @@
   New bot, New design, New check. Every list has the same two columns: icons with their middle 16 from its edge, New's over the
   folders', and words from 32. Only the open place's list is mounted.
   - Sessions (SessionList, here): the heading opens what the list shows (Active, Settled, Snoozed, Archived, Carry on), and its
-    ··· holds Group by, Sort by, Look, New group and Add a project. Under it, by folder (the default): Pinned and your
+    ··· holds Group by, Sort by, Look, New group, Add a project and Import sessions. Under it, by folder (the default): Pinned and your
     groups, then each project with a session to show, its icon and name in its own colour, live ones first and then by when you last used
-    them. With no folders, by status, or in a put-away place, one flat list. A row is two lines under its folder, its title and what
+    them, and last what was brought in from other tools, folded (Imported.tsx). With no folders, by status, or in a put-away place, one flat list. A row is two lines under its folder, its title and what
     is happening or the computer it rests on, and three with no folder over it, its project first. Its sign stands right before its last
     words, the logo of whose model works on it ends them. Pointing at it brings its ··· in the time's place, holding ⌘ its number.
   - Bots (bots/BotList.tsx), Liner Design's designs (design/Drawer.tsx) and Liner Security's checks (security/Side.tsx).
@@ -31,10 +31,11 @@ import { groupValue, markUnread, stopShows, unreadRow } from "./row-menu";
 import { ARCHIVE_LIST } from "./same-words";
 import { snoozeTimes, snoozeWhere } from "./snooze.ts";
 import { MoveToProject } from "./MoveProject";
+import { RetitleRow, SessionName } from "./Retitle";
 import { TripRows } from "./TripCard";
 import { awayWords, tripOf, waitsBeside } from "./trip-card";
 import type { Box } from "./menu-place";
-import { listArrows, MakerMark, rowWords, SideSign, useWindowFocused } from "./SideList";
+import { listArrows, MakerMark, rowWords, saysWhere, SideSign, useWindowFocused } from "./SideList";
 import { asleepNow, asksYou, markLabelOf, markStateOf, needsYou, prSaid, seenAsk, statusKind, waitsOnYou, worksNow, type StatusKind } from "./session-state";
 import { CardLive, FolderLabel, LineRow, ProjectTile, StepSquares, takeAnswered } from "./SideCards";
 import { agentsWorking, cardState, flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, heldOrder, hereIs, lastUsed, liveNow, listedProjects, plainOrder, rowAgo, rowLine, seedFromBefore, shownRows } from "./side-folders.ts";
@@ -49,17 +50,17 @@ import { makeGlider } from "./glide";
 import { comesAsColumn } from "./list-move";
 import { look, type ProjectLook } from "./project-mark";
 import { POP_W } from "./menu-place";
-import { ProjectRowMark, useProjectLook } from "./ProjectMark";
-import { NO_PROJECT_TINT, projectTint } from "./project-tint";
+import { ProjectRowMark, tintOf, useProjectLook } from "./ProjectMark";
+import { projectTint } from "./project-tint";
 import { drawnAnew, nearRows, type NearRows } from "./near-rows.ts";
 import { NEW_NAME, PLACE_NAME, type RailPlace } from "./rail-rules.ts";
 import { Rail, type RailProps } from "./Rail";
 import "./rail.css";
 import { toast } from "@liner/components/toast/toast";
-// Stop drawn in outline, as the menu's other icons are (I.stop is the message box's filled square).
-import { StopIcon } from "@phosphor-icons/react";
 // Carry on's panel (CarryOn.tsx): nothing of it is mounted while Settings has it off.
 import { CarryOn } from "./CarryOn";
+import { IMPORTED, Imported, importedOpen } from "./Imported";
+import { askImport, useImports } from "./imported-store";
 // The Bots list, and the face of the bot that is on a session.
 import { BotList, GroupList } from "./bots/BotList";
 import { AlwaysCard } from "./bots/AlwaysCard";
@@ -70,6 +71,7 @@ import { fromGroupSaid, fromWords, groupById } from "./bots/groups";
 import { locale } from "./lang.ts";
 import { andList } from "./list-words";
 import { EditIconMenu, SessionIcon } from "./SessionIcon";
+import { drawnIcon } from "./session-icon.ts";
 import { splitSession } from "./split";
 
 type SessionsProps = {
@@ -329,7 +331,8 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
   // Liner Security's scans, fixes and questions about a finding are listed in its own sidebar (security/Side.tsx), not among Code's sessions.
   // A bot's own chat is in Bots, never under Sessions nor in a count of them (engine.ts keeps them apart already; this holds if one slips in).
   const everyThread = useEngine((s) => s.threads);
-  const threads = useMemo(() => everyThread.filter((t) => !t.security && !t.bot), [everyThread]);
+  // One opened from Imported and not written in yet is in that row alone (Imported.tsx).
+  const threads = useMemo(() => everyThread.filter((t) => !t.security && !t.bot && !t.imported), [everyThread]);
   const groups = useEngine((s) => s.groups);
   const runs = useEngine((s) => s.runs);
   // Where a session's menu opens: the pointer for a right-click, or under the row's ··· (`under`, and the row's box, `row`): menu-place.ts.
@@ -1046,7 +1049,7 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
       name: x.name,
       // The project's icon and name in its own colour (project-tint.ts), Designs and No project each in one that is always theirs.
       tile: (open) => <ProjectTile id={x.id === DESIGNS ? "own" : x.id || undefined} name={x.name} open={open} />,
-      tint: x.id === DESIGNS ? DESIGNS_TINT : x.id ? projectTint(x.id) : NO_PROJECT_TINT,
+      tint: x.id === DESIGNS ? DESIGNS_TINT : tintOf(x.id, x.name),
       top: shown,
       whole: more > 0 || (all && shownRows(top, { all: false, keep: () => false, now }).more > 0) ? { more } : undefined,
       all: x.section?.all ?? [],
@@ -1110,6 +1113,29 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
             ? none(<I.box size={16} />, "Nothing archived", "Archive a session from its right-click menu. It waits here until you bring it back.")
             : // No session to show in any project, whether you have projects or not (a project with nothing to show has no folder): start one. The heading's menu still counts what was put away.
               none(<I.compose size={16} />, "No sessions yet", "A session you start shows up here.");
+  // Imported is folded until you open it, or while it holds the session on screen, as a folder is.
+  const imports = useImports();
+  const importsOpen = isOpen(IMPORTED, { live: false, holdsCurrent: Boolean(importedOpen(imports.sessions, current)) });
+  if (view === "folder" && (imports.coming ?? imports.sessions.length)) drawn.push(`▸${IMPORTED}:${importsOpen ? (wholeProjects.has(IMPORTED) ? "all" : "open") : ""}${imports.coming ?? imports.sessions.map((x) => x.key).join()}`);
+  /*
+    A first follow-up takes the session on screen out of Imported and into its folder, near the top, with the list still scrolled to where
+    it was opened: it is brought into view there, its folder's name with it.
+  */
+  const waited = useEngine((s) => Boolean(s.threads.find((t) => t.id === current)?.imported));
+  const waitedWas = useRef<{ id: string | null; waited: boolean }>({ id: current, waited });
+  useEffect(() => {
+    const was = waitedWas.current;
+    waitedWas.current = { id: current, waited };
+    const sc = scroller.current;
+    if (!sc || !current || was.id !== current || !was.waited || waited) return;
+    const row = sc.querySelector<HTMLElement>(`[data-row="${CSS.escape(current)}"]`);
+    const fd = row?.closest<HTMLElement>(".lc-sb-fd") ?? [...sc.querySelectorAll<HTMLElement>(".lc-sb-fd")].find((x) => x.dataset.fd === getState().threads.find((t) => t.id === current)?.projectId);
+    const at = row ?? fd;
+    if (!at || (at.offsetTop >= sc.scrollTop && at.offsetTop + 52 <= sc.scrollTop + sc.clientHeight)) return;
+    // The first in the list shows the heading over it too.
+    const top = fd && at.offsetTop - fd.offsetTop < sc.clientHeight / 2 ? fd.offsetTop : at.offsetTop;
+    sc.scrollTop = top < 80 ? 0 : top - 24;
+  }, [current, waited]);
   // Carry on's count, for its row in the menu (CarryOn knows it before its panel opens), and the way to open that panel.
   const [carryCount, setCarryCount] = useState(0);
   // Carry on switched off in Settings: no row in either menu names it or opens its panel (its count from before may be left over).
@@ -1246,6 +1272,7 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
                   {/* Your groups are folders: in a flat list nothing would show a new one. */}
                   {groupBy === "folder" && <Row title="New group" icon={<I.plus size={16} />} onPick={() => (close(), setNaming({}))} />}
                   <Row title="Add a project" icon={<I.folderPlus size={16} />} onPick={() => (close(), addProject())} />
+                  <Row title="Import sessions…" note="From your other agent tools" icon={<I.download size={16} />} onPick={() => (close(), askImport())} />
                 </div>
               )}
             </Pop>
@@ -1298,6 +1325,8 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
           {view === "settled" && block("Settled", byBucket.settled, "settled")}
           {view === "archive" && block(ARCHIVE_LIST, archivedList)}
           {empty && drawn.push("none") > 0 && empty}
+          {/* What was brought in from other tools, last in the list however it is laid out, and not in a put-away place. */}
+          {view === "folder" && <Imported now={now} current={current} open={importsOpen} onFold={() => foldProject(IMPORTED, importsOpen)} onOpen={(id) => (acted(), onOpen(id))} all={wholeProjects.has(IMPORTED)} onAll={(all) => (all ? wholeProjects.add(IMPORTED) : wholeProjects.delete(IMPORTED), (cut.current = !all), (folding.current = 0), setNow(Date.now()))} />}
         </div>
       </div>
 
@@ -1461,18 +1490,22 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
   glider.current ??= makeGlider();
   /** A fold was pressed (a folder, a session's forks, Show N more), and the next draw is its answer: how long its new rows wait for what stood there to move on. */
   const folding = useRef<number | null>(null);
+  /** The next draw is Imported's Show fewer: hundreds of rows go and the list is pulled up by thousands of pixels, so what is left is simply there. Gliding, it came from far off and the list stood empty meanwhile. */
+  const cut = useRef(false);
   const follow = useRef(() => {});
   follow.current = () => {
     const inner = scroller.current?.firstElementChild as HTMLElement | null;
     const fold = folding.current;
     folding.current = null;
+    const still = cut.current;
+    cut.current = false;
     return void glider.current!.pass(inner, {
-      pick: "[data-row], .lc-sb-fd-h, .lc-sb-bh, .lc-sb-more, .lc-sb-hint, .lc-sb-newg, .lc-sb-none",
+      pick: "[data-row], [data-imported], .lc-sb-fd-h, .lc-sb-bh, .lc-sb-more, .lc-sb-hint, .lc-sb-newg, .lc-sb-none",
       key: placeKey,
       view,
       scroller: scroller.current,
       // The edge being dragged: every name is cut again under the pointer, and nothing glides for that.
-      still: Boolean(inner?.closest(".lc-app[data-sizing]")),
+      still: still || Boolean(inner?.closest(".lc-app[data-sizing]")),
       came: fold !== null ? { most: Infinity, wait: fold } : {},
       went: fold !== null ? { most: Infinity, alone: true } : Date.now() - actedAt.current < HOLD_MS ? {} : false,
     });
@@ -1536,6 +1569,7 @@ const FOLD_WAIT = 120;
 /** What a part of the list is to the glide, for as long as it is the same thing: a session's row, a folder's label or its Show N more, a status heading, a line of words. */
 function placeKey(el: HTMLElement) {
   if (el.dataset.row !== undefined) return `row:${el.dataset.row}`;
+  if (el.dataset.imported !== undefined) return `in:${el.dataset.imported}`;
   const part = el.classList.contains("lc-sb-bh") ? "band" : el.classList.contains("lc-sb-more") ? "more" : el.classList.contains("lc-sb-hint") ? "hint" : el.classList.contains("lc-sb-newg") ? "name" : el.classList.contains("lc-sb-none") ? "none" : "fd";
   return `${part}:${el.closest<HTMLElement>("[data-band]")?.dataset.band ?? el.closest<HTMLElement>("[data-fd]")?.dataset.fd ?? ""}`;
 }
@@ -1543,7 +1577,7 @@ function placeKey(el: HTMLElement) {
 /*
   A session's ··· and right-click menu (board RowMenu, SPEC rule 9, 2026-11-25), one line a row as every menu's:
   Pin (P), Mark unread, Settle (D), Snooze until ›, Group › (its value the group it is in), Move to project ›, Allowed here › while there is something (Allowed.tsx); a rule; Split right, Split down,
-  Rename (F2), Edit icon ›, Export as Markdown; a rule; Stop it, in red and only while it works (the message box's own stop,
+  Rename (F2), Regenerate title, Edit icon ›, Export as Markdown; a rule; Stop it, in red and only while it works (the message box's own stop,
   row-menu.ts stopShows), and Archive. Snooze until and Group open to their side (ui.tsx SubMenu), the keyboard
   on their first row, and ← or Escape back on the row that opened them.
   A row's states keep their rows: a settled one's Bring it back in Settle's place, Wake it now with the snooze
@@ -1623,12 +1657,13 @@ function SessionMenu({ t, now, groups, close, act, wake, moveTo, newGroup, renam
       {!t.archived && <Row title="Split right" icon={<I.split size={14} />} onPick={() => (close(), splitSession(t.id, "right"))} />}
       {!t.archived && <Row title="Split down" icon={<I.splitDown size={14} />} onPick={() => (close(), splitSession(t.id, "down"))} />}
       <Row title="Rename" icon={<I.edit size={14} />} end="F2" onPick={() => (close(), rename())} />
+      <RetitleRow t={t} close={close} size={14} />
       <SubMenu title="Edit icon" icon={<I.smile size={14} />} label="Edit icon">
         {() => <EditIconMenu thread={t} close={close} />}
       </SubMenu>
       <Row title="Export as Markdown" note="Asks, plans, answers and diffs, saved in Downloads" icon={<I.download size={14} />} onPick={() => (close(), exportSession(t.id))} />
       <Sep />
-      {stopShows(t) && <Row title="Stop it" icon={<StopIcon size={14} weight="regular" aria-hidden focusable={false} />} red onPick={() => (close(), void rpc("thread.stop", { id: t.id }).catch((e: Error) => toast.error(e.message)))} />}
+      {stopShows(t) && <Row title="Stop it" icon={<I.stopped size={14} />} red onPick={() => (close(), void rpc("thread.stop", { id: t.id }).catch((e: Error) => toast.error(e.message)))} />}
       {t.archived ? <Row title="Bring it back" note="Out of Archive, back in the list" icon={<I.undo size={14} />} onPick={() => (close(), void unarchive(t))} /> : <Row title="Archive" icon={<I.box size={14} />} onPick={() => (close(), void archive(t))} />}
     </div>
   );
@@ -1743,7 +1778,7 @@ const SessionRow = memo(function SessionRow({ t, shelf, where, whereId, ago, now
       />
     ) : (
       // A session the engine hasn't named yet still reads as one.
-      t.title || "New session"
+      <SessionName id={t.id}>{t.title || "New session"}</SessionName>
     );
   // A pair's sidekick is part of it: the agents besides it are counted.
   const agentsNow = Math.max(0, working - (pair ? 1 : 0));
@@ -1770,6 +1805,8 @@ const SessionRow = memo(function SessionRow({ t, shelf, where, whereId, ago, now
   // Something to answer here: it asks you, seen or not, or an app does for it.
   const asksNow = Boolean(appAsk) || (!busy && !t.archived && waitsOnYou(t, now) && t.status === "waiting");
   const onIt = worker && !appAsk && (busy || (t.turns === 0 && !t.archived));
+  // Where it is stands by its words; how it stands, or the bot on it, before its title (LineRow).
+  const resting = !onIt && saysWhere(line.sign);
   const sign = onIt ? (
     <span className="lc-sb-who" role="img" aria-label={`${worker.name} is on it`} title={`${worker.name} is on it`}>
       <BotFace face={worker.face} who={worker.id} state={busy ? "working" : "awake"} size={16} />
@@ -1871,14 +1908,15 @@ const SessionRow = memo(function SessionRow({ t, shelf, where, whereId, ago, now
       {...root}
       data-forks={forks !== undefined ? "" : undefined}
       current={current}
-      project={where === undefined ? undefined : { name: where, mark: tiles === "none" ? undefined : <ProjectTile id={whereId ?? (t.design ? "own" : undefined)} name={where} />, tint: whereId ? projectTint(whereId) : t.design ? DESIGNS_TINT : NO_PROJECT_TINT }}
-      icon={t.icon && <SessionIcon thread={t} />}
+      project={where === undefined ? undefined : { name: where, mark: tiles === "none" ? undefined : <ProjectTile id={whereId ?? (t.design ? "own" : undefined)} name={where} />, tint: !whereId && t.design ? DESIGNS_TINT : tintOf(whereId, where) }}
+      icon={drawnIcon(t.icon) && <SessionIcon thread={t} />}
       title={title}
       // With no folders the pinned lead whenever they moved, so each says it is one.
       ago={where !== undefined && t.pinned ? <><I.pin size={12} />{ago}</> : ago}
       words={line.text}
       tone={line.tone}
-      sign={sign}
+      state={resting ? undefined : sign}
+      sign={resting ? sign : undefined}
       by={<MakerMark model={model} />}
       third={asksNow ? <CardLive t={t} appAsk={appAsk} title={t.title || "New session"} arrives={wasHere.current} /> : undefined}
       acts={renaming ? undefined : acts}

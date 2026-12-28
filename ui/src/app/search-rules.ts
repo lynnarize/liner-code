@@ -102,7 +102,7 @@ export const stillHold = <T,>(hits: readonly T[], text: (h: T) => string, typed:
   The session whose Files a file of a project opens in, as Liner Code shows a file beside a session: the one on screen when it is of
   that project, else the one you used last that works in the project's own folder, else the last one used in a copy of it.
 */
-export function sessionFor<T extends { id: string; projectId: string; updatedAt: number; archived?: boolean; security?: unknown; remote?: unknown; worktree?: unknown }>(projectId: string, threads: readonly T[], here: string | undefined): T | undefined {
-  const own = threads.filter((t) => t.projectId === projectId && !t.archived && !t.security && !t.remote);
+export function sessionFor<T extends { id: string; projectId: string; updatedAt: number; archived?: boolean; security?: unknown; remote?: unknown; worktree?: unknown; imported?: unknown }>(projectId: string, threads: readonly T[], here: string | undefined): T | undefined {
+  const own = threads.filter((t) => t.projectId === projectId && !t.archived && !t.security && !t.remote && (!t.imported || t.id === here));
   return own.find((t) => t.id === here) ?? own.sort((a, b) => Number(Boolean(a.worktree)) - Number(Boolean(b.worktree)) || b.updatedAt - a.updatedAt)[0];
 }

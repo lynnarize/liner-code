@@ -13,8 +13,21 @@ import type { Thread } from "../../../contracts/src/index.ts";
 */
 export const stopShows = (t: Pick<Thread, "status" | "archived" | "held">) => !t.archived && (t.status === "running" || (t.status === "waiting" && t.held !== "review"));
 
+/**
+  Whether the session is in your list, so that pinning, settling, snoozing, grouping or moving it is something to see. One opened from
+  Imported stays in that row until its first follow-up, and every menu leaves those out for it.
+*/
+export const inYourList = (t: Pick<Thread, "imported">) => !t.imported;
+
 /** Mark unread puts a session back in Needs you as a finished turn you haven't seen does; marked so, the row offers the way back. */
 export const unreadRow = (t: Pick<Thread, "unread">) => (t.unread ? { title: "Mark as read", unread: false } : { title: "Mark as unread", unread: true });
+
+/**
+  Whether the ··· menus offer Regenerate title: once something was said in it, and only for a session of this computer's own. One of
+  another computer's is named there, Liner Security names its own, and a bot's chat has the bot's name. One opened from Imported keeps its
+  tool's name until you carry it on.
+*/
+export const retitleShows = (t: Pick<Thread, "turns" | "security" | "remote" | "lives" | "guest" | "bot" | "sideOf" | "imported">) => t.turns > 0 && !t.imported && !t.security && !t.remote && !t.lives && !t.guest && t.bot === undefined && !t.sideOf;
 
 /** Group's value at the row's end: the name of the group it is in, or nothing when it is in none (or one since deleted). */
 export const groupValue = (t: Pick<Thread, "group">, groups: { id: string; name: string }[]) => (t.group ? groups.find((g) => g.id === t.group)?.name : undefined);

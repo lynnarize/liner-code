@@ -47,8 +47,6 @@ import { bestWith, howEnd, pairNames, tuned } from "./fusion-words";
 import { effortParts, PICKER, pickCloses, pickSends, sideFor, stepEffort, type PickHow } from "./picker";
 import { SideKeys } from "./TopBar";
 import { Held, MenuFoot, OptionRow, Pop, Row, Sep, SendButton, SubMenu, Unfold, usePresence } from "./ui";
-import { prEnd } from "./surface-row";
-import { useLook } from "./look";
 import * as os from "./os";
 import { drawingOf, setFace } from "./face";
 import type { BoxAsk } from "./Ask";
@@ -151,11 +149,6 @@ type Props = {
     offers no Fusion and no pair; ⌘⇧Enter steers its queue only while it holds the focus; ⌘S keeps its drafts apart.
   */
   aside?: boolean;
-  /**
-    A session: what its pull request opens on the line under the box (Session.tsx: the panel's Pull request tab). What it
-    changed and Changes are no longer on the line (board Foot), so the pull request is all it hands over.
-  */
-  facts?: { onPr: () => void };
   /**
     Home, with one of your environments picked over the box: the chip that picks what runs there (EnvModel.tsx EnvWho), or words that say it
     still ("devbox's own model") until that computer's models are known, in place of this Mac's picker, the access menu, the + and the mode,
@@ -575,11 +568,10 @@ const toBase64 = (f: File) =>
     r.readAsDataURL(f);
   });
 
-export function Composer({ variant, project, thread, draftKey: draftAt, settings: runsNow, onSettings: change, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, dock, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false, facts, remoteWho, bot, mates }: Props) {
+export function Composer({ variant, project, thread, draftKey: draftAt, settings: runsNow, onSettings: change, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, dock, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false, remoteWho, bot, mates }: Props) {
   // A session mirrored from another computer (Thread.remote): it takes words only, and runs on what that computer has.
   const mirrored = variant === "session" && Boolean(thread?.remote);
   // Whether the line under the box shows the session's changes and pull request (Settings, Appearance).
-  const look = useLook();
   const agents = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
   const draftKey = thread?.id ?? draftAt ?? "home";
@@ -1583,22 +1575,19 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
 
   /*
     The line under the box (the redesign, 2026-12-22), in a session's own box only: where it runs, in three words (which computer,
-    which project, which branch), and not who works, which the list on the session says (TeamList.tsx); at the right its pull
-    request, which opens it (Settings, Appearance, Under the message box switches that off), how fast the model writes (Speed.tsx),
+    which project, which branch), and not who works, which the list on the session says (TeamList.tsx); at the right how fast the model writes (Speed.tsx), and never its pull request, which has its row in the list on the session (the owner, 2026-12-28),
     and how full its context is, as a small pill that opens what fills it with Compact now (ContextPop.tsx). Each goes when there is
     nothing to say; in a narrow box the words give way first and the figures stay (app.css .lc-under-w).
   */
   const server = useEngine((s) => serverName(s));
-  const shown = look.underFacts !== false && !mirrored && facts;
-  const pr = shown && thread?.pr ? prEnd(thread.pr) : null;
   const branch = thread?.worktree?.branch ?? (project.git ? project.branch : undefined);
   /*
-    The figures at its right end come one by one as a session gets going (its speed, its context, its pull request) and stand against
+    The figures at its right end come one by one as a session gets going (its speed, its context) and stand against
     that end, so one that comes would push the others along in a frame: they slide over for it and it fades in. A new width moves nothing.
   */
   const underLine = useRef<HTMLDivElement>(null);
-  const underShown = [pr && "pr", thread?.speed && "speed", thread && contextPct(thread) !== undefined && "context"].filter(Boolean).join(" ");
-  const underParts = { pick: ".lc-under-b:not(.lc-under-br), .lc-speed, .lc-access", key: (el: HTMLElement) => (el.matches(".lc-access") ? "access" : el.matches(".lc-speed") ? "speed" : el.matches(".lc-ctxp-b") ? "context" : "pr") };
+  const underShown = [thread?.speed && "speed", thread && contextPct(thread) !== undefined && "context"].filter(Boolean).join(" ");
+  const underParts = { pick: ".lc-under-b:not(.lc-under-br), .lc-speed, .lc-access", key: (el: HTMLElement) => (el.matches(".lc-access") ? "access" : el.matches(".lc-speed") ? "speed" : "context") };
   const underGlide = useGlide(() => underLine.current, () => underParts, [underShown]);
   useEffect(() => {
     const el = underLine.current;
@@ -1612,29 +1601,29 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       {thread.remote ? (
         // A mirrored session runs on the computer it came from (mirror.tsx), never in a folder here.
         <span className="lc-under-u" title={`It runs on that computer; ${os.here} shows it`}>
-          <I.server size={14} />
+          <I.server size={16} />
           <span className="lc-under-t">{computerOf(thread)?.name}</span>
         </span>
       ) : (
         <span className="lc-under-at" title={thread.lives ? `It is on ${thread.lives.name} now, and comes back here` : thread.worktree ? `In a worktree of its own: ${thread.worktree.path}` : `In the project's own folder on ${server ?? os.here}`}>
           <span className="lc-under-u">
-            {server || thread.lives ? <I.server size={14} /> : <I.laptop size={14} />}
+            {server || thread.lives ? <I.server size={16} /> : <I.laptop size={16} />}
             <span className="lc-under-t">{thread.lives?.name ?? server ?? os.Here}</span>
           </span>
           <span className="lc-under-u" data-k="project">
-            <ProjectRowMark id={project.id} name={project.name} size={14} />
+            <ProjectRowMark id={project.id} name={project.name} size={16} />
             <span className="lc-under-t">{project.name}</span>
           </span>
           {/* The branch opens the ways to fetch, switch and make one; on a server, or with no git here to ask, it only says its name. */}
           {branch &&
             (thread.lives ? (
               <span className="lc-under-u" data-k="branch">
-                <I.branch size={14} />
+                <I.branch size={16} />
                 <span className="lc-under-t">{branch}</span>
               </span>
             ) : (
               <span className="lc-under-u" data-k="branch">
-                <Pop label={`Branch: ${branch}. Fetch, switch or make one`} tip="Fetch, switch or make a branch" side="top" align="start" triggerClass="lc-under-u lc-under-b lc-under-br" menu trigger={<><I.branch size={14} /><span className="lc-under-t">{branch}</span></>}>
+                <Pop label={`Branch: ${branch}. Fetch, switch or make one`} tip="Fetch, switch or make a branch" side="top" align="start" triggerClass="lc-under-u lc-under-b lc-under-br" menu trigger={<><I.branch size={16} /><span className="lc-under-t">{branch}</span></>}>
                   {(close) => <BranchMenu thread={thread} project={project} close={close} />}
                 </Pop>
               </span>
@@ -1642,15 +1631,6 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         </span>
       )}
       <span className="lc-grow" />
-      {pr && thread.pr && (
-        <button type="button" className="lc-under-u lc-under-b l-focus" title={`Pull request #${thread.pr.number}: ${pr.word}. Open it`} onClick={facts!.onPr}>
-          <I.pr size={14} />
-          <span className="l-num">#{thread.pr.number}</span>
-          <span className="lc-under-w" data-tone={pr.tone}>
-            {pr.tone === "bad" && thread.pr.checks?.failed ? `${plural(thread.pr.checks.failed, "check")} failed` : pr.word}
-          </span>
-        </button>
-      )}
       {!mirrored && <Speed thread={thread} model={modelNow} />}
       {accessUnder && accessPick}
       <ContextPill thread={thread} still={mirrored} />

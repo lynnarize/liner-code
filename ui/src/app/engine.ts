@@ -26,6 +26,8 @@ export type EngineState = {
   ready: boolean;
   version: string;
   home: string;
+  /** The system this page's engine runs on (Snapshot.platform). */
+  platform?: string;
   projects: Project[];
   /** Your sessions. Side chats are kept apart (`sides`), so no list of sessions shows them. */
   threads: Thread[];
@@ -259,7 +261,7 @@ export const onNotify = (fn: (e: NotifyEvent) => void) => {
   is drawing which frame, a picture being made), Liner Security's findings and scans changing. A design shown (an item) goes to the state and
   here too, so the session can bring its Design surface up.
 */
-type Stream = Extract<EngineEvent, { type: "term" | "term.exit" | "devlog" | "launch" | "settled" | "agent.browser" | "design.changed" | "panel.ai" | "canvas.changed" | "canvas.presence" | "pictures.progress" | "security.changed" | "security.scan" | "commands" | "mcp" | "computers" | "vault" }> | Extract<EngineEvent, { type: "item" }>;
+type Stream = Extract<EngineEvent, { type: "term" | "term.exit" | "devlog" | "launch" | "settled" | "agent.browser" | "design.changed" | "panel.ai" | "canvas.changed" | "canvas.presence" | "pictures.progress" | "security.changed" | "security.scan" | "commands" | "mcp" | "computers" | "vault" | "imports" }> | Extract<EngineEvent, { type: "item" }>;
 const streamListeners = new Set<(e: Stream) => void>();
 export const onStream = (fn: (e: Stream) => void) => {
   streamListeners.add(fn);
@@ -364,7 +366,7 @@ function apply(e: Numbered) {
       // Until then one has none, so opening it fetches it (loadItems). The teams held go too: useSwarm asks for one it holds
       // nothing for, and a team kept from before the gap would show as it was then.
       cursor.clear();
-      set({ items: kept, swarms: {}, connected: true, ready: true, version: s.version, home: s.home, projects: s.projects.map(named), threads: s.threads.filter((t) => !t.sideOf && !t.bot && !t.room && !t.seat).map(titled), sides: s.threads.filter((t) => t.sideOf), chats: s.threads.filter((t) => (t.bot || t.room || t.seat) && !t.sideOf), bots: s.bots ?? [], botTasks: s.botTasks ?? [], botGroups: s.botGroups ?? [], botFolders: s.botFolders ?? [], botAsks: s.botAsks ?? [], botPlans: s.botPlans ?? [], botTalks: s.botTalks ?? [], botRoutines: s.botRoutines ?? [], botWaits: s.botWaits ?? [], wakeRuns: s.wakeRuns ?? [], botsPause: s.botsPause, botHolds: s.botHolds ?? [], apps: s.apps ?? NO_APPS, trips: s.trips ?? [], tripsOn: s.tripsOn ?? false, tripStrays: s.tripStrays ?? [], agents: s.agents, providers: s.providers, settings: s.settings, keys: s.keys, groups: s.groups ?? [], routines: s.routines ?? [], runs: [...(s.runs ?? [])].sort((a, b) => b.at - a.at), ...(s.updates ? { updates: s.updates } : {}), limits: s.limits ?? [], addons: s.addons ?? [], addonsOff: s.addonsOff ?? false, server: s.server });
+      set({ items: kept, swarms: {}, connected: true, ready: true, version: s.version, home: s.home, platform: s.platform, projects: s.projects.map(named), threads: s.threads.filter((t) => !t.sideOf && !t.bot && !t.room && !t.seat).map(titled), sides: s.threads.filter((t) => t.sideOf), chats: s.threads.filter((t) => (t.bot || t.room || t.seat) && !t.sideOf), bots: s.bots ?? [], botTasks: s.botTasks ?? [], botGroups: s.botGroups ?? [], botFolders: s.botFolders ?? [], botAsks: s.botAsks ?? [], botPlans: s.botPlans ?? [], botTalks: s.botTalks ?? [], botRoutines: s.botRoutines ?? [], botWaits: s.botWaits ?? [], wakeRuns: s.wakeRuns ?? [], botsPause: s.botsPause, botHolds: s.botHolds ?? [], apps: s.apps ?? NO_APPS, trips: s.trips ?? [], tripsOn: s.tripsOn ?? false, tripStrays: s.tripStrays ?? [], agents: s.agents, providers: s.providers, settings: s.settings, keys: s.keys, groups: s.groups ?? [], routines: s.routines ?? [], runs: [...(s.runs ?? [])].sort((a, b) => b.at - a.at), ...(s.updates ? { updates: s.updates } : {}), limits: s.limits ?? [], addons: s.addons ?? [], addonsOff: s.addonsOff ?? false, server: s.server });
       // What's on screen at once; the rest after it, one at a time, newest first. One asked for that never came and that nobody shows waits until something shows it (`dropped`).
       for (const id of open) if (held.has(id)) void loadItems(id, true).catch(() => {});
       // A fetch still out from before the gap would land a read from then as current, with its old cursor, and the cursor
@@ -469,6 +471,7 @@ function apply(e: Numbered) {
     case "commands":
     case "mcp":
     case "vault":
+    case "imports":
       for (const fn of streamListeners) fn(e);
       return;
     case "library":
@@ -543,6 +546,7 @@ const MADE: { [M in RpcMethod]?: (r: RpcResult<M>) => (Thread | undefined)[] } =
   "thread.move": (r) => [r],
   "environments.start": (r) => [r],
   "sessions.import": (r) => [r],
+  "imports.open": (r) => [r],
   "compare.start": (r) => r,
   "precheck.split": (r) => r.made,
   "security.finding.fix": (r) => [r],

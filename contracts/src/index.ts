@@ -34,6 +34,7 @@ import type { AwayView, BotRoutine, BotWait, RoutineDraft, WakeRun, WakeWhen } f
 import type { BotLives, BotServer, MoveAlong, MoveBundle, MoveCarry, MovePlan, MoveProject, MoveState, MoveTakes, MoveTook, ServerBot, ServerFacts, ServerLink, ServerMayUse, ServerModels, ServerRun, ServerTool } from "./servers.ts";
 import type { InstaboxEvent, InstaboxRpc } from "./instabox.ts";
 import type { AlwaysOnEvent, AlwaysOnRpc } from "./always-on.ts";
+import type { ImportsEvent, ImportSource, ImportsRpc } from "./imports.ts";
 import type { PhoneRpc, PhonesRpc } from "./phone.ts";
 import type { Trip, TripAnswer, TripBack, TripCan, TripChat, TripGo, TripGuest, TripHeld, TripNote, TripPack, TripPlan, TripStray, TripRules, TripThread } from "./trips.ts";
 import type { IconBrief, IconDrawing, IconLocation, IconSet, IconSource, IconSummary } from "./icon-sets.ts";
@@ -402,9 +403,16 @@ export type Project = {
     Shown only in the Security face, and only while the Demo is: never in Code's or Design's project lists.
   */
   demoFor?: "security";
+  /**
+    Made for a session opened from Imported (contracts/src/imports.ts), in a folder that wasn't a project: in no list, picker or search
+    until a session there is carried on or you open the folder yourself, which takes this away. It goes with the last such session.
+  */
+  imported?: true;
   /** How Maintenance cleans this project's worktrees: as everywhere (unset or "inherit"), never, or by `cleanupRules` of its own. */
   cleanup?: ProjectCleanup;
   cleanupRules?: CleanupRules;
+  /** When it was taken off the folder menu's Recents (project.update `offRecents`): it is back there once a session in it is newer than this. */
+  offRecents?: number;
   /** Its folder is gone (moved, renamed or deleted) as the engine last looked: Settings › Projects offers Find it… (project.relocate). */
   missing?: true;
   /** What the person said to its code going to each of their servers, by the server's id (contracts/src/trips.ts). No answer is no. */
@@ -652,7 +660,7 @@ export type Thread = {
     The pull request this session's branch opened. `checks`: how its checks stood when the app last read the pull request (the PR
     card's pr.status, and the minute's watch when it follows the pull request), unset until then or when it has none.
   */
-  pr?: { number: number; url: string; state: string; checks?: PrChecks };
+  pr?: { number: number; url: string; state: string; checks?: PrChecks; /** Its title as last read (prTitle), unset until then. */ title?: string };
   /** A routine's run. */
   routine?: { id: string; run: string };
   /**
@@ -694,6 +702,11 @@ export type Thread = {
   told?: string;
   /** A bot's chat you started fresh: a new context is told nothing said up to this turn. The messages stay to read. */
   freshAfter?: number;
+  /**
+    Opened from Imported and not carried on yet (contracts/src/imports.ts): which tool's store it was read from, and when. It waits in
+    Imported, never in its folder's list, and counts nowhere, until the first message sent in it takes this away for good.
+  */
+  imported?: { source: ImportSource; at: number; /** The tool's session it was read from, as "<tool>:<id>": what it is told apart by where it resumes none. */ ref?: string };
   /** An app outside Liner Code started it through Liner MCP (contracts/src/mcp.ts): the sidebar shows whose it is. */
   startedBy?: { appId: string; name: string; kind: McpAppKind; /** It waits for your Allow before its first message goes (an app at Asks first). */ asks?: boolean };
   /**
@@ -2037,6 +2050,14 @@ export function prChecksOf(checks: Pick<PrInfo["checks"][number], "state">[]): P
 export const sameChecks = (a?: PrChecks, b?: PrChecks) => a?.state === b?.state && a?.failed === b?.failed;
 /** A new reading of the checks with when they were first read running carried over from the saved one, else now; nothing kept once they end. */
 export const keptSince = (saved: PrChecks | undefined, read: PrChecks | undefined, now = Date.now()): PrChecks | undefined => (read?.state === "running" ? { ...read, since: saved?.state === "running" && saved.since ? saved.since : now } : read);
+/**
+  Words from outside as one line of at most `max` characters: a terminal's escapes, new lines, control characters and the marks that turn
+  text round or show as nothing are out of it (the joiner inside an emoji stays). "" when nothing is left.
+*/
+export const plainLine = (text: string, max = 200): string =>
+  [...text.slice(0, max * 20).replace(/\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|[@-Z\\-_])/g, " ").replace(/(?:(?!\u200d)[\s\p{Cc}\p{Cf}\p{Cs}])+/gu, " ").trim()].slice(0, max).join("").trimEnd();
+/** A pull request's title as a session keeps it (plainLine); undefined when there is none. */
+export const prTitle = (title: unknown): string | undefined => (typeof title === "string" ? plainLine(title) || undefined : undefined);
 /** What a pull request card draws: your commits over the base, what reached the base since, and where they clash. */
 export type PrPicture = {
   branch: string;
@@ -2151,9 +2172,9 @@ export type LimitWindow = { label: string; usedPercent: number; resetsAt?: numbe
   count only for its models whose id starts so ("opencode-go": OpenCode Go's, not OpenCode Zen's).
 */
 export type ToolLimits = { provider: ProviderId; label: string; plan?: string; windows: LimitWindow[]; detail?: string; at: number; models?: string };
-export type FoundRepo = { path: string; name: string; branch?: string; lastCommitAt?: number; added: boolean; remote?: string };
-/** A repository on GitHub you can reach, and the project it already is here, if any. */
-export type GitHubRepo = { fullName: string; description?: string; private: boolean; url: string; pushedAt?: number; projectId?: string };
+export type FoundRepo = { path: string; name: string; branch?: string; lastCommitAt?: number; added: boolean; /** The project it already is here (`added`), whatever way that one's path was spelled. */ projectId?: string; remote?: string };
+/** A repository on GitHub you can reach, and the project it already is here, if any. `path`: its clone on this Mac, a project or one projects.scan finds. */
+export type GitHubRepo = { fullName: string; description?: string; private: boolean; url: string; pushedAt?: number; projectId?: string; path?: string };
 
 export type Snapshot = {
   version: string;
@@ -2162,6 +2183,8 @@ export type Snapshot = {
   /** Which API keys are set (by provider), never the keys themselves. */
   keys: string[];
   home: string;
+  /** The system the engine runs on (process.platform): whether two paths that differ in case alone are one folder is its disk's to say, not the window's. */
+  platform?: string;
   /**
     Set when this engine is a server's (LINER_SERVER, contracts/src/servers.ts): the window that sees it says so, and Land pushes
     the work's branch instead of landing in a folder of the person's. `name` is the server's hostname.
@@ -2214,6 +2237,7 @@ export type EngineEvent =
   | { type: "hello"; snapshot: Snapshot }
   | { type: "project"; project: Project }
   | { type: "project.removed"; id: string }
+  | ImportsEvent
   | { type: "thread"; thread: Thread }
   /** A session deleted for good, or a side chat let go; an archived session comes as "thread". */
   | { type: "thread.removed"; id: string }
@@ -2375,7 +2399,7 @@ export type Rpc = {
   /** The app's answer to an agent.browser event. */
   "agent.browser.reply": [{ id: string; ok: boolean; value?: unknown; error?: string }, null];
   "project.add": [{ path: string; agent?: string }, Project];
-  "project.update": [{ id: string; name?: string; agent?: string; setup?: string; scripts?: ProjectScript[]; cleanup?: ProjectCleanup; cleanupRules?: CleanupRules }, Project];
+  "project.update": [{ id: string; name?: string; agent?: string; setup?: string; scripts?: ProjectScript[]; cleanup?: ProjectCleanup; cleanupRules?: CleanupRules; /** true: off Recents from now (Project.offRecents); false: back at once. */ offRecents?: boolean }, Project];
   /** A project's package.json script names, read without git (Settings › Projects suggests `npm run` from them). */
   "project.npmScripts": [{ projectId: string }, string[]];
   /** The project's branches and worktrees, for starting a session from one. */
@@ -2404,6 +2428,8 @@ export type Rpc = {
   /** `asIs`: `base` is another session's work, so nothing of the project runs in the copy as it is made: no setup command, setup hook or changed submodule. */
   "thread.create": [{ asIs?: true; projectId: string; agent?: string; sidekick?: string; swarm?: SwarmConfig; review?: boolean; title?: string; forkOf?: string; /** When forking from an earlier turn, copy only items up to and including this turn. */ forkTurn?: number; id?: string; access?: Access; effort?: Effort; /** The level to go back to when Fusion goes off (Thread.effortAlone). */ effortAlone?: Effort; /** The tool Fast is turned on for (Thread.fast). */ fast?: string; model?: string; worktree?: boolean; base?: string; inWorktree?: string; mode?: SessionMode; /** Begun from a design (Thread.design); in a design project it defaults to the project's design file. */ design?: { file: string }; tuning?: PairTuning; /** The level of the pair's sidekick alone (Thread.sidekickEffort). */ sidekickEffort?: Effort; /** Liner Security's tag (Thread.security): a scan is made at Read only whatever `access` says. */ security?: SecurityTag }, Thread];
   "thread.update": [{ /** Kept on this Mac while it sleeps; null lets it go again. */ staysHere?: true | null; id: string; title?: string; /** null takes it away. */ icon?: SessionIconPick | null; archived?: boolean; access?: Access; model?: string | null; effort?: Effort; /** The level to go back to when Fusion goes off (Thread.effortAlone). */ effortAlone?: Effort | null; /** The tool to turn Fast on for in this session (Thread.fast); null turns it off. */ fast?: string | null; agent?: string; sidekick?: string | null; swarm?: SwarmConfig | null; connectionsOff?: string[] | null; review?: boolean | null; pinned?: boolean; snoozedUntil?: number | null; done?: boolean; unread?: boolean; group?: string | null; wake?: { kind: "checks" | "reply"; pr: number } | null; /** null clears the session's own. */ tuning?: PairTuning | null; /** The level of the pair's sidekick alone (Thread.sidekickEffort); null puts it back to its tool's own. */ sidekickEffort?: Effort | null; /** Per-session spend cap override in USD (null clears it). */ spendLimit?: number | null; toolPreset?: "standard" | "lean" | null; sidekickContext?: "isolated" | "fork" | null }, Thread];
+  /** A new name from what was said in the session, by the quick model. `kept`: the one it has already fits. `yours`: you renamed it meanwhile, and that stands. */
+  "thread.retitle": [{ id: string }, { title: string; state: "renamed" | "kept" | "yours" }];
   "thread.items": [{ id: string }, Item[]];
   /**
     A thread's timeline, with the number of the last event sent when it was read: events for it with
@@ -3270,7 +3296,7 @@ export type Rpc = {
   "server.setKey": [{ tool: ServerTool["id"]; key: string | null }, null];
   /** What the person's Mac lets the bots here use of its API endpoints and Go, whole each time (ServerModels). Only the Mac's own tunnel calls it. */
   "server.setModels": [ServerModels, null];
-} & BotKitRpc & TelegramRpc & AppsRpc & InstaboxRpc & AlwaysOnRpc & PhonesRpc & PhoneRpc;
+} & BotKitRpc & TelegramRpc & AppsRpc & InstaboxRpc & AlwaysOnRpc & PhonesRpc & PhoneRpc & ImportsRpc;
 export type RpcMethod = keyof Rpc;
 export type RpcParams<M extends RpcMethod> = Rpc[M][0];
 export type RpcResult<M extends RpcMethod> = Rpc[M][1];
@@ -3349,3 +3375,4 @@ export * from "./phone.ts";
 export * from "./trips.ts";
 export * from "./vault.ts";
 export * from "./restore.ts";
+export * from "./imports.ts";

@@ -27,7 +27,7 @@ export function Speed({ thread, model }: { thread: Thread; model?: string }) {
   const tip = s.live ? `Writing about ${s.tps} tokens a second now` : s.whole ? `${s.tps} tokens a second over its last turn, tool runs and all` : `${s.tps} tokens a second while it wrote its last turn`;
   return (
     <span className="lc-under-pre" onPointerEnter={ask} onFocus={ask}>
-    <Pop label={`${tip}. How fast it writes`} tip={tip} side="top" align="end" triggerClass="lc-speed" trigger={<><I.speed size={12} /><b>{s.tps}</b>tok/s</>}>
+    <Pop label={`${tip}. How fast it writes`} tip={tip} side="top" align="end" triggerClass="lc-speed" trigger={<><I.speed size={14} /><b>{s.tps}</b>tok/s</>}>
       {() => <SpeedPop thread={thread} model={model} from={info} />}
     </Pop>
     </span>

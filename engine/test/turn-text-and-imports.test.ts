@@ -190,5 +190,5 @@ test("an imported Claude Code session keeps your words under the editor's contex
     ["Fix the bug in a.ts", "also update the docs", "and the changelog", "Add tests"],
   );
   assert.equal(got.title, "Fix the bug in a.ts");
-  assert.equal(importable(cwd, env, new Set()).find((x) => x.id === "s1")?.title, "Fix the bug in a.ts");
+  assert.equal((await importable(cwd, env, new Set())).find((x) => x.id === "s1")?.title, "Fix the bug in a.ts");
 });

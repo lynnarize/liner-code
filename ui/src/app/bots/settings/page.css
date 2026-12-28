@@ -97,8 +97,13 @@ html[data-motion="quick"] .lc-bsp[data-closing] {
 }
 
 /* ---------- The band ---------- */
+/* Behind what scrolls and as wide as the page: in it, the room kept for the scrollbar at both sides cut it short (the owner, 2026-12-28).
+   The same height stands in the column for it (.lc-bsp-room), and it goes up with the scroll (BotSettings.tsx look). */
 .lc-bsp-band {
-  position: relative;
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
   height: var(--lc-bsp-band);
   overflow: hidden;
   background: color-mix(in oklab, var(--lc-bsp-tint) 15%, var(--lc-paper));
@@ -106,7 +111,11 @@ html[data-motion="quick"] .lc-bsp[data-closing] {
     height var(--lc-fold) var(--lc-ease-settle),
     opacity var(--lc-fold) var(--lc-ease-settle);
 }
-.lc-bsp-band[data-still] {
+.lc-bsp-room {
+  height: var(--lc-bsp-band);
+  transition: height var(--lc-fold) var(--lc-ease-settle);
+}
+.lc-bsp[data-still] :is(.lc-bsp-band, .lc-bsp-room) {
   transition: none;
 }
 /* One soft light across it, on the slant. */
@@ -135,9 +144,13 @@ html[data-motion="quick"] .lc-bsp[data-closing] {
   height: var(--lc-bsp-bar);
   opacity: 0;
 }
+.lc-bsp[data-in] .lc-bsp-room {
+  height: var(--lc-bsp-bar);
+}
 
 /* ---------- The column ---------- */
 .lc-bsp-scroll {
+  position: relative;
   padding: 0;
   scrollbar-gutter: stable both-edges;
   /* The band's height changes over what is read: the page stays where it was put (BotSettings.tsx). */

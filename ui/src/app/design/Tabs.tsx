@@ -19,13 +19,16 @@ import { DESIGNS_FOLDER } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { getState, rpc } from "../engine";
 import { closeTab, getTabs, HOME_TAB, moveTab, showTab, subscribeTabs, tabKey, useTabs, type DesignTab } from "../face";
-import { I, WEIGHT } from "../icons";
+import { I, ph } from "../icons";
 import { type SideState } from "../SideList";
 import { sideStateOf } from "../session-state";
 import * as os from "../os";
 import { Pop, Row, Sep } from "../ui";
 import { dropIfUntouched, newDesign, sessionOf } from "./session";
 import { design, getDesign } from "./store";
+
+/** A frame, as the canvas's rail draws it (Rail.tsx). */
+const FrameIcon = ph(HashIcon);
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 
@@ -143,7 +146,7 @@ export function TabTitle({ more }: { more?: (close: () => void) => ReactNode }) 
               // A middle-click closes it too, as the sidebar's open designs once did.
               <div key={k} className="ld-tt-r" onMouseDown={(e) => e.button === 1 && e.preventDefault()} onAuxClick={(e) => e.button === 1 && (e.preventDefault(), close(k))}>
                 {/* A neutral frame in the icon place: the tick at the row's end alone says which shows; how each design stands is the sidebar's to say. */}
-                <Row title={nameOf(t)} icon={<HashIcon size={16} weight={WEIGHT} aria-hidden focusable={false} />} on={k === at} keepIcon onPick={() => (done(), showTab(k))} />
+                <Row title={nameOf(t)} icon={<FrameIcon size={16} />} on={k === at} keepIcon onPick={() => (done(), showTab(k))} />
                 <button type="button" className="ld-tt-x" tabIndex={-1} aria-label={`Close ${nameOf(t)}`} title="Close: the design stays" onClick={() => close(k)}>
                   <I.close size={16} />
                 </button>

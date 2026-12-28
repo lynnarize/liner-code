@@ -84,7 +84,7 @@ test("streamTranscript reads Claude, OpenCode, and Hermes transcripts asynchrono
     writeFileSync(join(odir, "oc2.json"), JSON.stringify({ id: "oc2", directory: cwd, title: "Only the info file" }));
 
     const env = { CLAUDE_CONFIG_DIR: claudeHome, HERMES_HOME: hermesHome, OPENCODE_DATA_DIR: opencodeHome };
-    const found = importable(cwd, env, new Set());
+    const found = await importable(cwd, env, new Set());
     const ids = found.map((x) => `${x.tool}:${x.id}`).sort();
     assert.deepEqual(ids, ["claude:cl1", "hermes:hm1", "opencode:oc1"]);
 

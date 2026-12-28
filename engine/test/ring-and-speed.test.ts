@@ -169,7 +169,7 @@ test("plan usage is drawn as the rail's other icons are, in their line and ink, 
   const mark = ring.slice(ring.indexOf("export function UsagePie"), ring.indexOf("/** A window's name"));
   // A pie in the rail since 2026-12-22, where a ring was: at 36 across a thin arc said little of how much is used.
   assert.match(mark, /viewBox="0 0 256 256" fill="currentColor"/, "the icons' own grid");
-  assert.match(mark, /r="96" fill="none" stroke="currentColor" strokeWidth="16"/, "the icons' own circle at their own line");
+  assert.match(mark, /r="104" fill="none" stroke="currentColor" strokeWidth="20"/, "the icons' own circle at their own line");
   assert.match(mark, /V \$\{128 - r\} A/, "the slice starts at 12 o'clock");
   assert.doesNotMatch(mark, /strokeDasharray|strokeDashoffset/, "no dashes");
   // The button is the rail's whole: no colour, size or wash of its own, so it rests, hovers and opens as its neighbours do.
@@ -226,7 +226,7 @@ test("the speed stands on the line, the ring gone to the sidebar's foot, with no
   assert.doesNotMatch(under, /UsageRing/, "the ring moved to the sidebar's foot (board Foot)");
   assert.match(under, /\{!mirrored && <Speed thread=\{thread\} model=\{modelNow\} \/>\}/, "not on a session mirrored from another computer, whose records are there");
   assert.doesNotMatch(speed, /lc-under-dot|l-ok\b/, "nothing but the figure moving says it's live");
-  assert.match(speed, /trigger=\{<><I\.speed size=\{12\} \/><b>\{s\.tps\}<\/b>tok\/s<\/>\}/);
+  assert.match(speed, /trigger=\{<><I\.speed size=\{14\} \/><b>\{s\.tps\}<\/b>tok\/s<\/>\}/);
   assert.match(speed, /rpc\("usage\.speed", \{ threadId: thread\.id \}\)/);
   for (const words of ["Faster than usual", "Slower than usual", "Not enough turns yet to know its usual", "First word", "Whole turn", "tool runs too", "This session", "Your models, last 7 days", "Counted only while it was writing."]) assert.ok(speed.includes(words), `the pop-up lost "${words}"`);
   assert.doesNotMatch(speed, /MenuFoot|<svg/, "no foot, and no chart");

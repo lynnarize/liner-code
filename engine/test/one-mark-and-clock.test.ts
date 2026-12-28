@@ -147,11 +147,12 @@ test("No list, bar or picture says a session works by a movement of its own, and
     for (const m of src(file).matchAll(/animation: ([\w-]+)[^;]*\binfinite\b/g)) assert.ok(known.has(m[1]), `${file}: ${m[1]} is a second way to say something is at work`);
 });
 
-test("Changes is Phosphor's plus and minus, in the rows and in the header alike", async () => {
+test("Changes is the set's plus over a minus, in the rows and in the header alike", async () => {
   const { changes } = await drawn();
   const d = changes.map((svg) => /<path d="([^"]+)"/.exec(svg)?.[1]);
-  const real = readFileSync(join(ROOT, "node_modules/@phosphor-icons/react/dist/defs/PlusMinus.es.js"), "utf8");
-  for (const path of d) assert.ok(path && real.includes(path), "Changes is another icon");
+  // The icons are the app's own set since 2026-12-28 (docs/brand/icons).
+  const real = readFileSync(join(ROOT, "docs/brand/icons/svg/changes.svg"), "utf8");
+  for (const path of d) assert.ok(path && real.includes(`"${path}"`), "Changes is another icon");
 });
 
 test("A Code session's chat ends with what was said last: its team is in its list and panel; Design's chat, a scan and the side chat, which have neither, keep the card", () => {

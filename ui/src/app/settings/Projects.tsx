@@ -18,6 +18,7 @@ import * as os from "../os";
 import { ProjectRowMark } from "../ProjectMark";
 import { ProjectChooser } from "../Projects";
 import { REMOVE_IT } from "../same-words";
+import { ScmIcon } from "../scm-icons";
 import { ConfirmDialog } from "../system";
 import { Kbd, Pop, Row as MenuRow, Sep, SubMenu, takeFocus, Unfold, UnfoldRows } from "../ui";
 import { removeAsk, removedToast, removeLabel, sessionsGoing } from "./asks";
@@ -68,7 +69,7 @@ export function ProjectsGroup({ onOpen }: { onOpen: (id: string) => void }) {
               <SubMenu title={`Find on ${os.here}`} icon={<I.laptop size={16} />} label={`Repositories on ${os.here}`}>
                 {() => <ProjectChooser onPick={(p) => (close(), onOpen(p.id))} initialTab="mac" only />}
               </SubMenu>
-              <SubMenu title="From GitHub" icon={<I.box size={16} />} label="Your repositories on GitHub">
+              <SubMenu title="From GitHub" icon={<ScmIcon id="github" size={16} />} label="Your repositories on GitHub">
                 {() => <ProjectChooser onPick={(p) => (close(), onOpen(p.id))} initialTab="github" only />}
               </SubMenu>
             </>

@@ -340,14 +340,14 @@ test("device log: no simulator tools is no uncaught error", async () => {
 
 /* ---------- Bringing sessions in ---------- */
 
-test("imports: a link to nothing among a tool's sessions doesn't hide the rest", () => {
+test("imports: a link to nothing among a tool's sessions doesn't hide the rest", async () => {
   const home = temp("claude");
   const cwd = temp("p");
   const dir = join(home, "projects", cwd.replace(/[^a-zA-Z0-9]/g, "-"));
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "good.jsonl"), `${JSON.stringify({ type: "user", message: { content: "Fix the login" } })}\n`);
   symlinkSync(join(dir, "nowhere"), join(dir, "bad.jsonl"));
-  assert.deepEqual(importable(cwd, { CLAUDE_CONFIG_DIR: home, CODEX_HOME: join(home, "no-codex") }, new Set()).map((s) => s.id), ["good"]);
+  assert.deepEqual((await importable(cwd, { CLAUDE_CONFIG_DIR: home, CODEX_HOME: join(home, "no-codex") }, new Set())).map((s) => s.id), ["good"]);
 });
 
 /* ---------- Paths ---------- */

@@ -335,3 +335,10 @@ test("A bot stopped at the message limit, or at its week's part of the plan with
   // Whether bots show in the sidebar has no part in it: Settings promises that one that needs you is in Inbox.
   for (const file of ["inbox-list.ts", "bots/words.ts", "Inbox.tsx"]) assert.doesNotMatch(src(file).replace(/\/\*[\s\S]*?\*\//g, ""), /botWaits\([^\n]*showBots|botsShown\([^\n]*botWaits/);
 });
+
+test("A session only opened from Imported is not in the Inbox, and one you carried on is", () => {
+  const t = thread("x", { imported: { source: "codex", at: 1, ref: "r" } } as Partial<Thread>);
+  const keysOf = (y: Thread) => keys(inboxRows(state({ threads: [y] }), {}, NOW));
+  assert.deepEqual(keysOf(t), []);
+  assert.deepEqual(keysOf({ ...t, imported: undefined }), ["session:x"]);
+});

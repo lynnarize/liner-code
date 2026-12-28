@@ -41,8 +41,9 @@ test("A row's note that tells it from another of the same name stays in sight at
   assert.equal(value(which[0], "white-space"), "nowrap");
   assert.equal(value(blocks(css, ".lc-row-which[data-path]")[0] ?? "", "direction"), "rtl", "a path is cut from its end, hiding where it ends");
   // The rows that differ only by what the note says.
-  // The full chooser's projects and Mac repositories, and Home's quick pick.
-  assert.equal(code("Projects.tsx").match(/which=\{/g)?.length, 3, "same-named projects can't be told apart by path or remote");
+  // The full chooser's projects and Mac repositories, and the folder menu's rows, one part for all its lists (FolderMenu.tsx, 2026-12-28).
+  assert.equal(code("Projects.tsx").match(/which=\{/g)?.length, 2, "same-named projects can't be told apart by path or remote");
+  assert.equal(code("FolderMenu.tsx").match(/which=\{where\(path, name\)\}/g)?.length, 1, "same-named projects can't be told apart by path or remote");
   assert.match(code("security/StartScan.tsx"), /<Row key=\{p\.id\} title=\{p\.name\} which=\{shared\.has\(p\.id\) \? p\.path : undefined\} whichPath/, "a scan's projects can't be told apart by path");
   assert.equal(code("AgentDialog.tsx").match(/which=\{shared\.(yours|project)\.has\(x\.path \?\? ""\) \? (shortPath\()?x\.path/g)?.length, 2, "skills of one name can't be told apart by path");
   // The copies are rows of the panel's Versions tab since the redraw (2026-12-13): their frames and time are the row's value.

@@ -175,3 +175,22 @@ test("F6 goes from the lists to a bot's settings and back, past the chat that is
 test("A switch that is on has one colour in a bot's settings and in its profile, where the same routines stand", () => {
   assert.match(ui("bots/settings/settings.css"), /\.l-scope :is\(\.lc-bs, \.lc-pf\) \.l-switch\[data-on\] \{\s*background: var\(--l-accent\);/);
 });
+
+test("The band in the bot's colour reaches both edges of its settings: it stands behind what scrolls, where the room kept for the scrollbar can't cut it short", () => {
+  const page = ui("bots/BotSettings.tsx");
+  const css = ui("bots/settings/page.css");
+  assert.match(page, /className="lc-bsp-band" aria-hidden \/>\s*<div ref=\{scroller\} className="lc-bs-scroll lc-bsp-scroll"/, "the band is inside what scrolls again, with a white strip at each side of it");
+  assert.match(page, /className="lc-bs-scroll lc-bsp-scroll" onScroll=\{look\}>\s*<div className="lc-bsp-room" aria-hidden \/>/, "nothing keeps the band's height in the column");
+  assert.match(page, /band\.current\.style\.translate = `0 \$\{-Math\.max\(0, at\)\}px`/, "the band no longer goes up with the page");
+  assert.match(/\n\.lc-bsp-band \{([^}]*)\}/.exec(css)![1], /position: absolute;\s*top: 0;\s*right: 0;\s*left: 0;/);
+  for (const at of ["", ".lc-bsp[data-in] "]) {
+    const height = (part: string) => /height: ([^;]+);/.exec(css.slice(css.indexOf(`\n${at}${part} {`)))![1];
+    assert.equal(height(".lc-bsp-room"), height(".lc-bsp-band"), "the column and the band don't agree on its height");
+  }
+});
+
+test("A model's name too long for its chip is cut inside it, so the arrow stays in the box", () => {
+  const css = ui("models.css");
+  assert.match(css, /\.lc-mpop > \.lc-model \{\s*flex: 0 1 auto;\s*min-width: 0;\s*\}/);
+  assert.match(css, /\.lc-mpop > \.lc-model > \.lc-pc-m \{\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;/);
+});

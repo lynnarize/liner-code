@@ -1,7 +1,7 @@
 /*
   Home as the owner ruled it for "line and dot" (2026-11-27, board Home): the headline with no two-stroke mark above it,
-  no "Runs on" row, Carry on as an import banner at Home's foot (2026-12-03, it was three cards), and one switch in Settings ("Show Carry on on Home", on by
-  default) that takes Carry on away everywhere: the banner, the sidebar's panel and the reads behind them. These read the
+  no "Runs on" row, the offer to import sessions at Home's foot (2026-12-03, redrawn 2026-12-28), and one switch in Settings (on by
+  default) that takes it and Carry on away everywhere: the offer, the sidebar's panel and the reads behind them. These read the
   app's source as text. Run with `node --test engine/test/home-carry-on.test.ts`.
 */
 import { test } from "node:test";
@@ -29,67 +29,28 @@ test("Home has no Runs on row", () => {
   for (const f of ["Home.tsx", "CarryOn.tsx"]) assert.doesNotMatch(app(f), /Runs on/i, `${f} has a Runs on row`);
 });
 
-test("Carry on shows on Home as one import banner at its foot, only while it is on, and no longer as cards", () => {
+test("Home offers to bring in other tools' sessions in one card at its foot, only while the switch is on", () => {
+  // The offer and its card have parts and tests of their own since 2026-12-28 (ImportCard.tsx, import-card.test.ts).
   const home = app("Home.tsx");
   const compose = home.indexOf('className="lc-home-compose"');
   const foot = home.indexOf('className="lc-home-foot"');
-  assert.ok(compose > 0 && foot > compose, "Carry on isn't under the box");
-  assert.match(home.slice(foot, foot + 200), /\{carryOn && <HomeImport projectId=\{project\.id\} onOpen=\{onStarted\} \/>\}/, "the banner doesn't wait on the switch");
+  assert.ok(compose > 0 && foot > compose, "the offer isn't under the box");
+  assert.match(home.slice(foot, foot + 200), /\{carryOn && <HomeImport \/>\}/, "the offer doesn't wait on the switch");
   assert.match(home, /const carryOn = useEngine\(\(s\) => carryOnOn\(s\.settings\)\)/);
-  const carry = app("CarryOn.tsx");
-  assert.doesNotMatch(carry, /lc-hc-card|HOME_CARDS|export function HomeCarry/, "Home still draws Carry on's cards");
-  const banner = span(carry, "export function HomeImport(", "\n}\n");
-  // The sessions only: the work not committed stays in the sidebar's panel, and no Git is asked for Home.
-  assert.match(banner, /useCarry\(undefined, false, onOpen\)/);
-  assert.match(banner, /<b>\{offerOf\(tools\)\}<\/b>/);
-  assert.match(banner, /onClick=\{\(\) => setOpen\(true\)\}/, "pressing the banner doesn't open the pop-up");
-  assert.match(banner, /\{open && <ImportDialog /);
-  const css = app("app.css");
-  assert.match(rule(css, ".lc-imp"), /background: var\(--lc-card\);\s*box-shadow: var\(--lc-card-ring\);/, "the banner isn't the boards' faint card");
-  assert.match(rule(css, ".lc-home-foot"), /justify-content: flex-end;/, "the banner doesn't rest at Home's foot");
+  const offer = span(app("ImportCard.tsx"), "export function HomeImport(", "\n}\n");
+  assert.match(offer, /onClick=\{\(\) => setOpen\(true\)\}/, "pressing the offer doesn't open the card");
+  // Gone, it fades from its place, and the card holds the part up while it is open.
+  assert.match(offer, /usePresence\(offer\.length > 0, MOTION\.menuOut\)/);
+  assert.match(offer, /if \(!life\.mounted && !open\) return null;/);
+  assert.match(rule(app("folders.css"), ".lc-im-offer"), /background: var\(--lc-card\);\s*box-shadow: var\(--lc-card-ring\);/, "the offer isn't the boards' card");
+  assert.match(rule(app("app.css"), ".lc-home-foot"), /justify-content: flex-end;/, "the offer doesn't rest at Home's foot");
 });
 
-test("Closing Home's import banner keeps it away until a session it hasn't offered turns up, not when one it offered moves on", () => {
-  const banner = span(app("CarryOn.tsx"), "export function HomeImport(", "\n}\n");
-  // By which sessions it offered, never by time: a Claude Code session still going on moves on every turn.
-  assert.match(banner, /const fresh_ = c\.theirs\.filter\(\(x\) => !shut\.has\(keyOf\(x\)\)\);/, "the banner isn't kept away by the sessions it offered");
-  assert.doesNotMatch(banner, /x\.at > shut/, "a session that moves on brings the closed banner back");
-  // Kept away, it fades from its place before it goes (usePresence), and the pop-up holds the part up while it is open.
-  assert.match(banner, /usePresence\(fresh_\.length > 0, MOTION\.menuOut\)/);
-  assert.match(banner, /if \(!life\.mounted && !open\) return null;/);
-  assert.match(banner, /localStorage\.setItem\(SHUT, JSON\.stringify\(ones\)\)/, "closing doesn't keep the sessions it offered");
-});
-
-test("The import is for every agent tool, not Claude Code alone: its words name none in the pop-up, and the banner names at most two", () => {
+test("Carry on's panel lists only tools that are not brought in, whose sessions wait in Imported", () => {
   const carry = app("CarryOn.tsx");
-  const dlg = span(carry, "function ImportDialog(", "\n}\n");
-  assert.match(dlg, /title="Import sessions"/);
-  assert.doesNotMatch(dlg, /Claude Code|Codex/, "the pop-up names a tool in its words");
-  const offer = span(carry, "const offerOf =", "};");
-  assert.match(offer, /return "Import your sessions from other tools";/, "three tools or more are each named in the banner");
+  assert.match(carry, /const brought = useImports\(\)\.sources;/);
+  assert.match(carry, /found\.filter\(\(x\) => !brought\.includes\(x\.tool as ImportSource\)\)/);
   for (const t of ["opencode", "hermes"]) assert.match(span(carry, "const TOOLS:", ";\n"), new RegExp(`${t}: \\{ name: `), `${t} is shown by its id`);
-  // A row says only what differs: the tool's mark where tools are mixed, the project when it isn't the one open on Home.
-  assert.match(dlg, /\{mixed && <ModelMark /);
-  assert.match(dlg, /\{x\.projectId !== here && <span>\{c\.nameOf\(x\.projectId\)\}<\/span>\}/);
-  // Three tools or more, the chips keep to one line: a mark and a count, the name in the tooltip.
-  assert.match(dlg, /const named = from\.length <= 2;/);
-  // Chips to show one tool's sessions only when more than one tool has any.
-  assert.match(dlg, /\{from\.length > 1 && \(\s*<div className="lc-imp-chips"/);
-});
-
-test("The import pop-up reads every tool's sessions, comes with the banner's sessions ticked, and brings in only the ticked ones", () => {
-  const carry = app("CarryOn.tsx");
-  const dlg = span(carry, "function ImportDialog(", "\n}\n");
-  // From each tool, so a busy one doesn't crowd the others out.
-  assert.match(dlg, /rpc\("sessions\.recent", \{ limit: IMPORT_MAX, each: true \}\)/);
-  assert.match(carry, /const IMPORT_MAX = 50;/, "it asks for more than the engine gives");
-  assert.match(dlg, /useState\(\(\) => new Set\(picked\.map\(keyOf\)\)\)/, "the banner's sessions don't come ticked");
-  assert.match(dlg, /c\.bringAll\(on\)/);
-  // Bring in is the one dialog's primary (system.tsx Dialog, board 5), at the foot's right, never a full-width bar.
-  assert.match(dlg, /disabled: !on\.length \|\| busy/, "Bring in can be pressed with nothing ticked");
-  assert.doesNotMatch(dlg, /lc-imp-go/, "Bring in is still a full-width bar in the dialog's body");
-  // One brought in opens; several land in the sidebar.
-  assert.match(span(carry, "const bringAll = async", "\n  };"), /if \(ids\.length === 1 && !failed\) onOpen\(ids\[0\]\);/);
 });
 
 test("Turned off, the sidebar's Carry on is not mounted, so it reads nothing and its menu rows count none", () => {
@@ -98,8 +59,8 @@ test("Turned off, the sidebar's Carry on is not mounted, so it reads nothing and
   assert.match(outer, /const on = useEngine\(\(s\) => carryOnOn\(s\.settings\)\);\s*return on \? <CarryOnPanel \{\.\.\.props\} \/> : null;/);
   // Going away, it says there is nothing, so the menus' rows go with it.
   assert.match(span(carry, "function CarryOnPanel(", "\n}\n"), /onCount\(0\);\s*opener\.current = null;/);
-  // sessions.recent is asked from the hook both places mount, and from the import's pop-up, which only Home's banner mounts.
-  assert.equal((carry.match(/rpc\("sessions\.recent"/g) ?? []).length, 2);
+  // sessions.recent is asked from the panel's own hook alone.
+  assert.equal((carry.match(/rpc\("sessions\.recent"/g) ?? []).length, 1);
   assert.doesNotMatch(app("Sidebar.tsx"), /rpc\("sessions\.recent"/, "the sidebar still reads the tools' sessions itself");
 });
 

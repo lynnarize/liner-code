@@ -10,8 +10,8 @@
   and is about navigation, and this sheet is a film shown once. App.tsx mounts it, lazily, wherever the
   Design face shows (Design Home or the canvas); nothing of it loads in the Code face.
 */
-import { useEffect, useRef, useState } from "react";
-import { I } from "../icons";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { I, N } from "../icons";
 import { closeSheet, openSheet, useSheetParting } from "../sheet";
 import landing from "./intro/landing.jpg";
 import brand from "./intro/brand.jpg";
@@ -59,27 +59,22 @@ function useStill() {
 
 const STEP = 9000;
 
-/** The pictures' glyphs: 24-grid, drawn as in the mockup. */
-const G = ({ d }: { d: string }) => (
-  <svg className="ld-in-g" viewBox="0 0 24 24" aria-hidden>
-    <path d={d} />
-  </svg>
-);
-const POINTER = "M5 3l14 8-6 2-2 6-6-16z";
-const TICK = "M5 12.5l4.5 4.5L19 7.5";
+/** The pictures' icons: the app's own set, so the rail in them has the icons the rail beside them has. Their sizes and lines are intro.css's. */
+type Glyph = (p: { className?: string }) => ReactNode;
+const G = ({ of: Icon, more }: { of: Glyph; more?: string }) => <Icon className={more ? `ld-in-g ${more}` : "ld-in-g"} />;
 
-type Point = { t: string; n: string; d: string };
+type Point = { t: string; n: string; icon: Glyph };
 const POINTS: Point[] = [
-  { t: "Say what to draw", n: "Your agent draws real HTML and CSS.", d: "M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM7 12h4M16 15V9.5M13.5 11.5L16 9l2.5 2.5" },
-  { t: "Change anything yourself", n: "Click to style, double-click to go deeper.", d: "M15 8.5V4H4v11h4.5M11 11l10 3.5-4.2 1.6-1.8 4.4L11 11z" },
-  { t: "A lean keeps it yours", n: "DESIGN.md, and skills such as /awwwards.", d: "M7 3h7l4 4v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM14 3v4h4M8 12.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0M13.5 12.5H16M8.5 17H16" },
-  { t: "Check it, then build it", n: "Frames become code and stay in step.", d: "M7.5 7.5L3 12l4.5 4.5M16.5 7.5L21 12l-4.5 4.5M9 12.2l2.2 2.3 3.8-4.8" },
+  { t: "Say what to draw", n: "Your agent draws real HTML and CSS.", icon: N.newDesign },
+  { t: "Change anything yourself", n: "Click to style, double-click to go deeper.", icon: I.target },
+  { t: "A lean keeps it yours", n: "DESIGN.md, and skills such as /awwwards.", icon: I.file },
+  { t: "Check it, then build it", n: "Frames become code and stay in step.", icon: I.hammer },
 ];
 
 /** The agent's pointer with its name, in the lead's colour. */
 const Who = ({ name, className }: { name: string; className: string }) => (
   <div className={`ld-in-who ${className}`}>
-    <G d={POINTER} />
+    <G of={I.target} />
     <span>{name}</span>
   </div>
 );
@@ -93,10 +88,10 @@ function Canvas({ agent }: { agent: string }) {
     <>
       {/* The rail at the window's left edge, as the app has it: Home, Bots, Design, Security. */}
       <div className="ld-in-sw">
-        <b><G d="M4 11l8-7 8 7v9h-5.5v-5.5h-5V20H4z" /></b>
-        <b><G d="M5 20V11a7 7 0 0 1 14 0v9l-2.4-1.8L14.3 20 12 18.2 9.7 20l-2.3-1.8zM9.5 11.2v.1M14.5 11.2v.1" /></b>
-        <b className="on"><G d="M4 20l4-1L19 8l-3-3L5 16l-1 4z" /></b>
-        <b><G d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" /></b>
+        <b><G of={N.home} /></b>
+        <b><G of={N.bots} /></b>
+        <b className="on"><G of={N.designOn} /></b>
+        <b><G of={N.security} /></b>
       </div>
       <div className="ld-in-fr ld-in-p1a"><div className="ld-in-fr-n">Web / Launch</div><img src={landing} alt="" /></div>
       <div className="ld-in-fr ld-in-p1b"><div className="ld-in-fr-n">Brand / Board</div><img src={brand} alt="" /></div>
@@ -122,9 +117,9 @@ function Change({ agent }: { agent: string }) {
       </div>
       <div className="ld-in-box ld-in-say">
         <span className="ld-in-chip">Heading</span>
-        <div><span className="ld-in-typed">Make it calmer</span><span className="ld-in-send"><G d="M12 19V5M6 11l6-6 6 6" /></span></div>
+        <div><span className="ld-in-typed">Make it calmer</span><span className="ld-in-send"><G of={I.send} /></span></div>
       </div>
-      <div className="ld-in-me ld-in-p2me"><G d={POINTER} /></div>
+      <div className="ld-in-me ld-in-p2me"><G of={I.target} /></div>
     </>
   );
 }
@@ -150,7 +145,7 @@ function Lean() {
         <div className="ld-in-box ld-in-sk"><div><div className="ld-in-t">/awwwards</div><div className="ld-in-n">Sites at award level</div></div><span className="ld-in-switch on" /></div>
         <div className="ld-in-box ld-in-sk"><div><div className="ld-in-t">/brandkit</div><div className="ld-in-n">Brand boards and logos</div></div><span className="ld-in-switch on" /></div>
         <div className="ld-in-box ld-in-sk"><div><div className="ld-in-t">/stageshow</div><div className="ld-in-n">Product pictures that move</div></div><span className="ld-in-switch" /></div>
-        <div className="ld-in-more"><G d="M12 5v14M5 12h14" />2 more skills</div>
+        <div className="ld-in-more"><G of={I.plus} />2 more skills</div>
       </div>
     </>
   );
@@ -164,8 +159,8 @@ function Build() {
         <div className="ld-in-fr-n">
           Desktop / Today
           <span className="ld-in-swap">
-            <span className="warn ld-in-4w"><G d="M12 4l9 16H3l9-16zM12 10v4.5M12 17.5v.01" />1 to fix</span>
-            <span className="ok ld-in-4p"><G d={TICK} />passed</span>
+            <span className="warn ld-in-4w"><G of={I.alert} />1 to fix</span>
+            <span className="ok ld-in-4p"><G of={I.check} />passed</span>
           </span>
         </div>
         <img src={desktop} alt="" />
@@ -173,19 +168,19 @@ function Build() {
       <span className="ld-in-mark ld-in-p4m">1</span>
       <div className="ld-in-col">
         <div className="ld-in-box ld-in-find ld-in-p4find">
-          <span className="ld-in-swap"><span className="ld-in-mark ld-in-4wm">1</span><span className="ld-in-mark done ld-in-4p"><G d={TICK} /></span></span>
+          <span className="ld-in-swap"><span className="ld-in-mark ld-in-4wm">1</span><span className="ld-in-mark done ld-in-4p"><G of={I.check} /></span></span>
           <div>
             <div className="ld-in-t">The week's bars run off the edge at 320 wide</div>
             <div className="ld-in-n">Desktop / Today<span className="ld-in-swap"><b className="ld-in-4w">Fix</b><span className="ok ld-in-4p">Fixed</span></span></div>
           </div>
         </div>
         <div className="ld-in-box ld-in-built">
-          <div className="ld-in-bl"><G d={TICK} /><div><div className="ld-in-t">Web / Launch</div><code>src/pages/web-launch.html</code></div><span>In step</span></div>
+          <div className="ld-in-bl"><G of={I.check} /><div><div className="ld-in-t">Web / Launch</div><code>src/pages/web-launch.html</code></div><span>In step</span></div>
           <div className="ld-in-rule" />
           <div className="ld-in-bl">
             <span className="ld-in-swap">
-              <svg className="ld-in-g idle ld-in-4n" viewBox="0 0 24 24" aria-hidden><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z" /></svg>
-              <svg className="ld-in-g ld-in-4b" viewBox="0 0 24 24" aria-hidden><path d={TICK} /></svg>
+              <G of={I.ring} more="idle ld-in-4n" />
+              <G of={I.check} more="ld-in-4b" />
             </span>
             <div><div className="ld-in-t">Desktop / Today</div><div className="ld-in-swap"><div className="ld-in-n ld-in-4n">Not built yet</div><code className="ld-in-4b">src/pages/desktop.html</code></div></div>
             <span className="ld-in-4b">In step</span>
@@ -196,7 +191,7 @@ function Build() {
           </div>
         </div>
       </div>
-      <div className="ld-in-me ld-in-p4me"><G d={POINTER} /></div>
+      <div className="ld-in-me ld-in-p4me"><G of={I.target} /></div>
     </>
   );
 }
@@ -278,7 +273,7 @@ export function DesignIntro({ agent }: { agent?: string }) {
             {POINTS.map((p, i) => (
               <button key={p.t} type="button" className="ld-in-pt" aria-pressed={tab === i} data-auto={(playing && tab === i) || undefined} onClick={() => pick(i)}>
                 {playing && tab === i && <i key={`${tab}.${round}`} className="ld-in-prog" />}
-                <svg viewBox="0 0 24 24" aria-hidden><path d={p.d} /></svg>
+                <p.icon />
                 <span>
                   <span className="ld-in-t">{p.t}</span>
                   <span className="ld-in-n">{p.n}</span>

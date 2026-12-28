@@ -24,8 +24,8 @@ const span = (src: string, from: string, to: string) => {
 const top = read("SessionTop.tsx");
 const menu = span(top, "export function SessionMore(", "\n}\n");
 
-test("··· holds the session's own actions in the drawing's order: split, pin, rename, icon, awake, fork, continue on, move, copy, open in, archive", () => {
-  const order = ['title="Split down"', 'title="Split right"', '"Unpin" : "Pin"', 'title="Rename"', 'title="Edit icon"', "Keep ${os.here} awake", 'title="Fork"', "<ContinueOn ", "<MoveTo ", 'title="Copy"', 'title="Open in"', 'title="Archive"'];
+test("··· holds the session's own actions in the drawing's order: split, pin, rename, regenerate title, icon, awake, fork, continue on, move, copy, open in, archive", () => {
+  const order = ['title="Split down"', 'title="Split right"', '"Unpin" : "Pin"', 'title="Rename"', "<RetitleRow t={t}", 'title="Edit icon"', "Keep ${os.here} awake", 'title="Fork"', "<ContinueOn ", "<MoveTo ", 'title="Copy"', 'title="Open in"', 'title="Archive"'];
   const at = order.map((x) => menu.indexOf(x));
   assert.deepEqual(at.map((n, i) => (n < 0 ? order[i] : "")).filter(Boolean), [], "the menu lost a row");
   assert.deepEqual([...at].sort((a, b) => a - b), at, "the rows stand in another order");
@@ -43,8 +43,8 @@ test("The Reviewer and what is allowed here stand in ··· while the list and t
 
 test("An archived session's ··· has no split, pin or move, and Bring it back in Archive's place, as its row's menu in the sidebar", () => {
   assert.match(menu, /\{splits && !t\.archived && \(/);
-  assert.match(menu, /\{!t\.archived && <Row title=\{t\.pinned \? "Unpin" : "Pin"\}/);
-  assert.match(menu, /\{!t\.archived && <MoveTo /);
+  assert.match(menu, /\{!t\.archived && inYourList\(t\) && <Row title=\{t\.pinned \? "Unpin" : "Pin"\}/);
+  assert.match(menu, /\{!t\.archived && inYourList\(t\) && <MoveTo /);
   assert.match(menu, /\{t\.archived \? <Row title="Bring it back"[^\n]*void unarchive\(t\)\)\} \/> : <Row title="Archive"/);
   const back = span(top, "async function unarchive(", "\n}\n");
   assert.match(back, /rpc\("thread\.update", \{ id: t\.id, archived: false \}\)/);

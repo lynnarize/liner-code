@@ -44,9 +44,9 @@ test("New makes each place's own thing from one row, with a picture of its own i
   assert.deepEqual(drawn, { code: "newSession", bots: "newBot", design: "newDesign", security: "shieldPlus" });
   assert.deepEqual(Object.keys(drawn), [...RAIL_PLACES]);
   assert.deepEqual(RAIL_PLACES.map((p) => NEW_NAME[p]), ["New session", "New bot", "New design", "New check"]);
-  for (const n of ["newSession: n(NotePencilIcon)", "newBot: withPlus(GhostIcon)", "newDesign: withPlus(PaintBrushIcon)", "shieldPlus: n(ShieldPlusIcon)"]) assert.ok(icons.includes(n), n);
-  // Two on one page must not share a mask, or the second loses its corner when the first goes.
-  assert.match(icons.slice(icons.indexOf("const withPlus =")), /^[\s\S]{0,200}const cut = useId\(\);/);
+  for (const n of ["newSession: n(set.NewSession)", "newBot: n(set.NewBot)", "newDesign: n(set.NewDesign)", "shieldPlus: n(set.NewScan)"]) assert.ok(icons.includes(n), n);
+  // Each is one whole drawing of the set (2026-12-28): no corner is cut from another icon by a mask, so two on one page share nothing.
+  assert.doesNotMatch(icons, /withPlus|corner\(/);
   // The one row, whichever list is open.
   assert.equal(side.split('className="lc-new l-focus"').length - 1, 1);
   const row = block(rail, ".lc-new");
@@ -76,10 +76,10 @@ test("New, a folder and a bots' folder stand in the same two columns: an icon's 
   assert.doesNotMatch(read("security/Side.tsx").slice(read("security/Side.tsx").indexOf('className="lc-sb-places"')), /<[IN]\.(?:shield|folder|findings|branch|file) size=\{14\}/);
 });
 
-test("Under its folder a session's row is its title and time, then its sign, words and logo; with no folder its project's icon and name stand over them on a line of their own", () => {
+test("Under its folder a session's row is its title and time, then its words and logo; with no folder its project's icon and name stand over them on a line of their own", () => {
   const row = cards.slice(cards.indexOf("export const LineRow = "), cards.indexOf("\n});\n", cards.indexOf("export const LineRow = ")));
   assert.match(row, /data-lines=\{project \? 3 : 2\}/);
-  const order = ["{project.mark}", "{project.name}", 'className="lc-sb-ln-t"', 'className="lc-sb-ln-at"', "{sign}", "{words}", "{by}"];
+  const order = ["{project.mark}", "{project.name}", 'className="lc-sb-ln-t"', 'className="lc-sb-ln-at"', "{before}", "{words}", "{by}"];
   for (let i = 1; i < order.length; i++) assert.ok(row.indexOf(order[i - 1]) >= 0 && row.indexOf(order[i - 1]) < row.indexOf(order[i]), `${order[i - 1]} isn't before ${order[i]}`);
   // Every list hands its row a project only where no folder over it says it.
   assert.match(side, /where=\{named \? whereOf\(t\) : undefined\}/);

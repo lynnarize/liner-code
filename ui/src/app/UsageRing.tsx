@@ -43,7 +43,7 @@ export const usageNow = (limits: ToolLimits[]) => {
 };
 
 /**
-  The pie, drawn as its neighbours are on their 256 grid: their circle at their line (radius 96, 16 thick), and inside it a
+  The pie, drawn as its neighbours are, on a grid of 256: their circle at their line (radius 104, 20 thick, which is 6.5 and 1.25 of the icons' 16), and inside it a
   slice as large as the share used, from 12 o'clock clockwise. Its size is the rail's (rail.css), as every icon's there.
 */
 export function UsagePie({ pct }: { pct: number }) {
@@ -53,7 +53,7 @@ export function UsagePie({ pct }: { pct: number }) {
   const slice = `M 128 128 V ${128 - r} A ${r} ${r} 0 ${share > 0.5 ? 1 : 0} 1 ${+(128 + r * Math.sin(turn)).toFixed(2)} ${+(128 - r * Math.cos(turn)).toFixed(2)} Z`;
   return (
     <svg width={20} height={20} viewBox="0 0 256 256" fill="currentColor" aria-hidden className="lc-uring-mark">
-      <circle cx="128" cy="128" r="96" fill="none" stroke="currentColor" strokeWidth="16" />
+      <circle cx="128" cy="128" r="104" fill="none" stroke="currentColor" strokeWidth="20" />
       {share >= 1 ? <circle className="lc-uring-arc" cx="128" cy="128" r={r} /> : share > 0 && <path className="lc-uring-arc" d={slice} />}
     </svg>
   );

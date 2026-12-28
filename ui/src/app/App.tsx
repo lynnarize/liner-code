@@ -6,6 +6,8 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import type { AgentProfile, BotGroup, PanelPlace, RoutineRun, SessionMode, Thread } from "@contracts";
 import { botsShown, CREATE_ADDON_ASK, GROUPS_ON, isOwnProject, mainBot, ROUTINES_ON } from "@contracts";
 import { Search, sessionRow, type SearchItem } from "./Search";
+import { ImportAsk } from "./ImportCard";
+import { askImport } from "./imported-store";
 import { sessionFor } from "./search-rules.ts";
 import { Toaster, toast } from "@liner/components/toast/toast";
 import { Tips } from "./Tips";
@@ -95,7 +97,7 @@ const DesignIntro = lazyAgain(() => import("./design/Intro").then((m) => m.Desig
 import { tr } from "./lang.ts";
 import * as os from "./os";
 import { watchJumpHints } from "./jump-hints";
-import { markUnread, stopShows, unreadRow } from "./row-menu";
+import { inYourList, markUnread, stopShows, unreadRow } from "./row-menu";
 import { anyModal, butPages, MODAL } from "./menu-keys";
 import { toastRight } from "./toast-place";
 import { DeleteSession } from "./DeleteSession";
@@ -1232,6 +1234,7 @@ export function App() {
       { id: "sidebar", label: sidebar ? "Hide the sidebar" : "Show the sidebar", group: "Do", icon: <I.sidebar size={16} />, shortcut: shortcutOf("sidebar"), onSelect: toggleList },
       { id: "agent", label: "New agent", group: "Do", icon: <I.plus size={16} />, onSelect: () => setAgentDialog({ open: true }) },
       { id: "project", label: "Add a project", group: "Do", icon: <I.folder size={16} />, onSelect: addProject },
+      { id: "import", label: "Import sessions…", group: "Do", icon: <I.download size={16} />, keywords: ["claude code", "codex", "opencode", "hermes", "t3 code", "bring in", "other tools"], onSelect: () => askImport() },
       // Last in Do, so nothing moves for someone with no bot; with bots switched off only Pause all bots is left.
       ...(showBots ? [{ id: "new-bot", label: "New bot", group: "Do", icon: <I.robot size={16} />, keywords: ["bot", "make a bot"], onSelect: () => setBotDialog({}) }] : []),
       // The Bots icon's right-click menu, whole.
@@ -1249,9 +1252,12 @@ export function App() {
         { id: "copy-id", label: "Copy session id", group: "This session", hint: here.id, icon: <I.copy size={16} />, onSelect: () => copy(here.id, "the session id") },
         // A session's own rows in the words and order of its row menu in the sidebar (board RowMenu, row-menu.ts): Pin, Mark unread, Settle; Open beside, Export as Markdown; Stop it while it works, Archive.
         // `care`: it changes something, so the search puts it after the rows that only open one, and Enter runs it only once you moved to it.
+        // Not for one opened from Imported and not carried on: it is in no list of yours yet, so none of the three would show.
+        ...(!inYourList(here) ? [] : [
         { id: "pin", label: here.pinned ? "Unpin" : "Pin", group: "This session", care: true, icon: <I.pin size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, pinned: !here.pinned }) },
         { id: "unread", label: unreadRow(here).title, group: "This session", care: true, icon: <I.bell size={16} />, onSelect: () => (markUnread(here.id, unreadRow(here).unread), void rpc("thread.update", { id: here.id, unread: unreadRow(here).unread })) },
         { id: "settle", label: "Settle", group: "This session", care: true, keywords: ["done"], icon: <I.settle size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, done: true, unread: false }) },
+        ]),
         { id: "beside", label: "Open beside", group: "This session", keywords: ["split", "two sessions"], icon: <I.split size={16} />, keepOpen: true, onSelect: () => setBesideOf(besideSideOf(besideThread?.id, sideFocus)) },
         {
           id: "export",
@@ -1619,6 +1625,8 @@ export function App() {
           </Suspense>
         </Boundary>
       )}
+      {/* The card that brings in other tools' sessions, asked for from the list's menus or ⌘K. */}
+      <ImportAsk />
       {deleting && <DeleteSession thread={deleting} onClose={deleteAsked} onGone={() => leave(deleting.id)} />}
       {botDialog && !(noBots && !botDialog.edit) && (
         <Boundary label="New bot" quiet place="float" onClose={() => setBotDialog(null)}>

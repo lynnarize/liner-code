@@ -30,8 +30,6 @@ import { clearTheme, inkOn, readThemes, varsOf } from "./themes";
   one flat colour; `facesMove`: whether they blink and move at work (the system's Reduce motion stops them too); `facesBox`:
   whether each stands in a rounded square of its bot's colour.
   `dots`: how your dots are drawn (DotLook), only what was chosen.
-  `underFacts`: false hides the session's pull request from the line under its message box (on unless set); what it
-  changed left that line for the header menu and the Changes panel (board Foot).
   `canvas`: the colour of the left tab, the sheet and its boxes (canvas.ts), a pick for each look, only what was chosen.
 */
 export type Glass = "clear" | "tinted" | "solid";
@@ -53,7 +51,7 @@ export type DotMove = "still" | "breathe" | "stir";
   `pic` goes up when the saved picture changes, so it's fetched again.
 */
 export type DotLook = { source: DotSource; words: string; prompt: string; style: DotStyle; tone: DotTone; ink: string; cell: number; light: number; fade: number; move: DotMove; focus: { x: number; y: number }; pic: number };
-export type Look = { theme: "light" | "dark" | "system"; accent: string; composer: Glass; designs: DesignsWhere; designsAuto: boolean; action: ActionColour; motion: Motion; custom?: string; accentColor?: string; actionColor?: string; background?: string; bgBlur?: number; bgShow?: number; bgFrost?: boolean; contrast?: number; sea?: boolean; home?: BehindHome; homeIn?: HomeIn; dots?: Partial<DotLook>; faces: FaceStyle; facesMove: boolean; facesBox: boolean; underFacts?: boolean; canvas?: Partial<Record<LookSide, CanvasId>>; v?: number };
+export type Look = { theme: "light" | "dark" | "system"; accent: string; composer: Glass; designs: DesignsWhere; designsAuto: boolean; action: ActionColour; motion: Motion; custom?: string; accentColor?: string; actionColor?: string; background?: string; bgBlur?: number; bgShow?: number; bgFrost?: boolean; contrast?: number; sea?: boolean; home?: BehindHome; homeIn?: HomeIn; dots?: Partial<DotLook>; faces: FaceStyle; facesMove: boolean; facesBox: boolean; canvas?: Partial<Record<LookSide, CanvasId>>; v?: number };
 export const LOOK_KEY = "liner-code:look";
 const MOTIONS: Motion[] = ["full", "quick"];
 const HOMES: BehindHome[] = ["sea", "dots", "none"];

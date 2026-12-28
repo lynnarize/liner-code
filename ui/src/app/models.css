@@ -196,6 +196,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A name too long for the chip gives way inside it: kept whole, it pushed the arrow out over the chip's edge (the owner, 2026-12-28). */
+.lc-mpop > .lc-model {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.lc-mpop > .lc-model > .lc-pc-m {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lc-mpop > .lc-model > :not(.lc-pc-m) {
+  flex: none;
+}
 .lc-mpop .lc-model {
   font-size: 13px;
   color: var(--l-ink);

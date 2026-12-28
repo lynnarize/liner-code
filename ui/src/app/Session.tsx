@@ -2,8 +2,8 @@
   An open session. Its top row (the redesign, 2026-12-22), --lc-top-row high with no rule under it: the session's own icon when it has
   one, its title (a double-click or F2 renames it), then its project in grey; the mode; and at its right end who runs it when a bot does,
   ··· (SessionTop.tsx: everything that acts on the session itself) and the panel's button. While the panel is away, "On this session"
-  stands under that end: the one list of what the session has, wide or folded to a rail (OnSession.tsx, session-list.ts); the chat steps
-  aside for it. Then the timeline and the composer, with one card over its box when something waits there:
+  stands under that end: the one list of what the session has, wide or folded to a rail (OnSession.tsx, session-list.ts); the chat
+  stands in the middle of what it leaves. Then the timeline and the composer, with one card over its box when something waits there:
   an ask, a tool that is signed out or no internet (StopCard.tsx), or a bot's work ready to land (LandCard.tsx).
   The row heads the thread's column only: the panel beside it is a full-height column of the paper with its own
   head row of tabs on the same line (Panel.tsx), and a 0.5px rule between them that is the resize grip. The full canvas
@@ -31,9 +31,11 @@ import { myPicks, reviewerFor, savePick } from "./Agentic";
 import { Panel } from "./Panel";
 import { TopToggles } from "./Switcher";
 import { RunBy, SessionMore } from "./SessionTop";
+import { SessionName } from "./Retitle";
 import { OnSession, OnSessionRail, type ReviewerSay } from "./OnSession";
-import { listShape, onFoldList, roomOfPage, setListSmall, useListSmall, type PageRoom } from "./session-list";
+import { chatRoom, listShape, onFoldList, roomOfPage, setListSmall, useListSmall, type PageRoom } from "./session-list";
 import { SessionIcon } from "./SessionIcon";
+import { FromRow } from "./Imported";
 import { StopCard, useStopCard } from "./StopCard";
 import { stopWords } from "./stop-card";
 import { LandCard } from "./LandCard";
@@ -682,11 +684,11 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     return () => ro.disconnect();
   }, []);
   /*
-    While the list or the rail is up the chat and the message box step left of it, the room said on the thread as an attribute, never asked
-    of it with :has() (app.css, .lc-thread[data-card]). "on" is one that was up as the session opened, so nothing slides each time one
+    While the list or the rail is up the chat and the message box stand in the middle of what it leaves (session-list.ts chatRoom), the room said on
+    the thread as an attribute, never asked of it with :has() (app.css, .lc-thread[data-card]). "on" is one that was up as the session opened, so nothing slides each time one
     opens; "open" and "shut" are a change seen here, and ease the chat over (the same rules).
   */
-  const roomOf = shape === "none" ? "" : shape;
+  const roomOf = chatRoom(shape, room);
   const listWas = useRef(roomOf);
   const listMoved = useRef(false);
   // The first frames settle what fits this page: nothing was seen to move yet.
@@ -698,17 +700,14 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   }
   const cardRoom = roomOf ? (listMoved.current ? "open" : "on") : listMoved.current ? "shut" : undefined;
   // Whose room it is, or was until just now, so the chat eases back from the right one.
-  const roomLast = useRef<"list" | "rail">("list");
+  const roomLast = useRef<Exclude<typeof roomOf, "">>("list");
   if (roomOf) roomLast.current = roomOf;
   // The column is about to take a new width, drawn frame by frame as the panel or the list comes and goes: the place you were
   // reading is read off the page as it still is, and kept there on the way.
   const widthKey = `${dock.open} ${dock.full} ${roomOf}`;
   const widthWas = useRef(widthKey);
-  /** The page's width, which is the chat's own with the panel away, as the panel or the list last moved. */
-  const pageW = useRef(0);
   if (widthWas.current !== widthKey) {
     widthWas.current = widthKey;
-    pageW.current = body.current?.clientWidth ?? 0;
     moving.current = performance.now() + MOTION.sideOpen + EXIT_SLACK;
     // At the end the follow keeps the end in view by itself, and the two would pull against each other.
     if (away) reading.take(scroller.current);
@@ -722,7 +721,10 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     const el = scroller.current;
     if (!el) return;
     let wide = el.clientWidth;
+    const bar = () => el.style.setProperty("--lc-bar", `${el.offsetWidth - el.clientWidth}px`);
+    bar();
     const ro = new ResizeObserver(() => {
+      bar();
       const was = wide;
       wide = el.clientWidth;
       if (was && wide && was !== wide && isAway.current) reading.keep(el, 120);
@@ -734,8 +736,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const listLife = usePresence(shape === "list", MOTION.menuOut);
   const railLife = usePresence(shape === "rail", MOTION.menuOut);
   const overLife = usePresence(over, MOTION.menuOut);
-  // The room the chat eases out of or back into is the one it has with the panel away, whatever width the column is on the way (app.css).
-  const roomAt = pageW.current && (leaving || dock.open) ? ({ "--lc-room-at": `${pageW.current}px` } as CSSProperties) : undefined;
+  // What the panel was shut with, for the list's "Open tabs".
+  const tabs = dock.panes.flatMap((p) => p.tabs);
   /*
     Laid over the page the list goes at a press elsewhere, and at Escape once a menu or a dialog it opened, or the card over it, has had that
     Escape. What it opened stands in the layer above the window, so a press there is its own.
@@ -911,7 +913,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                 {!slot && <SessionIcon thread={thread} size={17} />}
                 {/* A mirror is named on its own computer, not here. */}
                 <h1 className="lc-title" key={thread.title} onDoubleClick={thread.remote ? undefined : () => setRenaming(true)} title={thread.remote ? undefined : "Double-click to rename"}>
-                  {slot?.title ?? thread.title}
+                  <SessionName id={thread.id}>{slot?.title ?? thread.title}</SessionName>
                 </h1>
                 {project && <Where project={project} />}
               </>
@@ -949,7 +951,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
           </header>
           {slot?.pin}
           <div ref={stageAt} className="lc-stage" hidden={view !== "chat"}>
-            <div ref={scroller} className="lc-scroll" style={roomAt}>
+            <div ref={scroller} className="lc-scroll">
               <div ref={contentRef} className="lc-scroll-in">
                 {empty ? (
                   <div className="lc-fresh">
@@ -1017,7 +1019,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
               </div>
             ) : null,
           )}
-          <div ref={foot} className="lc-thread-foot" hidden={view !== "chat"} style={roomAt}>
+          <div ref={foot} className="lc-thread-foot" hidden={view !== "chat"}>
             {jumpLife.mounted && (
               <button type="button" className="lc-jump l-glass l-focus" data-closing={jumpLife.closing || undefined} inert={jumpLife.closing || undefined} onClick={jump}>
                 <I.chevD size={14} />
@@ -1057,6 +1059,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   placeholder={placeholder}
                   autoFocus
                   ask={asking ?? undefined}
+                  // Opened from Imported and not carried on yet: whose it was, and that writing here goes on with it.
+                  top={thread.imported ? <FromRow source={thread.imported.source} at={Math.min(thread.imported.at, thread.updatedAt)} /> : undefined}
                   // A bot's work that only reads stays at Read only, whatever asks for more: its page changes that.
                   accessLock={thread.work?.reads ? readsLock(workBot?.name ?? "This bot") : undefined}
                   // The one card over the box: an ask waiting on you, else why the session can't go on, else a bot's work ready to land.
@@ -1064,7 +1068,6 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                   // CrewCard), not a strip here (SPEC rule 6). What is to commit has no row over the box any more (the owner,
                   // 2026-12-05): the list's Changes row, Changes' own foot and a typed ask reach it.
                   dock={asking ? <AskDock dock={asking} by={thread.work?.helper ? undefined : workBot} /> : tripCard ? tripCard : stop ? <StopCard thread={thread} card={stop} /> : thread.work ? <LandCard thread={thread} onLook={() => setDock((d) => openTab(d, "changes"))} onKeep={() => foot.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus()} /> : undefined}
-                  facts={{ onPr: () => setDock((d) => openTab(d, "pr")) }}
                   mates={slot || thread.security || thread.remote ? undefined : { onHanded: (to) => toast(`Sent to ${andList(to.map((b) => b.name))}`, { description: "It answers in its own chat.", action: { label: "Open", onClick: () => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id: to[0].threadId } })) } }) }}
                 />
               </div>
@@ -1088,10 +1091,10 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
         {(listLife.mounted || railLife.mounted || overLife.mounted) && (
           <div className="lc-on-at" data-below={belowAt === "up" || undefined} style={{ ...(under !== undefined ? { "--lc-on-top": `${under}px` } : {}), ...(belowAt === "up" && belowH ? { "--lc-below-h": `${belowH}px` } : {}) } as CSSProperties}>
             {railLife.mounted && <OnSessionRail thread={thread} changes={openFiles || wtChanges} reviewer={reviewer} onOpen={bring} below={below} onBig={() => ((pressed.current = true), over ? setOver(false) : openList())} lit={over} came={listMoved.current} closing={railLife.closing} />}
-            {listLife.mounted && <OnSession thread={thread} changes={openFiles || wtChanges} reviewer={reviewer} onOpen={bring} below={below} onSmall={() => ((pressed.current = true), setListSmall(true))} came={listMoved.current} closing={listLife.closing} />}
+            {listLife.mounted && <OnSession thread={thread} changes={openFiles || wtChanges} reviewer={reviewer} onOpen={bring} tabs={tabs} below={below} onSmall={() => ((pressed.current = true), setListSmall(true))} came={listMoved.current} closing={listLife.closing} />}
             {overLife.mounted && (
               <div ref={overAt} className="lc-on-over" style={{ "--lc-on-foot": `${foot.current?.offsetHeight ?? 132}px` } as CSSProperties}>
-                <OnSession thread={thread} changes={openFiles || wtChanges} reviewer={reviewer} onOpen={(t) => (setOver(false), bring(t))} below={below} onSmall={() => ((pressed.current = true), setOver(false))} over came closing={overLife.closing} />
+                <OnSession thread={thread} changes={openFiles || wtChanges} reviewer={reviewer} onOpen={(t) => (setOver(false), bring(t))} tabs={tabs} below={below} onSmall={() => ((pressed.current = true), setOver(false))} over came closing={overLife.closing} />
               </div>
             )}
           </div>

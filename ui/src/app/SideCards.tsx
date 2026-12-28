@@ -13,8 +13,7 @@ import { prefersReducedMotion } from "@liner/lib/spring";
 import { I } from "./icons";
 import { listArrows } from "./SideList";
 import { tileLetters } from "./letters";
-import { useProjectLook } from "./ProjectMark";
-import { NO_PROJECT_TINT, projectTint } from "./project-tint";
+import { tintOf, useProjectLook } from "./ProjectMark";
 import { stepWords } from "./side-folders.ts";
 import { answerHeld, useCardAsk, type CardSteps } from "./card-live";
 import { pressTooSoon } from "./ask-text";
@@ -124,7 +123,13 @@ type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   /** What is happening, or which computer it rests on, and its tone where it asks something of you or went wrong. */
   words?: string;
   tone?: string;
-  /** Right before the words: how it stands (SideList.tsx SideSign), or the face of the bot that is on it. */
+  /**
+    How it stands (SideList.tsx SideSign), or the face of the bot that is on it: in the column its folder's icon is in, where a small
+    grey dot stands when there is nothing to say, so a row has one mark and not two. Where that column has its own icon, or there is
+    none, it stands right before the words.
+  */
+  state?: ReactNode;
+  /** Right before the words: where it is, a computer or a folder. */
   sign?: ReactNode;
   /** Ends the last line: the logo of whose model works on it (SideList.tsx MakerMark). */
   by?: ReactNode;
@@ -149,7 +154,7 @@ type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   never inside another control; a press anywhere else on the row opens it as a press on its words does (the pick opens its own
   presses, and a button keeps its).
 */
-export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ project, icon, title, ago, words, tone, sign, by, third, current, acts, pick, far, children, className, ...rest }, ref) {
+export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ project, icon, title, ago, words, tone, state, sign, by, third, current, acts, pick, far, children, className, ...rest }, ref) {
   /*
     New words fade in where the old were, but on the open row, whose words the page says too. Set going from here as the words change
     and not by a rule on them: a rule plays again whenever the row stops being the open one, is moved in the list, or the list is opened.
@@ -161,6 +166,7 @@ export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ 
     said.current = words;
     if (!current && !prefersReducedMotion()) line.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: NEW_WORDS_MS, easing: "ease-out" });
   }, [words]);
+  const before = sign || ((icon || project) && state);
   return (
     <div ref={ref} {...rest} className={cx("lc-sb-ln", className)} data-lines={project ? 3 : 2} data-current={current || undefined} onClick={(e: MouseEvent<HTMLDivElement>) => !(e.target as HTMLElement).closest("button, input, a, .lc-sb-ln-p") && pick?.onClick?.(e)}>
       <div {...pick} className={cx("lc-sb-ln-p lc-sb-stop", pick?.className)} onKeyDown={keysThen(pick)}>
@@ -172,12 +178,12 @@ export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ 
             </span>
           </span>
         )}
-        {icon && !far && <span className="lc-sb-ln-ic">{icon}</span>}
+        {(icon || !project) && !far && <span className="lc-sb-ln-ic">{icon || state || <i className="lc-sb-dot" aria-hidden />}</span>}
         {far ? title : <span className="lc-sb-ln-t">{title}</span>}
         {ago !== undefined && !far && <span className="lc-sb-ln-at">{ago}</span>}
         {!far && (
           <span className="lc-sb-ln-s">
-            {sign && <span className="lc-sb-ln-sg">{sign}</span>}
+            {before && <span className="lc-sb-ln-sg">{before}</span>}
             <span ref={line} className="lc-sb-ln-w" data-tone={tone}>
               {words}
             </span>
@@ -238,7 +244,7 @@ export function FolderLabel({ name, label, tile, tint, mark, open, onToggle, act
 */
 export function ProjectTile({ id, name, neutral, open }: { id?: string; name: string; neutral?: boolean; open?: boolean }) {
   const letters = useProjectLook() === "letters";
-  const tint = neutral ? undefined : id ? projectTint(id) : NO_PROJECT_TINT;
+  const tint = neutral ? undefined : tintOf(id, name);
   const style = tint ? ({ "--lc-tile": tint } as CSSProperties) : undefined;
   if (letters)
     return (

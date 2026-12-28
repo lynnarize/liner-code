@@ -28,9 +28,7 @@ html[data-theme="dark"] .lc-sheet.ld-intro {
   flex: none;
   width: 15px;
   height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.75;
+  stroke-width: 1.25;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -113,9 +111,7 @@ html[data-theme="dark"] .lc-sheet.ld-intro {
   width: 18px;
   height: 18px;
   margin-top: 1px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
+  stroke-width: 1.2;
   stroke-linecap: round;
   stroke-linejoin: round;
   color: var(--l-ink-3);
@@ -249,9 +245,12 @@ html[data-theme="dark"] .lc-sheet.ld-intro {
 .ld-in-me svg.ld-in-g {
   width: 16px;
   height: 16px;
-  fill: currentColor;
   stroke: var(--lc-paper);
-  stroke-width: 1.25;
+  stroke-width: 0.9;
+}
+/* A pointer is a solid shape: the set's outline of one, filled. */
+:is(.ld-in-who, .ld-in-me) svg.ld-in-g > path {
+  fill: currentColor;
 }
 .ld-in-who span {
   height: 20px;
@@ -274,7 +273,7 @@ html[data-theme="dark"] .lc-sheet.ld-intro {
   pointer-events: none;
 }
 .ld-in-me svg.ld-in-g {
-  stroke-width: 1.5;
+  stroke-width: 1;
 }
 .ld-in-swap {
   display: inline-grid;
@@ -498,7 +497,7 @@ html[data-theme="dark"] .lc-sheet.ld-intro {
 .ld-in-send svg.ld-in-g {
   width: 13px;
   height: 13px;
-  stroke-width: 2;
+  stroke-width: 1.5;
 }
 .ld-in-p2who {
   top: 152px;
@@ -710,7 +709,7 @@ html[data-theme="dark"] .lc-sheet.ld-intro {
 .ld-in-mark svg.ld-in-g {
   width: 12px;
   height: 12px;
-  stroke-width: 2.5;
+  stroke-width: 1.8;
 }
 .ld-in-find .ld-in-n {
   display: flex;

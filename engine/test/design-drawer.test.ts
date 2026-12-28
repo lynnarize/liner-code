@@ -156,7 +156,7 @@ test("The open design's row says what its checks found in quiet words, only whil
   assert.match(drawer, /fix > 0 \? `\$\{factsOf\(e, build\)\} · \$\{fix\} to fix` : factsOf\(e, build\)/, "the facts line doesn't say what is to fix");
   assert.doesNotMatch(code(drawer) + code(css), /ld-dr-warn/, "the amber warn dot is still drawn");
   // Design's own Library keeps its icon in the list's menu; the whole app's Library is the rail's stack (2026-12-22).
-  assert.match(read("icons.tsx"), /library: n\(CardsThreeIcon\),/);
+  assert.match(read("icons.tsx"), /library: n\(set\.Library\),/);
   assert.match(drawer, /<N\.library size=\{16\} \/>/);
 });
 

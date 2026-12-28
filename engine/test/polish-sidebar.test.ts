@@ -161,7 +161,7 @@ test("⌘K opened with nothing typed lists five recent sessions above the action
   // Since 2026-12-23 the rows are Search.tsx's: the newest first, never the one on screen, then what there is to do.
   const search = src("Search.tsx");
   assert.match(search, /const RECENT = 5;/);
-  assert.match(search, /const live = threads\.filter\(\(t\) => !t\.archived\)\.sort\(\(a, b\) => b\.updatedAt - a\.updatedAt\);/);
+  assert.match(search, /const live = threads\.filter\(\(t\) => !t\.archived && !t\.imported\)\.sort\(\(a, b\) => b\.updatedAt - a\.updatedAt\);/);
   assert.match(search, /own\.filter\(\(t\) => t\.id !== here\)\.slice\(0, RECENT\)/);
   assert.match(search, /return laid\(\{ recent, items, land, /);
   assert.match(search, /own\.filter\(\(t\) => !recent\.includes\(t\)\)/, "a recent session is listed twice");
@@ -197,8 +197,8 @@ test("Every in-row button is one 24 square with the row corner, and Stop it is t
   assert.equal(value(a, "width"), "24px");
   assert.equal(value(a, "height"), "24px");
   assert.equal(value(a, "border-radius"), "var(--lc-r-row)");
-  assert.match(side, /<Row title="Stop it" icon=\{<StopIcon size=\{14\} weight="regular" aria-hidden focusable=\{false\} \/>\} red/);
-  assert.doesNotMatch(side, /<Row title="Stop it" icon=\{<I\.stop/);
+  assert.match(side, /<Row title="Stop it" icon=\{<I\.stopped size=\{14\} \/>\} red/);
+  assert.doesNotMatch(side, /<Row title="Stop it" icon=\{<I\.stop /);
 });
 
 /* ---------- SHELL-34, 35: rename and the keyboard ---------- */

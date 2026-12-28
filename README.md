@@ -212,6 +212,13 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   but a command an agent runs can read it, and what a command prints goes to that tool's model.
   A login kept there is typed into its own site's page in the Browser, each time after you press Fill, and goes
   nowhere else from Liner Code.
+- **Sessions from your other tools** are read where those tools keep them on this Mac, and nothing is written there:
+  Claude Code (`~/.claude/projects`), OpenCode (`~/.local/share/opencode`), Codex (`~/.codex/sessions`), T3 Code
+  (`~/.t3/userdata`) and Hermes (`~/.hermes`), or wherever you had a tool put its own. A moment after it comes up, and when you
+  come back to its window (once a minute at most), Liner Code looks there by itself for what you could bring in or carry on; Import offer on
+  Home (Settings › Appearance) turns that off. After an import it goes on looking in the tools you picked, until you take them off the list. It keeps the list in `~/.liner-code/imports.json`: each session's title,
+  time, folder and the tool's own id. What was said in one is copied into Liner Code only once you open it. None of this
+  sends a request anywhere. A message you send in one carries it on in its tool, and what was said goes to that tool's model as it did there.
 - **A voucher** (Settings › Agent tools › Voucher) is the one model that runs through Liner Code's
   site: DeepSeek V4.1 Flash, on the site's OpenCode Go plan, under Promo in the model picker.
   Redeeming it sends only the code to linercode.dev, which says whether it's good; the code is then
@@ -247,7 +254,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   (`git fetch origin <branch>`) by itself, at most once a minute for a project. Keep the default branch
   pulled, off until you turn it on in Settings › Projects and git, runs `git pull --ff-only` every 15
   minutes in each project whose folder is on that branch with nothing changed in it. The GitHub list in
-  Add project asks `gh` whether you're signed in, your name and the repositories you can reach
+  Add project, and the folder menu as you search in it or open its GitHub list, asks `gh` whether you're signed in, your name and the repositories you can reach
   (`gh auth status`, `gh api user`, `gh api user/repos`), and `git clone` brings the one you pick.
   Push, and opening a pull request, send your branch with `git push`. Hermes's own update check runs a
   `git fetch`.
@@ -709,8 +716,9 @@ useful line. One of your agents can run alone instead.
   the chat while you go on writing. Settings › General › Compact before the cache expires does that
   by itself for a long session you left, just before its cache runs out. It is off until you turn it
   on: a summary loses some detail, and it uses your plan even if you never come back.
-- **Small things go to the quickest model.** Commit messages, pull request text and Reviewer
-  decides (ALLOW or ASK for one step) run on Haiku or a mini model, not the session's own.
+- **Small things go to the quickest model.** Commit messages, pull request text, a
+  session's new title (··· › Regenerate title) and Reviewer decides (ALLOW or ASK for one step) run
+  on Haiku or a mini model, not the session's own.
 - **Checks have a limit.** At most 2 fix rounds by default (3 at most); after that it's yours.
 - **A spending cap.** Settings › General › Session limit can stop a session at a dollar amount; your
   next message is the go-ahead for another cap's worth. A sidekick's use counts toward it. (Claude
@@ -838,6 +846,7 @@ docs/BACKEND.md            what the backend needs, now and later
 | Routines and their runs (kept while routines are off) | `~/.liner-code/routines.json` |
 | Sessions with no project ("No project") | `~/.liner-code/Scratch` (a Git repo) |
 | Each thread's timeline | `~/.liner-code/threads/<id>.jsonl` |
+| Sessions you imported and didn't carry on yet: their titles, folders and times, and which you had already | `~/.liner-code/imports.json` (only you can read it) |
 | Bots and the work they were asked for (a bot's job is here), and a copy of that alone, for when an older version of Liner Code saved without it | `~/.liner-code/state.json`, `~/.liner-code/bots-state.json` |
 | The save before the last of that state, and of a bot's memory, skills and answers, and one of them that was damaged | beside each, with `.bak` and `.broken` at the end of its name |
 | That all bots are paused, and what to go on with when you resume | `~/.liner-code/bots-paused.json` |

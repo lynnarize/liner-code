@@ -77,6 +77,9 @@ test("A file opens beside the session on screen when that is of its project, els
   assert.equal(sessionFor("p", threads, "a")?.id, "a");
   assert.equal(sessionFor("p", threads, "other")?.id, "b");
   assert.equal(sessionFor("p", [threads[0]], undefined)?.id, "copy");
+  const waits = t("waits", "p", 60, { imported: { source: "codex", at: 1 } });
+  assert.equal(sessionFor("p", [...threads, waits], "other")?.id, "b", "one only opened from Imported is nobody's place to open a file, but its own");
+  assert.equal(sessionFor("p", [...threads, waits], "waits")?.id, "waits");
   assert.equal(sessionFor("z", threads, "a"), undefined, "a project with no session has nowhere to open it but its folder");
   assert.match(src("App.tsx"), /if \(!t\) return p && bridge\.reveal\(/);
 });

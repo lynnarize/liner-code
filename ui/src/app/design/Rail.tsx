@@ -7,8 +7,10 @@
 */
 import { toast } from "@liner/components/toast/toast";
 import type { DesignSize } from "@contracts";
-import { AlignBottomIcon, AlignCenterHorizontalIcon, AlignCenterVerticalIcon, AlignLeftIcon, AlignRightIcon, AlignTopIcon, ArrowsHorizontalIcon, ArrowsVerticalIcon, HashIcon, ImageIcon, NavigationArrowIcon, RowsIcon, SquareIcon, TextTIcon, type Icon as PhosphorIcon } from "@phosphor-icons/react";
-import { I, WEIGHT } from "../icons";
+import { AlignBottomIcon, AlignCenterHorizontalIcon, AlignCenterVerticalIcon, AlignLeftIcon, AlignRightIcon, AlignTopIcon, ArrowsHorizontalIcon, ArrowsVerticalIcon, HashIcon, ImageIcon, TextTIcon } from "@phosphor-icons/react";
+import { icon } from "../icon-draw";
+import { Pointer, StackedView, Stopped } from "../icon-set";
+import { I, ph } from "../icons";
 import { Pop, Row, Sep } from "../ui";
 import { editText } from "./bridge";
 import { openLivePicker } from "./Live";
@@ -18,27 +20,23 @@ import { parentIn } from "./Canvas";
 import { design, getDesign, useDesign, type Tool } from "./store";
 import { SIZE_ICON, SIZE_NAME, sizeWords } from "./sizes";
 
-/** The rail's glyphs, from the app's one icon family (Phosphor, see icons.tsx) at its one weight. */
-const g = (Glyph: PhosphorIcon) => {
-  const Icon = ({ size = 16 }: { size?: number }) => <Glyph size={size} weight={WEIGHT} aria-hidden focusable={false} />;
-  return Icon;
-};
+/** The rail's icons, from the app's one set, and by `ph` (icons.tsx) at the same line where the set has none. */
 export const D = {
-  move: g(NavigationArrowIcon),
-  frame: g(HashIcon),
-  box: g(SquareIcon),
-  text: g(TextTIcon),
-  picture: g(ImageIcon),
-  stack: g(RowsIcon),
+  move: icon(Pointer),
+  frame: ph(HashIcon),
+  box: icon(Stopped),
+  text: ph(TextTIcon),
+  picture: ph(ImageIcon),
+  stack: icon(StackedView),
   /** Lining up and spacing several frames (Style's row for them): an edge or a middle line, and the frames against it. */
-  alignLeft: g(AlignLeftIcon),
-  alignCentreH: g(AlignCenterHorizontalIcon),
-  alignRight: g(AlignRightIcon),
-  alignTop: g(AlignTopIcon),
-  alignCentreV: g(AlignCenterVerticalIcon),
-  alignBottom: g(AlignBottomIcon),
-  spreadH: g(ArrowsHorizontalIcon),
-  spreadV: g(ArrowsVerticalIcon),
+  alignLeft: ph(AlignLeftIcon),
+  alignCentreH: ph(AlignCenterHorizontalIcon),
+  alignRight: ph(AlignRightIcon),
+  alignTop: ph(AlignTopIcon),
+  alignCentreV: ph(AlignCenterVerticalIcon),
+  alignBottom: ph(AlignBottomIcon),
+  spreadH: ph(ArrowsHorizontalIcon),
+  spreadV: ph(ArrowsVerticalIcon),
 };
 
 const SNIPPETS = {

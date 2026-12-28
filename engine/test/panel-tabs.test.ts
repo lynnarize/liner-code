@@ -121,7 +121,7 @@ test("The agents' tab, its row in + and on the start page go by the session's mo
   assert.equal(agentsName({ swarm: { enabled: true, mode: "teamwork" } } as never), "Teamwork");
   assert.equal(agentsName({ swarm: { enabled: false, mode: "swarm" } } as never), "Agents", "a mode that is off still names the tab");
   assert.equal(agentsName({} as never), "Agents");
-  assert.match(read("Panel.tsx"), /return t === "agents" \? agentsName\(thread\) :/);
+  assert.match(read("tab-face.ts"), /return t === "agents" \? agentsName\(thread\) :/);
   assert.match(read("Switcher.tsx"), /title=\{id === "agents" \? agentsName\(thread\) : s\.label\}/);
 });
 

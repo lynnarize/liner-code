@@ -13,7 +13,7 @@ import { addonKey, PR_TEST_TOOL, BROWSER_TOOL as BROWSER, BROWSER_WORDS, bareTit
 import { appIcon, OfferCard } from "./Addon";
 import { toComposer } from "./Find";
 import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
-import { isCheckpoint, rpc, saidBy, threadOf, useEngine, useItems, useItemsWhere, wordsMayGo } from "./engine";
+import { getState, isCheckpoint, rpc, saidBy, threadOf, useEngine, useItems, useItemsWhere, wordsMayGo } from "./engine";
 import { Clock } from "./Clock";
 import { byMinute, stopwatch } from "./stopwatch.ts";
 import { isLeadRow } from "./team-list.ts";
@@ -26,6 +26,7 @@ import { LETTERS, letterPick } from "./ask-text";
 import { lettersOn } from "./letter-keys";
 import { NO_WORD, YES_WORD } from "./ask-words";
 import { useStopCard } from "./StopCard";
+import { sendsAs } from "./cloud-models.ts";
 import { askedWords } from "./run-by";
 import { ApprovalCard } from "@liner/pro/approval-card/approval-card";
 import { useFreshPress } from "./fresh-press";
@@ -489,7 +490,7 @@ const Turn = memo(function Turn({ threadId, n, items, latest, agents, providers,
         if (it === lastCp) blocks.push({ key: it.id, node: <TurnFoot cp={shownCp} all={cps.length > 1} review={review} providers={providers} onReview={onReview} reviewing={reviewing} /> });
       }
       else if (it.kind === "review" && !cp && it === review) blocks.push({ key: it.id, node: <TurnFoot review={it} providers={providers} onReview={onReview} reviewing={reviewing} /> });
-      else if (stopped && it === failed) blocks.push({ key: it.id, node: <StoppedLine problem={problem!} said={it.kind === "error" ? it.message : it.kind === "notice" ? it.text : ""} /> });
+      else if (stopped && it === failed) blocks.push({ key: it.id, node: <StoppedLine problem={problem!} keyed={stopped.kind === "signin" && stopped.key} said={it.kind === "error" ? it.message : it.kind === "notice" ? it.text : ""} /> });
       else if (it.kind === "limit") blocks.push({ key: it.id, node: <LimitCard threadId={threadId} it={it} /> });
       else if (it.kind === "error" && it.why) blocks.push({ key: it.id, node: <ErrorCard threadId={threadId} it={it} problem={it === failed ? problem : undefined} /> });
       else if (it.kind === "error") blocks.push({ key: it.id, node: <ErrorText message={it.message} problem={it === failed ? problem : undefined} /> });
@@ -524,7 +525,7 @@ const Turn = memo(function Turn({ threadId, n, items, latest, agents, providers,
                 </button>
               )}
               {!running && it.text === "You stopped this turn." && it.turn === latest && (
-                <button type="button" className="lc-notice-stop l-focus" onClick={() => void rpc("thread.send", { id: threadId, text: "Continue where you left off." })}>
+                <button type="button" className="lc-notice-stop l-focus" onClick={() => void rpc("thread.send", { id: threadId, text: "Continue where you left off.", ...pickedFor(threadId) })}>
                   Resume
                 </button>
               )}
@@ -2667,12 +2668,12 @@ function ProblemTail({ stderr }: { stderr: string }) {
 }
 
 /** A turn that stopped for a reason the card over the box says (signed out, no internet): one grey line, which opens what the tool itself said. */
-function StoppedLine({ problem, said }: { problem: TurnProblem; said: string }) {
+function StoppedLine({ problem, keyed, said }: { problem: TurnProblem; /** What was refused is a key, as the card says it. */ keyed: boolean; said: string }) {
   return (
     <details className="lc-stopped">
       <summary className="l-focus">
         <I.pause size={14} />
-        <span>{problem.waits ? "Stopped as the internet went" : problem.kind === "auth" ? (isEndpoint(problem.tool ?? "") ? "Stopped: its key was refused" : "Stopped: the sign-in was refused") : "Stopped here"}</span>
+        <span>{problem.waits ? "Stopped as the internet went" : problem.kind === "auth" ? (keyed || isEndpoint(problem.tool ?? "") ? "Stopped: its key was refused" : "Stopped: the sign-in was refused") : "Stopped here"}</span>
         <I.chevR size={12} className="lc-stopped-ch" />
       </summary>
       <p>{said}</p>
@@ -2743,6 +2744,12 @@ function ErrorCard({ threadId, it, problem }: { threadId: string; it: Extract<It
   );
 }
 
+/** What goes with a message to a session on another computer: the model picked for it in the box (cloud-models.ts). Nothing for one of this Mac's. */
+const pickedFor = (threadId: string) => {
+  const t = threadOf(getState(), threadId);
+  return t ? sendsAs(t) : {};
+};
+
 /** The tool's plan ran out mid-turn. It says which window and when it reopens; Resume carries on. */
 function LimitCard({ threadId, it }: { threadId: string; it: Extract<Item, { kind: "limit" }> }) {
   const status = useEngine((s) => threadOf(s, threadId)?.status);
@@ -2787,7 +2794,7 @@ function LimitCard({ threadId, it }: { threadId: string; it: Extract<Item, { kin
         </button>
       )}
       {current && (
-        <button type="button" className="lc-btn" data-kind={open || !it.fallback ? "primary" : "plain"} data-size="sm" title={open ? "Carry on where it stopped" : "It may still be limited; try anyway"} disabled={busy} onClick={() => send(() => rpc("thread.send", { id: threadId, text: "Continue where you left off." }))}>
+        <button type="button" className="lc-btn" data-kind={open || !it.fallback ? "primary" : "plain"} data-size="sm" title={open ? "Carry on where it stopped" : "It may still be limited; try anyway"} disabled={busy} onClick={() => send(() => rpc("thread.send", { id: threadId, text: "Continue where you left off.", ...pickedFor(threadId) }))}>
           Resume
         </button>
       )}

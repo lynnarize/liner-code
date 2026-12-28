@@ -7,10 +7,12 @@
   (promo.ts), after a real OpenCode printed the key it was handed.
   Only https goes out (plain http only to this computer itself), and a redirect is never followed: it would carry the key
   elsewhere. Nothing here logs a header or a body.
+  It also notes when a service turns the key itself away (refuses), as its answer passes, and forgets that once the service
+  answers a model's call or the key is another one. It asks nothing of its own to find out.
   What it doesn't stop: anything running as this user can call the relay with the token while the daemon runs, and read
   keys.json when the Mac lets keys be kept. A separate user or a sandbox for the agents is the stronger step.
 */
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import { bearerToo } from "../providers/endpoint.ts";
@@ -41,8 +43,51 @@ const same = (a: string, b: string) => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
+/** The calls that run a model, in each protocol. Another path's 401 or 200 says nothing of the key: it may be a wrong address, or a list anyone may read. */
+const RUNS_MODEL = /\/(?:chat\/completions|messages|responses)$/;
+/** The most of a refusal that is read for what it is about; it goes on to the tool whole. */
+const REFUSAL_CHARS = 16 * 1024;
+/** What a 401 or 403 is about when it isn't the key: a model, a region, money, a limit. OpenCode's own service answers 401 for each of these. */
+const ELSE_KIND = /model|credit|balance|billing|payment|subscription|limit|quota|region|country/i;
+/** The kinds that say the key itself is bad: not `unauthorized`, `authorization_error` or `model_not_authorized`, which say as often that a good one may not do this. */
+const KEY_KIND = /authentication_?(?:error|failed)|auth_?error|(?:invalid|expired|revoked|disabled|incorrect|bad)_?(?:api_?)?(?:key|token)|(?:api_?)?key_?(?:is_?)?(?:invalid|expired|revoked|disabled|deleted|not_?(?:found|valid))/i;
+const NOUN = "(?:api[ _-]?key|(?:access|bearer|auth(?:entication)?)[ _-]?token|credentials?)";
+const BAD = "(?:expired|invalid|revoked|disabled|deactivated|deleted|incorrect|inactive|unknown|not (?:valid|found|recogni[sz]ed)|isn't valid)";
+const KEY_WORDS = new RegExp(`\\b${NOUN}\\b.{0,60}\\b${BAD}|\\b${BAD}.{0,40}\\b${NOUN}\\b`, "is");
+/**
+  Whether a service's 401 or 403 to a model's call turned the key itself away. Its body says what it is about, by the kind it names
+  (`error.type`, `error.code`) and its words ("This API key has expired"). A 401 that says neither is about the key, as that is what a 401
+  means; a 403 counts only when it says so, since most are about a model, a region or a permission. A good key that is out of money isn't refused.
+*/
+export function refuses(status: number, body: string): boolean {
+  if (status !== 401 && status !== 403) return false;
+  let kind = "";
+  let words = body;
+  try {
+    const b = JSON.parse(body) as { error?: unknown; message?: unknown } | null;
+    const e = (b?.error && typeof b.error === "object" ? b.error : (b ?? {})) as { type?: unknown; code?: unknown; message?: unknown };
+    kind = [e.type, e.code].filter((x) => typeof x === "string").join(" ");
+    words = [e.message, b?.error, b?.message].filter((x) => typeof x === "string").join(" ");
+  } catch {
+    // not JSON: its words are all there is
+  }
+  if (ELSE_KIND.test(kind) && !KEY_KIND.test(kind)) return false;
+  if (KEY_KIND.test(kind)) return true;
+  // "Not valid for this model": a 403 whose words are of both is about what the key may do.
+  return status === 403 ? KEY_WORDS.test(words) && !/\bmodel|\bregion|\bcountry/i.test(words) : KEY_WORDS.test(words) || !ELSE_KIND.test(words);
+}
+
+/** How long a refusal is believed with nothing new said: after it the key may be picked again (doubted), as it may have been put right at its service. */
+export const REFUSED_MS = 24 * 3_600_000;
+/** A key as its refusal names it: a hash, so that can be kept on disk (go.ts keepRefusals) without the key. */
+const mark = (t: { url: string; key: string }) => createHash("sha256").update(`${t.url}\n${t.key}`).digest("hex");
+
 export class KeyRelay {
   private targets = new Map<string, Target>();
+  /** By name (an endpoint's id, or GO_PATH), the key its service last turned away, hashed, and when. */
+  readonly turnedAway = new Map<string, { key: string; at: number }>();
+  /** A key was turned away just now, or taken after all. */
+  onTurn: () => void = () => {};
   private server?: Server;
   /** http://127.0.0.1:<port>, once it listens. */
   url = "";
@@ -70,10 +115,12 @@ export class KeyRelay {
     is a token the tool already holds and can't be handed anew (OpenCode's sign-in, daemon.ts setGo): it stays the token.
   */
   set(name: string, url: string, key: string, keep?: string): { url: string; token: string } {
+    // Tidied before it is compared: given again with a slash at its end, the same address keeps the token a running turn holds.
+    url = url.trim().replace(/\/+$/, "");
     const had = this.targets.get(name);
     const token = keep ?? (had && had.key === key && had.url === url ? had.token : randomBytes(24).toString("hex"));
     this.tokens.add(token);
-    this.targets.set(name, { url: url.trim().replace(/\/+$/, ""), key, token });
+    this.targets.set(name, { url, key, token });
     return { url: this.addressOf(name), token };
   }
   /** Forgets `name`: its token stops working at once. */
@@ -83,6 +130,26 @@ export class KeyRelay {
   /** Every name but these is forgotten. */
   keepOnly(names: string[]) {
     for (const n of [...this.targets.keys()]) if (!names.includes(n)) this.targets.delete(n);
+  }
+
+  /** Whether the key `name` has now was turned away by its service, and nothing since says otherwise. Another key for it isn't refused. */
+  refused(name: string, now = Date.now()) {
+    const t = this.targets.get(name);
+    const r = this.turnedAway.get(name);
+    return Boolean(t && r && r.key === mark(t) && now - r.at < REFUSED_MS);
+  }
+  /** Whether its last word on that key was a refusal, longer ago than that is believed for. A good answer ends it, and another refusal begins it anew. */
+  doubted(name: string, now = Date.now()) {
+    const t = this.targets.get(name);
+    const r = this.turnedAway.get(name);
+    return Boolean(t && r && r.key === mark(t) && now - r.at >= REFUSED_MS);
+  }
+  private turned(name: string, t: Target, away: boolean) {
+    const r = this.turnedAway.get(name);
+    if (away) this.turnedAway.set(name, { key: mark(t), at: Date.now() });
+    else if (r?.key !== mark(t)) return;
+    else this.turnedAway.delete(name);
+    this.onTurn();
   }
 
   addressOf(name: string) {
@@ -138,6 +205,16 @@ export class KeyRelay {
     }
     const out: Record<string, string> = {};
     r.headers.forEach((v, k) => void (DROP_OUT.has(k) || (out[k] = v)));
+    const runs = req.method === "POST" && RUNS_MODEL.test(u.pathname);
+    if (runs && r.ok) this.turned(name, t, false);
+    if (runs && (r.status === 401 || r.status === 403)) {
+      // Never streamed: read whole for what it is about, then handed on as it came.
+      const said = await r.arrayBuffer().then((b) => Buffer.from(b), () => undefined);
+      // Cut short: what it was about isn't known, so nothing is said of the key.
+      if (!said) return void res.destroy();
+      if (refuses(r.status, said.toString("utf8", 0, REFUSAL_CHARS))) this.turned(name, t, true);
+      return void res.writeHead(r.status, out).end(said);
+    }
     res.writeHead(r.status, out);
     if (!r.body) return void res.end();
     const body = Readable.fromWeb(r.body as unknown as WebStream);

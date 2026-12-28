@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { FileDiff, Item, ScanChoices, ScanRecord, SecurityFinding, SecurityOverview, SecurityProject, Thread } from "../../contracts/src/index.ts";
 import { problemGroup } from "../../contracts/src/index.ts";

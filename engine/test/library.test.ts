@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { dirname, join } from "node:path";
 import type { FileChange, Item, Thread, UserShown } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";

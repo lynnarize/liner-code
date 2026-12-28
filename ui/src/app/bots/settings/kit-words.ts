@@ -2,13 +2,16 @@
   What a bot's settings, New bot's role and Import bots say and work out, from plain data alone: no React and no alias imports, so
   plain Node can test it (engine/test/bots-kit-ui.test.ts).
 */
-import type { Bot, BotFile, BotKnowledge, BotMemory, BotMemoryChange, BotSkill, CustomerTry, ImportBot, KitWhen, KnownFile, ServerTool, SkillDraft, VaultEntry, VaultLogin } from "../../../../../contracts/src/index.ts";
-import { isEndpoint } from "../../../../../contracts/src/index.ts";
+import type { Bot, BotFile, BotKnowledge, BotMemory, BotMemoryChange, BotSkill, ComputerTool, CustomerTry, Endpoint, ImportBot, KitWhen, KnownFile, ServerMayUse, ServerTool, SkillDraft, VaultEntry, VaultLogin } from "../../../../../contracts/src/index.ts";
+import { GO_KEY, isEndpoint } from "../../../../../contracts/src/index.ts";
 import { siteOf } from "../../../../../contracts/src/vault.ts";
+import { isGo } from "../../cloud-models.ts";
+import { givesWords } from "../server-words.ts";
 import { fromWords, whyWords } from "../telegram/customer-words.ts";
 import { whenWords } from "../wake-words.ts";
 import { locale, point } from "../../lang.ts";
 import { projectSaid } from "../../no-project.ts";
+import { onThisComputer } from "../../place.ts";
 import { inShapes } from "../../shapes.ts";
 
 const DAY = 86_400_000;
@@ -109,13 +112,43 @@ export function keyRows(v: { entries: readonly VaultEntry[]; logins: readonly Va
 /** Who may use one once this bot's switch is turned: every other bot there is keeps one that every bot could use. */
 export const botsWith = (bots: string[] | "all", id: string, on: boolean, all: readonly string[]): string[] | "all" => (bots === "all" ? (on ? "all" : all.filter((x) => x !== id)) : on ? [...bots.filter((x) => x !== id), id] : bots.filter((x) => x !== id));
 
-/** Why a new bot can't think with this model on another computer of yours, or nothing: an account added here isn't there, and a tool may not be. `tools`: what it said it has, unset while that isn't known. */
-export function modelThere(ref: string | undefined, name: string, tools: readonly ServerTool[] | undefined): { words: string; stops: boolean } | undefined {
+/**
+  Why a new bot can't think with this model on another computer of yours, or nothing: an account added here isn't there, and a tool may not be.
+  A model of your API endpoints or of OpenCode Go runs there on the key you let that computer use; one it hasn't got yet goes to it with the bot,
+  which is said (`gives`: the key, as ServerMayUse names it). `tools` and `models`: what it said it has (ServerFacts), unset while that isn't
+  known. `may`: what it may use now, with a name for each endpoint. `noGo`: this Mac has no Go key to give. The press asks this Mac's engine for
+  the same (servers.mayUse `bot`): a key goes there before the bot is made, and one whose tool failed there has no bot made on it (`detail`: that
+  computer's own words for why), which the press has tried there again.
+*/
+export function modelThere(ref: string | undefined, name: string, tools: readonly ServerTool[] | undefined, o: { models?: readonly ComputerTool[]; may?: ServerMayUse; labels?: readonly Pick<Endpoint, "id" | "label" | "url">[]; noGo?: boolean } = {}): { words: string; stops: boolean; gives?: true; detail?: string } | undefined {
   if (!ref) return undefined;
   const provider = ref.split(":")[0];
   const [family] = provider.split(".");
-  // A server has the two tools you sign in there; OpenCode, Antigravity CLI and your API endpoints, with their keys, are set up on this computer alone.
-  if (family === "opencode" || family === "antigravity" || isEndpoint(provider)) return { words: `${isEndpoint(provider) ? "Your API endpoints are" : family === "antigravity" ? "Antigravity CLI is" : "OpenCode is"} set up only on this computer. Pick a model of Claude Code or Codex for a bot on ${name}.`, stops: true };
+  const go = provider === "opencode" && isGo(ref);
+  if (go || isEndpoint(provider)) {
+    // An older Liner Code there answers with what it has, and no word of these.
+    if (tools && !o.models) return { words: `Liner Code on ${name} is too old for a bot on ${go ? "OpenCode Go" : "your API endpoints"}. Update it there first.`, stops: true };
+    const id = go ? GO_KEY : provider.slice(provider.indexOf(".") + 1);
+    // One that isn't among your endpoints (a promo's) has no key to give away.
+    if (!go && o.labels && !o.labels.some((e) => e.id === id)) return { words: `This model is only on this computer. Pick another for a bot on ${name}.`, stops: true };
+    const own = go ? undefined : o.labels?.find((e) => e.id === id);
+    const label = go ? "OpenCode Go" : (own?.label ?? id);
+    if (own && onThisComputer(own.url)) return { words: `${label} runs on this computer itself, where ${name} can’t reach it. Pick another model for a bot there.`, stops: true };
+    if (o.may && !(go ? o.may.opencodeGo : o.may.endpoints.includes(id))) {
+      if (go && o.noGo) return { words: `There’s no OpenCode Go key here to give ${name}. Paste yours in Settings › Agent tools first, or pick another model.`, stops: true };
+      // What runs it is the OpenCode that runs the others there: where one of them failed the engine looks before the key goes, so it isn't promised.
+      if (o.models?.some((x) => x.why === "failed")) return { words: `${name} may not be able to run ${label} now. Your key goes there, and the bot is made, only if it can.`, stops: false };
+      return { words: givesWords(name, [label], o.may.keepKeys), stops: false, gives: true };
+    }
+    const t = o.models?.find((x) => x.id === id);
+    if (t?.why === "refused") return { words: `${label} refused ${name}’s key. The bot is made, and starts once a new one is in.`, stops: false };
+    if (t?.why === "fetching") return { words: `${name} is still fetching what runs ${label}. The bot is made, and starts once that is there.`, stops: false };
+    if (t?.why === "no-key") return { words: `${name} has no key for ${label} yet. The bot is made, and starts once it has one.`, stops: false };
+    if (t?.why) return { words: `${name} can’t run ${label} now, so no bot is made on it there yet. Making one tries it there again.`, stops: false, ...(t.detail ? { detail: t.detail } : {}) };
+    return undefined;
+  }
+  // OpenCode's other sign-ins and Antigravity CLI are set up on this computer alone.
+  if (family === "opencode" || family === "antigravity") return { words: `${family === "antigravity" ? "Antigravity CLI is" : "This sign-in of OpenCode is"} set up only on this computer. Pick a model of Claude Code, Codex, OpenCode Go or an API endpoint for a bot on ${name}.`, stops: true };
   const label = family === "codex" ? "Codex" : "Claude Code";
   if (provider !== family) return { words: `This account of ${label} is only on this computer. Pick one without an account's name for a bot on ${name}.`, stops: true };
   const t = tools?.find((x) => x.id === family);

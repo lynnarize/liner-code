@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Item, PairShare, ProviderId, ProviderInfo, Thread } from "../../contracts/src/index.ts";
 import { emptyUsage, HAND_OVERS, handsEdits, waysOf } from "../../contracts/src/index.ts";

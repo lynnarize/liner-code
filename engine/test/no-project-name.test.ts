@@ -3,7 +3,7 @@
 */
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { NO_PROJECT } from "../../contracts/src/index.ts";

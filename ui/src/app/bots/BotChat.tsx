@@ -12,9 +12,10 @@
   It opens with its newest turns, and Show earlier over them brings more (use-drawn.ts); what it works out, it works out from the whole chat.
   Under 760 wide the page covers the chat as a sheet rather than squeeze it (bots.css).
   A bot that moved to another computer (Bot.lives) keeps its chat here to read, with a line in the box's place saying where it
-  lives now and Open there. While it moves its steps are a card at the end of its chat (MoveCard.tsx), on whichever side shows it.
+  lives now and Open there. While it moves the box stays, under one quiet line, and what you write is kept for it (Moving.tsx), on
+  whichever side shows it; a move that stopped has a card at the end of the chat (MoveCard.tsx).
 */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Bot, Item, Thread } from "@contracts";
 import { helloSpent, neverSpoke } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -22,7 +23,7 @@ import { useStickToBottom } from "@liner/pro/agents/agents";
 import { EngineAway, herePlace, loadItems, rpc, useEngine, useItems } from "../engine";
 import { askSpot } from "../message-spot.ts";
 import { useSpot } from "../use-spot";
-import { Composer } from "../Composer";
+import { Composer, rereadDraft, type Outgoing } from "../Composer";
 import { AskDock, useDockAsk } from "../Ask";
 import { StopCard, useStopCard } from "../StopCard";
 import { I, MARK_WORD, StateMark } from "../icons";
@@ -59,6 +60,11 @@ import { LandCard, PlanCard } from "./PlanCard";
 import { Message, MessageActions, ReplyLine, useReplying } from "./MessageActions";
 import { LivesBar } from "./Places";
 import { MoveCard } from "./MoveCard";
+import { HeldMessages, holdFor, MovingLine, useMoving } from "./Moving";
+import { aloneWords, asThere, withArrival } from "./always-words";
+import { atItsEnd, takesItsPlace } from "./at-its-end";
+import { Opening } from "./Opening";
+import { pageSeen } from "./tell";
 import { Thinking } from "./Thinking";
 import { TwiceCard } from "./TwiceCard";
 import { ServerChip } from "./ServerChip";
@@ -129,7 +135,10 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
   const box = useBox(herePlace || undefined);
   const tasks = useEngine((s) => s.botTasks);
   const threads = useEngine((s) => s.threads);
-  const all = useItems(chat.id);
+  // Standing in for its page on the server it lives on, till that is up (Opening.tsx): it looks as that will.
+  const opening = useContext(Opening);
+  const kept = useItems(chat.id);
+  const all = useMemo(() => (opening ? withArrival(kept, bot) : kept), [kept, Boolean(opening), bot.lives?.moveId, bot.name]);
   // A wake that found nothing worth telling leaves nothing in the chat, not even a day line: its routine's row says when it checked.
   const items = useMemo(() => hideQuiet(all), [all]);
   // A small label over each turn it woke for by itself, in place of the words Liner Code woke it with. One map while the
@@ -160,6 +169,13 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
   // Read once you look, as a session is.
   useReadWhileShown(chat.id, chat.unread);
   const root = useRef<HTMLDivElement>(null);
+  // Back from the computer it lived on, in the place of its page there: at its newest message, and with the caret after your words, as they stood.
+  const back = useRef(false);
+  useLayoutEffect(() => void (back.current = takesItsPlace(bot.id)), []);
+  useLayoutEffect(() => (back.current && loaded && root.current ? atItsEnd(root.current) : undefined), [loaded]);
+  useEffect(() => (back.current ? queueMicrotask(() => rereadDraft(chat.id)) : undefined), []);
+  // In a server's page the window says when: while that page is out of sight, the keyboard is the window's (server-page.ts TAKE_KEYS).
+  const [keys] = useState(() => !herePlace || pageSeen());
   const [pageOpen, setPageOpen] = usePageOpen(root);
   const pill = useRef<HTMLButtonElement>(null);
   // What bots said to each other, opened from a line of the chat, stands where the page does; leaving the chat lets go of it.
@@ -311,6 +327,9 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
       throw e;
     }
   };
+  // On its way to another computer: the box stays, and what is written once it is held here goes to the engine that keeps it (Moving.tsx).
+  const moving = useMoving(bot);
+  const write = moving?.holds || opening ? (m: Outgoing) => holdFor(bot, m, send).then(() => (replying.set(undefined), stick())) : send;
   const pause = useEngine((s) => s.botsPause);
   const state = botState(bot, chat, tasks, threads, Boolean(pause), plans, stops);
   const [menu, setMenu] = useState<{ x: number; y: number; under: DOMRect } | null>(null);
@@ -342,7 +361,7 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
             <button ref={pill} type="button" className="lc-bc-pill l-focus" aria-expanded={pageOpen && !talk} aria-controls="lc-botpage" title={pageOpen && !talk ? `Hide ${bot.name}'s profile` : `Show ${bot.name}'s profile`} onClick={() => beside("name")}>
               <BotFace face={bot.face} who={bot.id} state={state} size={20} />
               <span className="lc-bc-pn">{bot.name}</span>
-              {onServer && !bot.lives && <ServerChip name={onServer} instabox={Boolean(box)} />}
+              {opening ? <ServerChip id={opening.id} name={opening.name} /> : onServer && !bot.lives && <ServerChip id={herePlace} name={onServer} instabox={Boolean(box)} />}
             </button>
             <span className="lc-bc-side" data-end="" data-drag>
               <button ref={moreButton} type="button" className="lc-ib l-focus" aria-label={`More about ${bot.name}`} title="More" aria-haspopup="menu" aria-expanded={menu !== null} data-open={menu ? "" : undefined} onClick={(e) => { const under = e.currentTarget.getBoundingClientRect(); setMenu(menu ? null : { x: under.left, y: under.bottom, under }); }}>
@@ -391,12 +410,13 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
                 {loaded && !bot.lives && <WorkAsks bot={bot} />}
                 {loaded && <LandCard botId={bot.id} items={items} />}
                 {loaded && <TalkBar botId={bot.id} />}
-                {loaded && <AwayCard chatId={chat.id} />}
+                {loaded && !opening && <AwayCard chatId={chat.id} />}
                 {loaded && !bot.lives && <HoldCards bot={bot} />}
                 {loaded && !bot.lives && <CapCard bot={bot} />}
                 {loaded && !bot.lives && <PauseLine />}
                 {loaded && !bot.lives && <TwiceCard bot={bot} />}
                 {loaded && <MoveCard bot={bot} />}
+                {loaded && <HeldMessages bot={bot} items={items} moving={moving} />}
                 {loaded && !bot.lives && box && sleeps(box) && (
                   <p className="lc-bk-line" role="status">
                     <I.snooze size={14} />
@@ -421,35 +441,36 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
                 <I.down size={16} />
               </button>
             )}
-            {bot.lives ? (
+            {bot.lives && !moving && !opening ? (
               <LivesBar name={bot.name} lives={bot.lives} open={{ kind: "bot", id: bot.id }} />
             ) : project && (
               <div className="lc-compose">
+                {moving && <MovingLine line={moving.line} still={moving.settles} />}
                 <Composer
                   variant="session"
                   project={project}
                   thread={chat}
                   settings={{ agent: chat.agent, model: chat.model, effort: chat.effort ?? "", access: chat.access }}
                   onSettings={() => {}}
-                  onSend={send}
+                  onSend={write}
                   onStop={() => void rpc("thread.stop", { id: chat.id }).catch(fail)}
                   busy={busy}
                   placeholder={pause ? pausedBox(bot.name) : planWaits ? `Message ${bot.name}, or say what to change` : `Message ${bot.name}`}
-                  autoFocus
+                  autoFocus={keys}
                   ask={asking ?? undefined}
                   // The one card over the box, as a session has it: what it asks, else why it can't answer now.
                   dock={asking ? <AskDock dock={asking} /> : stop ? <StopCard thread={chat} card={stop} /> : undefined}
-                  top={replying.it && !bot.paused ? <ReplyLine it={replying.it} name={bot.name} onDrop={() => (replying.set(undefined), toBox())} /> : undefined}
+                  top={replying.it && !bot.paused ? <ReplyLine it={replying.it} name={bot.name} alone={moving?.holds || opening ? aloneWords(bot.name, Boolean(moving)) : undefined} onDrop={() => (replying.set(undefined), toBox())} /> : undefined}
                   bot={{ name: bot.name, paused: bot.paused ? { onTurnOn: turnOn } : undefined, onLetGo: replying.it && !bot.paused ? () => replying.set(undefined) : undefined }}
                 />
-                <QuickAsks bot={bot} asks={Boolean(question || asking)} onAsk={(text) => send({ text, files: [], mode: "queue" })} />
+                <QuickAsks bot={bot} asks={Boolean(question || asking)} onAsk={(text) => write({ text, files: [], mode: "queue" })} />
               </div>
             )}
           </div>
         </section>
         {column.mounted && (
           <div className="lc-bc-col" data-closing={column.closing || undefined} inert={column.closing || undefined} aria-hidden={column.closing || undefined}>
-            <Held hold={column.closing}>{column.closing ? null : talk ? <TalkPanel talk={talk} onPage={() => setPageOpen(true)} /> : <BotPage bot={bot} chat={chat} sheet={sheet} onClose={closePage} onSettings={() => openSettings()} customer={customer} onCustomer={setCustomer} onShow={showAsk} />}</Held>
+            <Held hold={column.closing}>{column.closing ? null : talk ? <TalkPanel talk={talk} onPage={() => setPageOpen(true)} /> : <BotPage bot={opening && !opening.away ? asThere(bot) : bot} chat={chat} sheet={sheet} onClose={closePage} onSettings={() => openSettings()} customer={customer} onCustomer={setCustomer} onShow={showAsk} />}</Held>
           </div>
         )}
       </div>
@@ -514,7 +535,7 @@ function Fresh({ bot, chat, state }: { bot: Bot; chat: Thread; state: ReturnType
   const why = bot.lives ? undefined : asleepWords({ name: bot.name, owes, tool: tool?.label, stands: out ? "out" : gone ? "gone" : !tool && looked ? "lost" : "ready", where: onServer ? onServer.name : os.here, held, paused: Boolean(bot.paused), online });
   return (
     <div className="lc-bc-fresh">
-      <BotFace face={bot.face} who={bot.id} state={state} size={56} />
+      <BotFace face={bot.face} who={bot.id} state={state} size={72} />
       <b>{bot.name}</b>
       <span>{why ?? (jobLine(bot.job) || "Getting to know its job")}</span>
       {out || gone ? (

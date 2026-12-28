@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { tmpdir } from "../../engine/test/temp.ts";
 import { dirname, join } from "node:path";
 import { holdSleep, tripsOn } from "../src/sleep.ts";
 

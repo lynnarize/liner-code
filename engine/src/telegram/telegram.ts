@@ -19,19 +19,23 @@
     no log, no error and no notification.
   - Nothing runs here for a bot that is deleted or lives on another computer: its record says so (store's `bot` event), and that ends
     its line in the same moment, whichever way it came to be so.
+  - One computer reads a bot's messages at any moment. A bot that moves is frozen only once nothing of its is on the way to Telegram, which
+    ends its line here; what is kept of it, the place in what comes included, is then handed over (packLine, takeLine), and the line opens
+    there as the bot wakes. What came meanwhile waits at Telegram, and what is seen twice changes nothing. A token has one home: it goes
+    from the computer the bot left. The person's Mac keeps the customers' chats as they were then (letGo), a server nothing.
 */
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { Bot, BotTelegram, Customer, CustomerAsk, CustomerChat, CustomerDone, CustomerTry, CustomerWhy, Item, Language, TelegramAlways, TelegramRpc, TelegramSetup, TelegramWay } from "../../../contracts/src/index.ts";
+import type { Bot, BotTelegram, Customer, CustomerAsk, CustomerChat, CustomerDone, CustomerTry, CustomerWhy, Item, Language, MoveCarry, TelegramAlways, TelegramRpc, TelegramSetup, TelegramWay } from "../../../contracts/src/index.ts";
 import { ABOUT_MAX, ANSWER_A_MAX, ANSWER_Q_MAX, CUSTOMER_DAY_MAX, DONE_SHOWN, languageOf, TELEGRAM_DAY_MAX, TELEGRAM_MORE_LEN, TELEGRAM_MORE_MAX, TELEGRAM_TEXT_MAX, TELEGRAM_WELCOME, TELEGRAM_WELCOME_MAX, WAKE_BOT_WEEK, sameWeek, weekFrom } from "../../../contracts/src/index.ts";
 import { hiddenAs, HIDDEN_DOTS } from "../../../contracts/src/vault.ts";
 import type { Bots, BotsRuntime } from "../bots.ts";
 import { say } from "../say.ts";
 import { uid, type Store } from "../store.ts";
 import { onlyTheirs } from "./checks.ts";
-import { aboutWithout, cleanName, cleanText, covers, customerId, Customers, floods, forEveryone, type KeptAsk, type KeptChat, type KeptLine, left, passedOf, saysNow, shownAsk, stale, standsFor, standsNow, telegramDir, waits, WAS_KEPT, without } from "./customers.ts";
-import { connectionOf, diskTrouble, type KeptLink, needsOf, PACE, type Pace, type PhoneNote, Poll, QUIET_MS, readLink, removeLink, StartCode, TROUBLE, type Trouble, UPDATES, writeLink } from "./link.ts";
+import { aboutWithout, chatFrom, cleanName, cleanText, covers, customerId, Customers, floods, forEveryone, type KeptAsk, type KeptChat, type KeptLine, left, passedOf, saysNow, shownAsk, stale, standsFor, standsNow, telegramDir, waits, WAS_KEPT, without } from "./customers.ts";
+import { connectionOf, diskTrouble, type KeptLink, linkFrom, needsOf, PACE, type Pace, type PhoneNote, Poll, QUIET_MS, readLink, removeLink, StartCode, TROUBLE, type Trouble, UPDATES, writeLink } from "./link.ts";
 import { buttonData, forgetButton, forgotten, isBrief, outcome, PHONE, phoneOff, phoneView, placeholder, printOf, readButton } from "./phone.ts";
 import { isDisk, plainError } from "./private-file.ts";
 import { asInt, asRecord, asText, botOfToken, telegramApi, TgApi, TgError, tokenOk } from "./tg-api.ts";
@@ -94,6 +98,8 @@ const THAT_DAY = "it speaks of a day like tomorrow, which is another one next we
 const THAT_DATE = "it names a date without its month, and that date comes again next month. You can add it with the month under Knowledge.";
 const TOOK_BACK = "They took back what they wrote, so there is nothing to answer.";
 const NO_LINE = "Telegram isn't connected for this bot now.";
+/** The cards in a bot's own chat that carry customers' words. */
+const CARDS = new Set<Item["kind"]>(["customerask", "customersdone"]);
 
 /** What a message can carry that isn't words, in the word the card says. Its first found is the one named. */
 export const MEDIA: [string, string][] = [["photo", "photo"], ["live_photo", "photo"], ["animation", "GIF"], ["video", "video"], ["video_note", "video message"], ["voice", "voice message"], ["audio", "audio file"], ["document", "file"], ["sticker", "sticker"], ["contact", "contact"], ["venue", "location"], ["location", "location"], ["poll", "poll"], ["story", "story"], ["dice", "sticker"], ["game", "game"], ["checklist", "checklist"], ["paid_media", "photo"], ["gift", "gift"], ["unique_gift", "gift"], ["invoice", "invoice"], ["rich_message", "message it can't read"]];
@@ -157,6 +163,18 @@ type Line = {
   notifyLater?: NodeJS.Timeout;
 };
 
+/** A bot's settings for Telegram as another computer of the person's hands them over: each only as its page here would take it. Undefined when they aren't any. */
+function telegramFrom(x: unknown): Omit<BotTelegram, "needs"> | undefined {
+  const t = asRecord(x);
+  const username = /^\w{3,40}$/.exec(asText(t?.username, 60))?.[0];
+  if (!t || (t.way !== "account" && t.way !== "bot") || !username) return undefined;
+  const always = asRecord(t.always);
+  const more = (Array.isArray(t.more) ? t.more : []).map((m) => cleanText(asText(m, TELEGRAM_MORE_LEN)).replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, TELEGRAM_MORE_MAX);
+  const welcome = cleanText(asText(t.welcome, TELEGRAM_WELCOME_MAX));
+  // What isn't said is on the careful side: shown first, and always asked about.
+  return { way: t.way, username, name: cleanName(asText(t.name, 200)), answers: t.answers !== false, mode: t.mode === "self" ? "self" : "show", phone: t.phone !== false, always: { refunds: always?.refunds !== false, complaints: always?.complaints !== false, discounts: always?.discounts !== false }, more, ...(welcome ? { welcome } : {}), since: typeof t.since === "number" && Number.isFinite(t.since) ? t.since : Date.now() };
+}
+
 export class Telegram {
   private bots: Bots;
   private store: Store;
@@ -217,6 +235,8 @@ export class Telegram {
   /** As the engine starts (bots.ts start): tokens of bots that are gone go, and every bot connected here reads again. */
   start() {
     this.started = true;
+    // What an engine that stopped was still to let go of, as another computer has it: before anything of it is read again.
+    this.bots.move.tidy();
     this.tokens.start();
     this.tokens.only(this.store.bots.filter((b) => b.telegram && !b.retired).map((b) => b.id));
     for (const b of [...this.store.bots]) this.follow(b);
@@ -2010,7 +2030,7 @@ export class Telegram {
       const same = old?.tg === tg;
       const had = now.telegram;
       // How long it wasn't connected is nothing it missed. With a new token for one whose old one stopped, it is.
-      const link: KeptLink = same ? { ...old, secretary: me.secretary, ...(had ? {} : { worked: undefined }) } : { v: 1, tg, offset: 0, secretary: me.secretary };
+      const link: KeptLink = same ? { ...old, secretary: me.secretary, left: undefined, ...(had ? {} : { worked: undefined }) } : { v: 1, tg, offset: 0, secretary: me.secretary };
       const line = this.lines.get(b.id);
       if (line && !same) this.part(line);
       this.halt(b.id);
@@ -2210,6 +2230,177 @@ export class Telegram {
     const { telegramAsk: _a, ...rest } = b;
     // Its chat was told that it offers this, and has a tool for it.
     return this.store.putBot({ ...rest, version: b.version + 1 });
+  }
+
+  /* Moving to another computer (bot-move.ts). */
+
+  /** Why a bot can't leave in this moment, in a sentence, where that ends by itself: a message of its is on its way out, whose end this engine alone will know, or the person is just connecting it. */
+  busy(botId: string): string | undefined {
+    const l = this.lines.get(botId);
+    const name = this.store.bots.find((b) => b.id === botId)?.name ?? "It";
+    if (!l) return undefined;
+    if (l.phoning || l.chats.sending()) return `${name} is sending something on Telegram now. Wait a moment, then move it.`;
+    return !l.link.owner && l.code.live ? `${name} is being connected to Telegram now. Press Start there first, or wait until that link has run out, then move it.` : undefined;
+  }
+  /** The Telegram bot a bot answers through, by its number, where all there is of it can be handed over; undefined where its token can't be read here. */
+  along(botId: string): number | undefined {
+    const token = this.tokens.get(botId);
+    return token === undefined ? undefined : botOfToken(token);
+  }
+  /** Whether chats of a bot's customers are kept here, connected now or not. */
+  hasChats(botId: string): boolean {
+    return this.chatsOf(botId).ids().length > 0;
+  }
+  /** Whether they are as they were when the bot left with them: another computer has the newer. */
+  asLeft(botId: string): boolean {
+    return readLink(this.store.home, botId)?.left !== undefined;
+  }
+  /** Why this engine can't take a bot's Telegram bot, in a sentence; undefined when it can. */
+  cantTake(botId: string, tg: unknown): string | undefined {
+    const off = this.tokens.off();
+    const n = asInt(tg);
+    if (off || !n) return off ?? "That isn't a Telegram bot.";
+    const other = this.takenBy(n, botId);
+    return other && `Its Telegram bot answers for ${other.name} on ${this.bots.server?.name ?? "this Mac"} already.`;
+  }
+  /** The customers' chats of a bot that is frozen here, as they are kept, so many of them from the one after `after` on that one call stays small. */
+  packChats(botId: string, after = ""): { list: unknown[]; last?: string } {
+    const chats = this.chatsOf(botId);
+    const list: KeptChat[] = [];
+    let size = 0;
+    for (const id of chats.ids().filter((x) => x > after).sort()) {
+      const c = chats.get(id);
+      if (!c) continue;
+      size += Buffer.byteLength(JSON.stringify(c));
+      if (list.length && size > this.callBytes) break;
+      list.push(c);
+    }
+    return { list, last: list.at(-1)?.id };
+  }
+  /** The most of the customers' chats that goes in one call. */
+  callBytes = 4_000_000;
+  /**
+    What else there is of it: the token, how the bot stands with Telegram, its settings, and the cards with customers' words, each behind the
+    item it stands behind. Of one that was disconnected with its chats kept, those cards and what is known of its account.
+  */
+  packLine(botId: string): NonNullable<MoveCarry["telegram"]>[number] {
+    const b = this.store.bot(botId);
+    const all = this.store.timeline(b.threadId);
+    const cards = all.flatMap((item, i) => (CARDS.has(item.kind) ? [{ ...(i ? { after: all[i - 1].id } : {}), item }] : []));
+    const customers = this.chatsOf(botId).ids();
+    const kept = readLink(this.store.home, botId);
+    if (!b.telegram) return { bot: botId, ...(kept?.tg ? { link: { ...kept, left: undefined } } : {}), customers, cards };
+    const token = this.tokens.get(botId);
+    if (!token) throw new Error(`${b.name}'s Telegram token can't be read, so its Telegram can't go along. Open Settings › Vault, or paste the token again.`);
+    const tg = botOfToken(token);
+    const link: KeptLink = kept?.tg === tg ? kept : { v: 1, tg, offset: 0, secretary: false };
+    // What was wrong here is this computer's own to say.
+    const { trouble: _t, phoneTrouble: _p, ...is } = b.telegram;
+    return { bot: botId, token, link, is, customers, cards };
+  }
+  /** Customers' chats that come with a bot: each kept as it was, over one of the same customer's from before. */
+  takeChats(botId: string, list: unknown) {
+    const chats = (Array.isArray(list) ? list : [undefined]).map(chatFrom);
+    if (chats.some((c) => !c)) throw new Error("One of the customers' chats that came along isn't one, so nothing of it was taken.");
+    const mine = this.chatsOf(botId);
+    for (const c of chats) mine.put(c!);
+    mine.flush();
+  }
+  /**
+    The rest of it, for a bot that arrives here: nothing reads or sends until it wakes. `begun` is called once all of it was looked at,
+    before the first of it is written. Given the same again it is the same again.
+  */
+  async takeLine(raw: NonNullable<MoveCarry["telegram"]>[number], begun: () => void, still: () => boolean) {
+    const botId = String(raw?.bot ?? "");
+    const token = typeof raw?.token === "string" && tokenOk(raw.token) ? raw.token : undefined;
+    const link = linkFrom(raw?.link);
+    const is = telegramFrom(raw?.is);
+    const off = raw?.token === undefined && raw?.is === undefined && (raw?.link === undefined || link);
+    if (!off && (!token || !link || !is || link.tg !== botOfToken(token))) throw new Error("Its Telegram came along in a way this computer can't take.");
+    if (token) {
+      const no = this.cantTake(botId, link!.tg);
+      if (no) throw new Error(no);
+      await this.tokens.ready();
+    }
+    if (!still()) throw new Error("That move was settled meanwhile.");
+    begun();
+    const came = new Set((Array.isArray(raw.customers) ? raw.customers : []).map(String));
+    const chats = this.chatsOf(botId);
+    // The ones of before are the same customers, as they were when it left: the newer took their place, and who was let go of there is gone here too.
+    if (this.asLeft(botId)) chats.clear(came);
+    // Any other this computer had of the bot, with a Telegram bot or an owner of then, go on as chats of this one.
+    if (link) chats.renumber(link.tg, link.owner?.id, came);
+    if (link) writeLink(this.store.home, botId, link);
+    else removeLink(this.store.home, botId);
+    if (token) this.tokens.put(botId, token);
+    const b = this.store.bot(botId);
+    const list = [...this.store.timeline(b.threadId)];
+    for (const c of Array.isArray(raw.cards) ? raw.cards : []) {
+      const item = c?.item;
+      if (!item || !CARDS.has(item.kind) || typeof item.id !== "string" || !/^[\w-]{1,80}$/.test(item.id)) continue;
+      const at = list.findIndex((x) => x.id === item.id);
+      const behind = list.findIndex((x) => x.id === c.after);
+      if (at >= 0) list[at] = item;
+      else list.splice(c.after === undefined ? 0 : behind < 0 ? list.length : behind + 1, 0, item);
+    }
+    this.store.putTimeline(b.threadId, list);
+    this.lock(b.threadId);
+    if (!is || !link) return void (chats.ids().length && this.store.putBot({ ...b, customersAt: this.now() }));
+    const { telegramAsk: _a, ...rest } = b;
+    this.store.putBot({ ...rest, telegram: { ...is, needs: needsOf(is.way, link), ...(link.owner ? { owner: link.owner.name } : {}) } });
+  }
+  /**
+    Another computer has a bot's Telegram now, and this one lets go of the token. `left`: the person's Mac, which keeps the customers' chats, their
+    cards and how it stood as they were, marked as that. `all`: a server the bot went home from, or a move that was undone: those go too, as when it
+    is disconnected. `token`: only that, where what is here may be the newer. The bot is frozen here; woken without that other computer, it offers to
+    connect again. The record first: whatever stops this in between, a token whose bot has no Telegram goes as the engine starts (start).
+  */
+  letGo(botId: string, how: "left" | "all" | "token") {
+    const b = this.store.bots.find((x) => x.id === botId && !x.retired);
+    if (!b) return;
+    if (b.telegram) {
+      const { telegram: _t, customersWait: _w, customersWriting: _g, customersOpen: _o, customersLate: _e, customersAt, ...rest } = b;
+      this.store.putBot({ ...rest, telegramAsk: true, ...(how !== "all" && customersAt ? { customersAt } : {}) });
+    }
+    this.halt(botId);
+    this.tokens.drop(botId);
+    if (how === "token") return;
+    if (how === "left") return void (this.hasChats(botId) && writeLink(this.store.home, botId, { ...(readLink(this.store.home, botId) ?? { v: 1, tg: 0, offset: 0, secretary: false }), left: this.now() }));
+    removeLink(this.store.home, botId);
+    this.chatsOf(botId).clear();
+    const had = this.store.threads.some((t) => t.id === b.threadId) ? this.store.timeline(b.threadId) : [];
+    if (had.some((x) => CARDS.has(x.kind))) {
+      this.store.putTimeline(b.threadId, had.filter((x) => !CARDS.has(x.kind)));
+      this.lock(b.threadId);
+    }
+    this.saveOver();
+  }
+
+  /**
+    A bot came home with no Telegram and none of its customers' chats: they were deleted where it lived, so the ones kept here from when it left
+    go as well. Not where that computer still has them and couldn't hand them over: then the bot offers to connect.
+  */
+  cameWithout(botId: string) {
+    const b = this.store.bots.find((x) => x.id === botId && !x.retired);
+    if (b && !b.telegram && !b.telegramAsk && this.asLeft(botId)) this.letGo(botId, "all");
+  }
+  /** A bot was woken here without the computer that had its Telegram: who waited as it left may have had an answer there since, and their cards say so before the person sends one. */
+  wokeAlone(botId: string) {
+    const b = this.store.bots.find((x) => x.id === botId && !x.retired && !x.lives);
+    const link = readLink(this.store.home, botId);
+    if (!b || b.telegram || !link?.left) return;
+    const chats = this.chatsOf(botId);
+    for (const id of chats.unsettled()) {
+      const c = chats.get(id);
+      if (!c || !waits(c.ask)) continue;
+      const ask: KeptAsk = { ...c.ask, note: `${b.name} lived on another computer since, so they may have had an answer to this already.` };
+      chats.put({ ...c, ask });
+      this.store.putItem(b.threadId, { id: ask.item!, turn: ask.turn, at: ask.at, kind: "customerask", ...shownAsk(ask) });
+      this.lock(b.threadId);
+    }
+    const { left: _l, ...rest } = link;
+    if (rest.tg) writeLink(this.store.home, botId, rest);
+    else removeLink(this.store.home, botId);
   }
 
   customers(p: P<"telegram.customers">): Customer[] {

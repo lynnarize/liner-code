@@ -10,40 +10,42 @@
   Endpoints and their keys come from the Mac's config. It's kept in config.json, and the keys in keys.json (0600, not
   encrypted) unless the Mac says not to keep them, so the daemon starts and works from the last config while the Mac is shut
   down or unreachable, asking it again in the background. Sessions start at the access the Mac set (Asks first unless it
-  said more); `liner run --access` may lower that, never raise it. The runners they need are fetched as they're turned on (runners.ts). How many
+  said more); `liner run --access` may lower that, never raise it. The runners they need are fetched as they're turned on (runners.ts).
+  Claude Code and Codex run sessions too once the person signed in to them here, each on that sign-in, and only when picked. How many
   agents work at once is set from free memory at start (facts.ts maxAgentsFor). It runs until `liner quit`, a signal, or the
   Mac's forget, and doesn't stop when the terminal that started it closes.
 */
 import { randomBytes } from "node:crypto";
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { freemem } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
-import type { ComputerConfig, ComputerFacts } from "../../../contracts/src/computers.ts";
+import { chmodSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { freemem, homedir } from "node:os";
+import { dirname, isAbsolute, join } from "node:path";
+import type { ComputerConfig, ComputerFacts, ComputerTool } from "../../../contracts/src/computers.ts";
 import { ACCESS, ACCESS_NAMES, CodedError, ENDPOINT_TOOL, rpcErrorCode, type Access, type Endpoint, type Item, type ProblemKind, type Question, type Thread } from "../../../contracts/src/index.ts";
 import { problemOf } from "../problems.ts";
 import { took, WRAP_TEXT } from "./watch.ts";
 import { createApi } from "../api.ts";
 import { PATCH } from "../checkpoints.ts";
-import { run } from "../exec.ts";
+import { binVar, run, which } from "../exec.ts";
 import { sessionJson } from "../export.ts";
 import { providers, Runtime } from "../runtime.ts";
-import { heldKey } from "../providers/opencode-go.ts";
 import type { Provider } from "../providers/types.ts";
 import { startServer } from "../server.ts";
+import { onThisComputer } from "../offline.ts";
+import { signedInBy, signInFiles, type SignInTool } from "../sign-ins.ts";
 import { holdHome, Store, uid } from "../store.ts";
 import { VERSION } from "../version.ts";
 import { Door, DoorError } from "./door.ts";
 import { factsOf, maxAgentsFor } from "./facts.ts";
 import { prepareRepo } from "./repo.ts";
+import { apiTools, awayFrom, comesYet, firstTool, goInto, keepRefusals, ownFolders, relayed as throughRelay, unasked } from "./go.ts";
 import { filesOf, forgetPairing, homeOf, privateHome, readJson, readPairing, writeJson, type Pairing } from "./home.ts";
 import { nearest } from "./nearest.ts";
-import { backoff, Reporter, threadOf } from "./reporter.ts";
-import { opencodeAuth, opencodeDirs, runnerFor, Runners, type MajorOf, type Npm, type RunnerId, type Warm } from "./runners.ts";
+import { backoff, NotRun, Reporter, threadOf } from "./reporter.ts";
+import { opencodeAuth, runnerFor, Runners, type MajorOf, type Npm, type RunnerId, type Warm } from "./runners.ts";
 import { GO_KEY } from "../../../contracts/src/computers.ts";
-import { endpointKey } from "../../../contracts/src/index.ts";
 import { Jobs, type JobStart } from "./jobs.ts";
 import { Redactor } from "./redact.ts";
-import { GO_API, GO_PATH, KeyRelay } from "./relay.ts";
+import { GO_PATH, KeyRelay } from "./relay.ts";
 
 /**
   A question's answers when the bot says allow: `text` for every question when it gave words, else for each the option that
@@ -71,6 +73,20 @@ export function onlyTools(ids: string[]) {
 }
 /** The runners a config's endpoints need. */
 export const runnersFor = (c?: { endpoints: Endpoint[] }): RunnerId[] => [...new Set((c?.endpoints ?? []).map((e) => runnerFor(e.protocol)))];
+
+/** The tools that run on the person's own sign-in on this computer, by the names they go by. */
+const SIGN_INS: Record<SignInTool, string> = { claude: "Claude Code", codex: "Codex" };
+const SIGNED = Object.keys(SIGN_INS) as SignInTool[];
+/** How often their programs and sign-in files are looked at: a few stats, so a sign-in just made in a Terminal is offered in seconds. */
+export const LOOK_MS = 5000;
+
+/** How long a session waits for the tool that runs it to be found and started once, and to say its models. */
+export const READY_MS = 60_000;
+/** The same while that tool is being downloaded, which its session says. */
+export const DOWNLOAD_MS = 20 * 60_000;
+/** How long after Go's models couldn't be asked, or OpenCode couldn't be fetched, it is tried again; and after OpenCode answered, and listed none. */
+export const AGAIN_MS = 60_000;
+export const NONE_AGAIN_MS = 15 * 60_000;
 
 /** How long a running turn may show nothing before the daemon stops it (`liner start --stall-minutes`). */
 export const STALL_MS = 10 * 60_000;
@@ -133,6 +149,11 @@ export type DaemonOptions = {
   quietMs?: number;
   /** How long each retry of a limited session waits when its tool said no reset time (RETRY_MINUTES in ms), for tests. */
   retryMs?: number[];
+  /** LOOK_MS, for tests. */
+  lookMs?: number;
+  /** READY_MS and AGAIN_MS, for tests. */
+  readyMs?: number;
+  againMs?: number;
   /** How often the guard looks, for tests; else a quarter of the stall time, at most 30 seconds. */
   everyMs?: number;
 };
@@ -187,62 +208,43 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   let realKeys = new Map(Object.entries(keptKeys).filter(([k, v]) => k.startsWith("endpoint.") && typeof v === "string"));
   redactor.add(...realKeys.values());
   const relay = await new KeyRelay().start();
-  /** The person's own OPENCODE_CONFIG_CONTENT, if any, which Go's setting goes on top of. */
-  const ownOpencodeConfig = env.OPENCODE_CONFIG_CONTENT;
+  /** What stood in the environment before OpenCode's own folders and Go's setting went into it: Claude Code and Codex get it as it was (runtime.envFor below). */
+  const before = Object.fromEntries(["OPENCODE_CONFIG_CONTENT", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"].map((k) => [k, env[k]]));
   /** The OpenCode Go key, in memory, while the Mac lets this computer use Go. */
   let goKey: string | undefined = config?.opencodeGo && typeof keptKeys[GO_KEY] === "string" ? keptKeys[GO_KEY] : undefined;
   redactor.add(goKey);
-  /** Go's models as this OpenCode lists them with the key (undefined: not asked yet), or why they couldn't be asked. */
-  let goModels: string[] | undefined;
-  let goError: string | undefined;
+  /** Go's models as this OpenCode lists them with the key, or why they couldn't be asked; undefined: not asked yet. */
+  let goSaid: { models: string[]; error?: string } | undefined;
+  /** The Go model the person last picked for a session here: what Go starts with when none is named, in place of whichever its list has first. */
+  let goFirst = ((f) => (typeof f?.first === "string" ? f.first : undefined))(readJson<{ first?: unknown }>(files.goFirst));
   // OpenCode keeps its database, sign-ins and caches in folders of its own under the home, for the whole daemon, so its
   // sessions, the engine's reads of its files (its tool outputs) and the Go sign-in below all find the same ones. Its config
   // stays the computer's own: XDG_CONFIG_HOME is also where git and gh keep theirs, which the agents need.
   const runnersDir = join(home, "runners");
-  for (const [k, dir] of Object.entries(opencodeDirs(runnersDir))) {
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    env[k] = dir;
-  }
-  /**
-    Go through the relay too: OpenCode's own `opencode-go` provider is pointed at it (OPENCODE_CONFIG_CONTENT, options.baseURL,
-    over the person's own settings there) and its sign-in, auth.json (0600) in its own data folder, holds the relay's token,
-    never the real key. Both go once Go is turned off, and the file when the Mac forgets this computer.
-    The token is the one OpenCode already holds, when it holds one of Liner's: OpenCode 2 copies auth.json into its database
-    when it makes it and reads the file no more, so a new token each start left it sending the old one, and Go answered
-    "Unauthorized" from the daemon's second start on. An OpenCode whose database came before Go holds no sign-in at all and
-    never reads the file, so the token is in its settings too (options.apiKey), where it looks then.
-  */
-  const ownToken = (v: unknown) => (typeof v === "string" && /^[0-9a-f]{48}$/.test(v) ? v : undefined);
-  const setGo = () => {
-    const file = opencodeAuth(runnersDir);
-    const base = (() => {
-      try {
-        return ownOpencodeConfig ? (JSON.parse(ownOpencodeConfig) as Record<string, unknown>) : {};
-      } catch {
-        return {};
-      }
-    })();
-    if (config?.opencodeGo && goKey) {
-      const db = env.OPENCODE_DB ?? "opencode.db";
-      const held = ownToken(db === ":memory:" ? undefined : heldKey(resolve(dirname(file), db), GO_KEY)) ?? ownToken(readJson<Record<string, { key?: unknown }>>(file)?.[GO_KEY]?.key);
-      const g = relay.set(GO_PATH, o.goApi ?? GO_API, goKey, held);
-      redactor.add(g.token);
-      writeJson(file, { [GO_KEY]: { type: "api", key: g.token } });
-      const provider = (base.provider ?? {}) as Record<string, Record<string, unknown>>;
-      const go = provider[GO_KEY] ?? {};
-      env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...base, provider: { ...provider, [GO_KEY]: { ...go, options: { ...((go.options as Record<string, unknown>) ?? {}), baseURL: g.url, apiKey: g.token } } } });
-    } else {
-      relay.drop(GO_PATH);
-      rmSync(file, { force: true });
-      if (ownOpencodeConfig === undefined) delete env.OPENCODE_CONFIG_CONTENT;
-      else env.OPENCODE_CONFIG_CONTENT = ownOpencodeConfig;
-    }
-  };
+  ownFolders(env, runnersDir);
+  const go = goInto({ env, dir: runnersDir, relay, api: o.goApi });
+  /** Go through the relay too (go.ts goInto), and out again once it is turned off. */
+  const setGo = () => redactor.add(go.set(config?.opencodeGo ? goKey : undefined));
   setGo();
+  /*
+    Claude Code and Codex run on the person's own sign-in here, and on nothing else: no relay token, no key a shell that ran `liner start`
+    happened to have (Claude Code would bill to it in place of the sign-in), and their own folders where they always were.
+  */
+  const envFor = runtime.envFor.bind(runtime);
+  runtime.envFor = (provider) => {
+    const e = envFor(provider);
+    if (!SIGNED.includes(provider as SignInTool)) return e;
+    Object.assign(e, before);
+    if (provider === "claude") Object.assign(e, { ANTHROPIC_API_KEY: undefined, ANTHROPIC_AUTH_TOKEN: undefined });
+    // Left out, not empty: a child is given only what has a value.
+    for (const k of Object.keys(e)) if (e[k] === undefined) delete e[k];
+    return e;
+  };
 
   // Only the tools the Mac's endpoints run through are looked at, and each only once its runner is decided and ready: probing
   // every agent tool on PATH would start them (Hermes left its gateway running) and write their folders into this computer's
   // home, and one looked at before then would be whatever is on PATH, an OpenCode the runner logic refuses included.
+  // Claude Code and Codex join them once their sign-in file is here (look), which starts neither to find out.
   onlyTools([]);
   // No Library here: nothing on headless can reach its calls (PASSED), so it would only read logs and write its index.
   const api = createApi(store, runtime, env, { routines: { routines: [], recent: [] }, terms: {}, logs: {}, proxies: {}, library: false } as never);
@@ -250,8 +252,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const runners = new Runners(home, env, o.npm, { warm: o.warm, major: o.major });
   let reporterNow: Reporter | undefined;
   runners.onReady = () => {
+    // One that was still starting as this Liner quit: its tools and settings are let go of already.
+    if (quitting) return;
     // Its tool joins the engine's now, with the endpoints that run through it, and is looked at with LINER_BIN_<TOOL> set.
-    onlyTools(readyTools());
+    onlyTools([...readyTools(), ...signedIn()]);
     void askGo();
     void call("settings.save", { endpoints: relayed() }).catch(() => {});
     // The facts name the runners: said now, to status and to the Mac, not at the next minute.
@@ -260,41 +264,98 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   };
 
   const usable = (c = config) => c?.endpoints ?? [];
-  /**
-    The endpoints as the engine is given them: each with a key pointed at the relay, its token in runtime.keys in place of
-    the key. One with no key (one on this computer, a free one) goes as it is: there's nothing to keep from the agents.
-  */
-  const relayed = () => {
-    const out = usable().map((e) => {
-      const real = realKeys.get(endpointKey(e.id));
-      if (!real) {
-        runtime.keys.delete(endpointKey(e.id));
-        return e;
-      }
-      // The relay's address comes in place of the whole of it: OpenCode adds /v1 to either in Anthropic's protocol (endpoint.ts baseOf), so one saved with it is given on without.
-      const r = relay.set(e.id, e.protocol === "anthropic" ? e.url.trim().replace(/\/v1\/*$/i, "") : e.url, real);
-      redactor.add(r.token);
-      runtime.keys.set(endpointKey(e.id), r.token);
-      return { ...e, url: r.url };
-    });
-    relay.keepOnly([...out.map((e) => e.id), ...(config?.opencodeGo && goKey ? [GO_PATH] : [])]);
-    for (const k of [...runtime.keys.keys()]) if (k.startsWith("endpoint.") && !out.some((e) => endpointKey(e.id) === k)) runtime.keys.delete(k);
-    return out;
-  };
+  /** The endpoints as the engine is given them: each with a key pointed at the relay, its token in runtime.keys in place of the key (go.ts). */
+  const relayed = () => throughRelay({ endpoints: usable(), keys: realKeys, relay, held: runtime.keys, go: Boolean(config?.opencodeGo && goKey), secret: (t) => redactor.add(t) });
   const wanted = (): RunnerId[] => [...new Set([...runnersFor(config), ...(config?.opencodeGo ? (["opencode"] as const) : [])])];
   /** OpenCode Go runs on the OpenCode fetched here, which takes the Go key from Liner; one on PATH may not. */
-  const ensureRunners = () => runners.ensure(wanted());
-  /** Asks the OpenCode in use which Go models it has with the key: none means it can't use Go (status says so). */
+  const ensureRunners = () => ((triedAt = Date.now()), runners.ensure(wanted()));
+  /** Asks the OpenCode in use which Go models it has with the key: none means it can't use Go (status says so). An ask that failed leaves what an earlier one said. */
   const askGo = async () => {
     const s = runners.states.get("opencode");
-    if (!config?.opencodeGo || !goKey || s?.state !== "ready") return void (goModels = undefined);
-    // --standalone: a server of its own for this one ask. Without it OpenCode 2 starts its background service, which stays
-    // running after, on a port another OpenCode's service may hold.
-    const r = await run(s.path, ["models", "--standalone"], { env, timeout: 60_000 });
-    goModels = r.stdout.split("\n").map((l) => l.trim()).filter((l) => l.startsWith(`${GO_KEY}/`)).map((l) => l.slice(GO_KEY.length + 1));
-    goError = r.code === 0 ? undefined : r.stderr.trim().split("\n").at(-1)?.slice(0, 200) || `opencode models ended with ${r.code}`;
+    askedAt = Date.now();
+    if (!config?.opencodeGo || !goKey || s?.state !== "ready") goSaid = undefined;
+    else {
+      const said = await go.models(s.path);
+      const first = !goSaid?.models.length;
+      if (!said.error || first) goSaid = said;
+      // OpenCode's own list, which has their names and order, was asked for before Go was on: asked again, once.
+      if (first && said.models.length && !runtime.providerInfo.find((p) => p.id === "opencode")?.models.some((m) => m.id.startsWith(`${GO_KEY}/`))) void call("providers.refresh", {}).catch(() => {});
+    }
+    retell();
+  };
+  /** When Go's models were last asked for, and OpenCode's fetch last begun. */
+  let askedAt = 0;
+  let triedAt = 0;
+  /** With the facts, every minute: what failed for a while (no way out to the internet yet, a slow first start) is tried again by itself. */
+  const again = () => {
+    const wait = o.againMs ?? AGAIN_MS;
+    if (wanted().some((id) => runners.states.get(id)?.state === "failed") && Date.now() - triedAt >= (o.againMs ?? NONE_AGAIN_MS)) void ensureRunners().then(() => retell());
+    if (config?.opencodeGo && goKey && goSaid && !goSaid.models.length && runners.states.get("opencode")?.state === "ready" && Date.now() - askedAt >= (goSaid.error ? wait : (o.againMs ?? NONE_AGAIN_MS))) void askGo().catch(() => {});
   };
   const readyTools = () => wanted().filter((id) => runners.states.get(id)?.state === "ready");
+
+  /*
+    Claude Code and Codex, where they are installed here and the person signed in to them (Sign in on this computer's page in Liner Code, or
+    a terminal here). Told by the program and the sign-in file being there: neither is started to find out, and the file is never opened.
+  */
+  /** Where a tool's program is: as the engine finds it, else where its own installer puts it, which the PATH of a shell over SSH may leave out. */
+  const programOf = (id: SignInTool) => {
+    if (ownBin[id]) return which(id, env);
+    const at = which(id, { ...env, [binVar(id)]: undefined });
+    const there = at ? null : which(join(env.HOME || homedir(), ".local", "bin", id), env);
+    if (there) env[binVar(id)] = there;
+    else delete env[binVar(id)];
+    return at ?? there;
+  };
+  const ownBin = { claude: env[binVar("claude")], codex: env[binVar("codex")] };
+  const programs: Partial<Record<SignInTool, string>> = {};
+  const signedIn = () => SIGNED.filter((id) => programs[id] && signedInBy(signInFiles(env)[id]));
+  /** Their programs and sign-in files as they stood when last looked at, by when each was written. */
+  let stood = "";
+  /** Looks at them again: one installed, signed in or out, or updated since joins the engine's tools, or leaves them. */
+  const look = () => {
+    const at = (file: string | undefined) => (file ? (statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0) : 0);
+    const files = signInFiles(env);
+    for (const id of SIGNED) programs[id] = programOf(id) ?? undefined;
+    const now = SIGNED.map((id) => [programs[id] ?? "", at(programs[id]), at(files[id])].join(" ")).join("\n");
+    if (now === stood) return;
+    stood = now;
+    const were = SIGNED.some((id) => Object.hasOwn(providers, id));
+    onlyTools([...readyTools(), ...signedIn()]);
+    if (were || signedIn().length) void runtime.lookAgain?.().catch(() => {});
+    retell();
+  };
+  const signInTools = (): ComputerTool[] =>
+    SIGNED.flatMap((id): ComputerTool[] => {
+      if (!programs[id]) return [];
+      const tool = { id, kind: "signin" as const, label: SIGN_INS[id], models: [] };
+      const signed = signedInBy(signInFiles(env)[id]);
+      const info = runtime.providerInfo.find((p) => p.id === id);
+      // On a Mac the sign-in is in the keychain, which isn't looked in.
+      if (signed === undefined) return [{ ...tool, why: "signed-out", detail: `On a Mac, Liner Code can't tell whether ${SIGN_INS[id]} is signed in, so sessions here aren't offered it.` }];
+      if (!signed || info?.signedIn === false) return [{ ...tool, why: "signed-out" }];
+      if (!info?.available || !info.models.length) return [{ ...tool, why: "fetching" }];
+      // Its own default first: what runs when it is all this computer has.
+      return [{ ...tool, models: [...info.models].sort((a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault))).map((m) => ({ ref: `${id}:${m.id}`, label: m.label })) }];
+    });
+  /** What this computer can run a session with, and why not with the rest: Go and the endpoints first, so nobody's plan is spent unasked. */
+  const tools = (): ComputerTool[] =>
+    redactor.value([
+      // An address of the Mac's own ("localhost") is this computer's here, where most often nothing answers: it can be picked, and nothing turns to it by itself.
+      ...awayFrom(usable(), apiTools({ endpoints: usable(), relay, states: runners.states, ...(config?.opencodeGo ? { go: { key: Boolean(goKey), said: goSaid, listed: runtime.providerInfo.find((p) => p.id === "opencode")?.models, first: goFirst } } : {}) })),
+      ...signInTools(),
+    ]);
+  /** What of that was last said to the Mac: it hears at once when it changed, not at the next minute. */
+  let told = "";
+  const retell = () => {
+    const now = JSON.stringify(tools());
+    if (now === told) return;
+    told = now;
+    void facts().catch(() => {});
+    reporterNow?.factsNow();
+  };
+  keepRefusals(relay, files.refused, () => retell());
+  store.on((e) => void (e.type === "providers" && retell()));
 
   /** The config as the Mac gives it: the keys into memory (and on disk only if it says so), the endpoints into settings, their runners fetched. */
   const apply = async (c: ComputerConfig) => {
@@ -315,10 +376,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const useConfig = async () => {
     if (!config) return;
     store.setSettings({ defaultAccess: config.access });
-    onlyTools(readyTools());
+    onlyTools([...readyTools(), ...signedIn()]);
     await call("settings.save", { endpoints: relayed() });
-    void ensureRunners();
+    void ensureRunners().then(() => retell());
     void askGo().catch(() => {});
+    retell();
   };
   const fetchConfig = async () => apply(await door.config());
 
@@ -341,7 +403,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const jobs = new Jobs(home);
 
   let lastFacts: ComputerFacts | undefined;
-  const facts = async () => (lastFacts = await factsOf({ maxAgents, runners: runners.ready() }));
+  const facts = async () => {
+    look();
+    again();
+    return (lastFacts = await factsOf({ maxAgents, runners: runners.ready(), tools: tools() }));
+  };
 
   const reporter = new Reporter({
     store,
@@ -353,7 +419,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     waits: o.waits,
     redact: (t) => redactor.text(t),
     refuseSend: (id, text) => refuseSend(id, text),
-    onStart: (c) => startFromMac(c),
+    onStart: (c, stop) => startFromMac(c, stop),
+    mayWait: (id) => Boolean(waitedFor(id)),
+    beforeSend: (c, stop) => beforeSend(c, stop),
     onConfig: () => fetchConfig(),
     onForget: async () => {
       forgetPairing(home);
@@ -382,7 +450,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const endpointOf = (id?: string): Endpoint => {
     const all = config?.endpoints ?? [];
     if (!all.length) throw new CodedError("UNAVAILABLE", "Your Mac hasn't let this computer use any endpoint yet. Turn one on for it in Liner Code on your Mac (Settings › Computers and devices).");
-    const e = id ? all.find((x) => x.id === id || x.label.toLowerCase() === id.toLowerCase()) : (usable().find((x) => runners.states.get(runnerFor(x.protocol))?.state === "ready") ?? all[0]);
+    // With none named: one whose tool is ready, and not one whose key its service turned away while another is there.
+    const ready = usable().filter((x) => runners.states.get(runnerFor(x.protocol))?.state === "ready");
+    const e = id ? all.find((x) => x.id === id || x.label.toLowerCase() === id.toLowerCase()) : (ready.find((x) => !relay.refused(x.id) && !relay.doubted(x.id) && !onThisComputer(x.url)) ?? ready.find((x) => !relay.refused(x.id)) ?? ready[0] ?? all[0]);
     if (!e) throw new CodedError("NOT_FOUND", `There's no endpoint "${id}" here. Run liner status to see the ones your Mac allowed.`);
     const r = runnerFor(e.protocol);
     const s = runners.states.get(r);
@@ -399,7 +469,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     const s = runners.states.get("opencode");
     if (s?.state === "failed") throw new CodedError("UNAVAILABLE", `OpenCode, which OpenCode Go runs through, couldn't be fetched: ${s.error}`);
     if (s?.state !== "ready") throw new CodedError("UNAVAILABLE", "OpenCode, which OpenCode Go runs through, is still being fetched. Try again in a minute (liner status shows it).");
-    const id = asked?.replace(new RegExp(`^${GO_KEY}/`), "") || goModels?.[0];
+    const id = asked?.replace(new RegExp(`^${GO_KEY}/`), "") || tools().find((t) => t.id === GO_KEY)?.models[0]?.ref.slice(`opencode:${GO_KEY}/`.length);
     if (!id) throw new CodedError("INVALID", "Say which Go model: --model ID (liner status lists them).");
     return id;
   };
@@ -412,9 +482,38 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     throw new CodedError("UNAVAILABLE", `${what} has no model "${model}". It lists: ${nearest(model, list).join(", ")}${list.length > 8 ? " and more" : ""}. Run liner status for them all.`);
   };
 
+  /** Claude Code or Codex here, with its models, or a sentence why not. */
+  const signInOf = (id: SignInTool) => {
+    const t = tools().find((x) => x.id === id);
+    if (!t) throw new CodedError("UNAVAILABLE", `${SIGN_INS[id]} isn't installed on this computer.`);
+    if (t.why === "signed-out") throw new CodedError("UNAVAILABLE", t.detail ?? `${SIGN_INS[id]} isn't signed in on this computer. Sign in to it here first: the person does that in Liner Code on their Mac (Settings › Computers and devices), or in a terminal here.`);
+    if (t.why) throw new CodedError("UNAVAILABLE", `Liner Code is still looking at ${SIGN_INS[id]} on this computer. Try again in a minute.`);
+    return t;
+  };
+  /**
+    The agent a session runs as here for a provider (an endpoint's id or name, "opencode-go", "claude", "codex", or none for the first
+    endpoint) and a model, once this computer can run it: its tool ready, or signed in, and the model one it lists. A sentence otherwise.
+  */
+  const agentFor = async (asked: string | undefined, named: string | undefined): Promise<{ agent: string; endpoint: string; model: string }> => {
+    if (asked === "claude" || asked === "codex") {
+      const t = signInOf(asked);
+      const ids = t.models.map((m) => m.ref.slice(asked.length + 1));
+      const model = named || ids[0];
+      listed(model, ids, t.label);
+      return { agent: `@${asked}:${model}`, endpoint: asked, model };
+    }
+    const e = asked === GO_KEY || (asked === "opencode" && named?.startsWith(`${GO_KEY}/`)) ? undefined : endpointOf(asked);
+    if (!e && !goSaid?.models.length) await askGo();
+    const model = e ? named || e.models[0] : goModelOf(named);
+    if (!model) throw new CodedError("INVALID", `${e?.label} has no model set on your Mac: pass --model.`);
+    listed(model, e ? e.models : goSaid?.models, e ? e.label : "OpenCode Go");
+    // OpenCode Go runs through the plain OpenCode tool with its own sign-in (auth.json in its own data folder), not as an endpoint.
+    return { agent: e ? `@${ENDPOINT_TOOL[e.protocol]}.${e.id}:${model}` : `@opencode:${GO_KEY}/${model}`, endpoint: e?.id ?? GO_KEY, model };
+  };
+
   /**
     A new session, as `liner run` and the Mac's `start` make one: checked first against the agent limit and Teamwork, its
-    endpoint or Go model against what this computer lists, its access against the Mac's; then made (under `p.id` when the
+    model against what this computer runs (agentFor), its access against the Mac's; then made (under `p.id` when the
     Mac named it), and its first message sent.
   */
   const begin = async (p: Record<string, unknown>) => {
@@ -422,32 +521,30 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     if (!prompt) throw new CodedError("INVALID", "Say what to do: liner run \"Fix the failing test\"");
     const folder = String(p.folder ?? "");
     if (!isAbsolute(folder)) throw new CodedError("INVALID", "The folder is a full path.");
+    // Made already, while it waited for what runs it (startFromMac).
+    const had = store.threads.find((x) => x.id === p.id);
     const no = refuseSend(undefined, prompt);
     if (no) throw new CodedError("BUSY", no);
-    const asked = p.provider ? String(p.provider) : undefined;
-    const wantsGo = asked === GO_KEY || (asked === "opencode" && String(p.model ?? "").startsWith(`${GO_KEY}/`));
-    const e = wantsGo ? undefined : endpointOf(asked);
-    if (!e && !goModels) await askGo();
-    const model = e ? (p.model ? String(p.model) : e.models[0]) : goModelOf(p.model ? String(p.model) : undefined);
-    if (!model) throw new CodedError("INVALID", `${e?.label} has no model set on your Mac: pass --model.`);
-    listed(model, e ? e.models : goModels, e ? e.label : "OpenCode Go");
+    const { agent, endpoint, model } = await agentFor(p.provider ? String(p.provider) : undefined, p.model ? String(p.model) : undefined);
     const most = config?.access ?? "ask";
     const access = (p.access === undefined ? most : String(p.access)) as Access;
     if (!ACCESS.includes(access)) throw new CodedError("INVALID", `--access is one of ${ACCESS.join(", ")}.`);
     if (ACCESS.indexOf(access) > ACCESS.indexOf(most)) throw new CodedError("UNAUTHORIZED", `Your Mac lets sessions here start at ${ACCESS_NAMES[most]} (${most}) at most, so not at ${ACCESS_NAMES[access]}.`);
     const project = (await call("project.add", { path: folder })) as { id: string };
-    // OpenCode Go runs through the plain OpenCode tool with its own sign-in (auth.json in its own data folder), not as an endpoint.
-    const agent = e ? `@${ENDPOINT_TOOL[e.protocol]}.${e.id}:${model}` : `@opencode:${GO_KEY}/${model}`;
-    const t = (await call("thread.create", { projectId: project.id, agent, access, review: false, ...(p.title ? { title: String(p.title) } : {}), ...(typeof p.id === "string" ? { id: p.id } : {}) })) as Thread;
+    if (had && had.agent !== agent) await call("thread.update", { id: had.id, agent, model: null });
+    const t = had ? store.thread(had.id) : (await call("thread.create", { projectId: project.id, agent, access, review: false, ...(p.title ? { title: String(p.title) } : {}), ...(typeof p.id === "string" ? { id: p.id } : {}) })) as Thread;
     // `liner run`'s wrap-up guard (--wrap-after, --stop-after), kept on the session so it holds after a restart.
     const ms = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined);
     const guard = { ...(ms(p.wrapMs) ? { wrapMs: ms(p.wrapMs) } : {}), ...(ms(p.stopMs) ? { stopMs: ms(p.stopMs) } : {}) };
     if (guard.wrapMs || guard.stopMs) store.patchThread(t.id, { guard });
     await call("thread.send", { id: t.id, text: prompt });
-    return { threadId: t.id, title: t.title, endpoint: e?.id ?? GO_KEY, model, access };
+    return { threadId: t.id, title: t.title, endpoint, model, access };
   };
 
-  /** "@opencode.e1:tide-1", "opencode-go/kimi-k3", "e1:tide-1": the provider and model it names, as `liner run` takes them. */
+  /**
+    "@opencode.e1:tide-1", "opencode-go/kimi-k3", "e1:tide-1", "claude:claude-opus-5-6": the provider and model it names, as `liner run` takes
+    them. Undefined for a tool this computer never has (an app names what the Mac has); an endpoint it may not use, or not any more, is refused.
+  */
   const agentOf = (ref: string): { provider: string; model?: string } | undefined => {
     const r = ref.trim().replace(/^@/, "");
     if (!r) return undefined;
@@ -456,16 +553,109 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     const tool = i < 0 ? r : r.slice(0, i);
     const model = i < 0 ? undefined : r.slice(i + 1);
     if (tool === "opencode" && model?.startsWith(`${GO_KEY}/`)) return { provider: GO_KEY, model: model.slice(GO_KEY.length + 1) };
-    if (tool === GO_KEY) return { provider: GO_KEY, model };
+    if (tool === GO_KEY || tool === "claude" || tool === "codex") return { provider: tool, model };
     // An endpoint by "<tool>.<id>" or its id alone.
-    const id = /^(opencode|claude|codex)\.(.+)$/.exec(tool)?.[2] ?? tool;
-    return config?.endpoints.some((e) => e.id === id) ? { provider: id, model } : undefined;
+    const named = /^(opencode|claude|codex)\.(.+)$/.exec(tool)?.[2];
+    if (config?.endpoints.some((e) => e.id === (named ?? tool))) return { provider: named ?? tool, model };
+    if (named) throw new CodedError("UNAVAILABLE", "Your Mac doesn't let this computer use that API endpoint.");
+    return undefined;
   };
-  /** The first provider and model this computer can run now: Go's first model, else the first endpoint's whose tool is ready. */
-  const firstAvailable = (): { provider: string; model?: string } | undefined => {
-    if (config?.opencodeGo && goKey && runners.states.get("opencode")?.state === "ready" && goModels?.length) return { provider: GO_KEY, model: goModels[0] };
-    const e = usable().find((x) => runners.states.get(runnerFor(x.protocol))?.state === "ready");
-    return e ? { provider: e.id, model: e.models[0] } : undefined;
+  /** Sessions that wait for the tool that runs them: not at work, though they read as it (held). */
+  const waiting = new Set<string>();
+  /**
+    Waits while `what` names a tool that is still being got ready ("fetching"): for READY_MS, and for DOWNLOAD_MS where it is being downloaded,
+    which `says` tells the session once. Meanwhile the session reads as at work, so it can be stopped. Nothing once the tool is there; else why
+    it isn't: it took too long, or a stop came. Throws only for the command to come again, as Liner here stops.
+  */
+  const held = async (id: string, what: () => ComputerTool | undefined, says: (what: string) => unknown, stop: AbortSignal): Promise<string | undefined> => {
+    if (stop.aborted) return "You stopped it before it went.";
+    let t = what();
+    if (!t) return undefined;
+    let said = false;
+    let was: Thread["status"] | undefined;
+    waiting.add(id);
+    const from = Date.now();
+    try {
+      for (; t; t = what()) {
+        const runs = t.kind === "signin" ? undefined : `OpenCode, which ${t.label} runs through,`;
+        if (stop.aborted) return `You stopped it while it waited for ${runs ? "OpenCode" : t.label}.`;
+        const s = runs ? runners.states.get("opencode") : undefined;
+        if (!said && s?.state === "installing" && s.download) {
+          said = true;
+          await says(`OpenCode, which ${t.label} runs through, is being downloaded on this computer.`);
+        }
+        const now = store.threads.find((x) => x.id === id);
+        // One at work already goes on as it is; a new one may not be there yet.
+        if (now && was === undefined && !BUSY.has(now.status)) {
+          was = now.status;
+          store.patchThread(id, { status: "running", doing: { text: runs ? "Getting OpenCode ready" : `Getting ${t.label} ready` } });
+        }
+        if (Date.now() - from > (said ? DOWNLOAD_MS : (o.readyMs ?? READY_MS))) return `${runs ?? t.label} is still being got ready on this computer. Send it again in a minute.`;
+        await new Promise((r) => setTimeout(r, 200));
+        // Before it is looked at again: what a Liner that stops still sees isn't begun on.
+        if (quitting) throw new NotRun();
+      }
+      return stop.aborted ? "You stopped it before it went." : undefined;
+    } finally {
+      waiting.delete(id);
+      if (was !== undefined) store.patchThread(id, { status: was, doing: undefined });
+    }
+  };
+  /** A provider's tool here, while it is still being got ready. */
+  const comes = (provider: string) => tools().find((t) => t.id === provider && t.why === "fetching");
+  /** What a going session's next message has to wait for: its own tool, as after this computer started. */
+  const waitedFor = (id: string) => {
+    try {
+      const at = agentOf(store.thread(id).agent);
+      return at && comes(at.provider);
+    } catch {
+      // gone, or on an endpoint this computer may not use any more: it is told as it is sent
+      return undefined;
+    }
+  };
+  const say = (id: string, text: string) => void store.putItem(id, { kind: "notice", id: uid("it"), turn: store.thread(id).turns, at: Date.now(), text });
+
+  /** The Go model the person picked is what Go starts with here from now on. */
+  const picked = (agent: string) => {
+    const id = agent.startsWith(`@opencode:${GO_KEY}/`) ? agent.slice(`@opencode:${GO_KEY}/`.length) : undefined;
+    if (!id || id === goFirst) return;
+    goFirst = id;
+    writeJson(files.goFirst, { first: id });
+    retell();
+  };
+  /**
+    A going session goes on with another model (InboxCommand "send" with `agent`), as when the person changes it in the app: its turn, if it
+    is at work on another tool, is stopped first, and the next tool is told the conversation so far. Why it can't, or a throw, where this
+    computer can't run it.
+  */
+  const switchTo = async (threadId: string, ref: string, stop: AbortSignal): Promise<string | undefined> => {
+    const t = store.thread(threadId);
+    const named = agentOf(ref);
+    if (!named) throw new CodedError("UNAVAILABLE", `This computer has no ${ref.replace(/^@/, "").slice(0, 120)}.`);
+    const why = await held(threadId, () => comes(named.provider), (what) => say(threadId, `${what} Your message goes once it is here.`), stop);
+    if (why !== undefined) return why;
+    const { agent } = await agentFor(named.provider, named.model);
+    picked(agent);
+    if (t.agent !== agent || t.model) await call("thread.update", { id: threadId, agent, model: null });
+    return undefined;
+  };
+  /** Before a message of the Mac's goes (ReporterOptions.beforeSend). Never sent on another model than the one picked: it isn't sent at all, and its words are kept where the person can take them from. */
+  const beforeSend = async (c: { threadId: string; text: string; agent?: string }, stop: AbortSignal) => {
+    let why: string | undefined;
+    try {
+      why = c.agent === undefined ? await held(c.threadId, () => waitedFor(c.threadId), (what) => say(c.threadId, `${what} Your message goes once it is here.`), stop) : await switchTo(c.threadId, String(c.agent), stop);
+    } catch (e) {
+      if (e instanceof NotRun) throw e;
+      why = e instanceof Error ? e.message : String(e);
+    }
+    if (why === undefined) return true;
+    say(c.threadId, `Your message wasn't sent: ${why} What you wrote: ${String(c.text ?? "").slice(0, 4000)}`);
+    return false;
+  };
+  /** What a session runs on when nothing is picked (go.ts firstTool): never a key known to be refused while something else works. */
+  const firstAvailable = () => {
+    const ref = firstTool(unasked(tools(), usable()))?.models[0].ref;
+    return ref ? agentOf(ref) : undefined;
   };
   /** The folder a session the Mac starts works in: a copy of its repo, a folder of its name under work/, or work/inbox. */
   const folderFor = async (c: { repo?: string; branch?: string; folder?: string }) => {
@@ -479,25 +669,50 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     A session an app started through the Mac, routed here (InboxCommand "start"): made under the id the Mac gave it, so its
     mirror there is this one. Checked as `liner run` checks one. Refused (the limit, a model this computer doesn't list, a
     clone that failed, nothing to run it on), it's still made, with an error that says why, so the Mac shows it. One whose
-    id is here already is left as it is: the command came again.
+    id is here already is left as it is: the command came again. But for one that only waited for its tool to be downloaded as Liner here
+    stopped: it goes on with that.
   */
-  const startFromMac = async (c: { threadId: string; text: string; title?: string; repo?: string; branch?: string; folder?: string; agent?: string }) => {
-    if (store.threads.some((t) => t.id === c.threadId)) return;
+  const startFromMac = async (c: { threadId: string; text: string; title?: string; repo?: string; branch?: string; folder?: string; agent?: string }, stop: AbortSignal) => {
+    if (store.threads.some((t) => t.id === c.threadId) && store.timeline(c.threadId).some((x) => x.kind === "user" || x.kind === "error")) return;
     const text = String(c.text ?? "").trim();
     const title = c.title?.trim() || text.split("\n")[0].slice(0, 80) || "A session from your Mac";
     let folder: string | undefined;
+    /** The session itself, before anything runs in it: where it waits, or can't start. */
+    const made = async (agent: string | undefined) => {
+      if (store.threads.some((t) => t.id === c.threadId)) return;
+      const project = (await call("project.add", { path: folder ?? (await folderFor({})) })) as { id: string };
+      await call("thread.create", { id: c.threadId, projectId: project.id, agent: agent ? `@${agent.replace(/^@/, "")}` : "@opencode:default", access: config?.access ?? "ask", review: false, title });
+    };
+    /** Why it didn't start, where it is known without an error. */
+    let why: string | undefined;
     try {
-      folder = await folderFor(c);
+      // Stopped before this computer had it: nothing is cloned for it.
+      if (!stop.aborted) folder = await folderFor(c);
+      // Just paired, what it may use is still on its way from the Mac.
+      for (const from = Date.now(); !config && !quitting && !stop.aborted && Date.now() - from < (o.readyMs ?? READY_MS); ) await new Promise((r) => setTimeout(r, 200));
+      if (quitting) throw new NotRun();
       const named = c.agent ? agentOf(c.agent) : undefined;
-      const pick = named ?? firstAvailable();
-      if (!pick) throw new CodedError("UNAVAILABLE", "This computer has nothing to run it on yet: no endpoint or OpenCode Go is ready here.");
-      await begin({ id: c.threadId, prompt: text, folder, provider: pick.provider, ...(pick.model ? { model: pick.model } : {}), title });
-    } catch (e) {
-      const why = e instanceof Error ? e.message : String(e);
-      if (!store.threads.some((t) => t.id === c.threadId)) {
-        const project = (await call("project.add", { path: folder ?? (await folderFor({})) })) as { id: string };
-        await call("thread.create", { id: c.threadId, projectId: project.id, agent: c.agent?.startsWith("@") ? c.agent : "@opencode:default", access: config?.access ?? "ask", review: false, title });
+      // Nothing picked: a tool that runs on a key and is on its way is waited for, rather than the person's own sign-in spent.
+      const what = () => (named ? comes(named.provider) : comesYet(unasked(tools(), usable())));
+      why = await held(c.threadId, what, async (words) => {
+        await made(c.agent ?? what()?.models[0]?.ref);
+        say(c.threadId, `${words} This session starts once it is here.`);
+      }, stop);
+      if (why === undefined) {
+        const pick = named ?? firstAvailable();
+        if (!pick) throw new CodedError("UNAVAILABLE", "This computer has nothing to run it on yet: no endpoint or OpenCode Go is ready here.");
+        await begin({ id: c.threadId, prompt: text, folder, provider: pick.provider, ...(pick.model ? { model: pick.model } : {}), title });
+        if (named) picked(store.thread(c.threadId).agent);
+        return;
       }
+    } catch (e) {
+      if (e instanceof NotRun) throw e;
+      why = e instanceof Error ? e.message : String(e);
+    }
+    await made(c.agent);
+    // The person's own stop is no error: the session is there, at rest, with what they wrote.
+    if (stop.aborted) say(c.threadId, `This session didn't start: ${why} What you wrote: ${text.slice(0, 4000)}`);
+    else {
       store.putItem(c.threadId, { kind: "error", id: uid("it"), turn: store.thread(c.threadId).turns, at: Date.now(), message: `This session didn't start here: ${why}` });
       store.patchThread(c.threadId, { status: "error" });
     }
@@ -524,8 +739,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     if (!config?.opencodeGo) return undefined;
     if (!goKey) return "OpenCode Go is on, but your Mac sent no Go key with it.";
     const s = runners.states.get("opencode");
+    if (relay.refused(GO_PATH)) return "OpenCode Go is on, but it turned its key away: it expired or was taken back. The person puts a new one in Liner Code on their Mac.";
     if (s?.state !== "ready") return undefined;
-    if (goModels && !goModels.length) return `OpenCode Go is on, but this OpenCode (${s.path}) lists none of Go's models${goError ? ` (${goError})` : ""}.`;
+    if (goSaid && !goSaid.models.length) return `OpenCode Go is on, but this OpenCode (${s.path}) lists none of Go's models${goSaid.error ? ` (${goSaid.error})` : ""}.`;
     return undefined;
   };
   const status = () => ({
@@ -550,9 +766,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     runners: Object.fromEntries(wanted().map((id) => [id, runners.states.get(id) ?? { state: "installing" }])),
     providers: [
       ...runtime.providerInfo.filter((p) => p.endpoint).map((p) => ({ id: p.id, label: p.label, available: p.available, ...(p.detail ? { detail: p.detail } : {}) })),
-      ...(config?.opencodeGo ? [{ id: GO_KEY, label: "OpenCode Go", available: Boolean(goKey && runners.states.get("opencode")?.state === "ready" && goModels?.length), ...(goNote() ? { detail: goNote() } : {}) }] : []),
+      ...(config?.opencodeGo ? [{ id: GO_KEY, label: "OpenCode Go", available: Boolean(goKey && runners.states.get("opencode")?.state === "ready" && goSaid?.models.length && !relay.refused(GO_PATH)), ...(goNote() ? { detail: goNote() } : {}) }] : []),
     ],
-    ...(config?.opencodeGo ? { opencodeGo: { models: goModels ?? null, ...(goNote() ? { note: goNote() } : {}) } } : {}),
+    ...(config?.opencodeGo ? { opencodeGo: { models: goSaid?.models ?? null, ...(goNote() ? { note: goNote() } : {}) } } : {}),
+    tools: tools(),
     facts: lastFacts ?? null,
   });
 
@@ -628,7 +845,11 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     call: (method: string, params: unknown) => {
       if (Object.hasOwn(own, method)) return Promise.resolve(own[method]((params ?? {}) as Record<string, unknown>));
       // `liner stop` on a limited session stops its retries too: it waits for a message after that.
-      if (method === "thread.stop") stopRetries(String((params as { id?: unknown } | undefined)?.id ?? ""));
+      if (method === "thread.stop") {
+        const id = String((params as { id?: unknown } | undefined)?.id ?? "");
+        reporter.stopWaits(id);
+        stopRetries(id);
+      }
       if (PASSED.has(method)) return api.call(method, params);
       return Promise.reject(new CodedError("UNAUTHORIZED", `${method} isn't offered on Liner headless.`));
     },
@@ -896,6 +1117,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
           void wrap(t.id, "time").catch((e: unknown) => note(t.id, `Liner couldn't tell the agent to wrap up: ${e instanceof Error ? e.message : String(e)}`));
         }
       }
+      // Nor is waiting for OpenCode to be downloaded (held), which has an end of its own.
+      if (waiting.has(t.id)) seen.set(t.id, at);
       const last = seen.get(t.id);
       if (last === undefined) {
         seen.set(t.id, at);
@@ -909,7 +1132,10 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     retries(at);
   }, every);
   guard.unref();
-  void done.then(() => clearInterval(guard));
+  const looking = setInterval(look, o.lookMs ?? LOOK_MS);
+  looking.unref();
+  void done.then(() => (clearInterval(guard), clearInterval(looking)));
+  look();
   reporter.start();
   jobs.resumeAll();
   // The config: at once, and again with a backoff until the Mac answers (it may be asleep). Saved last time, it works meanwhile.

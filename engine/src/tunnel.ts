@@ -8,6 +8,10 @@
     it prints is new each time it starts. It ends with the process.
   - Your own address: an https address you already forward to the port; Liner only uses it as the address apps are given.
   The tools are run here and nowhere else, through `deps`, so tests use fakes and never start a real tunnel.
+
+  On a server the door a phone comes in through (phone/door.ts) goes up by the same Tailscale Funnel, with the same checks: `TunnelFor` says
+  what stands behind the address then, how that computer is called in the words, and which ports are its own. A Funnel is told by those
+  then: only one that leads to them is taken down, also one that an engine which died left up, and what else is served beside it stays.
 */
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -31,6 +35,9 @@ export type TunnelDeps = {
   /** Tries an address that's up for Liner's own answer. Without it the address isn't tried and the step isn't listed. */
   probe?: (origin: string) => Promise<Probe>;
 };
+
+/** What a tunnel is for, where it isn't Liner MCP: the path its address ends in, what this computer is called, and every port that listener has or had, whose Funnel is its own to put right and to take down. */
+export type TunnelFor = { path?: string; here?: string; ports?: () => number[] };
 
 /** The Mac App Store's and the standalone app's CLI, when `tailscale` isn't on the PATH. */
 const TAILSCALE_APP = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
@@ -198,14 +205,60 @@ export class Tunnel {
   private tailscale: string | null = null;
   /** Bumped by each start and stop: a start that finishes after a newer one was asked for leaves no tunnel behind. */
   private gen = 0;
+  private as: TunnelFor;
+  /** With `ports`: a Funnel to one of them may still be up, as it couldn't be taken down or nobody could say. */
+  left = false;
 
-  constructor(deps: TunnelDeps) {
+  constructor(deps: TunnelDeps, as: TunnelFor = {}) {
     this.deps = deps;
+    this.as = as;
+  }
+
+  private get here() {
+    return this.as.here ?? here(this.deps.platform);
+  }
+  /** What is given out of an address: Liner MCP's own page under it, or the path of whatever else this tunnel is for. */
+  private at(origin: string) {
+    return this.as.path === undefined ? mcpUrl(origin) : `${origin.replace(/\/+$/, "")}${this.as.path}`;
   }
 
   private set(s: TunnelState) {
     this.now = s;
     this.onChange();
+  }
+
+  /** What Tailscale serves on :443 here, or undefined where it doesn't say. */
+  private async serves(bin: string): Promise<{ ours: boolean; beside: number; open: boolean } | undefined> {
+    const r = await this.deps.run(bin, ["funnel", "status", "--json"], 10_000).catch(() => null);
+    if (!r || r.code !== 0) return undefined;
+    try {
+      const now = (JSON.parse(r.stdout.trim() || "{}") ?? {}) as { Web?: Record<string, { Handlers?: Record<string, { Proxy?: string }> }> | null; TCP?: Record<string, { TCPForward?: string }> | null; AllowFunnel?: Record<string, boolean> | null };
+      const ports = new Set((this.as.ports?.() ?? []).flatMap((n) => [`http://127.0.0.1:${n}`, `127.0.0.1:${n}`, `http://localhost:${n}`, String(n)]));
+      const all = Object.entries(now.Web ?? {}).filter(([at]) => at.endsWith(":443")).flatMap(([, w]) => Object.entries(w.Handlers ?? {}));
+      const ours = all.filter(([path, h]) => path === "/" && ports.has(String(h.Proxy ?? ""))).length;
+      return { ours: ours > 0, beside: all.length - ours + (now.TCP?.["443"]?.TCPForward ? 1 : 0), open: Object.entries(now.AllowFunnel ?? {}).some(([at, on]) => on && at.endsWith(":443")) };
+    } catch {
+      return undefined;
+    }
+  }
+  /**
+    Takes down the Funnel that leads to one of our ports (TunnelFor.ports), whoever started it, and nothing else: what the person serves
+    beside it stays. True once it surely leads here no more; false where that couldn't be done or be told, so it is tried again.
+  */
+  async clear(): Promise<boolean> {
+    const bin = await this.deps.which("tailscale");
+    const now = bin ? await this.serves(bin) : { ours: false, beside: 0, open: false };
+    if (bin && now?.ours) {
+      await this.deps.run(bin, ["funnel", "--https=443", ...(now.beside ? ["--set-path=/"] : []), "off"], 10_000).catch(() => null);
+      // What it said of itself isn't gone by: it is looked at again.
+      this.left = (await this.serves(bin))?.ours !== false;
+    } else this.left = !now;
+    return !this.left;
+  }
+  /** What this run started goes. */
+  private async takeDown(bin: string) {
+    if (this.as.ports) return void (await this.clear());
+    await this.deps.run(bin, ["funnel", "--https=443", "off"], 10_000).catch(() => null);
   }
 
   /** Changes one step of the start `gen`, unless a newer start or a stop came since. */
@@ -225,7 +278,7 @@ export class Tunnel {
 
   /** The steps a start of `kind` goes through, all waiting. The address is tried only where there's a way to try it. */
   private plan(kind: McpReach, port: number): TunnelCheck[] {
-    const at = here(this.deps.platform);
+    const at = this.here;
     const reaches = this.deps.probe ? [{ id: "reaches", label: `The address reaches ${at}` }] : [];
     const steps =
       kind === "tailscale"
@@ -265,9 +318,9 @@ export class Tunnel {
     if (kind === "off") return this.set({ state: "off" });
     if (kind === "own") {
       const u = ownAddress(own);
-      if (!u) return this.fail(gen, "address", `Type the https address that already forwards to ${here(this.deps.platform)}.`);
+      if (!u) return this.fail(gen, "address", `Type the https address that already forwards to ${this.here}.`);
       this.mark(gen, "address", { state: "ok", value: u.host });
-      this.set({ state: "up", url: mcpUrl(u.origin) });
+      this.set({ state: "up", url: this.at(u.origin) });
       return this.reachable(gen);
     }
     this.set({ state: "starting" });
@@ -279,7 +332,7 @@ export class Tunnel {
     this.mark(gen, "tool", { state: "run" });
     const bin = await this.deps.which("tailscale");
     if (gen !== this.gen) return;
-    if (!bin) return this.fail(gen, "tool", `Tailscale isn't on ${here(this.deps.platform)}. Install it from tailscale.com and sign in.`, { link: "https://tailscale.com/download" });
+    if (!bin) return this.fail(gen, "tool", `Tailscale isn't on ${this.here}. Install it from tailscale.com and sign in.`, { link: "https://tailscale.com/download" });
     const version = firstLine((await this.deps.run(bin, ["version"], 5000)).stdout);
     this.mark(gen, "tool", { state: "ok", ...(version ? { value: version } : {}) });
     this.mark(gen, "signedIn", { state: "run" });
@@ -296,7 +349,7 @@ export class Tunnel {
       // Not JSON: it isn't running.
     }
     if (gen !== this.gen) return;
-    if (!dns) return this.fail(gen, "signedIn", `Tailscale isn't running or signed in on ${here(this.deps.platform)}.`, { why: `Tailscale isn't running or signed in on ${here(this.deps.platform)}. Open it and sign in, then Try again.` });
+    if (!dns) return this.fail(gen, "signedIn", `Tailscale isn't running or signed in on ${this.here}.`, { why: `Tailscale isn't running or signed in on ${this.here}. Open it and sign in, then Try again.` });
     this.mark(gen, "signedIn", { state: "ok", value: dns });
     // Without Funnel turned on for the tailnet, `funnel --bg` prints a page to turn it on and waits for it with no end, so
     // that page is given here instead and Funnel isn't started.
@@ -309,10 +362,13 @@ export class Tunnel {
     this.mark(gen, "free", { state: "run" });
     const serving = await this.deps.run(bin, ["funnel", "status", "--json"], 10_000);
     try {
-      const web = (JSON.parse(serving.stdout || "{}") as { Web?: Record<string, { Handlers?: Record<string, { Proxy?: string }> }> }).Web ?? {};
-      const ours = new Set([`http://127.0.0.1:${port}`, `127.0.0.1:${port}`, `http://localhost:${port}`, String(port)]);
-      const other = Object.entries(web).some(([at, w]) => at.endsWith(":443") && Object.values(w.Handlers ?? {}).some((h) => !ours.has(String(h.Proxy ?? ""))));
-      if (other) return this.fail(gen, "free", `Tailscale Funnel already serves something else on ${here(this.deps.platform)}, so Liner leaves it alone. Pick Cloudflare or your own address.`, { fix: "tailscale funnel status" });
+      const now = JSON.parse(serving.stdout || "{}") as { Web?: Record<string, { Handlers?: Record<string, { Proxy?: string }> }>; TCP?: Record<string, { TCPForward?: string }> };
+      const ours = new Set([port, ...(this.as.ports?.() ?? [])].flatMap((n) => [`http://127.0.0.1:${n}`, `127.0.0.1:${n}`, `http://localhost:${n}`, String(n)]));
+      // A plain TCP service on it is somebody's too, and starting Funnel over it would end it.
+      let other = Object.entries(now.Web ?? {}).some(([at, w]) => at.endsWith(":443") && Object.values(w.Handlers ?? {}).some((h) => !ours.has(String(h.Proxy ?? "")))) || Boolean(now.TCP?.["443"]?.TCPForward);
+      // Something the person put beside ours, open to all as ours is, stays as it is. Anything else would be opened to all by this, or be ended.
+      if (other && this.as.ports && !now.TCP?.["443"]?.TCPForward) other = !((s) => s?.ours && s.open)(await this.serves(bin));
+      if (other) return this.fail(gen, "free", `Tailscale Funnel already serves something else on ${this.here}, so Liner leaves it alone. Pick Cloudflare or your own address.`, { fix: "tailscale funnel status" });
     } catch {
       // Nothing served, or an older Tailscale that says it another way: go on.
     }
@@ -326,7 +382,7 @@ export class Tunnel {
       // it down itself when it stops.
       if (r.code !== 0 || this.tailscale) return;
       if (this.kind === "tailscale" && this.now.state === "starting") return void (this.tailscale = bin);
-      await this.deps.run(bin, ["funnel", "--https=443", "off"], 10_000).catch(() => null);
+      await this.takeDown(bin);
       return;
     }
     if (r.code !== 0) {
@@ -338,7 +394,7 @@ export class Tunnel {
     }
     this.tailscale = bin;
     this.mark(gen, "started", { state: "ok", value: seconds(this.checks.find((c) => c.id === "started")?.at) });
-    this.set({ state: "up", url: mcpUrl(`https://${dns}`), note: version ? `Up, through Tailscale ${version}` : "Up, through Tailscale" });
+    this.set({ state: "up", url: this.at(`https://${dns}`), note: version ? `Up, through Tailscale ${version}` : "Up, through Tailscale" });
     this.reachable(gen);
   }
 
@@ -346,7 +402,7 @@ export class Tunnel {
     this.mark(gen, "tool", { state: "run" });
     const bin = await this.deps.which("cloudflared");
     if (gen !== this.gen) return;
-    if (!bin) return this.fail(gen, "tool", `cloudflared isn't on ${here(this.deps.platform)}. Install it (${onWindows(this.deps.platform) ? "winget install --id Cloudflare.cloudflared" : "brew install cloudflared"}).`, { fix: onWindows(this.deps.platform) ? "winget install --id Cloudflare.cloudflared" : "brew install cloudflared" });
+    if (!bin) return this.fail(gen, "tool", `cloudflared isn't on ${this.here}. Install it (${onWindows(this.deps.platform) ? "winget install --id Cloudflare.cloudflared" : "brew install cloudflared"}).`, { fix: onWindows(this.deps.platform) ? "winget install --id Cloudflare.cloudflared" : "brew install cloudflared" });
     const version = /version (\S+)/.exec((await this.deps.run(bin, ["--version"], 5000)).stdout)?.[1];
     if (gen !== this.gen) return;
     this.mark(gen, "tool", { state: "ok", ...(version ? { value: version } : {}) });
@@ -371,7 +427,7 @@ export class Tunnel {
       if (m && !found && gen === this.gen) {
         found = true;
         this.mark(gen, "started", { state: "ok", value: seconds(this.checks.find((c) => c.id === "started")?.at) });
-        this.set({ state: "up", url: mcpUrl(m[0]), note: "Up, through Cloudflare. The address is new each time Liner starts it." });
+        this.set({ state: "up", url: this.at(m[0]), note: "Up, through Cloudflare. The address is new each time Liner starts it." });
         this.reachable(gen);
       }
     };
@@ -481,7 +537,7 @@ export class Tunnel {
     child?.kill();
     const bin = this.tailscale;
     this.tailscale = null;
-    if (bin) await this.deps.run(bin, ["funnel", "--https=443", "off"], 10_000).catch(() => null);
+    if (bin) await this.takeDown(bin);
     // A start asked while Funnel came down has its own state by now: that one stays.
     if (gen === this.gen) {
       this.checks = [];

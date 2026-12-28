@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { Socket } from "node:net";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { dirname, join } from "node:path";
 import type { Access } from "../../contracts/src/index.ts";
 import { ACCESS, emptyUsage, nearestEffort } from "../../contracts/src/index.ts";

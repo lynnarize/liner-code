@@ -90,13 +90,13 @@ export function MainSetup({ sidebar, onSidebar, onMade }: { sidebar: boolean; on
       </header>
       {!providers.length ? (
         <div className="lc-ms-in" role="status">
-          <BotFace face={MAIN_FACE} state="asleep" size={68} />
+          <BotFace face={MAIN_FACE} state="asleep" size={80} />
           <p className="l-shimmer">Looking for your agent tools</p>
         </div>
       ) : (
         <div className="lc-ms-in">
           {/* Its eyes open under the press, not once its chat has. */}
-          <BotFace face={MAIN_FACE} state={busy ? "awake" : "asleep"} size={68} />
+          <BotFace face={MAIN_FACE} state={busy ? "awake" : "asleep"} size={80} />
           <h1>{words.title}</h1>
           <p>{words.line}</p>
           <div ref={card} className="lc-ms-card" role={ready.length ? "radiogroup" : undefined} aria-label={ready.length ? "What it thinks with" : undefined}>

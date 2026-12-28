@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { eachOf, Jobs, LOG_CAP, stepsOf, type Job } from "../src/headless/jobs.ts";
 import { until } from "./headless-fake-door.ts";

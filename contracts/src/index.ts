@@ -21,7 +21,7 @@ import type { SwarmConfig, SwarmMax, SwarmMode, SwarmPreset, SwarmSnapshot, Swar
 import type { McpApp, McpAppKind, McpAsk, McpEvent, McpLevel, McpNewKey, McpReach, McpSignIn, McpStatus } from "./mcp.ts";
 import type { Restored, RestoredSettings } from "./restore.ts";
 import type { ScmSettings, ScmTool, ScmTokenId } from "./sourcecontrol.ts";
-import type { AppSessionsOn, Computer, ComputerPairing, EnvAgent, GoKeySource, RemoteOf, SshHost, SshLink, SshRun } from "./computers.ts";
+import type { AppSessionsOn, Computer, ComputerPairing, EnvTools, GoKeySource, RemoteOf, SshHost, SshLink, SshRun } from "./computers.ts";
 import type { LibraryContent, LibraryItem } from "./library.ts";
 import type { FileHit, MessageHit } from "./search.ts";
 import type { BotPlan, BotTalk, Bot, BotAsk, BotAsks, BotDefaults, BotDraft, BotFace, BotFolder, BotGroup, BotLimit, BotMemory, BotMemoryChange, BotPick, BotTask, Sender } from "./bots.ts";
@@ -31,8 +31,10 @@ import type { Reacted, ReplyTo } from "./reactions.ts";
 import type { AppItem, AppsEvent, AppsRpc, AppsStatus } from "./apps.ts";
 import type { CustomerItem, TelegramRpc } from "./telegram.ts";
 import type { AwayView, BotRoutine, BotWait, RoutineDraft, WakeRun, WakeWhen } from "./wakes.ts";
-import type { BotLives, BotServer, MoveBundle, MovePlan, MoveProject, MoveState, ServerBot, ServerFacts, ServerLink, ServerRun, ServerTool } from "./servers.ts";
+import type { BotLives, BotServer, MoveAlong, MoveBundle, MoveCarry, MovePlan, MoveProject, MoveState, MoveTakes, MoveTook, ServerBot, ServerFacts, ServerLink, ServerMayUse, ServerModels, ServerRun, ServerTool } from "./servers.ts";
 import type { InstaboxEvent, InstaboxRpc } from "./instabox.ts";
+import type { AlwaysOnEvent, AlwaysOnRpc } from "./always-on.ts";
+import type { PhoneRpc, PhonesRpc } from "./phone.ts";
 import type { Trip, TripAnswer, TripBack, TripCan, TripChat, TripGo, TripGuest, TripHeld, TripNote, TripPack, TripPlan, TripStray, TripRules, TripThread } from "./trips.ts";
 import type { IconBrief, IconDrawing, IconLocation, IconSet, IconSource, IconSummary } from "./icon-sets.ts";
 export * from "./icon-sets.ts";
@@ -216,7 +218,11 @@ export type Endpoint = {
   pictures?: Record<string, boolean>;
   /** Per model id, how much it holds and may answer with, in tokens, as its service's own list says (endpoint.models). Unset: read from its name (endpointLimit). */
   limits?: Record<string, ModelLimit>;
+  /** Per model id, the effort levels it takes at this service, lowest first, as OpenCode's catalogue says (engine/src/providers/endpoint-levels.ts); [] where it takes none. Unset: the catalogue doesn't have it there, so no level is offered. */
+  levels?: Record<string, string[]>;
 };
+/** A model a service lists, with the effort levels it takes there where they are known ([]: it takes none). */
+export type ListedModel = { id: string; efforts?: EffortInfo[] };
 /** How much a model holds (its context window), and the most it may answer with in one go, in tokens. */
 export type ModelLimit = { context: number; output?: number };
 /**
@@ -1552,6 +1558,8 @@ export type Language = "en" | "id";
 export const LANGUAGES: { id: Language; name: string }[] = [{ id: "en", name: "English" }, { id: "id", name: "Bahasa Indonesia" }];
 export const languageOf = (x: unknown): Language => (x === "id" ? "id" : "en");
 export type Settings = {
+  /** Whether bots go to a computer that stays on by themselves (contracts/src/always-on.ts), and which: `serverId` is the person's pick. Unset: they do, to the first that suits. */
+  alwaysOn?: { auto?: false; serverId?: string };
   /** What you are called, for your tile in the rail and at the foot of Settings. Kept on this computer: no agent, bot, count, computer or server is given it. Unset: no name. */
   name?: string;
   /** The language of the app's words; unset is English. A bot is told it too, and writes to the person in it. */
@@ -2283,6 +2291,7 @@ export type EngineEvent =
   | { type: "server.run"; run: ServerRun }
   /** The Instabox account, the computers made there and the run that makes one (instabox.ts). Not on a server. */
   | InstaboxEvent
+  | AlwaysOnEvent
   /** A move between the Mac and a server, saved before each step. */
   | { type: "server.move"; move: MoveState }
   /** A session's trip to a server or back moved on, saved before each step. */
@@ -2452,9 +2461,11 @@ export type Rpc = {
     and the computer starts it from the project's git origin (cloned there), or a folder of the project's name without one.
     Nothing runs on this Mac. Words only: files picked on this Mac don't travel.
   */
-  "environments.start": [{ computerId: string; projectId: string; text: string }, Thread];
-  /** By computer id, what a session started there with no agent named would run on (EnvAgent); a computer missing has nothing it may use. */
-  "environments.agents": [Record<string, never>, Record<string, EnvAgent>];
+  "environments.start": [{ computerId: string; projectId: string; text: string; /** The model it runs on there, one of EnvTools' refs; none: that computer's first. */ agent?: string }, Thread];
+  /** By computer id, what a session there can run on, and what it runs on when none is picked (EnvTools). Every paired computer is in it. */
+  "environments.agents": [Record<string, never>, Record<string, EnvTools>];
+  /** Puts this Mac's Liner Code on an environment it reaches over SSH, and starts it again there: a run like add's, read with environments.run. Refused while a session works there. */
+  "environments.update": [{ computerId: string }, { runId: string }];
   /** What agents remember about a project (memory_add), oldest first; add, and forget by place. */
   "memory.list": [{ projectId: string }, string[]];
   "memory.add": [{ projectId: string; fact: string }, string[]];
@@ -2480,7 +2491,7 @@ export type Rpc = {
   "thread.sendAnyway": [{ id: string }, null];
   /** The app's word on whether this computer has internet (navigator.onLine): said as it changes, and again while there is none. No request is made to find out. */
   "net.online": [{ online: boolean }, null];
-  "thread.send": [{ id: string; text: string; files?: { name: string; data: string }[]; mode?: "queue" | "steer"; anchor?: { file: string; line: number; endLine?: number }; /** Sent from Liner Design: the design file (its slug) and what is selected, for the turn's "## Design" note (lean.ts designNote). */ design?: { file: string; sel?: DesignSelection }; /** What the person reads of it (UserShown): kept on the item, never sent to the agent. */ shown?: UserShown; /** This message only, on this model of the session's own tool ("<provider>:<model>"): the prompt check's "Use <fast model>", or the picker's "Only for the next message", which has an effort with it. */ once?: string | OnceRun; /** To a bot's chat, with @ in a session's box or on the New session page: where you wrote it, told to the bot beside your words. */ about?: { threadId?: string; projectId?: string }; /** In a bot's own chat: the id of the message there it answers. The engine reads and quotes its words itself, and refuses an id that isn't in the chat; a card with one question that still asks takes the words as its answer, with what is ticked on it. */ reply?: string }, null];
+  "thread.send": [{ id: string; text: string; /** To a session on another computer alone: the model it goes on with from this message (EnvTools.switches). */ agent?: string; files?: { name: string; data: string }[]; mode?: "queue" | "steer"; anchor?: { file: string; line: number; endLine?: number }; /** Sent from Liner Design: the design file (its slug) and what is selected, for the turn's "## Design" note (lean.ts designNote). */ design?: { file: string; sel?: DesignSelection }; /** What the person reads of it (UserShown): kept on the item, never sent to the agent. */ shown?: UserShown; /** This message only, on this model of the session's own tool ("<provider>:<model>"): the prompt check's "Use <fast model>". With an effort too, it runs at that. */ once?: string | OnceRun; /** To a bot's chat, with @ in a session's box or on the New session page: where you wrote it, told to the bot beside your words. */ about?: { threadId?: string; projectId?: string }; /** In a bot's own chat: the id of the message there it answers. The engine reads and quotes its words itself, and refuses an id that isn't in the chat; a card with one question that still asks takes the words as its answer, with what is ticked on it. */ reply?: string }, null];
   /** Puts one of the reactions (reactions.ts isReaction) on a message of a bot's own chat, or takes it off (`on`: false). Starts no turn: the bot hears of it with the person's next message, once. */
   "thread.react": [{ id: string; itemId: string; emoji: string; on: boolean }, null];
   /** You started writing in a session: its tool opens ahead of the message (Runtime.warm). Answers at once. */
@@ -2748,7 +2759,7 @@ export type Rpc = {
     The models an API endpoint lists (its /models), to pick from. One you are adding is asked at the address given, with the key given.
     One you have is asked by its `id`: at its own saved address and with its own saved key, which never goes to an address a call names.
   */
-  "endpoint.models": [{ id: string } | { url: string; protocol: EndpointProtocol; key?: string }, string[]];
+  "endpoint.models": [{ id: string } | { url: string; protocol: EndpointProtocol; key?: string }, ListedModel[]];
   /** A session's designs, newest first. */
   "design.list": [{ threadId: string }, DesignInfo[]];
   /** A design's HTML: a kept version, or (no version) its file as it is now, with where it's served for the Design surface. */
@@ -3153,7 +3164,7 @@ export type Rpc = {
   */
   "servers.hosts": [Record<string, never>, SshHost[]];
   "servers.list": [Record<string, never>, { servers: BotServer[]; links: Record<string, ServerLink> }];
-  "servers.add": [{ target: string; fetchNode?: boolean }, { runId: string }];
+  "servers.add": [{ target: string; fetchNode?: boolean; /** The pop-up said that their bots go to live there by themselves, with their chats and keys, and they left that on (BotServer.told). */ told?: true }, { runId: string }];
   "servers.run": [{ runId: string }, ServerRun];
   "servers.cancel": [{ runId: string }, null];
   /** Sends this Liner Code's server package and switches over once no bot turn runs there (server.restartWhenIdle). */
@@ -3164,6 +3175,12 @@ export type Rpc = {
   "servers.settle": [{ id: string; botId: string; use: "there" | "here" }, null];
   /** The frozen copy here of a bot whose server has it no more, or is in the list no more, awake again. */
   "servers.wakeHere": [{ botId: string }, null];
+  /**
+    Which of the person's API endpoints a server's bots may use, whether Go is on for them and whether it keeps the keys. One that sessions run on too is switched by its Computer (computers.update).
+    `bot`, and nothing else: the model a bot is about to be made on there. What it runs on is switched on if it isn't, answered once that server has it; refused in words, with
+    nothing switched on, where it can't run there.
+  */
+  "servers.mayUse": [{ id: string; bot?: string } & Partial<ServerMayUse>, null];
   /** The server's facts, read through the tunnel (or the last ones kept, with `stale`). */
   "servers.facts": [{ id: string }, { facts?: ServerFacts; at?: number; stale: boolean }];
   /** The bots living on a server and what each is doing, for the Mac's Bots list. Empty while it can't be reached. */
@@ -3175,7 +3192,7 @@ export type Rpc = {
   "servers.moves": [Record<string, never>, MoveState[]];
   /** A stuck move: repeat the step that was going, with the same id. */
   "servers.retryMove": [{ id: string }, MoveState];
-  /** A stuck move: ask the target whether it holds the bots; unfreeze them here only on its "no". */
+  /** A stuck move: ask the target whether it holds the bots; unfreeze them here only on its "no". One still at `prepare`, where nothing is held yet, just ends. */
   "servers.keepHere": [{ id: string }, MoveState];
   /** Take it back anyway: a stuck move from a server that can't be reached, or one to a server stuck before live; the bots live here again with a higher epoch, and that server is told to freeze them before anything else when it next answers. */
   "servers.takeBack": [{ id: string }, MoveState];
@@ -3190,15 +3207,21 @@ export type Rpc = {
   /** Takes a bundle, the bots arriving (frozen until move.live); the same moveId again is one adopt. Refused for a bot that is live here already, or one here with an epoch as high. */
   "move.adopt": [{ moveId: string; bundle: MoveBundle; projects: Record<string, string>; from: { id: string; name: string } }, { adopted: string[] }];
   /** The other side has them: the frozen records here are marked gone. */
-  "move.gone": [{ moveId: string }, null];
+  "move.gone": [{ moveId: string; /** What the target took beside the bundle: it goes from here, at once or, with `hold`, once the bots are awake there. */ took?: MoveTook; hold?: true }, null];
+  /** What this engine would take beside a bundle (MoveAlong), asked before anything moves. An older engine has no such call, and all of it stays. */
+  "move.takes": [MoveAlong, MoveTakes];
+  /** What goes beside the bundle of bots frozen for a move, some of it at a time (`after`: the last one's `next`); null when nothing is held here for it. Only from one engine to another (server.ts): it holds a token and customers' words. */
+  "move.carry": [{ moveId: string; give: MoveTakes; after?: string }, MoveCarry | null];
+  /** Takes it in for bots that arrive under a move. Given the same move again it changes nothing. Answers what it has, once it has all of it. Only from one engine to another. */
+  "move.take": [{ moveId: string; carry: MoveCarry }, MoveTook];
   /** Whether this engine holds live the bots of a move (adopted and not moved on), or holds them frozen. */
   /** The move's last step, on the target once the source marked them gone: the arriving bots wake. The same moveId again does nothing. */
-  "move.live": [{ moveId: string }, null];
+  "move.live": [{ moveId: string; /** What the Mac calls this computer, for the line in the bot's chat. Unset: its own name. */ name?: string }, null];
   "move.holds": [{ moveId: string }, { holds: boolean; state?: BotLives["state"] }];
   /** Unfreezes bots this engine froze for a move that never reached the other side. Refused once they are gone. */
   "move.keep": [{ moveId: string }, null];
   /** Freezes the bots adopted in a move that was taken back without this engine (servers.takeBack). */
-  "move.disown": [{ moveId: string; to: { id: string; name: string }; /** Those bots as they live on the other computer now: any copy here with no higher number is held too, whichever move it is from. */ bots?: { id: string; epoch: number }[] }, null];
+  "move.disown": [{ moveId: string; to: { id: string; name: string }; /** Those bots as they live on the other computer now: any copy here with no higher number is held too, whichever move it is from. */ bots?: { id: string; epoch: number }[]; /** Those of them whose Telegram the other computer has: its token goes from here. */ telegram?: string[] }, null];
   /** The target of a move whose source still runs the bots lets go of the copies arriving under it: they never woke. */
   "move.letGo": [{ moveId: string }, null];
   /** Freezes a bot that runs here with an ownership number no higher than `epoch`, which the other computer holds awake: a copy that came back from a backup. Answers whether it is frozen (or not here) now. */
@@ -3245,7 +3268,9 @@ export type Rpc = {
   "server.restartWhenIdle": [Record<string, never>, { busy: number }];
   /** An API key the person typed for this server alone, for one tool there (null takes it away). It is never told again. */
   "server.setKey": [{ tool: ServerTool["id"]; key: string | null }, null];
-} & BotKitRpc & TelegramRpc & AppsRpc & InstaboxRpc;
+  /** What the person's Mac lets the bots here use of its API endpoints and Go, whole each time (ServerModels). Only the Mac's own tunnel calls it. */
+  "server.setModels": [ServerModels, null];
+} & BotKitRpc & TelegramRpc & AppsRpc & InstaboxRpc & AlwaysOnRpc & PhonesRpc & PhoneRpc;
 export type RpcMethod = keyof Rpc;
 export type RpcParams<M extends RpcMethod> = Rpc[M][0];
 export type RpcResult<M extends RpcMethod> = Rpc[M][1];
@@ -3319,6 +3344,8 @@ export * from "./apps.ts";
 export * from "./bot-roles.ts";
 export * from "./servers.ts";
 export * from "./instabox.ts";
+export * from "./always-on.ts";
+export * from "./phone.ts";
 export * from "./trips.ts";
 export * from "./vault.ts";
 export * from "./restore.ts";

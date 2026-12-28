@@ -28,7 +28,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The chip a mirrored session's message box shows in place of the picker (mirror.tsx MirrorChip): plain words, nothing opens. */
+/* What a mirrored session's message box shows in place of this Mac's picker (mirror.tsx MirrorChip): the model as plain words, or, where that
+   computer takes another one, the box's own chip, which opens; then where it runs and its access. */
 .lc-mirror-chip {
   display: inline-flex;
   align-items: center;
@@ -42,6 +43,10 @@
 }
 .lc-mirror-chip > svg {
   flex: none;
+}
+/* The chip has room of its own round its words, so what follows stands as near as after a plain one. */
+.lc-mirror-chip[data-opens] > .lc-seg {
+  margin-right: -4px;
 }
 .lc-mirror-chip-m {
   overflow: hidden;

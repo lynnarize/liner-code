@@ -154,9 +154,6 @@ html[data-motion="quick"] .lc-bsp[data-closing] {
   margin-top: -28px;
   padding: 0 14px;
 }
-.lc-bsp-who > .lc-face {
-  margin-left: -2px;
-}
 .lc-bsp-name {
   display: flex;
   align-items: center;

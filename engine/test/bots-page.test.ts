@@ -442,7 +442,8 @@ test("The profile of a bot that lives on a server has its routines and models of
   const end = work.indexOf("</fieldset>");
   assert.ok(at > 0 && end > at);
   const locked = work.slice(at, end);
-  assert.match(locked, /\{bot\.lives && \(\s*<p className="lc-bs-note" role="note">[\s\S]*?\{lockedLine\(bot\.name, bot\.lives\)\}/);
+  assert.match(locked, /<LockedNote bot=\{bot\} \/>/);
+  assert.match(ui("bots/Opening.tsx"), /if \(!bot\.lives\) return null;\s*return \(\s*<p className="lc-bs-note" role="note">[\s\S]*?lockedLine\(bot\.name, bot\.lives\)\}/);
   for (const part of ["<RoutinesCard bot={bot} />", "<SessionModels bot={bot} />", "<ThinksWith bot={bot} />"]) assert.ok(locked.includes(part), part);
   for (const part of ['<Part name="Sessions">', "<ComputerCard bot={bot} />"]) assert.ok(work.includes(part) && !locked.includes(part), part);
   const card = ui("bots/BotRoutines.tsx");

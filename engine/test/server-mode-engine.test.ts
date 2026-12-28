@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer, request } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { shortTmpdir } from "./temp.ts";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ServerBot, ServerFacts, Snapshot } from "../../contracts/src/index.ts";
@@ -34,7 +34,7 @@ function rpc(socket: string, token: string | undefined, method: string, params: 
 }
 
 test("A server's engine keeps its token in a 0600 file, answers on its socket, outlives its stdin and quits on SIGTERM when nothing runs", { timeout: 90_000 }, async () => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "lc-srv-")));
+  const home = realpathSync(mkdtempSync(join(shortTmpdir(), "lc-srv-")));
   const child = spawn(process.execPath, [join(root, "engine/src/main.ts")], { cwd: root, env: { PATH: "/usr/bin:/bin", HOME: home, LINER_SERVER: "1", TZ: "Asia/Jakarta", LINER_TOKEN: "not-this-one" }, stdio: ["pipe", "pipe", "pipe"] });
   let out = "";
   let err = "";
@@ -80,7 +80,7 @@ test("A server's engine keeps its token in a 0600 file, answers on its socket, o
 });
 
 test("A tool installed or signed in on a server after its engine started is found as the server is next asked how it is, with nothing else pressed", { timeout: 90_000 }, async () => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "lc-late-")));
+  const home = realpathSync(mkdtempSync(join(shortTmpdir(), "lc-late-")));
   const bin = join(home, ".local", "bin");
   mkdirSync(bin, { recursive: true });
   mkdirSync(join(home, ".claude"));
@@ -118,7 +118,7 @@ test("A tool installed or signed in on a server after its engine started is foun
 });
 
 test("A sign-in on a server that ends while its engine is looking at the tools is found all the same", { timeout: 90_000 }, async () => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "lc-look-")));
+  const home = realpathSync(mkdtempSync(join(shortTmpdir(), "lc-look-")));
   const bin = join(home, ".local", "bin");
   mkdirSync(bin, { recursive: true });
   mkdirSync(join(home, ".claude"));
@@ -156,7 +156,7 @@ test("A server looks at its tools again only when a program or a sign-in there c
   const f = fake();
   try {
     const e = boot();
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "lc-stands-")));
+    const home = realpathSync(mkdtempSync(join(shortTmpdir(), "lc-stands-")));
     const bin = join(home, "bin");
     mkdirSync(bin);
     mkdirSync(join(home, ".claude"));
@@ -272,7 +272,7 @@ test("An agent on a server that asks for the Browser hears at once that there is
   const web = createServer((_q, r) => r.setHeader("content-type", "text/html").end("<title>Shop</title><h1>Open today</h1>"));
   await new Promise<void>((r) => web.listen(0, "localhost", r));
   try {
-    const store = new Store(realpathSync(mkdtempSync(join(tmpdir(), "lc-nobrowser-"))));
+    const store = new Store(realpathSync(mkdtempSync(join(shortTmpdir(), "lc-nobrowser-"))));
     const asked: string[] = [];
     store.on((e) => void (e.type === "agent.browser" && asked.push(e.op)));
     const tools = new AgentTools(store, {});

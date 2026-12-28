@@ -88,7 +88,8 @@ export function syncProviders(s: Settings, keys?: Map<string, string>, promo?: P
   for (const a of s.addedAgents ?? []) providers[`acp.${a.id}`] = addedProvider(a);
   for (const e of s.endpoints ?? []) {
     const tool = ENDPOINT_TOOL[e.protocol];
-    if (providers[tool]) providers[`${tool}.${e.id}`] = endpointProvider(providers[tool], e, () => keys?.get(endpointKey(e.id)), { stuck: () => Boolean(stuck?.has(endpointKey(e.id))), now: () => made.find((x) => x.id === e.id) });
+    const base = providers[tool]?.endpoints ?? providers[tool];
+    if (base) providers[`${tool}.${e.id}`] = endpointProvider(base, e, () => keys?.get(endpointKey(e.id)), { stuck: () => Boolean(stuck?.has(endpointKey(e.id))), now: () => made.find((x) => x.id === e.id) });
   }
   // A redeemed voucher's model: an endpoint of its own that Settings doesn't list, its tool pointed at the relay.
   const tool = ENDPOINT_TOOL[VOUCHER.protocol];
@@ -462,6 +463,10 @@ export class Runtime {
   keys = new Map<string, string>();
   /** The names of keys that are kept on this computer and couldn't be opened, until each is set again: what one is for says so (endpoint.ts detect). */
   stuckKeys = new Set<string>();
+  /** On a server (server-models.ts): why a tool the person's Mac let its bots use isn't here now, a sentence; undefined for any other. */
+  missing?: (provider: ProviderId) => string | undefined;
+  /** On a server (server-models.ts): whether the person's Mac lets a bot there think with a model, and why not; undefined where that isn't the Mac's to say. */
+  lent?: (agent: string) => { no?: string } | undefined;
   /** The promo's relay: the voucher stays here, and its model's tool is given a key of this run's (promo.ts). */
   promo = new PromoRelay(() => this.keys.get(endpointKey(VOUCHER.id)));
   /** What's installed, kept up to date by the API, for choosing a Reviewer. */
@@ -1622,16 +1627,17 @@ export class Runtime {
     // Settings, another lead) reopens the session, resuming, by its next turn, as another sidekick does.
     const ways = (pair || sidekick) && t.sidekick ? this.pairWays(t) : undefined;
     const how = ways ? `:${ways.brief}.${ways.explore}.${ways.review}.${ways.takeBack}.${ways.handOver}${ways.firm ? ".firm" : ""}` : "";
-    // An endpoint's model that takes pictures or not, and how much it holds, are declared to OpenCode when it opens: a change in Settings reopens it (resuming).
+    // An endpoint's model that takes pictures or not, how much it holds and the effort levels it takes are declared to OpenCode when it opens: a change in Settings reopens it (resuming).
     const way = plainWay(r.provider, this.store.settings);
     const size = way?.kind === "http" ? endpointLimit(way.endpoint, r.model) : undefined;
+    const levels = way?.kind === "http" ? way.endpoint.levels?.[r.model]?.join() : undefined;
     // The sidekick hears only how far it may look around, so only that reopens it.
     const swarmMode = t.swarm?.mode ?? "teamwork";
     // The person's secrets it may have: their print is in the kit, so a change to them (one allowed, replaced or taken away) opens
     // the session again, resuming, by its next turn, unless its tool took them as it ran (giveSecrets).
     const secrets = this.vault?.varsFor(t, r.provider);
     // A bot is told the app's language as it opens (bot-words.ts languageLine), so another one opens it again too.
-    const kit = `${secrets?.print ? `secrets:${secrets.print}|` : ""}${sidekick ? `sidekick${ways ? `:${ways.explore}` : ""}` : pair ? `pair:${t.sidekick}${how}` : ""}${subagent ? `|subagent:${this.subagentMax(t.id)}` : ""}${swarmOn ? `|swarm:${swarmMode}:${t.swarm?.preset ?? "squad"}:${swarmCap}` : ""}${picturesOf(r.provider, r.model, this.store.settings) ? "" : "|text"}${size ? `|holds:${size.context}/${size.output}` : ""}${(bot || t.work?.helper) && !sidekick && this.store.settings.language === "id" ? "|lang:id" : ""}`;
+    const kit = `${secrets?.print ? `secrets:${secrets.print}|` : ""}${sidekick ? `sidekick${ways ? `:${ways.explore}` : ""}` : pair ? `pair:${t.sidekick}${how}` : ""}${subagent ? `|subagent:${this.subagentMax(t.id)}` : ""}${swarmOn ? `|swarm:${swarmMode}:${t.swarm?.preset ?? "squad"}:${swarmCap}` : ""}${picturesOf(r.provider, r.model, this.store.settings) ? "" : "|text"}${size ? `|holds:${size.context}/${size.output}` : ""}${levels ? `|levels:${levels}` : ""}${(bot || t.work?.helper) && !sidekick && this.store.settings.language === "id" ? "|lang:id" : ""}`;
     const forking = !sidekick && this.realFork(t) && agentId === t.agent;
     // A provider session id is kept as "<provider>:<id>" per part (the lead, the sidekick), so it only resumes into the one that made it.
     const saved = (sidekick ? t.sessions?.[agentId] : savedSession(t, agentId)) ?? "";
@@ -1777,7 +1783,7 @@ export class Runtime {
     }
     // A model whose tool is gone (an account or an endpoint you removed) doesn't quietly become the Demo.
     const p = providers[r.provider];
-    if (!p) throw new Error(toolGone(this.labelOf(`${r.provider}:${r.model}`), "Pick another model for this session."));
+    if (!p) throw new Error(this.missing?.(r.provider) ?? toolGone(this.labelOf(`${r.provider}:${r.model}`), "Pick another model for this session."));
     // The level may have gone down while the session before this one was ending (its network changed, say): accessChanged asks only
     // what is live, so what opens now opens at the lower one. The next turn's update finds the key at the level it was asked for.
     const level = this.store.threads.find((x) => x.id === t.id)?.access;
@@ -2615,7 +2621,7 @@ export class Runtime {
     // A "Use <fast model>" left behind (the engine stopped during that message) is put back before anything else goes.
     if (!this.onceLive.has(threadId)) this.putBackOnce(threadId);
     const t = store.thread(threadId);
-    // The prompt check's "Use <fast model>" and the picker's "Only for the next message": this one message on another model of
+    // The prompt check's "Use <fast model>": this one message on another model of
     // the session's own tool, or at another effort, then back to what it had. The same tool keeps its session (retool moves it, the next turn sets the model in place), so the
     // conversation goes on; one you changed meanwhile is yours and stays. The way back is kept on the thread (onceFrom)
     // before the switch, so an engine that stops mid-turn puts it back when it starts again (the constructor).
@@ -3795,7 +3801,7 @@ export class Runtime {
     const { provider, model } = splitModel(ref);
     // A model whose tool is gone (an account or an endpoint you removed) doesn't quietly become the Demo.
     const p = providers[provider];
-    if (!p) throw new Error(toolGone(this.labelOf(ref), "Pick another Reviewer in Settings, or another model for this session."));
+    if (!p) throw new Error(this.missing?.(provider) ?? toolGone(this.labelOf(ref), "Pick another Reviewer in Settings, or another model for this session."));
     // A read for a Liner Security session (a scan's second look) is held as the scan is: off the web, no agents of its own.
     const held = this.store.threads.find((x) => x.id === threadId);
     const scan = as === "design-icons" || (held ? readsOnlyTag(held) : false);
@@ -4621,7 +4627,7 @@ export class Runtime {
     try {
       if (abort.signal.aborted) throw new Error("stopped");
       // A model whose tool is gone doesn't quietly become another.
-      if (!providers[provider]) throw new Error(toolGone(this.labelOf(ref), "Pick another sidekick for this session."));
+      if (!providers[provider]) throw new Error(this.missing?.(provider) ?? toolGone(this.labelOf(ref), "Pick another sidekick for this session."));
       if (!existsSync(cwd)) throw new Error(`this session's folder isn't there any more: ${cwd}`);
       if (b.fresh) {
         this.drop(liveKey);
@@ -4986,7 +4992,7 @@ export class Runtime {
     try {
       if (abort.signal.aborted) throw new Error("stopped");
       const p = providers[r.provider];
-      if (!p) throw new Error(toolGone(who, "Pick another model for this session."));
+      if (!p) throw new Error(this.missing?.(r.provider) ?? toolGone(who, "Pick another model for this session."));
       if (!existsSync(cwd)) throw new Error(`this session's folder isn't there any more: ${cwd}`);
       const tag = `${threadId}/${turn}-${uid("sa")}`;
       if (b.mode === "write") {

@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { CODEX_READS, CODEX_WRITES, codexProfile, codexProfiles, keepsKeys, keyNamesAround, otherNames } from "../src/providers/codex-keys.ts";
 import { CodexServerSession } from "../src/providers/codex-server.ts";

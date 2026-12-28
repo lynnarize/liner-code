@@ -41,7 +41,7 @@ stacks and no word-for-word English: say it as a person would. Names of products
 | Stop / Pause | Hentikan / Jeda |
 | Save / Cancel / Done / Close | Simpan / Batal / Selesai / Tutup |
 | Delete / Archive | Hapus / Arsipkan |
-| Remove (what is really gone: a key, a login, a rule, a worktree, a theme, an agent, a frame of a design, a file on disk) | Hapus |
+| Remove (what is really gone: a key, a login, a rule, a worktree, a theme, an agent, a frame of a design, a file on disk, a phone that may come in: "keluarkan ponsel" is to take it out of a pocket) | Hapus |
 | Remove (what is only taken off a list or out of a place, and stays somewhere: a project, an add-on, a member, a row, a bot's copy of a file, an answer) | Keluarkan |
 | Add / Edit / Rename / Copy | Tambah / Ubah / Ganti nama / Salin |
 | Connect / Disconnect | Hubungkan / Putuskan |
@@ -180,7 +180,6 @@ stacks and no word-for-word English: say it as a person would. Names of products
 | Moved to / Moved back from / on its way / coming back | Pindah ke / Kembali dari / dalam perjalanan / sedang kembali |
 | Changes beside yours, kept beside (not in the folder) | Disimpan terpisah |
 | Allowed here / Ask again for all | Diizinkan di sini / Tanyakan lagi semuanya |
-| Just this once (the switch) | Kali ini saja |
 | Runs from (which service a model comes through) / Runs on, runs there (a computer) | Lewat / Berjalan di, berjalan di sana |
 | A copy each (a worktree, in Settings) / your folder | Salinan masing-masing / folder kamu |
 | Mode: Built-in / Custom | Dari Liner / Buatan kamu (elsewhere Bawaan / Kustom) |
@@ -236,6 +235,10 @@ stacks and no word-for-word English: say it as a person would. Names of products
 | How it talks: Short / Detailed | Gaya bicaranya: Singkat / Rinci |
 | Teammate / usual model / weekly cap | Rekan tim / model biasa / batas mingguan |
 | Telegram support (role) / refund / return / delivery cost | Layanan pelanggan Telegram / refund / retur / ongkir |
+| Always on (the switch) / Keep on (button) | Selalu aktif / Buat selalu aktif |
+| Go there, go to live there (a bot, to a computer) / with (what comes along) | Pindah ke sana / beserta |
+| Brings it back (a bot, from a computer) | Kembalikan |
+| Post publicly / Post (button) | Posting untuk umum / Posting |
 
 ## Plans, limits and money
 
@@ -260,6 +263,8 @@ stacks and no word-for-word English: say it as a person would. Names of products
 | Pair / paired | Tautkan / tertaut |
 | Revoke / turn away / runs out (a key, a code) | Cabut / Tolak / kedaluwarsa |
 | Can't be reached / reaches (a host, the network, a file) | Tidak bisa dihubungi / mengakses |
+| Stays on, is on day and night (a computer) / a computer that is off | Terus menyala, menyala siang malam / mati |
+| Your phone / the picture for its camera / a way in | Ponsel kamu / kode QR (everybody here knows it by that name) / jalan masuk |
 | Runs as you | Berjalan dengan hak akses kamu |
 | Environment (variables) | Environment; as a label "Variabel lingkungan" |
 | Fetch (Node, tools) / git fetch | Unduh / fetch |

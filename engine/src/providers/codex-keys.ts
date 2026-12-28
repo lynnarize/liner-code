@@ -15,6 +15,7 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 import type { Access } from "../../../contracts/src/index.ts";
+import { signInFiles } from "../sign-ins.ts";
 
 /** The profiles' ids: one that only reads (every level below Full but Auto), one that writes in the project as Codex's workspace-write did (Auto). */
 export const CODEX_READS = "liner-read";
@@ -54,8 +55,8 @@ export const ACCESS_NOTE = [
 const KEY_FOLDERS = [".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".password-store", "Library/Keychains", "Library/Cookies", ".codex/shell_snapshots", ".config/gh", ".config/gcloud", ".config/op", ".config/hub", ".config/github-copilot", ".config/git/credentials"];
 /** Files of keys and sign-ins under home: the tools' own sign-ins by their files, not their whole homes, and the shells' histories, where tokens get typed. */
 const KEY_FILES = [".netrc", ".npmrc", ".pypirc", ".git-credentials", ".pgpass", ".my.cnf", ".terraformrc", ".codex/auth.json", ".claude.json", ".claude/.credentials.json", ".local/share/opencode/auth.json", ".hermes/auth.json", ".gemini/oauth_creds.json", ".gemini/google_accounts.json", ".gemini/mcp-oauth-tokens.json", ".grok/user-settings.json", ".cursor/cli-config.json", ".liner-headless/keys.json", ".liner-headless/pairing.json", ".zsh_history", ".bash_history", ".sh_history", ".python_history", ".node_repl_history", ".psql_history", ".mysql_history", ".sqlite_history", ".irb_history", ".rediscli_history", ".zhistory", ".lesshst", ".local/share/fish/fish_history"];
-/** Liner Code's own keys in its home (acp.ts, linerKey), and Liner Code headless's endpoint keys and pairing where LINER_HOME is its home. And the chats of the person's customers (telegram/customers.ts): a stranger's words, for no agent. And what bots would send in the person's apps, and what those answered (apps-composio/service.ts). And what agy keeps of bots' chats and work, whole (agy-chat.ts). */
-const LINER_KEYS = ["outside.json", "dev-token", "surface-keys", "mcp-apps.json", "computers.json", "keys.json", "pairing.json", "headless.json", "vault", "servers", "instabox", "token", "server-keys.json", "telegram-keys.json", "composio-keys.json", "bots/*/telegram", "bots/*/telegram/**", "bots/*/apps.json", "agy", "bots/*/agy", "bots/*/agy/**"];
+/** Liner Code's own keys in its home (acp.ts, linerKey), and Liner Code headless's endpoint keys and pairing where LINER_HOME is its home. And the chats of the person's customers (telegram/customers.ts): a stranger's words, for no agent. And what bots would send in the person's apps, and what those answered (apps-composio/service.ts). And what agy keeps of bots' chats and work, whole (agy-chat.ts). And who may come in by phone (phone/door.ts): a line written there would let somebody in. */
+const LINER_KEYS = ["outside.json", "dev-token", "surface-keys", "mcp-apps.json", "computers.json", "keys.json", "pairing.json", "headless.json", "vault", "servers", "phone", "instabox", "token", "server-keys.json", "server-models", "runners/opencode-home", "telegram-keys.json", "composio-keys.json", "bots/*/telegram", "bots/*/telegram/**", "bots/*/apps.json", "agy", "bots/*/agy", "bots/*/agy/**"];
 
 /** A name in any case, as a pattern: the Mac's disk doesn't tell `.ENV` from `.env`, and Seatbelt matches by letters. */
 const anyCase = (s: string) => s.replace(/[a-z]/gi, (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`);
@@ -123,7 +124,7 @@ function both(path: string) {
 
 /**
   The places closed to reading, as Codex's filesystem entries: the key folders and files under home (and where CODEX_HOME,
-  XDG_DATA_HOME and LINER_HOME move theirs), browsers' cookies and saved logins, and .env and key files under home outside the project.
+  CLAUDE_CONFIG_DIR, XDG_DATA_HOME and LINER_HOME move theirs), browsers' cookies and saved logins, and .env and key files under home outside the project.
 */
 export function keyPlaces(o: { cwd: string; env: NodeJS.ProcessEnv }) {
   const home = o.env.HOME || homedir();
@@ -131,7 +132,7 @@ export function keyPlaces(o: { cwd: string; env: NodeJS.ProcessEnv }) {
   const at = (base: string, names: string[]) => names.map((n) => join(base, n));
   const paths = [
     ...homes.flatMap((h) => [...at(h, KEY_FOLDERS), ...at(h, KEY_FILES)]),
-    ...(o.env.CODEX_HOME ? [join(o.env.CODEX_HOME, "auth.json")] : []),
+    ...Object.values(signInFiles(o.env)),
     ...(o.env.XDG_DATA_HOME ? [join(o.env.XDG_DATA_HOME, "opencode", "auth.json")] : []),
     ...at(o.env.LINER_HOME || join(home, ".liner-code"), LINER_KEYS),
     // The app's own home and a server's, whichever engine runs this: servers' tokens and the bundles of moves going, a server's token and keys.

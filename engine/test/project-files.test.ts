@@ -7,7 +7,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { dirname, join } from "node:path";
 import type { Access } from "../../contracts/src/index.ts";
 import { noLeaks } from "./leaks.ts";

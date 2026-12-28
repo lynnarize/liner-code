@@ -1,7 +1,9 @@
 /*
   The customers' chats of a bot, as they are kept on this computer: <home>/bots/<id>/telegram/chats/<customer>.json, a file each that
   only the person's account can read, and link.json beside them with how the bot stands with Telegram (link.ts). They are closed to
-  agents as key files are (providers/acp.ts, codex-keys.ts), go with the bot when it is deleted, and never go along when it moves.
+  agents as key files are (providers/acp.ts, codex-keys.ts) and go with the bot when it is deleted. When it moves they are never in its
+  bundle: they are handed to the other computer in calls of their own (telegram.ts, move-along.ts). A server keeps none of them then; the
+  person's Mac keeps them as they were, as it does the bot's own chat, until the newer ones come home.
 
   A customer's id is the way they write and their id in Telegram ("a600001" to the person's account, "b600001" to the bot itself), as
   the two are two chats there. It names the file, so it is made here of digits alone and checked before it is used.
@@ -81,6 +83,23 @@ const ID = /^[ab]\d{1,17}$/;
 export const customerId = (way: TelegramWay, tg: number) => `${way === "account" ? "a" : "b"}${tg}`;
 export const telegramDir = (home: string, botId: string) => join(botDir(home, botId), "telegram");
 const chatsDir = (home: string, botId: string) => join(telegramDir(home, botId), "chats");
+
+const STATES = new Set<unknown>(["waiting", "sending", "sent", "unsure", "mine", "answered", "replaced", "late"]);
+const askOk = (x: unknown) => {
+  const a = x as Partial<KeptAsk> | null;
+  return a !== null && typeof a === "object" && [a.ask, a.customer, a.name, a.said, a.key].every((s) => typeof s === "string") && [a.v, a.wroteAt, a.until, a.turn, a.at].every((n) => Number.isFinite(n)) && STATES.has(a.state) && (a.item === undefined || /^[\w-]{1,80}$/.test(String(a.item)));
+};
+/**
+  A chat as another computer of the person's hands it over with a bot, or undefined when it isn't one this engine could have kept: it names
+  a file here, and what is written to a customer goes to the chat it says.
+*/
+export function chatFrom(x: unknown): KeptChat | undefined {
+  const c = x as KeptChat | null;
+  if (!c || typeof c !== "object" || (c.way !== "account" && c.way !== "bot") || !Number.isSafeInteger(c.tg) || typeof c.id !== "string" || !ID.test(c.id) || c.id !== customerId(c.way, c.tg) || typeof c.name !== "string") return undefined;
+  if (!Array.isArray(c.lines) || !c.lines.every((l) => l && typeof l === "object" && typeof l.id === "string" && typeof l.text === "string" && Number.isFinite(l.at) && ["customer", "bot", "self", "you"].includes(l.by))) return undefined;
+  if (!Array.isArray(c.open) || !c.open.every((id) => typeof id === "string")) return undefined;
+  return (c.ask === undefined || askOk(c.ask)) && (c.was === undefined || (Array.isArray(c.was) && c.was.every(askOk))) ? c : undefined;
+}
 
 /** The longest a customer's name shows. */
 export const NAME_MAX = 60;
@@ -384,8 +403,9 @@ export class Customers {
     lines keep their words and get names of their own, no message on the phone is known, and who presses Start there is greeted. The same for
     another `owner` of the same bot, whose own account and phone count their own.
   */
-  renumber(bot: number, owner?: number) {
+  renumber(bot: number, owner?: number, /** These are known to be of that bot and owner. */ but?: ReadonlySet<string>) {
     for (const id of this.ids()) {
+      if (but?.has(id)) continue;
       const c = this.get(id);
       const moved = owner !== undefined && c?.of !== owner;
       if (!c || (c.bot === bot && !moved)) continue;
@@ -419,6 +439,14 @@ export class Customers {
   /** All of them, by id. */
   ids(): string[] {
     return [...this.heads.keys()];
+  }
+  /** Whether an answer to any of them is on its way, or how it ended couldn't be saved yet. */
+  sending(): boolean {
+    return [...this.heads.values()].some((h) => h.asks?.state === "sending");
+  }
+  /** All of them go but these, as another computer has them now, or had them last. One whose file doesn't read was never given to it, and stays. */
+  clear(but?: ReadonlySet<string>) {
+    for (const id of this.ids()) if (!but?.has(id)) this.remove(id);
   }
   /** Those with something to look at as the engine starts, or as the bot may write again: an ask, words with no answer, or one that went by itself and is on no card. */
   unsettled(): string[] {

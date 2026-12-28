@@ -9,7 +9,7 @@ import { testHome } from "./claude-sdk-stand-in.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { SDKResultMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ProviderInfo, Thread } from "../../contracts/src/index.ts";

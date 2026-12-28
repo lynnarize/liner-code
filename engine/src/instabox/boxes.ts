@@ -12,8 +12,9 @@
   "known" means heard from over the line just now, so a line of a list that says "running" for ever holds nothing. A turn that waits for the
   person's answer doesn't work: its computer may sleep, and the answer wakes it.
 
-  What wakes one: the person's own press or words (use), and a bot's routine that is due (routine), once for each time it is due. One the
-  person paused themselves is woken by them alone. A computer that never pauses (staysOn) keeps its line as any server does.
+  What wakes one: the person's own press or words (use), a bot's routine that is due (routine), once for each time it is due, and a bot that
+  goes to live there by itself (rouse), on a paid plan alone. One the person paused themselves is woken by them alone, but for a bot whose move
+  is half done, which is awake nowhere until it ends (seeThrough). A computer that never pauses (staysOn) keeps its line as any server does.
 
   A change that costs money is made once: its Idempotency-Key is on the disk before it is sent, and a second try carries the same one. A
   run that fails never deletes what it made.
@@ -27,7 +28,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import type { ChildProcess } from "node:child_process";
 import type { EngineEvent, Language } from "../../../contracts/src/index.ts";
-import { INSTABOX_HOME, INSTABOX_IDLE_SEC, INSTABOX_KEY, INSTABOX_SIZES, INSTABOX_STEPS, type InstaboxAccount, type InstaboxBox, type InstaboxOther, type InstaboxProblem, type InstaboxRun, type InstaboxSize, type InstaboxSpec, type InstaboxStands, type InstaboxState, type InstaboxStepKey, type InstaboxTier } from "../../../contracts/src/instabox.ts";
+import { botsSuit, INSTABOX_HOME, INSTABOX_IDLE_SEC, INSTABOX_KEY, INSTABOX_SIZES, INSTABOX_STEPS, type InstaboxAccount, type InstaboxBox, type InstaboxOther, type InstaboxProblem, type InstaboxRun, type InstaboxSize, type InstaboxSpec, type InstaboxStands, type InstaboxState, type InstaboxStepKey, type InstaboxTier } from "../../../contracts/src/instabox.ts";
 import type { Computers } from "../computers.ts";
 import type { Servers } from "../servers.ts";
 import type { SshEnv, SshRoute } from "../ssh-env.ts";
@@ -57,7 +58,7 @@ export type InstaboxOptions = {
   keeps?: () => Keeps | undefined;
   language?: () => Language | undefined;
   emit: (e: EngineEvent) => void;
-  servers: () => Pick<Servers, "rename" | "add" | "run" | "cancel" | "has" | "list" | "bots" | "link" | "unlink" | "untilUp" | "connected" | "ask" | "revive" | "moving" | "halfMoved" | "forget" | "gone" | "rpcVia" | "proxy" | "trips">;
+  servers: () => Pick<Servers, "rename" | "add" | "run" | "cancel" | "tell" | "has" | "list" | "bots" | "link" | "unlink" | "untilUp" | "connected" | "ask" | "revive" | "moving" | "halfway" | "halfMoved" | "forget" | "gone" | "rpcVia" | "proxy" | "trips">;
   environments: () => Pick<SshEnv, "add" | "run" | "cancel" | "link" | "unlink" | "heardFrom" | "revive" | "pairing" | "isTaken" | "letGo">;
   computers: () => Pick<Computers, "list" | "pending" | "forget" | "update">;
   /** The person's keys that a computer was given, by the names they are shown under. */
@@ -90,8 +91,10 @@ type Waits = {
   againMs: number;
   /** How long the engine there is waited for once the line is up. */
   upMs: number;
+  /** The pauses between tries to reach one that a half-done move of a bot waits for: one more try than there are pauses (seeThrough). */
+  finishMs: number[];
 };
-const WAITS: Waits = { tickMs: 15_000, lookMs: 60_000, restMs: 5 * 60_000, useMs: 5 * 60_000, lingerMs: 2 * 60_000, leadMs: 75_000, leaseSec: 300, againMs: 2500, upMs: 25_000 };
+const WAITS: Waits = { tickMs: 15_000, lookMs: 60_000, restMs: 5 * 60_000, useMs: 5 * 60_000, lingerMs: 2 * 60_000, leadMs: 75_000, leaseSec: 300, againMs: 2500, upMs: 25_000, finishMs: [1, 5, 15, 60].map((m) => m * 60_000) };
 /** What was read of a computer this recently is asked again no more before it is used. */
 const FRESH_MS = 1000;
 /** A routine's wake that got no clear answer is tried again this long after its time, no longer. */
@@ -143,6 +146,8 @@ type Stored = {
   late?: true;
   /** A bot may have been made there since the list of its bots was last read here. */
   born?: true;
+  /** The person was told, as it was made or set up, that their bots go to live there by themselves: said to the servers' list once it is up (BotServer.told). */
+  told?: true;
 };
 /** One being made, on the disk before anything is asked: the same key goes with every try. */
 type Making = { key: string; name: string; size: InstaboxSize; staysOn: boolean; at: number; org?: string };
@@ -170,6 +175,9 @@ type Live = {
   fails: number;
   /** Work of before was looked for once since it was last seen awake. */
   looked: boolean;
+  /** How often it was tried for a half-done move (seeThrough), and when it may be again. */
+  finishes: number;
+  finishAt: number;
   doing?: InstaboxStands;
   waking?: Promise<void>;
   lifting?: Promise<void>;
@@ -271,9 +279,11 @@ export class Instabox {
   private ssh: Ssh;
   private last: Last;
   private lives = new Map<string, Live>();
+  /** Those held awake while the Liner for their sessions is put there anew (hold): as one being set up, nothing else is done to them meanwhile. */
+  private held = new Set<string>();
   private run?: InstaboxRun;
   /** The run going now: what is stopped with it. */
-  private going?: { run: InstaboxRun; stopped: boolean; /** The person said that it may end another computer's sessions there. */ take: boolean; /** One is asked for, and no answer came yet. */ asked?: boolean; sub?: () => void };
+  private going?: { run: InstaboxRun; stopped: boolean; /** The person said that it may end another computer's sessions there. */ take: boolean; /** Stored.told, for the one it makes. */ told?: boolean; /** One is asked for, and no answer came yet. */ asked?: boolean; sub?: () => void };
   private waits: Waits;
   private now: () => number;
   private timer?: NodeJS.Timeout;
@@ -339,7 +349,7 @@ export class Instabox {
 
   private live(id: string): Live {
     let l = this.lives.get(id);
-    if (!l) this.lives.set(id, (l = { readAt: 0, ready: false, usedUntil: 0, workedAt: 0, worked: false, leaseUntil: 0, notBefore: 0, fails: 0, looked: false, still: new Set() }));
+    if (!l) this.lives.set(id, (l = { readAt: 0, ready: false, usedUntil: 0, workedAt: 0, worked: false, leaseUntil: 0, notBefore: 0, fails: 0, looked: false, finishes: 0, finishAt: 0, still: new Set() }));
     return l;
   }
   private box(id: unknown): Stored {
@@ -351,7 +361,7 @@ export class Instabox {
     return this.data.boxes.find((b) => `${TARGET}${b.id}` === target);
   }
   private settingUp(b: Stored) {
-    return this.going?.run.boxId === b.id;
+    return this.going?.run.boxId === b.id || this.held.has(b.id);
   }
   private foreign(b: Stored) {
     return new BoxError("account", `${b.name} belongs to another Instabox account. Connect that one again first.`);
@@ -745,7 +755,7 @@ export class Instabox {
     return l.lifting;
   }
   private async lifts(b: Stored, l: Live) {
-    if (this.settingUp(b) || !(await this.runs(b))) return;
+    if (this.quitting || this.settingUp(b) || !(await this.runs(b)) || this.quitting) return;
     const servers = this.o.servers();
     const environments = this.o.environments();
     const until = async (is: () => boolean, ms: number) => {
@@ -850,7 +860,65 @@ export class Instabox {
       const b = this.of(target);
       if (b) await this.use(b);
     },
+    hold: (target) => this.hold(target),
   };
+
+  /* ---------------------------------------------------------------- bots that go there by themselves (always-on.ts) */
+
+  /**
+    What a computer that bots may go to is, by its server, or undefined for one that isn't at Instabox: whether the account's plan is one it
+    can stay on with, as last read (`unknown`: it wasn't, or it is another account's), whether it runs, and why nothing here wakes it now; `slept`: only
+    because the person let it sleep, so their own press does.
+  */
+  home(serverId: string): { id: string; plan: "free" | "paid" | "unknown"; staysOn: boolean; awake: boolean; why?: string; slept?: true } | undefined {
+    const b = this.data.boxes.find((x) => x.serverId === serverId);
+    if (!b) return undefined;
+    const { account } = this.data;
+    const known = this.opens && account && account.at > 0 && b.state !== "elsewhere" && b.state !== "deleted" && b.state !== "deleting";
+    const { why } = this.view(b);
+    return { id: b.id, plan: !known ? "unknown" : botsSuit(account) ? "paid" : "free", staysOn: b.staysOn, awake: b.state === "running", ...(b.state === "running" ? {} : b.byHand ? { why: `You let ${b.name} sleep, so it waits until you wake it.`, slept: true as const } : why && (!known || b.held || b.locked || b.state === "error" || (b.until !== undefined && b.until > this.now())) ? { why } : {}) };
+  }
+  /** Woken for a bot of the person's that goes there by itself, as something that uses it does (wakes, "routine"): its line is up as this answers. It costs them what the bot's own work there will. */
+  async rouse(serverId: string): Promise<void> {
+    const b = this.data.boxes.find((x) => x.serverId === serverId);
+    if (!b || this.home(serverId)?.plan !== "paid") throw new BoxError("other", "Only a computer on a paid Instabox plan is woken for this.");
+    if (this.settingUp(b)) throw new BoxError("busy", `${b.name} is being set up.`);
+    const l = this.live(b.id);
+    await this.wakeUp(b, "routine");
+    const stay = () => void (l.usedUntil = Math.max(l.usedUntil, this.now() + this.waits.lingerMs));
+    stay();
+    await this.lift(b);
+    // Counted from now: getting its lines up may have taken all of that, and the bot is still to be asked for.
+    stay();
+  }
+  /** The person's own words wait for one: it is woken for them as for any they write there. */
+  async wakeFor(serverId: string): Promise<void> {
+    const b = this.data.boxes.find((x) => x.serverId === serverId);
+    if (b) await this.use(b);
+  }
+
+  /** Woken by the person's press and kept awake, as while it is set up (goes), until what this gives is called. */
+  private async hold(target: string): Promise<() => Promise<void>> {
+    const b = this.of(target);
+    if (!b) throw new BoxError("other", "That computer isn't in Liner Code's list any more.");
+    if (this.settingUp(b)) throw new BoxError("other", `${b.name} is being set up. Wait until it is done, or stop it.`);
+    if (this.live(b.id).doing) throw new BoxError("other", `${b.name} is busy with something else. Try again in a moment.`);
+    this.held.add(b.id);
+    const release = async () => {
+      this.held.delete(b.id);
+      this.live(b.id).usedUntil = this.now() + this.waits.useMs;
+      if (b.leased) await this.release(b).catch(() => {});
+      this.lookSoon(0);
+    };
+    try {
+      await this.wakeUp(b, "person");
+      if (!b.staysOn) await this.lease(b, 1800).catch(() => {});
+      return release;
+    } catch (e) {
+      await release();
+      throw e;
+    }
+  }
 
   /** ssh's arguments for a computer that runs now, with a certificate that is good for a while yet. Never for one that doesn't: asking for one would wake it. */
   private async args(target: string): Promise<string[]> {
@@ -924,10 +992,14 @@ export class Instabox {
         this.downed(b);
         l.usedUntil = 0;
         l.readAt = 0;
+        // One try more now, not all of them anew: a Mac that is opened ten times a day would wake it each time.
+        l.finishes = Math.min(l.finishes, this.waits.finishMs.length);
+        l.finishAt = 0;
       }
       try {
         const age = b.state === "deleted" || (b.state !== "running" && this.data.boxes.every((x) => x.state !== "running")) ? this.waits.restMs : this.waits.lookMs;
         if (now - l.readAt >= age || (this.wanted(b) && now - l.readAt > FRESH_MS && !this.up(b))) await this.look(b);
+        await this.seeThrough(b);
         if (b.state === "running") await this.tend(b);
         await this.due(b);
       } catch (e) {
@@ -936,6 +1008,31 @@ export class Instabox {
       }
     }
     this.tell();
+  }
+
+  /**
+    One that a move of a bot waits for with the bot held on both sides, awake nowhere: it is woken for that and its line made again, whoever began
+    the move, on the free plan too, and though the person let it sleep since. A few times, later and later; after that the person settles it. While
+    Instabox itself keeps it down nothing is tried, nor counted. What then becomes of the move is servers.ts's to say, by what the engine there answers.
+  */
+  private async seeThrough(b: Stored) {
+    const s = this.server(b);
+    const l = this.live(b.id);
+    if (!s || !this.o.servers().halfway(s)) return void (l.finishes = l.finishAt = 0);
+    const now = this.now();
+    if (this.o.servers().connected(s) || ["deleted", "deleting", "elsewhere"].includes(b.state) || (now < l.finishAt && l.finishAt - now < 86_400_000) || l.finishes > this.waits.finishMs.length) return;
+    l.finishAt = now + (this.waits.finishMs[l.finishes++] ?? 0);
+    try {
+      await this.wakeUp(b, "person");
+      l.usedUntil = Math.max(l.usedUntil, this.now() + this.waits.useMs);
+      await this.lift(b);
+    } catch (e) {
+      if (e instanceof BoxError && e.code === "machine_cooldown") {
+        l.finishes--;
+        l.finishAt = Math.max(now, e.until ?? l.finishAt);
+      }
+      this.log(`${b.name}: a bot is on its way, and it couldn't be woken for that: ${words(e)}`);
+    }
   }
 
   private up(b: Stored) {
@@ -1008,6 +1105,8 @@ export class Instabox {
         const facts = await this.o.servers().ask(s);
         if ((facts?.running ?? facts?.busy ?? 0) > 0 || this.wanted(b)) return;
         await this.remember(s);
+        // A bot set out for it meanwhile: let go now, its move would lose its answer.
+        if (this.wanted(b)) return;
       }
       this.unline(b);
     } else if (!l.lifting && now >= l.usedUntil) this.unline(b);
@@ -1186,37 +1285,39 @@ export class Instabox {
   /* ---------------------------------------------------------------- making one */
 
   /** instabox.make: a run for it, answered at once. Pressed twice for the same one, it is the one run. */
-  async make(p: { name: string; size: InstaboxSize; staysOn: boolean }): Promise<InstaboxRun> {
+  async make(p: { name: string; size: InstaboxSize; staysOn: boolean; told?: true }): Promise<InstaboxRun> {
     const name = typeof p?.name === "string" ? p.name.trim().toLowerCase().replace(/\s+/g, "-") : "";
     if (!okName(name)) throw new Error("A name here has small letters, numbers and - only, and starts with a letter or a number.");
     if (!INSTABOX_SIZES.some((s) => s.id === p.size)) throw new Error("Pick a size.");
     if (this.going) {
-      if (this.going.run.name === name) return structuredClone(this.going.run);
+      if (this.going.run.name === name) return (p.told === true && (this.going.told = true)), structuredClone(this.going.run);
       throw new Error("One is being made already. Wait until it is done, or stop it.");
     }
     if (!this.opens) throw new Error("Connect Instabox first.");
     const want: Making = { key: newKey(), name, size: p.size, staysOn: p.staysOn === true, at: this.now() };
-    return this.begin(name, undefined, async (going) => this.create(want, going));
+    return this.begin(name, undefined, async (going) => this.create(want, going), false, p.told === true);
   }
   /** instabox.finish. */
-  async finish(p: { id: string; take?: true }): Promise<InstaboxRun> {
+  async finish(p: { id: string; take?: true; told?: true }): Promise<InstaboxRun> {
     const b = this.box(p?.id);
+    if (this.held.has(b.id)) throw new Error(`Liner Code is being updated on ${b.name}. Wait until it is done.`);
     if (this.going) {
-      if (this.settingUp(b)) return structuredClone(this.going.run);
+      if (this.settingUp(b)) return (p.told === true && (this.going.told = true)), structuredClone(this.going.run);
       throw new Error("Another one is being made now. Wait until it is done, or stop it.");
     }
     const work = async () => {
       await this.wakeUp(b, "person");
       return b;
     };
-    return this.begin(b.name, b.id, work, p.take === true);
+    return this.begin(b.name, b.id, work, p.take === true, p.told === true);
   }
   /**
     instabox.use: one of the account's own that isn't in the list, taken in and set up. It is looked at first, and one that can't be used, now or
     ever, is refused with why, before anything here or there changes. Nothing is made, so nothing is asked of the plan.
   */
-  async takeIn(p: { id: string }): Promise<InstaboxRun> {
+  async takeIn(p: { id: string; told?: true }): Promise<InstaboxRun> {
     const id = p?.id;
+    const told = p?.told === true ? { told: true as const } : {};
     if (!okId(id)) throw new Error(AWAY_FROM);
     const free = () => {
       if (this.going) throw new Error("Another one is being made now. Wait until it is done, or stop it.");
@@ -1224,7 +1325,7 @@ export class Instabox {
     };
     // Pressed twice, or in the list by now: it is the one run, or goes on with it.
     const had = () => this.data.boxes.some((b) => b.id === id);
-    if (had()) return this.finish({ id });
+    if (had()) return this.finish({ id, ...told });
     free();
     if (this.o.packs && !(await this.o.packs())) throw new Error("This Liner Code carries no package to put on a computer, so it can't be used from here.");
     let raw: unknown;
@@ -1244,7 +1345,7 @@ export class Instabox {
       this.changed();
       throw new Error(AWAY_FROM);
     }
-    if (had()) return this.finish({ id });
+    if (had()) return this.finish({ id, ...told });
     free();
     const m = asRecord(raw) ?? {};
     const one = otherOf(raw);
@@ -1265,7 +1366,7 @@ export class Instabox {
     this.data.boxes.push(b);
     this.noteOthers(this.data.others);
     this.changed();
-    return this.finish({ id });
+    return this.finish({ id, ...told });
   }
   /** Stops the run. What was made stays in the list. */
   stopRun(): null {
@@ -1291,9 +1392,9 @@ export class Instabox {
   private fresh(name: string): InstaboxRun {
     return { id: `ib_${randomBytes(6).toString("hex")}`, name, steps: INSTABOX_STEPS.map((key) => ({ key, state: "waiting" as const })) };
   }
-  private begin(name: string, boxId: string | undefined, first: (g: NonNullable<Instabox["going"]>) => Promise<Stored>, take = false): InstaboxRun {
+  private begin(name: string, boxId: string | undefined, first: (g: NonNullable<Instabox["going"]>) => Promise<Stored>, take = false, told = false): InstaboxRun {
     const run: InstaboxRun = { ...this.fresh(name), ...(boxId ? { boxId, there: true as const } : {}) };
-    const g = { run, stopped: false, take } as NonNullable<Instabox["going"]>;
+    const g = { run, stopped: false, take, told } as NonNullable<Instabox["going"]>;
     this.run = run;
     this.going = g;
     if (boxId) delete this.box(boxId).late;
@@ -1304,6 +1405,11 @@ export class Instabox {
   private ends(g: NonNullable<Instabox["going"]>, problem?: InstaboxProblem) {
     if (this.going !== g) return;
     this.going = undefined;
+    const left = problem && g.told ? this.data.boxes.find((b) => b.id === g.run.boxId) : undefined;
+    if (left) {
+      left.told = true;
+      this.save();
+    }
     if (problem) {
       for (const s of g.run.steps) if (s.state === "working") s.state = "failed";
       const made = g.run.boxId && this.data.boxes.some((b) => b.id === g.run.boxId) ? g.run.boxId : undefined;
@@ -1406,6 +1512,12 @@ export class Instabox {
       step("tools", "done", there.join(", ") || "None there yet");
       if (leased) await this.release(b).catch(() => {});
       leased = false;
+      // Only now that it is up: a run that stopped halfway leaves it to the one that goes on with it.
+      if (g.told || b.told) {
+        delete b.told;
+        this.save();
+        servers.tell(server);
+      }
       // Renamed there while it was set up, it was called by its old name here.
       this.follow(b, g.run.name);
       g.run.name = b.name;

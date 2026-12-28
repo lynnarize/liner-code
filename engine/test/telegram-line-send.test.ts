@@ -793,7 +793,7 @@ test("A page showing the customers is told that something changed at most every 
   }
 });
 
-test("A bot that moves takes none of it: the bundle has no token, owner, customer or word of theirs, the line here ends, and it offers to connect again there", async () => {
+test("A bot that moves takes none of it in its bundle, which has no token, owner, customer or word of theirs: the line here ends, and it offers to connect again there", async () => {
   const r = await rig();
   const s = await rig({ start: false });
   try {
@@ -804,6 +804,7 @@ test("A bot that moves takes none of it: the bundle has no token, owner, custome
     await r.call("telegram.update", { botId: b.id, mode: "show" });
     r.tg.say({ from: "Rina", text: "stranger's words" });
     await r.card(b.id);
+    await until(() => !r.t.busy(b.id), "the phone has it too");
     const bundle = await r.bots.move.out({ moveId: "mv1", botIds: [b.id], to: { id: "s1", name: "harbor" } });
     const text = JSON.stringify(bundle);
     for (const x of ["stranger's words", "Rina", "Sari", String(r.tg.owner.id), "yourshop", "FAKE", "customersWait"]) assert.ok(!text.includes(x), x);

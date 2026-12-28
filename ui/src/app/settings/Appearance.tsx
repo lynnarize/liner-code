@@ -7,6 +7,7 @@ import { useContext, type ReactNode } from "react";
 import { carryOnOn, type BotFace as Face } from "@contracts";
 import { BotFace } from "../bots/Face";
 import type { FaceStyle } from "../bots/faces";
+import { bridge } from "../bridge";
 import { CANVASES, canvasOf, setCanvas, type Canvas } from "../canvas";
 import { openBehindHome } from "../Dots";
 import { CONTRAST_MAX, CONTRAST_MIN, contrastOf, DESK_MAX, deskShow, homeInOf, homeOf, lessGlass, LOOK_DEFAULT, seeThrough, sideOf, useLook, type BehindHome, type DesignsWhere, type Glass, type HomeIn, type Look, type Motion } from "../look";
@@ -32,7 +33,10 @@ const FACE_SAMPLES: Face[] = [
 const FACES: { value: FaceStyle; label: string }[] = [
   { value: "matrix", label: "Matrix" },
   { value: "sticker", label: "Sticker" },
+  { value: "flat", label: "Flat" },
 ];
+/** Where the faces come from: their shapes, their eyes and how they move are bloub's own (bots/bloub). */
+const BLOUB = "https://github.com/meowsora/bloub";
 
 /** A window drawn small in a look's own colours: the left tab with three lines in it, the sheet, and a box on it. */
 function Mini({ c, half }: { c: Pick<Canvas, "tab" | "sheet" | "card" | "line">; half?: boolean }) {
@@ -182,17 +186,24 @@ export function Appearance({ look, set, open, onOpen }: { look: Look; set: (p: P
       </Section>
       <Section title="Bot faces" anchor="faces">
         <Picture>
-          <PictureTiles label="Bot faces" columns={2}>
+          <PictureTiles label="Bot faces" columns={3}>
             {FACES.map((f) => (
               <PictureTile key={f.value} label={f.label} on={look.faces === f.value} onPick={() => set({ faces: f.value })} height={104}>
                 <span className="lc-lkm-faces">
                   {FACE_SAMPLES.map((x) => (
-                    <BotFace key={x.shape} face={x} drawn={f.value} size={44} />
+                    <BotFace key={x.shape} face={x} drawn={f.value} size={36} />
                   ))}
                 </span>
               </PictureTile>
             ))}
           </PictureTiles>
+          <p className="lc-lkm-thanks">
+            Faces by{" "}
+            <button type="button" className="l-focus" title={BLOUB} onClick={() => bridge.openExternal(BLOUB)}>
+              bloub
+            </button>
+            , with thanks to MeowSora.
+          </p>
         </Picture>
         <SwitchRow title="Faces move" note="They blink, think and look up." words="animation" checked={look.facesMove} onChange={(facesMove) => set({ facesMove })} back={back("facesMove")} />
         <SwitchRow title="Border around faces" note="In the bot’s own colour." words="square around" checked={look.facesBox} onChange={(facesBox) => set({ facesBox })} back={back("facesBox")} />

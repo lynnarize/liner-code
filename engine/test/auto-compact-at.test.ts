@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { CompactNote, ModelInfo, ProviderInfo, SessionInfo, Usage } from "../../contracts/src/index.ts";
 import { compactChoices, compactsAuto, compactsFrom, emptyUsage, endpointLimit, opencodeAt } from "../../contracts/src/index.ts";

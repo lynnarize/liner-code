@@ -87,6 +87,8 @@ export type SshRoute = {
   down(target: string): void;
   /** Why it has no line now though nothing is wrong, in words. */
   resting(target: string): string | undefined;
+  /** Woken and kept awake, with nothing else of Liner Code's done to it, until what this gives is called: for an update of what runs there. */
+  hold?(target: string): Promise<() => Promise<void>>;
 };
 /** Why an ssh call to one of those failed. The person has no key, fingerprint or line in a terminal to put right there. */
 export function routeProblem(name: string, r: { code: number; stderr: string; missing?: boolean; timedOut?: boolean; why?: string }): SshProblem {
@@ -351,7 +353,30 @@ export function installScript(o: { version: string; sha256: string; ownNode: boo
     `if [ "$(sum "$P")" != ${shq(o.sha256)} ]; then rm -f "$P"; echo "LINER fail=checksum"; exit 3; fi`,
     'mkdir -p "$L/app"',
     'if ! npm install --prefix "$L/app" --omit=optional --no-audit --no-fund "$P" > "$L/pkg/npm.log" 2>&1; then tail -n 3 "$L/pkg/npm.log" >&2; echo "LINER fail=npm"; exit 3; fi',
+    // Which package it is, as `liner update` writes it down there: its status compares it with the one this Mac names (headless/daemon.ts updateNote).
+    `printf '{"version":"%s","sha256":"%s"}\\n' ${shq(o.version)} ${shq(o.sha256)} > "$L/installed.json"`,
     'echo "LINER installed=1"',
+    "",
+  ].join("\n");
+}
+
+/**
+  Stops the Liner there for an update, unless a session works there now, by its own word at this moment: how many is said, "?" when it can't
+  tell. It says whether it stopped, so the one started next is the one just installed.
+*/
+export function quitScript(ownNode: boolean) {
+  const count = `let s="";process.stdin.on("data",(d)=>(s+=d)).on("end",()=>{let n="?";try{const j=JSON.parse(s.trim().split("\\n").pop());n=j.up?j.running.length:j.ok?"off":"?"}catch{}console.log(n)})`;
+  return [
+    ...(ownNode ? [OWN_NODE_PATH] : []),
+    `stands() { ${LINER} status --json 2>/dev/null | node -e ${shq(count)}; }`,
+    "n=$(stands)",
+    'case "$n" in off|0) ;; *) echo "LINER busy=$n"; exit 3;; esac',
+    "i=0",
+    'while [ "$n" != off ]; do',
+    '  if [ "$i" -ge 3 ]; then echo "LINER fail=quit"; exit 3; fi',
+    `  ${LINER} quit --json >/dev/null 2>&1; n=$(stands); i=$((i + 1))`,
+    "done",
+    'echo "LINER quit=1"',
     "",
   ].join("\n");
 }
@@ -367,15 +392,23 @@ export const PREPARE = [
   'echo "LINER ready=1"',
   "",
 ].join("\n");
+/**
+  PREPARE for a run that pairs there, which says so first (`pairing-now`): until the pairing is written the server still reads as the computer's
+  that had it, whose kept line would come back up just then, and the code would go to that Mac or to nobody. pairScript takes it away again, and
+  one that is left counts for three minutes, longer than a pairing may take.
+*/
+export const PREPARE_PAIR = PREPARE.replace('rm -f "$L/mac.sock"', ': > "$L/pairing-now"\nrm -f "$L/mac.sock"');
 
 /**
-  PREPARE for the kept line of computer `id`: a server paired since with another computer is left as it is, before its socket is touched. The
-  Liner there calls in through that one socket, so a line of this Mac's in its place would turn the other one's key away, and end it for both.
+  PREPARE for the kept line of computer `id`: a server paired since with another computer is left as it is, before its socket is touched, and so
+  is one that is being paired now. The Liner there calls in through that one socket, so a line of this Mac's in its place would turn the other
+  one's key away, and end it for both.
 */
 export function prepareFor(id: string) {
   if (!/^[\w-]{1,64}$/.test(id)) throw new Error("That computer can't be named safely.");
   const theirs = `[ -f "$L/pairing.json" ] && ! grep -q '"unpaired"' "$L/pairing.json" && grep -q '"computerId": *"' "$L/pairing.json" && ! grep -q ${shq(`"computerId": *"${id}"`)} "$L/pairing.json"`;
-  return PREPARE.replace('rm -f "$L/mac.sock"', `if ${theirs}; then echo "LINER fail=other"; exit 3; fi\nrm -f "$L/mac.sock"`);
+  const now = `[ -n "$(find "$L/pairing-now" -mmin -3 2>/dev/null)" ]`;
+  return PREPARE.replace('rm -f "$L/mac.sock"', `if ${theirs}; then echo "LINER fail=other"; exit 3; fi\nif ${now}; then echo "LINER fail=pairing"; exit 3; fi\nrm -f "$L/mac.sock"`);
 }
 
 /**
@@ -412,6 +445,8 @@ export function pairScript(o: { code?: string; ownNode: boolean }) {
   const probe = `require("http").request({ socketPath: process.argv[1], path: "/computers/v1/pair", headers: { host: "localhost" } }, () => process.exit(0)).on("error", () => process.exit(1)).end()`;
   return [
     ...(o.ownNode ? [OWN_NODE_PATH] : []),
+    // However this ends, the pairing is over by then (PREPARE_PAIR).
+    ...(o.code ? [`trap 'rm -f "$HOME/.liner-headless/pairing-now"' EXIT`] : []),
     'S="$HOME/.liner-headless/mac.sock"',
     "i=0",
     `until node -e ${shq(probe)} "$S"; do`,
@@ -447,6 +482,10 @@ type Live = {
   already?: boolean;
   /** The computer in the list here that it is paired as again: its sessions and settings here stay, also when the run fails. */
   as?: string;
+  /** The computer in the list here whose Liner is put there anew (update): nothing else of it changes. */
+  update?: string;
+  /** Its Liner there was stopped for that, and not started again yet. */
+  quit?: boolean;
 };
 
 /** What a script's FOLDER check said, in the person's words; undefined when it said nothing against the folder. */
@@ -464,6 +503,8 @@ class Stop extends Error {
     this.problem = problem;
   }
 }
+/** Why an update waits: `n` sessions of a computer's work, or wait for an answer, and their turns would end with it. */
+const busyWords = (name: string, n: number) => (n === 1 ? `A session works on ${name} now, and an update would end its turn. Wait until it is done, or stop it.` : `${n} sessions work on ${name} now, and an update would end their turns. Wait until they are done, or stop them.`);
 const stop = (kind: SshProblemKind, message: string, command?: string) => new Stop({ kind, message, ...(command ? { command } : {}) });
 
 export type SshEnvOptions = {
@@ -721,15 +762,16 @@ export class SshEnv {
 
   /**
     PREPARE there, before a tunnel: undefined when it is ready, else why not, in the person's words. A failure of ssh itself
-    is its problem's message.
+    is its problem's message. For the kept line of computer `id`, or for a run that `pairs` there.
   */
-  async prepare(target: string, live?: Live, id?: string): Promise<string | undefined> {
-    const r = await this.exec(live, ["sh", "-s"], { input: id ? prepareFor(id) : PREPARE, ms: 30_000, target });
+  async prepare(target: string, live?: Live, id?: string, pairs = false): Promise<string | undefined> {
+    const r = await this.exec(live, ["sh", "-s"], { input: id ? prepareFor(id) : pairs ? PREPARE_PAIR : PREPARE, ms: 30_000, target });
     if (r.missing || r.code === 255 || r.code < 0) return this.why(target, r).message;
     const said = saidOf(r.stdout);
     const name = this.called(target);
     if (id) this.taken.delete(id);
     if (id && said.fail === "other") return this.taken.add(id), `Another computer uses ${name} for sessions.`;
+    if (id && said.fail === "pairing") return `${name} is being linked to a computer now.`;
     return folderWhy(name, said.fail) ?? (r.code !== 0 || !said.ready ? folderWhy(name, "folder") : undefined);
   }
 
@@ -892,6 +934,29 @@ export class SshEnv {
     return { runId: id };
   }
 
+  /**
+    environments.update: this Mac's Liner Code put on a computer in the list in place of the one there, and started again on the pairing it
+    has, so its sessions, their numbering, its keys and what it may use stay. A run as add's; one going for it already is answered with its id.
+  */
+  update(id: unknown): { runId: string } {
+    const c = this.o.computers.list().find((x) => x.id === id);
+    if (!c) throw new Error("That computer isn't paired with this Mac any more.");
+    if (!c.ssh) throw new Error(`This Mac can't reach ${c.name} by itself. Run liner update there.`);
+    const { target } = c.ssh;
+    this.sweep();
+    const going = [...this.runs.values()].find((l) => l.run.target === target && l.endedAt === undefined);
+    if (going) return { runId: going.run.id };
+    // Its sessions as they stand here say nothing of one that hasn't been heard from: it is asked itself before anything there stops (quitScript).
+    const heard = c.seenAt !== undefined && this.now() - c.seenAt < AWAKE_MS;
+    const n = heard ? this.o.store.threads.filter((t) => t.remote?.computerId === c.id && (t.status === "running" || t.status === "waiting")).length : 0;
+    if (n) throw new Error(busyWords(c.name, n));
+    const runId = `sr_${randomBytes(6).toString("hex")}`;
+    const live: Live = { run: { id: runId, target, steps: SSH_STEPS.map((key) => ({ key, state: "waiting" as const })) }, kids: new Set(), update: c.id };
+    this.runs.set(runId, live);
+    void this.go(live, "reach");
+    return { runId };
+  }
+
   run(runId: unknown): SshRun {
     this.sweep();
     const l = typeof runId === "string" ? this.runs.get(runId) : undefined;
@@ -921,6 +986,12 @@ export class SshEnv {
     already paired with this Mac.
   */
   private unmake(l: Live) {
+    // An update that stopped halfway: the Liner there is started again, whichever it is by now. It finds this Mac by itself.
+    if (l.update) {
+      if (l.quit) void this.exec(undefined, ["sh", "-s"], { input: [...(l.ownNode ? [OWN_NODE_PATH] : []), `${LINER} start --json`, ""].join("\n"), ms: 60_000, target: l.run.target });
+      l.quit = false;
+      return;
+    }
     const id = l.paired ?? (l.code ? this.o.computers.pairedWith(l.code) : undefined);
     if (l.code) this.o.computers.dropCode(l.code);
     l.code = undefined;
@@ -996,39 +1067,57 @@ export class SshEnv {
     const run = live.run;
     const target = run.target;
     const at = (k: SshStepKey) => SSH_STEPS.indexOf(k) >= SSH_STEPS.indexOf(from);
+    let release: (() => Promise<void>) | undefined;
+    // An update of one that sleeps wakes it, in the first step, and holds it awake to the end.
+    const held = (work: () => Promise<string>) => async () => {
+      if (live.update) release ??= await this.route(target)?.hold?.(target);
+      return work();
+    };
     const name = this.route(target)?.nameOf(target) ?? cleanName(target.includes("@") ? target.slice(target.lastIndexOf("@") + 1) : target, "Server").replace(/^\[|\]$/g, "");
     try {
       await this.openDoor();
       let already: Computer | undefined;
-      if (at("reach")) await this.step(live, "reach", () => this.reach(live));
+      if (at("reach")) await this.step(live, "reach", held(() => this.reach(live)));
       const p = live.probe!;
       const socket = socketOf(p.home)!;
       const ssh = this.o.computers.list().find((c) => c.id === p.pairedid && c.ssh);
       // One reached another way is itself alone: a copy of it (Instabox makes them) has its pairing too, and is another computer.
       if (ssh && !live.as && (!this.route(target) || ssh.ssh!.target === target) && !p.unpaired && ssh.ssh!.socket === socket && p.pairedto === `unix:${socket}`) already = ssh;
+      if (live.update) already = this.o.computers.list().find((c) => c.id === live.update && c.ssh);
       live.already = Boolean(already);
-      if (at("node")) await this.step(live, "node", () => this.node(live));
+      if (at("node")) await this.step(live, "node", held(() => this.node(live)));
       if (at("copy")) await this.step(live, "copy", () => this.copy(live));
       let link: Link | undefined;
       // start: the tunnel, Liner there through it (paired with a code made here), and only once that worked, its service.
       await this.step(live, "start", async () => {
+        if (live.update) await this.quitThere(live, already?.name ?? name);
         live.started = true;
-        const why = await this.prepare(target, live);
-        if (live.cancelled) throw stop("other", "Stopped.");
-        if (why) throw stop("other", why);
-        if (already) {
-          // PREPARE removed the socket its kept tunnel had made, so that tunnel can't carry anything now: a new one.
-          this.links.get(already.id)?.stop();
-          this.links.delete(already.id);
-          link = this.keepLink(already.id, already.ssh!, true);
-        }
-        else {
-          link = new Link(this, { target, socket }, false, true);
-          live.tunnel = link;
-          link.start();
-          live.code = this.o.computers.pairCode(name, live.as);
-        }
-        const paired = await this.pair(live, link, live.code);
+        const pairs = async () => {
+          const why = await this.prepare(target, live, undefined, !already);
+          if (live.cancelled) throw stop("other", "Stopped.");
+          if (why) throw stop("other", why);
+          if (already) {
+            // PREPARE removed the socket its kept tunnel had made, so that tunnel can't carry anything now: a new one.
+            this.links.get(already.id)?.stop();
+            this.links.delete(already.id);
+            link = this.keepLink(already.id, already.ssh!, true);
+          } else {
+            live.tunnel?.stop();
+            link = new Link(this, { target, socket }, false, true);
+            live.tunnel = link;
+            link.start();
+            live.code ??= this.o.computers.pairCode(name, live.as);
+          }
+          return this.pair(live, link, live.code);
+        };
+        const paired = await pairs().catch((e: unknown) => {
+          // Liner there was started and the code never came here: a line of the Mac that had it was on its way as this run began, and took the
+          // socket's place. That one doesn't come back now (prepareFor), so the same code goes once more.
+          const lost = live.code && !live.cancelled && e instanceof Stop && e.problem.kind === "other" && !this.o.computers.pairedWith(live.code);
+          if (!lost) throw e;
+          return pairs();
+        });
+        live.quit = false;
         if (!already) live.paired = paired;
         return await this.service(live);
       });
@@ -1073,6 +1162,7 @@ export class SshEnv {
       this.unmake(live);
       this.log(`${this.called(target)}: ${run.problem.message}`);
     } finally {
+      await release?.().catch(() => {});
       if (!live.cancelled) live.endedAt = this.now();
       this.closeDoorIfIdle();
     }
@@ -1085,6 +1175,7 @@ export class SshEnv {
     live.probe = r.said;
     const p = r.said;
     if (!socketOf(p.home)) throw stop("other", `Liner Code can't put its tunnel's end in your home folder on ${this.called(live.run.target)} (${(p.home || "none").slice(0, 60)}): it needs a plain path shorter than about 80 characters.`);
+    if (live.update && (p.pairedid !== live.update || p.unpaired || !this.o.computers.list().some((c) => c.id === live.update))) throw stop("other", `The Liner Code on ${this.called(live.run.target)} isn't linked to this Mac any more, so nothing was changed there. Add that computer again.`);
     if (!platformOf(p.os, p.arch)) throw stop("platform", `Liner Code headless runs on Linux and macOS, on x64 or arm64. ${this.called(live.run.target)} is ${[p.os || "an unknown system", p.arch].filter(Boolean).join(" ")}.`);
     const system = p.name ? `${p.name.split(/\s+/)[0]}${p.release ? ` ${p.release}` : ""}` : p.os;
     const cores = Number(p.cores) > 0 ? `${Number(p.cores)} ${Number(p.cores) === 1 ? "core" : "cores"}` : "";
@@ -1123,12 +1214,23 @@ export class SshEnv {
     return `${short(r.said.node)} fetched`;
   }
 
+  /** The Liner there stopped before the one just installed is started, unless a session began to work there since the update was asked for. */
+  private async quitThere(live: Live, name: string) {
+    // Stopped, or on its way to, also where the line breaks now: whatever comes of the rest, it is started again (unmake).
+    live.quit = true;
+    const r = await this.script(live, quitScript(Boolean(live.ownNode)), 60_000);
+    if (r.said.busy) live.quit = false;
+    if (r.said.busy) throw stop("other", Number(r.said.busy) > 0 ? busyWords(name, Number(r.said.busy)) : `Liner Code can't tell whether a session works on ${name} now, so it wasn't stopped. Try again in a moment.`);
+    if (r.code !== 0 || !r.said.quit) throw stop("other", `The Liner Code on ${name} didn't stop for the update${lastLine(r.stderr) ? `: ${lastLine(r.stderr)}` : "."}`);
+  }
+
   /** copy: the package this Liner Code carries, over ssh's stdin, its SHA-256 checked there, installed with npm in Liner's own folder. */
   private async copy(live: Live): Promise<string> {
     const pack = this.o.computers.packInfo();
     if (!pack) throw stop("package", "This Liner Code carries no headless package to copy: it was built without npm run headless:pack.");
     const mb = `${(pack.bytes.length / 1e6).toFixed(1)} MB`;
-    if (live.probe!.app === VERSION) return `${VERSION} · already there`;
+    // An update puts it there whatever is: one of the same version may have been packed before this Mac's.
+    if (live.probe!.app === VERSION && !live.update) return `${VERSION} · already there`;
     const up = await this.script(live, "", 10 * 60_000, pack.bytes);
     if (up.code !== 0) throw stop("other", `The package didn't reach ${this.called(live.run.target)}${lastLine(up.stderr) ? `: ${lastLine(up.stderr)}` : "."}`);
     const r = await this.script(live, installScript({ version: VERSION, sha256: pack.sha256, ownNode: Boolean(live.ownNode) }), 10 * 60_000);
@@ -1181,9 +1283,9 @@ export class SshEnv {
 /**
   environments.start: a session of the person's own started on one of their environments, from Home. As liner_start does
   for an app (outside-tools.ts): the project's git origin to clone there, or a folder of its name; titled from the words;
-  the computer's first agent. Nothing runs on this Mac.
+  the model the person picked, checked against what that computer can run, else its first. Nothing runs on this Mac.
 */
-export async function startOn(computers: Pick<Computers, "list" | "ofProject" | "startFor">, store: Store, p: { computerId?: unknown; projectId?: unknown; text?: unknown }): Promise<Thread> {
+export async function startOn(computers: Pick<Computers, "list" | "ofProject" | "startFor" | "pickFor">, store: Store, p: { computerId?: unknown; projectId?: unknown; text?: unknown; agent?: unknown }): Promise<Thread> {
   const c = computers.list().find((x) => x.id === p.computerId);
   if (!c) throw new Error("That environment isn't paired with this Mac any more.");
   if (computers.ofProject(p.projectId)) throw new Error("That project is an environment's own sessions. Pick one of this Mac's projects to start from.");
@@ -1192,8 +1294,9 @@ export async function startOn(computers: Pick<Computers, "list" | "ofProject" | 
   const message = typeof p.text === "string" ? p.text.trim() : "";
   if (!message) throw new Error("Write what the session should do.");
   if (message.length > 100_000) throw new Error("That message is too long to send to another computer.");
+  const agent = p.agent === undefined || p.agent === null ? undefined : await computers.pickFor(c.id, p.agent);
   const repo = await originOf(project.path);
-  const t = await computers.startFor({ computerId: c.id, message, title: titleFrom(message), folder: project.path.split(/[\\/]/).filter(Boolean).pop() ?? project.name, ...(repo ? { repo } : {}) });
+  const t = await computers.startFor({ computerId: c.id, message, title: titleFrom(message), folder: project.path.split(/[\\/]/).filter(Boolean).pop() ?? project.name, ...(repo ? { repo } : {}), ...(agent ? { agent } : {}) });
   if (!t) throw new Error("The session wasn't started.");
   return t;
 }

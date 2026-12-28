@@ -59,9 +59,9 @@ test("Opening a bot where it lives leaves the window as it is: nothing reloads, 
   assert.match(engine, /export const goPlace = \(place: string, open: [^)]*\) => void window\.dispatchEvent\(new CustomEvent\(GO_PLACE, \{ detail: \{ place, open \} \}\)\);/);
   assert.doesNotMatch(engine, /location\.reload|sessionStorage/);
   // A server's page reads the Mac's servers, links and moves on its own clock: the Mac's events don't reach it.
-  assert.match(engine, /if \(PLACE\) watchMac\(\);/);
+  assert.match(engine, /if \(PLACE\) startMac\(\);/);
   assert.match(engine, /if \(!PLACE\) readServers\(\);/);
-  assert.match(engine, /case "servers":[\s\S]{0,40}return set\(\{ servers: e\.servers, serverLinks: e\.links \}\);/);
+  assert.match(engine, /case "servers":[\s\S]{0,40}return set\(\{ servers: e\.servers, serverLinks: e\.links, serversRead: true \}\);/);
   assert.match(engine, /case "server\.move":[\s\S]{0,40}return set\(\{ moves: upsert\(state\.moves, e\.move\) \}\);/);
   assert.match(engine, /server: s\.server \}\);/, "the snapshot says when the engine is a server's");
   const app = ui("App.tsx");

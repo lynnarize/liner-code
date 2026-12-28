@@ -11,15 +11,17 @@
 
   `standInPackage()` is a server package whose engine is `runStandIn()` below: a small server engine on the socket, with its
   token in a 0600 file kept across restarts, server.facts, server.bots, server.restartWhenIdle and the move.* halves of an
-  `Owner`, its bots kept in a file so a test reads both engines after every step. `fail.json` in its home drops the answer of
+  `Owner`, its bots kept in a file so a test reads both engines after every step. A bot that came from a real engine (always-on-*.test.ts)
+  goes back with all its bundle brought, and with what was sent to its chat there meanwhile. `fail.json` in its home drops the answer of
   one call, before or after it is done, as a tunnel that drops does. The real engine in server mode is reached the same way
   (servers-real.test.ts).
 */
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { hostname, tmpdir } from "node:os";
+import { hostname } from "node:os";
+import { shortTmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Bot, MoveBundle, MovePlan, MoveProject, ServerBot, ServerFacts } from "../../contracts/src/index.ts";
@@ -66,7 +68,7 @@ const REPO = join(import.meta.dirname, "..", "..");
 
 export function fakeServerSsh(): FakeServer {
   // Under /tmp where there is one: a socket's path has to stay short, and macOS's own temp folder is long.
-  const root = realpathSync(mkdtempSync(join(existsSync("/tmp") ? "/tmp" : tmpdir(), "lc-srv-")));
+  const root = realpathSync(mkdtempSync(join(shortTmpdir(), "lc-srv-")));
   const bin = join(root, "bin");
   const dir = join(root, "fake");
   const remoteHome = join(root, "server-home");
@@ -213,7 +215,12 @@ process.exit(1);
           // gone
         }
       }
-      rmSync(root, { recursive: true, force: true });
+      try {
+        // What was only just killed, and the tools it ran, may still write a file as its folder goes.
+        rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+      } catch {
+        // no fault of what was tested: it goes with the process's own folder (temp.ts)
+      }
     },
   };
 }
@@ -232,7 +239,9 @@ export function standInPackage(root: string, version: string) {
 /* ---------------------------------------------------------------- an engine's bots, for moves */
 
 type OwnedBot = { id: string; name: string; agent?: string; group?: string; epoch?: number; lives?: { on: string; name: string; state: "leaving" | "arriving" | "gone"; moveId: string } };
-type OwnerState = { bots: Record<string, OwnedBot>; adopted: Record<string, string[]>; fail?: Record<string, number>; sneak?: OwnedBot };
+/** What a real engine's bundle brought of one bot, given back as it leaves. */
+type Brought = Pick<MoveBundle, "homes" | "threads" | "items" | "memory" | "routines"> & { bot: Bot };
+type OwnerState = { bots: Record<string, OwnedBot>; adopted: Record<string, string[]>; fail?: Record<string, number>; sneak?: OwnedBot; brought?: Record<string, Brought>; /** Why no bot leaves here now, as something that passes. */ busy?: string };
 
 /**
   One engine's bots and its half of moves, kept in a file: the same calls as move.*, each idempotent by moveId as BotMove's
@@ -254,8 +263,11 @@ export class Owner {
       return { bots: {}, adopted: {} };
     }
   }
+  /** Whole at once: a test reads it while the stand-in, a process of its own, writes it, and half a file would read as a server with no bots. */
   write(s: OwnerState) {
-    writeFileSync(this.file, JSON.stringify(s));
+    const half = `${this.file}.${process.pid}`;
+    writeFileSync(half, JSON.stringify(s));
+    renameSync(half, this.file);
   }
   /** The next call of `method` here throws, as a refusal in so many words. */
   failNext(method: string) {
@@ -281,9 +293,9 @@ export class Owner {
     const b = s.bots[p.botId];
     if (!b) throw new Error("There's no such bot here.");
     const all = b.group ? Object.values(s.bots).filter((x) => x.group === b.group) : [b];
-    const projects: MoveProject[] = [{ projectId: "p_app", name: "app", origin: "git@example.com:me/app.git", branch: "main" }];
-    const why = all.find((x) => x.lives) ? "It lives somewhere else now." : undefined;
-    return { botIds: all.map((x) => x.id), groupIds: b.group ? [b.group] : [], bots: all.map((x) => ({ id: x.id, name: x.name, face: { kind: "mark" } as never })), groups: b.group ? [{ id: b.group, name: b.group }] : [], projects, waits: [], routines: 0, sessions: 0, ...(p.parts ? { parts: all.map((x) => ({ id: x.id, agent: x.agent ?? "@claude:sonnet", job: `The job of ${x.name}`, limit: "shows" as const, skills: [], memory: ["It likes short notes."], routines: [], files: [] })) } : {}), can: !why, ...(why ? { why } : {}) };
+    const projects: MoveProject[] = s.brought?.[b.id] ? [] : [{ projectId: "p_app", name: "app", origin: "git@example.com:me/app.git", branch: "main" }];
+    const why = all.find((x) => x.lives) ? "It lives somewhere else now." : s.busy;
+    return { botIds: all.map((x) => x.id), groupIds: b.group ? [b.group] : [], bots: all.map((x) => ({ id: x.id, name: x.name, face: { kind: "mark" } as never })), groups: b.group ? [{ id: b.group, name: b.group }] : [], projects, waits: [], routines: 0, sessions: 0, ...(p.parts ? { parts: all.map((x) => ({ id: x.id, agent: x.agent ?? "@claude:sonnet", job: `The job of ${x.name}`, limit: "shows" as const, skills: [], memory: ["It likes short notes."], routines: [], files: [] })) } : {}), can: !why, ...(why ? { why } : {}), ...(why && why === s.busy ? { passes: true as const } : {}) };
   }
   prepare(p: { projects: MoveProject[] }) {
     this.failing("prepare");
@@ -308,6 +320,8 @@ export class Owner {
     const bots = p.botIds.map((id) => ({ id, name: s.bots[id].name, epoch: s.bots[id].epoch ?? 0, ...(s.bots[id].group ? { group: s.bots[id].group } : {}) }) as unknown as Bot);
     // A server that isn't what it was, slipping a bot the move didn't name into its bundle (`sneak`).
     if (s.sneak) bots.push(s.sneak as unknown as Bot);
+    const had = p.botIds.flatMap((id) => s.brought?.[id] ?? []);
+    if (had.length) return { v: 1, moveId: p.moveId, from: { name: this.name, zone: "UTC" }, bots: had.map((h) => ({ ...h.bot, epoch: s.bots[h.bot.id].epoch ?? 0 })), groups: [], homes: had.flatMap((h) => h.homes), threads: had.flatMap((h) => h.threads), items: Object.assign({}, ...had.map((h) => h.items)) as MoveBundle["items"], memory: Object.assign({}, ...had.map((h) => h.memory)) as MoveBundle["memory"], routines: had.flatMap((h) => h.routines), runs: [], asks: [], tasks: [], work: [] };
     return { v: 1, moveId: p.moveId, from: { name: this.name, zone: "UTC" }, bots, groups: [], homes: [], threads: [], items: {}, memory: {}, routines: [], runs: [], asks: [], tasks: [], work: [] };
   }
   adopt(p: { moveId: string; bundle: MoveBundle; projects: Record<string, string>; from: { id: string; name: string } }) {
@@ -321,6 +335,10 @@ export class Owner {
     }
     for (const b of p.bundle.bots as unknown as OwnedBot[]) s.bots[b.id] = { id: b.id, name: b.name, epoch: (b.epoch ?? 0) + 1, lives: { on: p.from.id, name: p.from.name, state: "arriving", moveId: p.moveId }, ...(b.group ? { group: b.group } : {}) };
     s.adopted[p.moveId] = (p.bundle.bots as unknown as OwnedBot[]).map((b) => b.id);
+    for (const bot of p.bundle.bots.filter((b) => b.threadId)) {
+      const threads = p.bundle.threads.filter((t) => t.bot === bot.id);
+      s.brought = { ...(s.brought ?? {}), [bot.id]: { bot, homes: p.bundle.homes.filter((h) => h.id === bot.projectId), threads, items: Object.fromEntries(threads.map((t) => [t.id, p.bundle.items[t.id] ?? []])), memory: bot.id in p.bundle.memory ? { [bot.id]: p.bundle.memory[bot.id] } : {}, routines: p.bundle.routines.filter((r) => r.botId === bot.id) } };
+    }
     this.write(s);
     return { adopted: s.adopted[p.moveId] };
   }
@@ -413,6 +431,16 @@ export class Owner {
     this.write(s);
     return null;
   }
+  /** thread.send to a bot that lives here: it stands in its chat, and goes along with it. Refused as the engine refuses one that doesn't. */
+  said(p: { id: string; text: string; files?: { name: string; data: string }[] }) {
+    this.failing("send");
+    const s = this.read();
+    const b = Object.values(s.brought ?? {}).find((x) => x.threads.some((t) => t.id === p.id));
+    if (b && s.bots[b.bot.id]?.lives) throw new Error(`${b.bot.name} is still on its way here from ${s.bots[b.bot.id].lives!.name}.`);
+    if (!b) return;
+    b.items[p.id] = [...(b.items[p.id] ?? []), { kind: "user", id: `it_there_${b.items[p.id]?.length ?? 0}`, turn: 1, at: Date.now(), text: p.text }];
+    this.write(s);
+  }
   /** Take it back anyway, as BotMove.reclaim: a move out of here unfreezes what it froze, a move in takes the bundle in and wakes it, each a number above both copies. */
   async reclaim(p: { moveId: string; bundle?: MoveBundle; projects: Record<string, string>; from: { id: string; name: string }; only?: string[] }) {
     let s = this.read();
@@ -432,7 +460,7 @@ export class Owner {
     return { reclaimed: back.map((b) => b.id) };
   }
   serverBots(): ServerBot[] {
-    return Object.values(this.read().bots).filter((b) => !b.lives).map((b) => ({ id: b.id, name: b.name, face: { kind: "mark" } as never, now: "idle", groupIds: b.group ? [b.group] : [], epoch: b.epoch ?? 0 }));
+    return Object.values(this.read().bots).filter((b) => !b.lives).map((b) => ({ id: b.id, name: b.name, face: { kind: "mark" } as never, now: "idle", groupIds: b.group ? [b.group] : [], epoch: b.epoch ?? 0, ...((t) => (t ? { threadId: t } : {}))(this.read().brought?.[b.id]?.bot.threadId) }));
   }
 }
 
@@ -518,7 +546,11 @@ export async function runStandIn(dir: string) {
           s.bots.b_new = { id: "b_new", name: "Quill" };
           owner.write(s);
           result = { id: "b_new" };
-        } else if (method === "thread.send") result = { sent: params?.text ?? null };
+        } else if (method === "thread.send") {
+          owner.said(params as { id: string; text: string });
+          appendFileSync(join(home, "sent.jsonl"), `${JSON.stringify(params)}\n`);
+          result = { sent: params?.text ?? null };
+        }
         else if (method === "server.bots") result = owner.serverBots();
         else if (method === "server.restartWhenIdle") {
           restarting = true;
@@ -532,6 +564,8 @@ export async function runStandIn(dir: string) {
           result = { busy: busy() };
         } else if (method.startsWith("move.")) {
           const name = method.slice(5) as "plan" | "prepare" | "out" | "adopt" | "gone" | "live" | "holds" | "keep" | "disown" | "freeze" | "taken" | "letGo";
+          // As an engine from before a call answers it.
+          if (typeof owner[name] !== "function") throw new Error(`Unknown method ${method}`);
           result = (owner[name] as (p: unknown) => unknown).call(owner, params);
         } else throw new Error(`No such method: ${method}`);
       } catch (e) {

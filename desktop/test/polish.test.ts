@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { existsSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "../../engine/test/temp.ts";
 import { join } from "node:path";
 import { QuitWhenDone, type Live } from "../src/finish.ts";
 import { oldScripts } from "../src/temp.ts";

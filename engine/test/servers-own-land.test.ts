@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Bot, BotTask } from "../../contracts/src/index.ts";
 import { addProject, boot, fake, git, makeBot, repo, sessionsOf, until, who, type Engine } from "./bots-stand-in.ts";

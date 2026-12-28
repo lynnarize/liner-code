@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { shutsFirst, sleptUntil } from "../../ui/src/app/bots/blink.ts";
+import { playFace } from "../../ui/src/app/bots/face-play.ts";
 import { startRoom } from "../../ui/src/app/bots/fold-room.ts";
 
 const src = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
@@ -123,20 +123,20 @@ test("Writing to a bot from New sends the box to its chat as to a session's, and
 
 /* ---------- Faces ---------- */
 
-test("A face shuts its eyes before it falls asleep and opens them once it wakes, and every other change is at once", () => {
-  assert.ok(shutsFirst("awake", "asleep", true));
-  assert.ok(!shutsFirst("awake", "asleep", false), "a small face, or one with Faces move off, waits for nothing");
-  for (const [a, b] of [["awake", "working"], ["awake", "needs"], ["working", "asleep"], ["asleep", "awake"], ["awake", "awake"]]) assert.ok(!shutsFirst(a, b, true), `${a} to ${b} waits`);
-  // Told to wake, its open eyes are drawn a moment later: until then it sleeps on, so they open.
-  let slept = sleptUntil(false, "asleep", false);
-  assert.ok(slept);
-  slept = sleptUntil(false, "awake", slept);
-  assert.ok(slept, "eyes that come late are simply there");
-  assert.ok(!sleptUntil(true, "awake", slept), "they would open again at the next change");
-  // One that worked in between wasn't asleep.
-  assert.ok(!sleptUntil(false, "working", true));
-  assert.ok(!sleptUntil(false, "awake", sleptUntil(false, "working", true)));
-  assert.match(src("bots/Face.tsx"), /if \(shown !== state && !closing\) setShown\(state\);/, "the newest state doesn't win");
+test("A face shuts its eyes as it falls asleep and opens them as it wakes, and a wake that comes while it falls asleep wins", () => {
+  const tall = (f: { eyes: readonly { points: readonly { y: number }[] }[] }) => Math.max(...f.eyes[0].points.map((p) => p.y)) - Math.min(...f.eyes[0].points.map((p) => p.y));
+  const play = playFace({ shape: "squircle", state: "awake" }, 0);
+  const open = tall(play.frame(1, 90));
+  play.be({ shape: "squircle", state: "asleep" }, 1);
+  const falling = [1.05, 1.15, 1.25, 1.35, 1.5].map((t) => tall(play.frame(t, 90)));
+  assert.ok(falling.every((h, i) => !i || h < falling[i - 1]) && falling[0] > open * 0.8 && falling[4] < open * 0.6, `its eyes shut by ${falling.map((h) => (h / open).toFixed(2))}`);
+  play.be({ shape: "squircle", state: "awake" }, 2);
+  const waking = [2.05, 2.15, 2.25, 2.4].map((t) => tall(play.frame(t, 90)));
+  assert.ok(waking.every((h, i) => !i || h > waking[i - 1]) && Math.abs(waking[3] - open) < 0.001, "they are simply there");
+  play.be({ shape: "squircle", state: "asleep" }, 3);
+  play.frame(3.1, 90);
+  play.be({ shape: "squircle", state: "awake" }, 3.1);
+  assert.ok(Math.abs(tall(play.frame(4, 90)) - open) < 0.001 && !play.moving(4), "the newest state doesn't win");
   // The first bot's eyes open under the press that wakes it.
   assert.equal(src("bots/MainSetup.tsx").match(/state=\{busy \? "awake" : "asleep"\}/g)?.length, 2);
 });
@@ -147,7 +147,19 @@ test("Faces that stand alone notice the pointer, and the one you are making hops
   for (const h of [".lc-nb-shape", ".lc-nb-big", ".lc-ms-in > .lc-face", ".lc-bc-fresh > .lc-face", ".lc-bsp-who > .lc-face"]) assert.ok(host.includes(h), `${h} never reacts`);
   assert.ok(!host.includes(".lc-face"), "no pointer lands on a face inside something else");
   for (const h of [".lc-ms-in > .lc-face", ".lc-bc-fresh > .lc-face", ".lc-bsp-who > .lc-face"]) assert.equal(value(blocks(bots, h)[0], "pointer-events"), "auto", h);
-  assert.match(fn(greet, "hop"), /if \(!face \|\| !facesMove\(\)\) return;[\s\S]*moving\.get\(face\)\?\.cancel\(\);/, "quick picks add their hops up");
+  assert.match(fn(greet, "hop"), /if \(face && facesMove\(\)\) faceIn\(face\)\?\.hop\(\);/);
+  // Quick picks take over from each other, and never add up: five in a row go no higher than one.
+  const high = (hops: number) => {
+    const play = playFace({ shape: "ghost", state: "awake" }, 0);
+    let top = 0;
+    for (let t = 0; t < 2.5; t += 1 / 60) {
+      if (hops && t >= (5 - hops) * 0.15) (play.hop(t), hops--);
+      top = Math.min(top, play.frame(t, 110).transform.y);
+    }
+    assert.ok(!play.moving(2.5));
+    return top;
+  };
+  assert.ok(high(1) < -0.1 && high(5) >= high(1) - 0.01, `${high(1)} and ${high(5)}`);
   assert.match(src("bots/NewBot.tsx"), /if \(was\.current === now\) return;\s*was\.current = now;\s*hop\(/);
 });
 

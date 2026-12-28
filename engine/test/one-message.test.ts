@@ -1,12 +1,12 @@
 /*
-  One message on its own: "Only for the next message" in the model picker (thread.send `once`, Thread.onceFrom), and @ with a bot's
+  One message on its own: the prompt check's fast model (thread.send `once`, Thread.onceFrom), and @ with a bot's
   name, whose message goes to that bot's chat with a word on where it was written (thread.send `about`). Run with
   `node --test engine/test/one-message.test.ts`.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Thread } from "../../contracts/src/index.ts";
 import { findFiles } from "../src/files.ts";

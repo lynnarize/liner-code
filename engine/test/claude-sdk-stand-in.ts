@@ -3,7 +3,7 @@
   query is a Claude Code the test speaks for, frame by frame.
 */
 import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { Usage } from "../../contracts/src/index.ts";

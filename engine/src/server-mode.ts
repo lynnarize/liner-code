@@ -8,17 +8,23 @@
   - SIGTERM, and an update's restart once idle, start nothing new and wait for the turns going (SERVER_DRAIN_MS at most);
   - it says what it is (server.facts) and what its bots are doing (server.bots), for Where bots live and the Mac's Bots list;
   - it can be given an API key of its own for Claude Code or Codex (server.setKey), typed for it by the person, kept in a 0600 file
-    beside its token, as those tools keep their own sign-ins on a computer with no keychain. No key of the Mac's comes here.
+    beside its token, as those tools keep their own sign-ins on a computer with no keychain;
+  - the Mac may let its bots use the person's API endpoints and OpenCode Go (server.setModels), whose keys no agent here holds
+    (server-models.ts);
+  - a bot that moves here brings the token of its own Telegram bot, and the person's Composio key where it uses their apps
+    (move-along.ts), each kept in a 0600 file here as one pasted here would be. No other key of the Mac's comes here.
 */
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { arch, freemem, homedir, hostname, release, totalmem, type, uptime } from "node:os";
+import { arch, freemem, hostname, release, totalmem, type, uptime } from "node:os";
 import { join } from "node:path";
 import type { Bot, ProviderInfo, ServerBot, ServerBotNow, ServerFacts, ServerTool } from "../../contracts/src/index.ts";
 import { capAsks, membersOf, SERVER_DRAIN_MS, SERVER_KEY_MAX, SERVER_KEYS, tripsSwitch } from "../../contracts/src/index.ts";
 import { engineZone } from "./bot-wakes.ts";
 import type { Bots } from "./bots.ts";
 import { which } from "./exec.ts";
+import { signInFiles } from "./sign-ins.ts";
+import type { ServerApis } from "./server-models.ts";
 import type { Store } from "./store.ts";
 
 /** What an agent on a server hears when it asks for the Browser or a picture of a page: the person's window can't show that computer's pages yet (ui/src/app/place.ts). */
@@ -120,6 +126,8 @@ export class ServerMode {
   private env: NodeJS.ProcessEnv;
   private version: string;
   private quit: () => void;
+  /** The endpoints and Go the Mac lets the bots here use (server-models.ts); unset in a test of the rest. */
+  readonly apis: ServerApis | undefined;
   readonly name = hostname();
   readonly zone = engineZone();
   /** Waiting for the turns going to end, to quit (a SIGTERM or an update's restart). */
@@ -130,13 +138,14 @@ export class ServerMode {
   /** Its tools' programs and sign-in files as they stood when last looked at (changed). */
   private seen: string;
 
-  constructor(o: { store: Store; runtime: ServerRuntime; bots: Bots; env: NodeJS.ProcessEnv; version: string; quit: () => void }) {
+  constructor(o: { store: Store; runtime: ServerRuntime; bots: Bots; env: NodeJS.ProcessEnv; version: string; quit: () => void; apis?: ServerApis }) {
     this.store = o.store;
     this.runtime = o.runtime;
     this.bots = o.bots;
     this.env = o.env;
     this.version = o.version;
     this.quit = o.quit;
+    this.apis = o.apis;
     for (const [k, v] of Object.entries(readServerKeys(o.store.home))) this.runtime.keys?.set(k, v);
     // Before the engine's first look at its tools (api.ts detect), so whatever comes after it counts as changed.
     this.seen = this.stands();
@@ -144,8 +153,7 @@ export class ServerMode {
 
   /** Where each tool keeps its sign-in here. */
   private signIns() {
-    const home = this.env.HOME || homedir();
-    return { claude: join(this.env.CLAUDE_CONFIG_DIR || join(home, ".claude"), ".credentials.json"), codex: join(this.env.CODEX_HOME || join(home, ".codex"), "auth.json") };
+    return signInFiles(this.env);
   }
   /** Each tool's program and sign-in file by when it was last written: an install that finishes, and signing in again, both tell. */
   private stands() {
@@ -255,6 +263,7 @@ export class ServerMode {
       memFree: free ?? freemem(),
       ...(free !== undefined ? { room: roomFor(free, this.busy()) } : {}),
       takesKeys: true,
+      ...(this.apis ? { models: this.apis.tools() } : {}),
       ...(tripsSwitch(this.env) ? { trips: true as const } : {}),
       version: this.version,
       zone: this.zone,

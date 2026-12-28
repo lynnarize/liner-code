@@ -19,7 +19,7 @@ test("A computer's page says how it is reached and the Liner Code it runs: over 
   const page = ui("settings/Computers.tsx");
   assert.match(page, /target \? <FactRow title="Reached over SSH" [^\n]*<Mono>ssh \{target\}<\/Mono>\} \/> : <FactRow title="Paired with a code" note=\{reachSaid\(outside, reach\)\} \/>\}/);
   assert.match(page, /const version = c \? c\.facts\?\.version : server\?\.version;/);
-  assert.match(page, /version && <FactRow title="Liner Code" note="What it runs\." fact=\{version\} \/>/, "no version before it is heard from");
+  assert.match(ui("settings/LinerRow.tsx"), /return version \? <FactRow title="Liner Code" note="What it runs\." fact=\{version\} \/> : null;/, "no version before it is heard from");
 });
 
 test("An SSH environment stands as its tunnel does, with the link's sentence as its tip; one paired with a code is awake or asleep; either is in use while a session works.", () => {
@@ -97,13 +97,13 @@ test("With a code, the box shows the message's one command line and the check li
   assert.equal(env.reachHow(undefined), null);
 });
 
-test("Home sends only the project and the words to an environment, and refuses only files, which can't go there.", () => {
+test("Home sends only the project, the words and the model picked to an environment, and refuses only files, which can't go there.", () => {
   assert.deepEqual(env.envStart("c1", "p1", "Fix the tide table"), { computerId: "c1", projectId: "p1", text: "Fix the tide table" });
   assert.equal(env.homeRefusal({ files: 0 }, "devbox", "This Mac"), null);
   assert.equal(env.homeRefusal({ files: 2 }, "devbox", "This Mac"), "Files don't travel to devbox yet. Send the words alone, or run it on This Mac.");
   const home = ui("Home.tsx");
   assert.match(home, /if \(refused\) throw new Error\(refused\);/, "a refused ask goes back into the box");
-  assert.match(home, /await rpc\("environments\.start", envStart\(env\.id, project\.id, m\.text\)\)/);
+  assert.match(home, /await rpc\("environments\.start", envStart\(env\.id, project\.id, m\.text, await envRuns\.runs\(\)\)\)/);
   assert.match(home, /if \(!project\.git \|\| away\) return null;/, "the branch chip steps aside on an environment");
   assert.match(home, /const env = project\?\.git && !inWorktree && !comparing \? computers\.find\(\(c\) => c\.id === envId\) : undefined;/, "a forgotten environment falls back to this Mac, and the fixed chips stay");
   // Where it runs and this checkout or a new worktree are two pickers since the New session page (2026-12-22), so an environment
@@ -140,17 +140,13 @@ test("Fetch Node carries the same run on: its steps done stay done, the failed o
   assert.doesNotMatch(dlg, /\}, \[runId\]\);/);
 });
 
-test("While an environment is picked, Home's box offers none of this Mac's picks: a still chip says what runs there, and the draft isn't split.", () => {
+test("While an environment is picked, Home's box offers none of this Mac's picks: a chip of its own says what runs there, still until that is known, and the draft isn't split.", () => {
   assert.equal(env.envWho("devbox"), "devbox's own model");
-  assert.equal(env.envWho("devbox", "Claude Code"), "devbox · Claude Code");
-  assert.equal(env.envAgentLabel({ label: "OpenCode Go", ready: true }), "OpenCode Go");
-  assert.equal(env.envAgentLabel({ label: "OpenRouter", model: "glm-5", ready: false }), "OpenRouter · glm-5");
-  assert.equal(env.envAgentLabel(undefined), undefined);
   const composer = ui("Composer.tsx");
-  assert.match(composer, /\) : remoteWho \? \(\s*\/\/[^\n]*\n\s*<span className="lc-mirror-chip lc-remote-who"[^>]*>\s*<I\.server size=\{14\} \/>\s*<span className="lc-mirror-chip-m">\{remoteWho\}<\/span>\s*<\/span>\s*\) : bot \? \(\s*plus\s*\) : \(\s*<>\s*\{plus\}/, "the +, the picker, the access menu and the mode chips stand only in the last branch");
+  assert.match(composer, /\) : remoteWho \? \(\s*\/\/[^\n]*\n\s*typeof remoteWho === "string" \? \(\s*<span className="lc-mirror-chip lc-remote-who"[^>]*>\s*<I\.server size=\{14\} \/>\s*<span className="lc-mirror-chip-m">\{remoteWho\}<\/span>\s*<\/span>\s*\) : \(\s*remoteWho\s*\)\s*\) : bot \? \(\s*plus\s*\) : \(\s*<>\s*\{plus\}/, "the +, the picker, the access menu and the mode chips stand only in the last branch");
   const home = ui("Home.tsx");
-  assert.match(home, /remoteWho=\{env \? envWho\(env\.name, envAgent\?\.id === env\.id \? envAgent\.label : undefined\) : undefined\}/);
-  assert.match(home, /void rpc\("environments\.agents", \{\}\)/);
+  assert.match(home, /remoteWho=\{env \? \(envRuns\.chip \?\? envRuns\.still\) : undefined\}/);
+  assert.match(ui("EnvModel.tsx"), /void rpc\("environments\.agents", \{\}\)/);
   assert.match(home, /checkOff=\{mode_ === "creator" \|\| Boolean\(env\)\}/);
 });
 

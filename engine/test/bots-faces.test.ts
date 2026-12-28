@@ -1,7 +1,7 @@
 /*
-  A bot's face (ui/src/app/bots/faces.ts, face-draw.ts, blink.ts): every body and tint a bot can have, its two drawings, what moves
-  in them and what doesn't, the faces New bot offers, and the two choices in Settings, Appearance. The drawing and its rules run as
-  they are; the wiring is read from the source, as the other UI tests do.
+  A bot's face (ui/src/app/bots/faces.ts, face-bodies.ts, face-play.ts, blink.ts): every body and tint a bot can have, its three looks,
+  what moves in it and what doesn't, the faces New bot offers, and the choices in Settings, Appearance. The bodies, the colours and
+  the motion run as they are; the wiring is read from the source, as the other UI tests do. When a face is drawn: bots-faces-live.test.ts.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -9,213 +9,213 @@ import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { BOT_SHAPES, BOT_TINTS } from "../../contracts/src/bots.ts";
 import { BLINK_EVERY, BLINK_MS, blinkAt, blinkIn } from "../../ui/src/app/bots/blink.ts";
-import { dataUri, faceLayers, facePictures, linePicture, lineSvg, PAD, ringPicture, type FaceDraw } from "../../ui/src/app/bots/face-draw.ts";
-import { glance, GREETS_FROM } from "../../ui/src/app/bots/glance.ts";
-import { FACE_STYLES, freshFace, NEW_SHAPES, NEW_TINTS, SHAPE_META, SHAPE_NAME, SHAPE_PATH, markColour, shapeOf, swatchOf, TINT_COLOUR, TINT_GLOW, TINT_NAME, tintColour, tintOf, withOwn, type FaceState } from "../../ui/src/app/bots/faces.ts";
+import { contours } from "../../ui/src/app/bots/bloub/catalog/contours.ts";
+import type { Frame } from "../../ui/src/app/bots/bloub/drawing.ts";
+import { radiusAt } from "../../ui/src/app/bots/bloub/geometry/silhouette.ts";
+import { BODIES, bodyOf, dataUri, HALF, linePicture, lineSvg, ringPicture } from "../../ui/src/app/bots/face-bodies.ts";
+import { loops, playFace, stillFrame } from "../../ui/src/app/bots/face-play.ts";
+import { FACE_STYLES, faceColours, freshFace, NEW_SHAPES, NEW_TINTS, SHAPE_NAME, markColour, shapeOf, swatchOf, TINT_COLOUR, TINT_FLAT, TINT_GLOW, TINT_NAME, tintColour, tintOf, withOwn, type FaceState } from "../../ui/src/app/bots/faces.ts";
+import { glance } from "../../ui/src/app/bots/glance.ts";
 import { keptCanvas } from "../../ui/src/app/canvas.ts";
 import { findPlaces } from "../../ui/src/app/settings/places.ts";
 
 const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
-const STATES: FaceState[] = ["awake", "working", "asleep", "needs", "glad"];
-/** Every drawing there is, once each, with whether it moves. */
-function* everyFace(): Generator<[FaceDraw, boolean]> {
-  for (const shape of BOT_SHAPES) for (const style of FACE_STYLES) for (const state of STATES) for (const dark of [false, true]) for (const tiny of [false, true]) for (const moves of [false, true]) yield [{ face: { shape, tint: "teal" }, state, style, dark, tiny }, moves];
-}
-const say = (d: FaceDraw) => `${d.face?.shape} ${d.style} ${d.state}${d.tiny ? " tiny" : ""}`;
+const STATES: FaceState[] = ["awake", "working", "thinking", "asleep", "needs", "glad"];
+/** The sizes faces are shown at, as their pictures: a sign at a row's end, a row's, a chat's and New bot's. */
+const SIZES = [16, 24, 36, 80].map((n) => n * 1.525);
 
-/** A path as a polygon, for asking whether a point is inside it: the commands faces.ts uses, absolute and relative. */
-function outline(d: string): [number, number][] {
-  const out: [number, number][] = [];
-  const parts = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)/g) ?? [];
-  let i = 0, x = 0, y = 0, qx = 0, qy = 0, cmd = "";
-  const num = () => Number(parts[i++]);
-  while (i < parts.length) {
-    if (/[a-zA-Z]/.test(parts[i])) cmd = parts[i++];
-    const rel = cmd === cmd.toLowerCase();
-    const k = cmd.toUpperCase();
-    if (k === "Z") continue;
-    const [ox, oy] = rel ? [x, y] : [0, 0];
-    const [x0, y0] = [x, y];
-    const curve = (n: number, at: (t: number) => [number, number]) => { for (let s = 1; s <= n; s++) out.push(at(s / n)); };
-    if (k === "H") (x = ox + num()), out.push([x, y]);
-    else if (k === "V") (y = oy + num()), out.push([x, y]);
-    else if (k === "M" || k === "L") (x = ox + num()), (y = oy + num()), out.push([x, y]);
-    else if (k === "C" || k === "S") {
-      // S starts from the last curve's handle, turned round.
-      const [ax, ay] = k === "C" ? [ox + num(), oy + num()] : [2 * x0 - qx, 2 * y0 - qy];
-      const [bx, by, ex, ey] = [ox + num(), oy + num(), ox + num(), oy + num()];
-      [qx, qy] = [bx, by];
-      curve(16, (t) => [(1 - t) ** 3 * x0 + 3 * (1 - t) ** 2 * t * ax + 3 * (1 - t) * t * t * bx + t ** 3 * ex, (1 - t) ** 3 * y0 + 3 * (1 - t) ** 2 * t * ay + 3 * (1 - t) * t * t * by + t ** 3 * ey]);
-      [x, y] = [ex, ey];
-    } else if (k === "Q" || k === "T") {
-      [qx, qy] = k === "Q" ? [ox + num(), oy + num()] : [2 * x0 - qx, 2 * y0 - qy];
-      const [ex, ey] = [ox + num(), oy + num()];
-      const [ax, ay] = [qx, qy];
-      curve(12, (t) => [(1 - t) ** 2 * x0 + 2 * (1 - t) * t * ax + t * t * ex, (1 - t) ** 2 * y0 + 2 * (1 - t) * t * ay + t * t * ey]);
-      [x, y] = [ex, ey];
-    } else if (k === "A") {
-      let [rx, ry] = [num(), num()];
-      const [, large, sweep, ex, ey] = [num(), num(), num(), ox + num(), oy + num()];
-      const [dx, dy] = [(x0 - ex) / 2, (y0 - ey) / 2];
-      const grow = Math.sqrt(Math.max(1, (dx / rx) ** 2 + (dy / ry) ** 2));
-      [rx, ry] = [rx * grow, ry * grow];
-      const f = Math.sqrt(Math.max(0, ((rx * ry) ** 2 - (rx * dy) ** 2 - (ry * dx) ** 2) / ((rx * dy) ** 2 + (ry * dx) ** 2))) * (large === sweep ? -1 : 1);
-      const [cx, cy] = [(f * rx * dy) / ry, (-f * ry * dx) / rx];
-      const a0 = Math.atan2((dy - cy) / ry, (dx - cx) / rx);
-      let turn = Math.atan2((-dy - cy) / ry, (-dx - cx) / rx) - a0;
-      if (sweep && turn < 0) turn += 2 * Math.PI;
-      if (!sweep && turn > 0) turn -= 2 * Math.PI;
-      curve(24, (t) => [cx + (x0 + ex) / 2 + rx * Math.cos(a0 + turn * t), cy + (y0 + ey) / 2 + ry * Math.sin(a0 + turn * t)]);
-      [x, y] = [ex, ey];
-    } else assert.fail(`a path command this test can't read: ${cmd}`);
+/** Whether both eyes of a frame are whole and inside its body. */
+function eyesInside(frame: Frame, say: string) {
+  assert.equal(frame.eyes.length, 2, `${say}: ${frame.eyes.length} eyes`);
+  for (const eye of frame.eyes) for (const { x, y } of eye.points) assert.ok(Math.hypot(x, y) < radiusAt(frame.body.radii, Math.atan2(y, x)), `${say}: an eye at ${x.toFixed(2)}, ${y.toFixed(2)} is past the edge`);
+}
+
+test("Every body a bot can have has an outline all round, a name and a place for its eyes, every tint a paint, a glow, a flat colour and a name, and no two share a name", () => {
+  for (const s of BOT_SHAPES) {
+    const { radii, safeRadii } = bodyOf(s);
+    assert.ok(SHAPE_NAME[s] && radii.length === 512 && safeRadii.length === 512, s);
+    // Never a gap in it, and never so wide that a picture cuts it off.
+    for (const r of radii) assert.ok(r > 0.5 && r < HALF / 100 - 0.2, `${s} reaches ${r}`);
+    assert.equal(bodyOf(s), bodyOf(s), "read twice, and a face would blend from a body to itself");
   }
-  return out;
-}
-const inside = (poly: [number, number][], px: number, py: number) => poly.reduce((odd, [ax, ay], i) => {
-  const [bx, by] = poly[(i + 1) % poly.length];
-  return ay > py !== by > py && px < ((bx - ax) * (py - ay)) / (by - ay) + ax ? !odd : odd;
-}, false);
-
-test("Every body a bot can have has an outline, a name and a place for its eyes, every tint a paint, a glow and a name, and no two share a name", () => {
-  for (const s of BOT_SHAPES) assert.ok(SHAPE_PATH[s]?.startsWith("M") && SHAPE_NAME[s] && SHAPE_META[s], s);
-  for (const t of BOT_TINTS) assert.ok(TINT_COLOUR[t] && /^#[0-9a-f]{6}$/.test(TINT_GLOW[t]) && TINT_NAME[t], t);
+  for (const t of BOT_TINTS) {
+    assert.ok(TINT_COLOUR[t] && /^#[0-9a-f]{6}$/.test(TINT_GLOW[t]) && TINT_NAME[t], t);
+    for (const c of [TINT_FLAT[t]].flat()) assert.match(c, /^#[0-9a-f]{6}$/, t);
+  }
   assert.equal(new Set(Object.values(SHAPE_NAME)).size, BOT_SHAPES.length);
   assert.equal(new Set(Object.values(TINT_NAME)).size, BOT_TINTS.length);
-  for (const [d, moves] of everyFace()) for (const l of faceLayers(d, moves)) assert.match(l.svg, /<(path|circle|rect|ellipse)/, `${say(d)}: ${l.k} is empty`);
 });
 
-test("A bot saved before the new faces keeps its body and its tint, the first of each is still what an unknown one falls back to", () => {
+test("A bot saved before keeps its body and its tint, and the first of each is still what an unknown one falls back to", () => {
   assert.deepEqual(BOT_SHAPES.slice(0, 14), ["round", "block", "arch", "leaf", "hex", "bean", "drop", "pill", "kite", "sail", "gem", "clover", "bloom", "shell"]);
   assert.deepEqual(BOT_TINTS.slice(0, 11), ["ink", "red", "rust", "amber", "olive", "green", "teal", "navy", "violet", "plum", "slate"]);
-  // Their outlines are the ones they were made with.
-  assert.equal(SHAPE_PATH.round, "M16 2a14 14 0 1 1 0 28a14 14 0 0 1 0-28Z");
-  assert.equal(SHAPE_PATH.pill, "M11 5.6H21a10.4 10.4 0 0 1 0 20.8H11A10.4 10.4 0 0 1 11 5.6Z");
+  // Thirteen are bloub's own outlines and nine ours, each still what its name says: as wide and as tall as it was made, in a 32 box.
+  const theirs = { round: "circle", squircle: "squircle", ghost: "ghost", triangle: "triangle", octopus: "octopus", cloud: "cloud", hex: "hexagon", pill: "capsule", kite: "diamond", bean: "pebble", drop: "droplet", gem: "pentagon", bloom: "flower" } as const;
+  for (const [ours, name] of Object.entries(theirs)) assert.equal(BODIES[ours as keyof typeof theirs].path, contours[name], ours);
+  const own = { block: [27, 27], arch: [25.6, 27.4], leaf: [27, 27], sail: [27.5, 26], clover: [24, 24], shell: [28.4, 28.2], dome: [27.2, 28.2], shield: [25.2, 27.6], octagon: [27.2, 27.2] };
+  assert.equal(Object.keys(theirs).length + Object.keys(own).length, BOT_SHAPES.length);
+  for (const [s, [wide, tall]] of Object.entries(own)) {
+    const at = bodyOf(s).radii.map((r, i) => [r * Math.cos((i * Math.PI) / 256), r * Math.sin((i * Math.PI) / 256)].map((v) => (v * 44) / 3.05));
+    const span = (n: number) => Math.max(...at.map((p) => p[n])) - Math.min(...at.map((p) => p[n]));
+    assert.ok(Math.abs(span(0) - wide) < 0.15 && Math.abs(span(1) - tall) < 0.15, `${s} is ${span(0).toFixed(1)} by ${span(1).toFixed(1)}`);
+  }
   assert.equal(shapeOf("bloom"), "bloom");
   assert.equal(shapeOf("cube"), "round");
   assert.equal(tintOf("mauve"), "ink");
-  assert.equal(facePictures({ face: undefined, state: "awake", style: "matrix", dark: false, tiny: false }, false), facePictures({ face: { shape: "round", tint: "ink" }, state: "awake", style: "matrix", dark: false, tiny: false }, false));
+  assert.equal(bodyOf(undefined), bodyOf("round"));
 });
 
-test("Every lit dot of every face is inside its body, in every state", () => {
-  for (const shape of BOT_SHAPES) {
-    const body = outline(SHAPE_PATH[shape]);
-    for (const state of STATES) {
-      const layers = faceLayers({ face: { shape, tint: "teal" }, state, style: "matrix", dark: false, tiny: false }, true);
-      const dots = layers.flatMap((l) => [...l.svg.replace(/<defs>.*?<\/defs>/s, "").matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)]);
-      assert.ok(dots.length >= 4, `${shape} ${state} has ${dots.length} dots`);
-      for (const [, x, y] of dots) assert.ok(inside(body, Number(x), Number(y)), `${shape} ${state}: a dot at ${x}, ${y} is outside`);
+test("The eyes are inside the body in every body, state and size, all through what a face at work does and through a hop", () => {
+  for (const shape of BOT_SHAPES) for (const state of STATES) {
+    const play = playFace({ shape, state }, 0);
+    for (const size of SIZES) {
+      eyesInside(stillFrame(shape, state, size), `${shape} ${state} at ${size}, still`);
+      for (let t = 0; t < (loops(state) ? 5.6 : 0.1); t += 0.2) eyesInside(play.frame(t, size), `${shape} ${state} at ${size}, ${t.toFixed(1)} s`);
     }
+  }
+  for (const shape of BOT_SHAPES) {
+    const play = playFace({ shape, state: "awake" }, 0);
+    play.hop(0);
+    for (let t = 0; t < 1; t += 0.05) eyesInside(play.frame(t, 110), `${shape} hopping, ${t.toFixed(2)} s`);
   }
 });
 
-test("Eyes turned to the pointer as far as they go stay inside the body, in every body, both drawings and every size, whichever way they look", () => {
-  // The edge of each open eye, on the 32 box: a dot's or an ellipse's outline, with a hair to spare for the body's own line.
-  const edge = (cx: number, cy: number, rx: number, ry: number, rot = 0) =>
-    Array.from({ length: 24 }, (_, i): [number, number] => {
-      const [t, r] = [(i * Math.PI) / 12, (rot * Math.PI) / 180];
-      const [ex, ey] = [(rx + 0.4) * Math.cos(t), (ry + 0.4) * Math.sin(t)];
-      return [cx + ex * Math.cos(r) - ey * Math.sin(r), cy + ex * Math.sin(r) + ey * Math.cos(r)];
-    });
-  for (const shape of BOT_SHAPES) {
-    const body = outline(SHAPE_PATH[shape]);
-    for (const style of FACE_STYLES) {
-      const svg = faceLayers({ face: { shape, tint: "teal" }, state: "awake", style, dark: false, tiny: false }, true).find((l) => l.k === "eyes")!.svg.replace(/<defs>.*?<\/defs>/s, "");
-      const n = (m: RegExpMatchArray) => m.slice(1).map(Number);
-      const eyes = [...[...svg.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/g)].map(n).map(([x, y, r]) => edge(x, y, r, r)), ...[...svg.matchAll(/<ellipse cx="([\d.]+)" cy="([\d.]+)" rx="([\d.]+)" ry="([\d.]+)" transform="rotate\((-?[\d.]+)/g)].map(n).map(([x, y, rx, ry, rot]) => edge(x, y, rx, ry, rot))];
-      assert.ok(eyes.length >= 2, `${shape} ${style}: no eyes found`);
-      // By the px of three sizes and back, since what counts is how far they go of the face.
-      for (const size of [GREETS_FROM, 40, 68]) for (let turn = 0; turn < 360; turn += 15) {
-        const to = glance(500 * Math.cos((turn * Math.PI) / 180), 500 * Math.sin((turn * Math.PI) / 180), size);
-        for (const [x, y] of eyes.flat()) assert.ok(inside(body, x + (to.x * 32) / size, y + (to.y * 32) / size), `${shape} ${style} at ${size}px, looking ${turn} degrees round: past the edge at ${(x + (to.x * 32) / size).toFixed(1)}, ${(y + (to.y * 32) / size).toFixed(1)}`);
-      }
+test("Eyes turned to the pointer stay inside the body, whichever way they look, and the body itself keeps still", () => {
+  for (const shape of BOT_SHAPES) for (const size of [SIZES[1], SIZES[3]]) {
+    const play = playFace({ shape, state: "awake" }, 0);
+    const still = play.frame(0, size);
+    let now = 0;
+    for (let turn = 0; turn < 360; turn += 45) {
+      play.look(glance(500 * Math.cos((turn * Math.PI) / 180), 500 * Math.sin((turn * Math.PI) / 180)));
+      let frame = still;
+      for (let i = 0; i < 200 && play.moving(now); i++) frame = play.frame((now += 1 / 60), size);
+      assert.ok(!play.moving(now), `${shape}: its eyes never arrive`);
+      eyesInside(frame, `${shape} looking ${turn} degrees round`);
+      assert.deepEqual(frame.transform, still.transform, `${shape}: its body moved`);
+      const by = [0, 1].map((i) => frame.eyes[i].x - still.eyes[i].x);
+      if (turn === 180) assert.ok(by[0] < -0.1 && by[1] < -0.1, `${shape}: its eyes hardly turn`);
     }
+    play.look(undefined);
+    let frame = still;
+    for (let i = 0; i < 200 && play.moving(now); i++) frame = play.frame((now += 1 / 60), size);
+    assert.deepEqual(frame, still, `${shape}: its eyes don't come back`);
   }
 });
 
-test("The tint is the eyes' glow in Matrix, white for the black and white one, and the sticker is the same foil in every tint but that one", () => {
-  const draw = (style: "matrix" | "sticker", tint: "teal" | "pink" | "ink") => faceLayers({ face: { shape: "ghost", tint }, state: "awake", style, dark: false, tiny: false }, false)[0].svg;
-  assert.match(draw("matrix", "pink"), /flood-color="#ff4fa3"/);
-  assert.match(draw("matrix", "ink"), /flood-color="#ffffff"/);
-  assert.equal(draw("sticker", "pink"), draw("sticker", "teal"));
-  assert.notEqual(draw("sticker", "ink"), draw("sticker", "teal"));
+test("Only an awake face looks at the pointer: one that sleeps, works or waits for you takes no notice", () => {
+  for (const state of STATES) if (state !== "awake") {
+    const play = playFace({ shape: "ghost", state }, 0);
+    play.look({ x: 1, y: 0 });
+    assert.equal(play.quick(0), false, state);
+  }
 });
 
-test("No id is used twice in a picture, everything a picture points at is in it, and the page itself gets no ids", () => {
-  for (const [d, moves] of everyFace())
-    for (const { k, svg } of faceLayers(d, moves)) {
-      const ids = [...svg.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
-      assert.equal(new Set(ids).size, ids.length, `${say(d)}, ${k}: ${ids}`);
-      for (const [, to] of svg.matchAll(/url\(#([^)]+)\)/g)) assert.ok(ids.includes(to), `${say(d)}, ${k} points at #${to}`);
-    }
+test("Every bot is in its own colour in all three looks, and the black and white one has white eyes in Matrix, a silver sticker, and turns round with the page in Flat", () => {
+  for (const style of FACE_STYLES) for (const dark of [false, true]) assert.equal(new Set(BOT_TINTS.map((t) => faceColours(t, style, dark).body.join())).size, BOT_TINTS.length, `two tints are one in ${style}`);
+  const [white, black] = [[1, 1, 1], [0, 0, 0]];
+  assert.deepEqual(faceColours("ink", "matrix", false).lamp, white);
+  assert.equal(faceColours("teal", "matrix", false).lamp, undefined, "bloub works a tint's light out itself");
+  const [r, g, b] = faceColours("ink", "sticker", false).body;
+  assert.ok(r === g && g === b && r > 0.5 && r < 0.8, "the main bot's sticker isn't a grey, which is what the foil turns silver for");
+  assert.deepEqual([faceColours("ink", "flat", false).body, faceColours("ink", "flat", false).eyes], [black, white]);
+  assert.deepEqual([faceColours("ink", "flat", true).body, faceColours("ink", "flat", true).eyes], [white, black]);
+  // On a dark page the panel is near black on near black: its rim is what shows it.
+  assert.equal(faceColours("teal", "matrix", true).onDark, true);
+  assert.equal(faceColours("teal", "matrix", false).onDark, false);
+});
+
+test("A flat face's eyes show on every tint in both looks, at twice the body's light or more", () => {
+  const light = (c: readonly number[]) => c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  for (const tint of BOT_TINTS) for (const dark of [false, true]) {
+    const { body, eyes } = faceColours(tint, "flat", dark);
+    const [a, b] = [light(body), light(eyes)].sort((x, y) => x - y);
+    assert.ok((b + 0.05) / (a + 0.05) >= 2.1, `${tint}${dark ? " in dark" : ""}: ${((b + 0.05) / (a + 0.05)).toFixed(2)} to 1`);
+  }
+});
+
+test("A picture's address holds nothing that would cut it short in a mask, and the page itself gets no ids", () => {
+  assert.equal(dataUri('<a b="#1">\n  50%</a>'), "data:image/svg+xml,%3ca b='%231'%3e 50%25%3c/a%3e");
+  // A line's end in one made a grey square of the line round a face, and of the ring round a group's.
+  for (const s of BOT_SHAPES) for (const made of [ringPicture(s), linePicture(s)]) assert.match(made, /^url\("data:image\/svg\+xml,[^"#<>\n]+"\)$/, s);
   assert.doesNotMatch(ui("bots/Face.tsx"), /<svg|\sid=/);
 });
 
-test("A picture's address holds nothing that would cut it short in an img or a mask", () => {
-  assert.equal(dataUri('<a b="#1">50%</a>'), "data:image/svg+xml,%3ca b='%231'%3e50%25%3c/a%3e");
-  assert.match(ringPicture("ghost"), /^url\("data:image\/svg\+xml,[^"#<>]+"\)$/);
-});
-
-test("What moves is a picture of its own: the eyes while awake at 22px and up and the three dots while working, and nothing else", () => {
-  const keys = (state: FaceState, tiny: boolean, style: "matrix" | "sticker" = "matrix") => faceLayers({ face: { shape: "squircle", tint: "navy" }, state, style, dark: false, tiny }, true).map((l) => l.k);
-  assert.deepEqual(keys("awake", false), ["base", "eyes"]);
-  assert.deepEqual(keys("awake", false, "sticker"), ["base", "eyes", "flap"]);
-  assert.deepEqual(keys("awake", true), ["base"]);
-  for (const tiny of [false, true]) {
-    assert.deepEqual(keys("working", tiny), ["base", "c1", "c2", "c3"]);
-    assert.deepEqual(keys("needs", tiny), ["base"]);
-    assert.deepEqual(keys("asleep", tiny), ["base"]);
-    assert.deepEqual(keys("glad", tiny), ["base"]);
+test("Only a bot at work goes on moving: one that is awake, asleep, waits for you or is glad has nothing to draw, and the same picture an hour later", () => {
+  for (const state of STATES) {
+    const play = playFace({ shape: "squircle", state }, 0);
+    assert.equal(play.moving(3600), state === "working" || state === "thinking", state);
+    if (!loops(state)) assert.deepEqual(play.frame(3600, 50), playFace({ shape: "squircle", state }, 0).frame(0, 50), `${state} drifts`);
   }
-  assert.deepEqual(keys("working", false, "sticker"), ["base", "c1", "c2", "c3"]);
 });
 
-test("With Faces move off, or under the system's reduced motion, a face is one still picture with nothing to animate", () => {
-  for (const [d, moves] of everyFace()) if (!moves) assert.deepEqual(faceLayers(d, false).map((l) => l.k), ["base"], say(d));
+test("A blink closes the eyes and is over in a fifth of a second, only an awake face blinks, and never in the middle of something else", () => {
+  const tall = (f: Frame) => Math.max(...f.eyes[0].points.map((p) => p.y)) - Math.min(...f.eyes[0].points.map((p) => p.y));
+  const play = playFace({ shape: "ghost", state: "awake" }, 0);
+  const open = play.frame(1, 110);
+  assert.ok(play.blink(1) && play.moving(1.1));
+  assert.ok(tall(play.frame(1 + (BLINK_MS / 1000) * 0.4, 110)) < tall(open) / 2, "its eyes stay open");
+  assert.ok(!play.moving(1 + BLINK_MS / 1000) && BLINK_MS < 250);
+  assert.deepEqual(play.frame(1.3, 110), open);
+  for (const state of STATES) if (state !== "awake") assert.equal(playFace({ shape: "ghost", state }, 0).blink(1), false, state);
+  play.be({ shape: "ghost", state: "needs" }, 2);
+  play.be({ shape: "ghost", state: "awake" }, 2.1);
+  assert.equal(play.blink(2.2), false, "it blinks while its eyes change");
+});
+
+test("A face goes from one state to another without a jump, comes to rest, and the newest state always wins", () => {
+  const far = (a: Frame, b: Frame) => Math.max(...[0, 1].map((i) => Math.hypot(a.eyes[i].x - b.eyes[i].x, a.eyes[i].y - b.eyes[i].y)), Math.abs(a.transform.roll - b.transform.roll));
+  for (const from of STATES) for (const to of STATES) if (from !== to) {
+    const play = playFace({ shape: "ghost", state: from }, 0);
+    let was = play.frame(1, 110);
+    play.be({ shape: "ghost", state: to }, 1);
+    // Another change on its heels: the last one told is the one that shows.
+    for (let t = 1; t < 1.1; t += 1 / 60) { const f = play.frame(t, 110); assert.ok(far(f, was) < 0.12, `${from} to ${to} jumps by ${far(f, was).toFixed(2)}`); was = f; }
+    play.be({ shape: "ghost", state: "asleep" }, 1.1);
+    for (let t = 1.1; t < 2; t += 1 / 60) { const f = play.frame(t, 110); assert.ok(far(f, was) < 0.12, `${from} to ${to} to asleep jumps by ${far(f, was).toFixed(2)}`); was = f; }
+    assert.ok(!play.moving(2), `${from} to ${to} to asleep never rests`);
+    assert.deepEqual(play.frame(2, 110), stillFrame("ghost", "asleep", 110), `${from} to ${to}: the older state won`);
+  }
+});
+
+test("Another body picked for a face grows out of the one it has, and ends as the one picked", () => {
+  const play = playFace({ shape: "ghost", state: "awake" }, 0);
+  play.be({ shape: "kite", state: "awake" }, 1);
+  const half = play.frame(1.15, 110).body.radii;
+  assert.notDeepEqual(half, bodyOf("ghost").radii);
+  assert.notDeepEqual(half, bodyOf("kite").radii);
+  assert.equal(play.frame(1.4, 110).body.radii, bodyOf("kite").radii);
+  assert.ok(!play.moving(1.4));
+});
+
+test("With Faces move off, or under the system's reduced motion, a face is one still picture of its state", () => {
   const look = ui("bots/face-look.ts");
   assert.match(look, /moves: l\.facesMove && !calm\?\.matches/);
   assert.match(look, /matchMedia\("\(prefers-reduced-motion: reduce\)"\)/);
   assert.match(look, /calm\?\.addEventListener\("change", again\)/);
-  // The styles say it too: every animation of a face is inside the no-preference block.
-  const css = ui("bots/bots.css").replace(/\/\*[\s\S]*?\*\//g, "");
-  const at = css.indexOf("@media (prefers-reduced-motion: no-preference) {\n  .lc-face");
-  assert.ok(at >= 0);
-  const block = css.slice(at, css.indexOf("\n}\n", at));
-  assert.equal(block.split("lc-face-dot 1.2s").length, 2);
-  assert.doesNotMatch(css.slice(0, at) + css.slice(at + block.length), /animation: lc-face/);
-  // Only opacity moves in them: nothing the page has to paint again.
-  assert.doesNotMatch(/\{([\s\S]*?)\n\}/.exec(css.slice(css.indexOf("@keyframes lc-face-dot")))![1], /filter|fill|width|height|background/);
+  const stills = STATES.map((state) => JSON.stringify(stillFrame("ghost", state, 50)));
+  assert.equal(new Set(stills).size, STATES.length, "two states are one picture");
+  // Nothing of a face is animated by the page's styles.
+  assert.doesNotMatch(ui("bots/bots.css").replace(/\/\*[\s\S]*?\*\//g, ""), /lc-face[^{}]*\{[^}]*(?:animation|transition):|@keyframes lc-face/);
 });
 
-test("A bot that waits for you stands still: only a face at work moves without end", () => {
-  const css = ui("bots/bots.css").replace(/\/\*[\s\S]*?\*\//g, "");
-  const at = css.indexOf("@media (prefers-reduced-motion: no-preference) {\n  .lc-face");
-  const block = css.slice(at, css.indexOf("\n}\n", at));
-  // A bot can wait for hours, and one endless animation has the window drawn 60 times a second for all of them.
-  assert.deepEqual([...block.matchAll(/([^{}]+)\{([^{}]*infinite[^{}]*)\}/g)].map((m) => m[1].trim()), ['.lc-face > img:is([data-k="c1"], [data-k="c2"], [data-k="c3"])']);
-});
-
-test("A face that needs you wears no mark in either drawing: nothing of it stands past its body, and only its eyes are other than awake", () => {
-  // The sparkle stood at 26 and more across and under 9 down, past the top right of every body (the owner, 2026-12-27: no marks on faces).
-  for (const style of FACE_STYLES) for (const tiny of [false, true]) for (const shape of BOT_SHAPES) {
-    const draw = (state: FaceState) => faceLayers({ face: { shape, tint: "teal" }, state, style, dark: false, tiny }, false).map((l) => l.svg.replace(/<defs>.*?<\/defs>/s, "")).join("");
-    const body = outline(SHAPE_PATH[shape]);
-    const [needs, awake] = [draw("needs"), draw("awake")];
-    for (const [, x, y] of needs.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)) assert.ok(inside(body, Number(x), Number(y)), `${shape} ${style}: something at ${x}, ${y} is off its body`);
-    const count = (svg: string) => [...svg.matchAll(/<(?:path|rect|g)\b/g)].length;
-    assert.ok(count(needs) <= count(awake), `${shape} ${style}: more is drawn than on one that is awake`);
-    assert.notEqual(needs, awake, "its eyes say it");
+test("A face that needs you wears no mark: its body stands as an awake one's, and only its eyes are uneven", () => {
+  // A sparkle once stood past the top right of every body (the owner, 2026-12-27: no marks on faces).
+  for (const shape of BOT_SHAPES) {
+    const [needs, awake] = [stillFrame(shape, "needs", 50), stillFrame(shape, "awake", 50)];
+    assert.deepEqual([needs.transform, needs.body], [awake.transform, awake.body], shape);
+    assert.ok(needs.eyes[0].width > needs.eyes[1].width * 1.4 && Math.abs(awake.eyes[0].width - awake.eyes[1].width) < 0.01, `${shape}: its eyes don't say it`);
   }
-  assert.doesNotMatch(ui("bots/bots.css") + ui("look.ts"), /data-k="?badge/);
+  assert.match(ui("bots/Face.tsx"), /<i style=[^\n]*\n\s*<span ref=\{box\} className="lc-face-pic" \/>\n\s*<\/span>/, "something else is drawn over a face");
 });
 
 test("The face picked in New bot has a line round it that follows its own outline, clear of the sticker's white edge and inside its picture", () => {
   for (const shape of BOT_SHAPES) {
     const svg = lineSvg(shape);
-    assert.equal(svg.split(SHAPE_PATH[shape]).length, 3, `${shape}: the line isn't its own outline`);
+    assert.equal(svg.split(BODIES[shape].path).length, 3, `${shape}: the line isn't its own outline`);
     const [gap, edge] = [...svg.matchAll(/stroke-width="([\d.]+)"/g)].map((m) => Number(m[1]) / 2);
-    assert.ok(gap > 2.8 / 2 + 1 && edge > gap && edge < PAD, `${shape}: ${gap} to ${edge}`);
+    // The sticker's paper reaches 2 past the outline (its body at .923, and .103 of paper).
+    assert.ok(gap > 12 && edge > gap && Math.max(...bodyOf(shape).radii) * 100 + edge < HALF, `${shape}: ${gap} to ${edge}`);
   }
-  assert.match(linePicture("ghost"), /^url\("data:image\/svg\+xml,[^"#<>]+"\)$/);
   assert.match(ui("bots/NewBot.tsx"), /\{face\.shape === s && <i className="lc-nb-line" style=\{\{ "--lc-nb-o": linePicture\(s\) \}/);
 });
 
@@ -283,8 +283,10 @@ test("A look saved before the faces, or with a word this build doesn't know, sho
     const { faces, facesMove } = read(saved);
     assert.deepEqual({ faces, facesMove }, { faces: "matrix", facesMove: true }, JSON.stringify(saved));
   }
-  const kept = read({ faces: "sticker", facesMove: false });
-  assert.deepEqual([kept.faces, kept.facesMove], ["sticker", false]);
+  for (const faces of ["sticker", "flat"]) {
+    const kept = read({ faces, facesMove: false });
+    assert.deepEqual([kept.faces, kept.facesMove], [faces, false]);
+  }
 });
 
 test("Appearance has Bot faces as pictures to pick from with two switches under them, Restore defaults covers it, and Find a setting finds it", () => {
@@ -294,7 +296,7 @@ test("Appearance has Bot faces as pictures to pick from with two switches under 
   assert.match(group, /<BotFace key=\{x\.shape\} face=\{x\} drawn=\{f\.value\}/);
   assert.match(group, /<SwitchRow title="Faces move"[^\n]*checked=\{look\.facesMove\} onChange=\{\(facesMove\) => set\(\{ facesMove \}\)\}/);
   assert.match(ui("Settings.tsx"), /part\(\{ now: readLook, set: wear, first: \(was\) => backTo\(was, LOOK_DEFAULT\) \}\)/);
-  for (const q of ["bot faces", "Matrix", "sticker", "faces move"]) assert.deepEqual(findPlaces(q).map((p) => p.id), ["appearance"], q);
+  for (const q of ["bot faces", "Matrix", "sticker", "flat", "faces move"]) assert.deepEqual(findPlaces(q).map((p) => p.id), ["appearance"], q);
 });
 
 test("A change of the look reaches every face at once, in another window too", () => {
@@ -303,9 +305,34 @@ test("A change of the look reaches every face at once, in another window too", (
   assert.match(look, /window\.addEventListener\("storage", \(e\) => \(e\.key === LOOK_KEY/);
 });
 
-test("A face is drawing alone: hidden from a screen reader, and never dragged, picked up in a copy or in a click's way", () => {
+test("A face is drawing alone: hidden from a screen reader, and never picked up in a copy or in a click's way", () => {
   const face = ui("bots/Face.tsx");
   assert.match(face, /className="lc-face"[^\n]*aria-hidden="true"/);
-  assert.match(face, /alt="" draggable=\{false\}/);
   assert.match(ui("bots/bots.css"), /\n\.lc-face \{[^}]*pointer-events: none;\s*user-select: none;/);
+});
+
+test("Settings thanks bloub under the three looks with a way to its page, its licence is in the app's notices, and its code is never put through the translation", async () => {
+  const settings = ui("settings/Appearance.tsx");
+  const group = settings.slice(settings.indexOf('<Section title="Bot faces" anchor="faces">'), settings.indexOf('<Section title="Layout"'));
+  assert.match(settings, /const BLOUB = "https:\/\/github\.com\/meowsora\/bloub";/);
+  assert.match(group, /<p className="lc-lkm-thanks">[\s\S]*?bridge\.openExternal\(BLOUB\)[\s\S]*?with thanks to MeowSora\.\s*<\/p>\s*<\/Picture>/);
+  const root = (f: string) => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
+  assert.ok(root("THIRD_PARTY_NOTICES.md").includes(root("ui/src/app/bots/bloub/LICENSE").trim()));
+  // A shader's "points" said as "poin" is a face that isn't drawn.
+  const { hasWords } = await import("../../ui/lang/transform.ts");
+  assert.equal(hasWords("ui/src/app/bots/bloub/webgl/primitives.ts"), false);
+  assert.equal(hasWords("ui/src/app/bots/Face.tsx"), true);
+});
+
+test("A face's body is as wide as its size, a big one has 24 under it, and the line round the picked one in New bot is drawn at the face's own scale", async () => {
+  const { VIEW_EXTENT } = await import("../../ui/src/app/bots/bloub/constants.ts");
+  const css = ui("bots/bots.css");
+  const canvas = /\n\.lc-face > :is\(\.lc-face-pic, i\) \{([^}]*)\}/.exec(css)![1];
+  // A body is two radii across, in a picture of VIEW_EXTENT of them.
+  assert.equal(Number(/\swidth: ([\d.]+)%/.exec(canvas)![1]), (VIEW_EXTENT / 2) * 100);
+  assert.equal(Number(/\stop: -([\d.]+)%/.exec(canvas)![1]), Math.round((VIEW_EXTENT / 2 - 1) * 5000) / 100);
+  assert.match(ui("bots/bot-page.css"), /\.lc-ms-in > h1 \{\s*margin: 24px 0 8px;/);
+  assert.match(css, /\.lc-bc-fresh \{[^}]*gap: 8px;[^}]*\}\s*\.lc-bc-fresh > b \{\s*margin-top: 16px;/);
+  const size = Number(/tint: face\.tint \}\} size=\{(\d+)\}/.exec(ui("bots/NewBot.tsx"))![1]);
+  assert.equal(Number(/\.lc-nb-line \{[^}]*?\swidth: (\d+)px/.exec(ui("bots/newbot.css"))![1]), Math.round((size * VIEW_EXTENT) / 2));
 });

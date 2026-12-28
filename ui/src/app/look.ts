@@ -26,8 +26,8 @@ import { clearTheme, inkOn, readThemes, varsOf } from "./themes";
   nothing. `sea` is the switch it replaced: a look saved with the sea off and no `home` reads as
   nothing, which is what Home has until you choose (the owner, 2026-12-06: no whale in either look by default).
   `homeIn`: whether it shows in both looks or only the dark or the light one.
-  `faces`: how bots' faces are drawn (bots/face-draw.ts), as a dark LED panel or a holographic
-  sticker; `facesMove`: whether they blink and run their dots (the system's Reduce motion stops them too); `facesBox`:
+  `faces`: how bots' faces are drawn (bots/face-paint.ts), as a dark LED panel, a holographic sticker or
+  one flat colour; `facesMove`: whether they blink and move at work (the system's Reduce motion stops them too); `facesBox`:
   whether each stands in a rounded square of its bot's colour.
   `dots`: how your dots are drawn (DotLook), only what was chosen.
   `underFacts`: false hides the session's pull request from the line under its message box (on unless set); what it

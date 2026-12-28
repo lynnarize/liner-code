@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { STUCK_COMMAND_MS, STUCK_DEEP_MS, STUCK_MS, STUCK_STEP_MS } from "../../contracts/src/index.ts";
 import { quietLimit } from "../src/bot-stuck.ts";

@@ -23,7 +23,7 @@ import { run, secretsFrom, takeSecrets } from "../src/exec.ts";
 import { sessionMarkdown } from "../src/export.ts";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 
 const agent = (p: Partial<AgentProfile>): AgentProfile => ({ id: "forge", name: "Forge", role: "Code", glyph: "code", specialty: "coder", model: "claude:claude-sonnet-5-5", effort: "medium", soul: "", ...p });
@@ -816,7 +816,7 @@ test("imports: Claude Code and Codex sessions in a folder come in as timelines t
 
 test("an agent's brief: its soul, its prompt, the skills it may read and its context files as they read now", async () => {
   const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
-  const { tmpdir } = await import("node:os");
+  const { tmpdir } = await import("./temp.ts");
   const { join } = await import("node:path");
   const { briefOf } = await import("../src/agents.ts");
   const dir = mkdtempSync(join(tmpdir(), "liner-brief-"));

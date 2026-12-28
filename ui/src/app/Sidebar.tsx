@@ -62,6 +62,7 @@ import { StopIcon } from "@phosphor-icons/react";
 import { CarryOn } from "./CarryOn";
 // The Bots list, and the face of the bot that is on a session.
 import { BotList, GroupList } from "./bots/BotList";
+import { AlwaysCard } from "./bots/AlwaysCard";
 import { AppsPill } from "./bots/apps/AppsPill";
 import { BotFace } from "./bots/Face";
 import { botById } from "./bots/words";
@@ -208,7 +209,7 @@ export function Sidebar(p: Props) {
     place === "code" ? (
       <SessionList {...p.sessions} top={top} />
     ) : place === "bots" ? (
-      <BotsPane current={p.currentBot} onBot={p.onBot} onFirst={() => p.onNewThing("bots")} firstOn={p.firstBotOn} currentGroup={p.currentGroup} onGroup={p.onGroup} top={top} />
+      <BotsPane current={p.currentBot} onBot={p.onBot} onFirst={() => p.onNewThing("bots")} firstOn={p.firstBotOn} currentGroup={p.currentGroup} onGroup={p.onGroup} top={top} seen={p.shown || p.pop !== null} />
     ) : (
       <nav className="lc-sb" aria-label={place === "design" ? "Designs" : "Security"}>
         {top}
@@ -293,7 +294,7 @@ function useListPop(list: { current: HTMLDivElement | null }, pop: RailPlace | n
 }
 
 /** Your bots under New bot (`top`), your group chats while those are switched on, and at the foot, never scrolled away, the apps your bots can use. */
-function BotsPane({ current, onBot, onFirst, firstOn, currentGroup, onGroup, top }: { current: string | null; onBot: (id: string) => void; onFirst: () => void; firstOn: boolean; currentGroup: string | null; onGroup: (id: string) => void; top?: ReactNode }) {
+function BotsPane({ current, onBot, onFirst, firstOn, currentGroup, onGroup, top, seen }: { /** The list is on screen, beside the rail or as a pop-up. */ seen: boolean; current: string | null; onBot: (id: string) => void; onFirst: () => void; firstOn: boolean; currentGroup: string | null; onGroup: (id: string) => void; top?: ReactNode }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 30000);
@@ -311,6 +312,7 @@ function BotsPane({ current, onBot, onFirst, firstOn, currentGroup, onGroup, top
         </div>
       </div>
       <div className="lc-bl-foot">
+        <AlwaysCard at="list" shown={seen} />
         <AppsPill />
       </div>
     </nav>

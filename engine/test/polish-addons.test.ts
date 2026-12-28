@@ -5,7 +5,7 @@
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import type { PanelManifest } from "../../contracts/src/index.ts";

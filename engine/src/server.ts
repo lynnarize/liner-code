@@ -58,6 +58,8 @@ const WAKE_BYTES = 4096;
 export type Remote = (req: IncomingMessage, res: ServerResponse, id: string, rest: string) => void;
 /** A Host a request through a server's socket may name: the Mac's engine passes 127.0.0.1 on, with its own port or none. */
 const SOCKET_HOST = /^(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/;
+/** What goes beside a move's bundle holds a Telegram token and customers' words (move-along.ts): given and taken only between two engines. */
+const BETWEEN = new Set(["move.carry", "move.take"]);
 
 /** How long the stream gathers lines before one write to each app: a token streamed is an event, and twenty sessions streaming are a thousand a second. */
 export const BATCH_MS = 16;
@@ -209,6 +211,8 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
       if (!/^application\/json\s*(;|$)/i.test(String(req.headers["content-type"] ?? ""))) return void res.writeHead(415).end("Unsupported Media Type");
       try {
         const { method, params } = await body(req);
+        // The Mac's own calls through a tunnel say that they are, and what it passes on for a window never does (servers.ts callSocket, proxy).
+        if (BETWEEN.has(String(method)) && !(socket && req.headers["x-liner-engine"] === "1")) throw new Error("That is only between two of your computers.");
         const result = await api.call(String(method), params);
         res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, result: result ?? null }));
       } catch (e) {

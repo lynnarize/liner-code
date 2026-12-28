@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { DesignFile, EngineEvent, HandOver, Item, ProviderInfo } from "../../contracts/src/index.ts";
 import { emptyUsage, HAND_OVERS } from "../../contracts/src/index.ts";

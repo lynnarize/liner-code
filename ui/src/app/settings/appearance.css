@@ -288,9 +288,34 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: 16px;
   height: 100%;
   background: var(--l-wash);
+}
+/* Under the faces: whose drawing they are, and a way to it. */
+.lc-lkm-thanks {
+  margin: 10px 0 0;
+  color: var(--l-ink-3);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+}
+.lc-lkm-thanks > button {
+  padding: 0;
+  border: 0;
+  border-radius: var(--lc-r-tick);
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+  text-underline-offset: 2px;
+}
+@media (hover: hover) {
+  .lc-lkm-thanks > button:hover {
+    color: var(--l-ink);
+  }
 }
 .lc-st-photo {
   display: block;

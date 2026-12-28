@@ -94,7 +94,7 @@ export const PLACES: Place[] = [
           { label: "Behind the work", words: "background wallpaper picture image photo blur desktop see-through shows through" },
         ],
       },
-      { at: "faces", label: "Bot faces", words: "bot faces bots face border square around blink faces move", finds: [{ label: "Matrix or Sticker", words: "bot faces matrix led panel sticker stickers holographic" }] },
+      { at: "faces", label: "Bot faces", words: "bot faces bots face border square around blink faces move", finds: [{ label: "Matrix, Sticker or Flat", words: "bot faces matrix led panel sticker stickers holographic flat plain colour bloub" }] },
       { at: "layout", label: "Layout", words: "motion animation animations animate move moves movement slide fade quick full reduce designs design page pages html panel inline chat carry on pick up cards recent uncommitted import app icon icons logo bend white sky cobalt pull request" },
     ],
   },
@@ -299,10 +299,15 @@ export const toolAsked = (name: unknown): ProviderId | undefined => {
   return id === undefined ? undefined : endpointRef(id as ProviderId);
 };
 
-/** The place, and the group of it or the page inside it, that a name asks for: a place's own id, an old one, one tool's page, or General for anything else. */
+/** One computer's own page, asked for from the message box, a stopped session's card or Where bots live as "computer:" and its id: the id, or undefined for any other name. */
+export const computerAsked = (name: unknown): string | undefined => (typeof name === "string" ? /^computer:([\w-]{1,80})$/.exec(name.trim())?.[1] : undefined);
+
+/** The place, and the group of it or the page inside it, that a name asks for: a place's own id, an old one, one tool's page, one computer's, or General for anything else. */
 export function placeOf(name: unknown): { page: SettingsPage; at?: string } {
   const tool = toolAsked(name);
   if (tool) return { page: "tools", at: tool };
+  const computer = computerAsked(name);
+  if (computer) return { page: "computers", at: computer };
   const id = typeof name === "string" ? name.trim() : "";
   if ((PAGE_IDS as string[]).includes(id)) return { page: id as SettingsPage };
   return Object.hasOwn(MOVED, id) ? MOVED[id] : { page: "general" };

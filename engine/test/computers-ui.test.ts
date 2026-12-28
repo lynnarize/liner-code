@@ -47,21 +47,25 @@ test("Settings › Computers and devices has a card for This Mac, then one for e
   assert.doesNotMatch(page, /Add a device/);
 });
 
-test("Where new sessions, new bots and other apps' sessions go is picked under the picture, each only while there is another place for it, and nothing Automatic shows before it works.", () => {
+test("Where new sessions start, bots live and other apps' sessions go is picked under the picture, each only while there is another place for it, and nothing Automatic shows before it works.", () => {
   const hand = page.slice(page.indexOf("function ByHand("), page.indexOf("/** How a computer paired with a code reaches"));
   assert.match(hand, /\{list\.length > 0 && <ChoiceRow title="New sessions"/);
-  assert.match(hand, /\{hasBots && servers\.length > 0 && <ChoiceRow title="New bots"/, "with no bot, or nowhere but here, there is nothing to pick");
+  assert.match(hand, /\{hasBots && servers\.length > 0 && <ChoiceRow title="Bots live on"/, "with no bot, or nowhere but here, there is nothing to pick");
   assert.match(hand, /\{list\.length > 0 && <ChoiceRow title="From other apps"/);
   assert.match(hand, /useSetting\("appSessionsOn", /);
   assert.match(hand, /asked === undefined \? "Not picked yet, so they run here\."/, "said until something is picked");
   // One that was picked and is gone reads as this Mac, as the engine reads it.
   assert.match(hand, /list\.some\(\(c\) => c\.id === s\.newSessionsOn\) \? s\.newSessionsOn! : ""/);
-  assert.match(hand, /servers\.some\(\(c\) => c\.id === s\.newBotsOn\) \? s\.newBotsOn! : ""/);
+  // Bots live on one computer: the one that keeps them on, or the one picked before there was such a thing. Picking another says yes to it, and picking this Mac stops them going by themselves.
+  assert.match(hand, /homeOf\(always\)\?\.serverId \?\? \(servers\.some\(\(c\) => c\.id === usual\) \? usual! : ""\)/);
+  assert.match(hand, /rpcMac\("alwaysOn\.set", id \? \{ auto: true, serverId: id \} : \{ auto: false \}\)/);
+  assert.match(hand, /if \(id && r\.lacks === "told"\) await keepThere\(id\);/);
 });
 
 test("A computer's page says how it is reached; one added over SSH has no bot to answer asks, and one behind this Mac's Liner Code offers the way to update it.", () => {
   assert.match(page, /\{!c\.ssh && <SwitchRow title="Let the bot answer asks"/);
-  assert.match(page, /\{c && isBehind\(version, here\) \? <ActionRow [^\n]*copy\("liner update"/, "an older Liner Code than this Mac's offers Update");
+  assert.match(page, /<LinerRow id=\{m\.id\}/);
+  assert.match(ui("settings/LinerRow.tsx"), /if \(c && older\) return <ActionRow [^\n]*copyText\("liner update"/, "an older Liner Code than this Mac's, which this Mac can't reach, gives the command");
   assert.match(page, /const gone = Boolean\(open\) && !machine;\s*useEffect\(\(\) => \{\s*if \(gone\) onOpen\(null\);/, "one forgotten while its page is open goes back to the picture");
   // Forget says what that computer was given, on its second press alone, with the way out first.
   assert.match(page, /\{sure !== null \? \(\s*<Row title=\{`Forget \$\{c\.name\}\?`\} note=\{<span className="lc-st-whole" role="alert">[^\n]*\{heldLine\}<\/span>\}>\s*<SmallButton onClick=\{\(\) => setSure\(null\)\}>Keep it<\/SmallButton>/);
@@ -122,9 +126,9 @@ test("A mirror whose computer sleeps is not live anywhere: it doesn't work, By s
   assert.match(store, /whenAsleep\(\(t\) => \{\s*const c = state\.computers\.find\(\(x\) => x\.id === t\.remote\?\.computerId\);\s*return Boolean\(c\) && !isAwake\(c\);\s*\}\);/);
 });
 
-test("A mirror's message box has a plain chip for the model as its computer runs it, with no +, picker, effort or access menu, and takes no files.", () => {
+test("A mirror's message box has a chip for the model as its computer runs it, with no +, effort or access menu, and takes no files.", () => {
   const composer = ui("Composer.tsx");
-  assert.match(composer, /\{mirrored && thread \? \(\s*\/\/[^\n]*\n\s*<MirrorChip thread=\{thread\} \/>\s*\) : remoteWho \? \([\s\S]*?\) : \(\s*<>\s*\{plus\}/);
+  assert.match(composer, /\{mirrored && thread \? \(\s*\/\/[^\n]*\n\s*<MirrorChip thread=\{thread\} align=\{hang\} \/>\s*\) : remoteWho \? \([\s\S]*?\) : \(\s*<>\s*\{plus\}/);
   assert.match(composer, /if \(mirrored\) return void toast\("Files can't go to another computer"/);
   // Its context is shown and opens nothing: Compact is that computer's to press (ContextPop.tsx `still`).
   assert.match(composer, /<ContextPill thread=\{thread\} still=\{mirrored\} \/>/);

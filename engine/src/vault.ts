@@ -182,6 +182,12 @@ export class Vault {
     if (!this.past.some((p) => p.name === name && p.value === value)) this.past.push({ name, value });
   }
 
+  /** Keys this engine was lent and holds outside runtime.keys (server-models.ts), by what they are of: hidden as long as it runs. */
+  alsoHide(list: readonly Known[]) {
+    for (const k of list) if (k.value.length >= KEY_HIDE_MIN) this.over(`[${k.name.replace(/[\]\n]/g, "")}]`, k.value);
+    this.refresh();
+  }
+
   /** Text as Liner Code may show or save it. */
   hide = (s: string) => this.hider.text(s);
 

@@ -1177,22 +1177,29 @@ export class Trips {
     if (!this.on || e.type !== "item" || this.stopped || this.asleep) return;
     const x = e.item;
     if (!(x.kind === "checkpoint" || (x.kind === "tool" && x.status !== "running" && ["edit", "write", "exec", "task"].includes(x.toolKind)) || (x.kind === "turn" && x.status !== "running"))) return;
-    if (this.freshens.has(e.threadId) || !this.servers.list().servers.length || !tripsAuto(this.store.settings)) return;
+    if (this.servers.list().servers.length && tripsAuto(this.store.settings)) this.freshenSoon(e.threadId);
+  }
+  private freshenSoon(threadId: string) {
+    if (this.freshens.has(threadId)) return;
     // Counted from the last look, also one that found it can't go: a busy session isn't looked at after each of its steps.
-    const since = this.now() - (this.looked.get(e.threadId) ?? 0);
-    const timer = setTimeout(() => {
-      this.freshens.delete(e.threadId);
-      this.looked.set(e.threadId, this.now());
-      void this.refresh(e.threadId).catch((err) => this.log(`${e.threadId}: ${words(err)}`));
+    const since = this.now() - (this.looked.get(threadId) ?? 0);
+    const timer = setTimeout(async () => {
+      this.freshens.delete(threadId);
+      this.looked.set(threadId, this.now());
+      const passes = await this.refresh(threadId).catch((err) => (this.log(`${threadId}: ${words(err)}`), !(err instanceof CannotGo || err instanceof NotSent)));
+      // It may think for an hour before another step ends, and this Mac may sleep by then: what may be over in a minute is looked at again.
+      if (passes && !this.stopped) this.freshenSoon(threadId);
     }, Math.max(1000, this.waits.fresh - since));
     timer.unref?.();
-    this.freshens.set(e.threadId, timer);
+    this.freshens.set(threadId, timer);
   }
-  /** Only for a session at work that could go: an idle one costs nothing. */
-  async refresh(threadId: string) {
+  /** Only for a session at work that could go: an idle one costs nothing. True where only the server, or something that ends by itself, kept it from having its copy. */
+  async refresh(threadId: string): Promise<boolean | undefined> {
     const t = this.thread(threadId);
     const s = this.server();
-    if (!t || !s || !this.on || this.asleep || !this.runtime.isRunning(threadId) || t.lives || (await this.why(t, "sleep", s))) return;
+    if (!t || !s || !this.on || this.asleep || !this.runtime.isRunning(threadId) || t.lives) return;
+    const no = await this.why(t, "sleep", s);
+    if (no) return no.stays === "server" || no.stays === "shared" || no.stays === "busy";
     while (this.making.has(threadId)) await this.making.get(threadId)!.catch(() => {});
     // It is on its way since: that has the copy in hand.
     if (this.asleep || [...this.going.keys()].some((id) => this.find(id)?.threadId === threadId)) return;

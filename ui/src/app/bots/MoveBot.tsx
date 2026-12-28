@@ -13,12 +13,14 @@ import { useEffect, useState } from "react";
 import type { Bot, MovePlan } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { readServers, rpcMac, useEngine } from "../engine";
+import { Boundary } from "../Boundary";
 import { Dialog } from "../system";
 import { SecretsStay } from "./SecretsStay";
 import { BotFace } from "./Face";
 import { useMove } from "./MoveCard";
 import { BotsEnd, BotsFree, useBox, useWarnBots, wakeServer } from "../settings/InstaboxParts";
 import { sleeps } from "../settings/instabox-words.ts";
+import { computerOfServer, mayUse } from "../settings/environments.ts";
 import { openBotPlaces } from "./places-nav";
 import { moveGoes, moveLines } from "./server-words";
 import "../settings/environments.css";
@@ -39,7 +41,14 @@ export function MoveHost() {
     window.addEventListener(MOVE_EVENT, on);
     return () => window.removeEventListener(MOVE_EVENT, on);
   }, []);
-  return ask && <MoveBot key={`${ask.bot.id}:${ask.serverId}:${ask.dir}`} {...ask} onClose={() => setAsk(null)} />;
+  // Behind a boundary of its own: a pop-up that breaks says so and can be shut, and the window it stands over goes on.
+  return (
+    ask && (
+      <Boundary label="The move" quiet place="float" onClose={() => setAsk(null)}>
+        <MoveBot key={`${ask.bot.id}:${ask.serverId}:${ask.dir}`} {...ask} onClose={() => setAsk(null)} />
+      </Boundary>
+    )
+  );
 }
 
 function MoveBot({ bot, serverId, dir, onClose }: MoveAsk & { onClose: () => void }) {
@@ -51,11 +60,23 @@ function MoveBot({ bot, serverId, dir, onClose }: MoveAsk & { onClose: () => voi
   const [busy, setBusy] = useState(false);
   // On its way back: the record this Mac kept of it still has the Telegram connection it left with.
   const kept = useEngine((s) => s.bots.some((b) => b.id === bot.id && b.telegram && b.lives));
-  const going = Boolean(under);
+  // One that was shown is followed to its end, so the pop-up says how it went and doesn't turn back into a plan to move.
+  const [followed, follow] = useState<string>();
+  if (under && !busy && under.id !== followed) follow(under.id);
+  const over = useEngine((s) => (under ? undefined : s.moves.find((m) => m.id === followed)));
+  const going = Boolean(under ?? over);
+  // Whether the server keeps the keys it is given, for what the plan says of one that goes with the bot.
+  const keeps = useEngine((s) => {
+    const at = s.servers.find((x) => x.id === serverId);
+    return Boolean(at && mayUse(computerOfServer(at, s.computers, s.instabox?.boxes), at).keepKeys);
+  });
   // An Instabox computer that sleeps is woken by this pop-up: what the move takes is asked of it, and the person pressed for that.
   const box = useBox(serverId);
   const [waking] = useState(() => sleeps(box));
   const warn = useWarnBots(dir === "to" ? serverId : undefined);
+  // Nobody reads Telegram on a computer that sleeps.
+  const answers = useEngine((s) => Boolean(plan?.bots.some((b) => s.bots.find((x) => x.id === b.id)?.telegram)));
+  const customersWait = dir === "to" && box && !box.staysOn && answers ? (warn ? "free" : "paid") : undefined;
   useEffect(() => {
     if (going) return;
     let live = true;
@@ -70,9 +91,9 @@ function MoveBot({ bot, serverId, dir, onClose }: MoveAsk & { onClose: () => voi
     void rpcMac("servers.move", { botId: bot.id, serverId, dir }).then(() => (readServers(), onClose()), (e) => (setBusy(false), fail(e)));
   };
   // Its own press started it: the pop-up is on its way out, and the chat has the steps.
-  if (under && !busy) return <Going move={under} bot={bot} onClose={onClose} />;
+  if ((under && !busy) || over) return <Going move={(under ?? over)!} bot={bot} onClose={onClose} />;
   const there = dir === "to" ? server : "this Mac";
-  const lines = plan ? moveLines(plan, bot.id, server, dir, kept) : null;
+  const lines = plan ? moveLines(plan, bot.id, server, dir, kept, keeps, customersWait) : null;
   return (
     <Dialog onClose={onClose} title={lines?.title ?? `Move ${bot.name} to ${there}`} width={460} className="lc-movebot" primary={{ label: warn ? "Try it anyway" : "Move", onClick: start, disabled: busy || !plan?.can }}>
       <div className="lc-mv">
@@ -118,6 +139,12 @@ function MoveBot({ bot, serverId, dir, onClose }: MoveAsk & { onClose: () => voi
                 {l}
               </p>
             ))}
+            {lines.customers && (
+              <p className="lc-mv-l" data-k="warn">
+                {lines.customers}
+              </p>
+            )}
+            {lines.gives && <p className="lc-mv-l">{lines.gives}</p>}
             {lines.signIn && <p className="lc-mv-l">{lines.signIn}</p>}
             {lines.sessions && <p className="lc-mv-l">{lines.sessions}</p>}
             {dir === "to" && <SecretsStay bots={plan.bots} server={server} />}
@@ -135,7 +162,7 @@ function MoveBot({ bot, serverId, dir, onClose }: MoveAsk & { onClose: () => voi
   );
 }
 
-/** A move under way: its steps as they go, and what settles one that stuck. */
+/** A move under way: its steps as they go, what settles one that stuck, and how it ended. */
 function Going({ move, bot, onClose }: { move: Parameters<typeof useMove>[0]; bot: MoveAsk["bot"]; onClose: () => void }) {
   const v = useMove(move, bot);
   return (
@@ -144,7 +171,7 @@ function Going({ move, bot, onClose }: { move: Parameters<typeof useMove>[0]; bo
       title={v.title}
       width={460}
       className="lc-movebot"
-      aside={<span className="lc-dlg-sum">{v.back ?? (v.acts ? "" : `${bot.name} can't work while it moves.`)}</span>}
+      aside={<span className="lc-dlg-sum">{v.back ?? (v.going && move.step !== "stuck" ? v.meanwhile : "")}</span>}
       actions={
         v.acts ?? (
           <button type="button" className="lc-btn" data-kind="ghost" data-size="lg" onClick={onClose}>

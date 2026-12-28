@@ -406,7 +406,7 @@ test("Border around faces is off until you turn it on, stands behind the same fa
   assert.match(block(bots, "html[data-face-box] .lc-face[data-box]"), /--lc-face-b: min\(76px, calc\(var\(--lc-face-n\) \* 1px - 2px\)\);\s*--lc-face-k: calc\(var\(--lc-face-b\) \* 0\.8\);/);
   // The profile's face is 60, so a square inside its own room came out at 58: there the square stands round the face, which keeps its size.
   assert.match(block(bots, "html[data-face-box] .lc-pf-who > .lc-face[data-box]"), /--lc-face-b: 76px;\s*--lc-face-k: calc\(var\(--lc-face-n\) \* 1px\);/);
-  assert.match(read("bots/BotPage.tsx"), /<div className="lc-pf-who">\s*<BotFace [^\n]*size=\{60\} \/>/);
+  assert.match(read("bots/BotPage.tsx"), /<div className="lc-pf-who">\s*<BotFace [^\n]*size=\{64\} \/>/);
   assert.match(read("settings/Appearance.tsx"), /<SwitchRow title="Border around faces" [^\n]*checked=\{look\.facesBox\}/);
 });
 

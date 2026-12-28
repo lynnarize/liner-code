@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { dirname, join } from "node:path";
 import type { BotPick, ProviderInfo } from "../../contracts/src/index.ts";
 import { limitKey, planWord, runsBots, strongerThan, toolWord } from "../../contracts/src/index.ts";
@@ -398,7 +398,7 @@ test("The app's words for a bot on Antigravity CLI: its plan, its tool, whose li
   assert.deepEqual([planWord(agent), toolWord({ agent }), limitKey(agent)], ["Google plan", "Antigravity CLI", "antigravity"]);
   assert.equal(strongerThan({ agent } as BotPick, { agent: "@antigravity:gemini-4-argon" } as BotPick, [p]), undefined, "agy's list says no order");
   assert.match(strongerWords([p]).note, /^Antigravity CLI doesn’t say which model is stronger/);
-  assert.deepEqual(modelThere("antigravity:gemini-4-neon", "Hetzner", undefined), { words: "Antigravity CLI is set up only on this computer. Pick a model of Claude Code or Codex for a bot on Hetzner.", stops: true });
+  assert.deepEqual(modelThere("antigravity:gemini-4-neon", "Hetzner", undefined), { words: "Antigravity CLI is set up only on this computer. Pick a model of Claude Code, Codex, OpenCode Go or an API endpoint for a bot on Hetzner.", stops: true });
   assert.deepEqual(wakeTools([p], []).here.map((t) => t.id), ["antigravity"]);
   const gone = { ...p, available: false };
   assert.deepEqual([wakeTools([gone], []).missing.length, wakeTools([{ ...gone, supports: { ...p.supports, bots: false } }], []).missing.length], [1, 0], "not offered to install where it couldn't run a bot");

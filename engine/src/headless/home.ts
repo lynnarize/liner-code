@@ -7,6 +7,8 @@
     headless.json  the daemon's port, local token and pid, for the CLI
     outbox.jsonl   events not yet kept by the Mac; reporter.json the last seq it kept and the commands already run
     runners/       the agent tools fetched on demand (OpenCode, Claude Code's own binary)
+    refused.json   which keys their services turned away (go.ts keepRefusals), each as a hash
+    go.json        the Go model the person last picked for a session here
     jobs/          scripts run step by step, each step's end written down (jobs.ts)
     daemon.log     what the daemon says
 */
@@ -25,7 +27,9 @@ export const filesOf = (home: string) => ({
   reporter: join(home, "reporter.json"),
   runners: join(home, "runners"),
   log: join(home, "daemon.log"),
-  /** The package `liner update` last installed: its version and SHA-256. */
+  refused: join(home, "refused.json"),
+  goFirst: join(home, "go.json"),
+  /** The package `liner update` (or Update in Liner Code, over SSH) last installed: its version and SHA-256. */
   installed: join(home, "installed.json"),
   /** OpenCode's own sign-ins (the Go key), in its data folder under the runners (runners.ts opencodeAuth). */
   goAuth: join(home, "runners", "opencode-home", "data", "opencode", "auth.json"),
@@ -74,5 +78,5 @@ export const readPairing = (home: string) => {
 /** Forgets the Mac: its pairing, the keys it gave, and the events it would have been sent. Sessions stay. */
 export function forgetPairing(home: string) {
   const f = filesOf(home);
-  for (const file of [f.pairing, f.keys, f.config, f.outbox, f.reporter, f.goAuth]) rmSync(file, { force: true });
+  for (const file of [f.pairing, f.keys, f.config, f.outbox, f.reporter, f.goAuth, f.refused, f.goFirst]) rmSync(file, { force: true });
 }

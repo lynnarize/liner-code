@@ -5,8 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { farSocketOf, fileSha256, okZone, serverInstallScript, serverManifest, serverNodeScript, serverPackage, serverStartScript, stageServer } from "../src/servers.ts";
 import { NODE_SHA256 } from "../src/ssh-env.ts";
@@ -25,7 +25,10 @@ test("The server package carries the engine and the contracts as they are, the r
   const dir = stageServer(join(mkdtempSync(join(tmpdir(), "lc-srv-pack-")), "server"), ROOT);
   for (const f of ["package.json", "LICENSE", "engine/src/main.ts", "engine/src/version.ts", "engine/src/skills/liner-2/SKILL.md", "contracts/src/index.ts", "contracts/src/servers.ts"]) assert.ok(existsSync(join(dir, f)), f);
   assert.ok(!existsSync(join(dir, "engine", "test")));
-  assert.ok(!existsSync(join(dir, "ui")) && !existsSync(join(dir, "desktop")));
+  // Of ui/ only the page a phone gets there, as a build (stagePhonePage), and none of what it is made from.
+  assert.deepEqual(readdirSync(join(dir, "ui")), ["dist-phone"]);
+  assert.ok(existsSync(join(dir, "ui", "dist-phone", "phone.html")) && readdirSync(join(dir, "ui", "dist-phone", "assets")).some((f) => f.endsWith(".js")));
+  assert.ok(!existsSync(join(dir, "desktop")));
   assert.equal(execFileSync("find", [dir, "-name", "*.test.ts"], { encoding: "utf8" }).trim(), "");
   // The engine there finds its version from ../../package.json, as from the repo.
   const v = execFileSync(process.execPath, ["--input-type=module", "-e", `import { VERSION } from ${JSON.stringify(join(dir, "engine", "src", "version.ts"))}; console.log(VERSION)`], { encoding: "utf8" }).trim();
@@ -39,6 +42,7 @@ test("Running from source with no packed file, the server package is packed on t
   const list = execFileSync("tar", ["-tzf", p.file], { encoding: "utf8" });
   assert.match(list, /^[^/\n]+\/engine\/src\/main\.ts$/m);
   assert.match(list, /^[^/\n]+\/package\.json$/m);
+  assert.match(list, /^[^/\n]+\/ui\/dist-phone\/phone\.html$/m, "and the phone's page, made on the way");
   assert.doesNotMatch(list, /\.test\.ts$/m);
   assert.doesNotMatch(list, /(^|\/)\._/m, "no macOS ._ files");
   assert.equal(await serverPackage({ LINER_SERVER_PACK: "/nonexistent/server.tgz" }), undefined);

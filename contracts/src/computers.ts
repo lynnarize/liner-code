@@ -43,6 +43,30 @@ export type ComputerFacts = {
   runners: string[];
   /** How many agents it lets work at once, worked out from its free memory. */
   maxAgents: number;
+  /** What it can run a session with, and why it can't with the rest. One on an older Liner Code doesn't say it. */
+  tools?: ComputerTool[];
+};
+
+/**
+  What a computer can run a session with, as it says itself: OpenCode Go, each API endpoint it may use, and Claude Code and Codex where they
+  are installed there. Those two run on the person's own sign-in on that computer, never on one of this Mac's.
+*/
+export type ComputerTool = {
+  /** GO_KEY, an endpoint's id, "claude" or "codex". */
+  id: string;
+  kind: "go" | "endpoint" | "signin";
+  label: string;
+  /** Its models, each by the name a session's agent has without the "@": "opencode:opencode-go/glm-5.4", "opencode.api-fireworks:accounts/fireworks/models/glm-5p4", "claude:claude-opus-5-6". */
+  models: { ref: string; label: string }[];
+  /** Why it runs nothing now, absent when it can. "refused": its service turned the key away, and nothing it took since says otherwise. */
+  why?: "fetching" | "failed" | "no-key" | "refused" | "signed-out";
+  /** The reason as that computer has it, one sentence ("OpenCode couldn't be fetched: …"). */
+  detail?: string;
+  /**
+    It can be picked, but nothing says that it works: its key was turned away a day ago or more and hasn't been taken since, or its address is
+    the Mac's own ("localhost"), which there means that computer. With nothing picked it comes after what works, and the second not at all.
+  */
+  doubt?: true;
 };
 
 /** A computer as this Mac keeps it. The key is kept only as a hash. */
@@ -94,12 +118,22 @@ export type SshLink = {
 };
 
 /**
-  What a session started on an environment without naming an agent runs on there, as far as this Mac can tell from what that
-  computer may use and has fetched: OpenCode Go when it is on for it (`model` unknown here: it is Go's first), else the first
-  endpoint it may use whose tool is ready there, else the first it may use at all (`ready` false: its tool is still to be
-  fetched). Absent for a computer with nothing it may use.
+  What a session on an environment can run on, for the model picker: what the computer said itself (ComputerFacts.tools), or, for one on an
+  older Liner Code, what this Mac can tell from the endpoints it may use and the Go models this Mac knows.
 */
-export type EnvAgent = { label: string; model?: string; ready: boolean };
+export type EnvTools = {
+  tools: ComputerTool[];
+  /**
+    The model a session started there runs on when none is picked: one that can run now, never one whose key was refused while another works.
+    Absent when there is none, and while a tool that runs on a key is still "fetching" and no other does: a session started then waits for it
+    there, rather than run on the person's own sign-in with nobody asked.
+  */
+  first?: string;
+  /** Its Liner Code takes another model for a session that is going (InboxCommand "send" with `agent`). */
+  switches?: true;
+  /** Its Liner Code is older than this Mac's, or packed before it, and this Mac can put its own there (environments.update). */
+  behind?: true;
+};
 
 /** The steps of adding an environment over SSH, in the order the dialog lists them. */
 export const SSH_STEPS = ["reach", "node", "copy", "start", "pair", "keys"] as const;
@@ -141,7 +175,7 @@ export const GO_KEY = "opencode-go";
   Where the Go key a computer would get comes from: one you pasted into Liner Code, or, with Settings.readGoKey (your OK
   to read OpenCode's own sign-in on this Mac), the one OpenCode signed in with; none, until you give one of them.
 */
-export type GoKeySource = { source: "liner" | "opencode" | "none" };
+export type GoKeySource = { source: "liner" | "opencode" | "none"; /** opencode.ai turned that key away: it expired or was taken back, so a computer given it runs nothing with it. */ refused?: true };
 
 /** One event from the computer's engine, as its own store emitted it, with its own sequence number. */
 export type PushedEvent = { seq: number; event: EngineEvent };
@@ -156,7 +190,8 @@ export type PushResponse = { ack: number };
 
 /** What this Mac asks the computer to do. Each carries an id the computer acks once done. */
 export type InboxCommand =
-  | { id: string; kind: "send"; threadId: string; text: string }
+  /** `agent`: the model it goes on with from this message ("claude:claude-opus-5-6"), when the person picked another. */
+  | { id: string; kind: "send"; threadId: string; text: string; agent?: string }
   | { id: string; kind: "stop"; threadId: string }
   | { id: string; kind: "approval"; threadId: string; itemId: string; allow: boolean; always?: boolean; reason?: string; grant?: GrantKind | "turn"; scope?: "all" | "project" }
   | { id: string; kind: "proposal"; threadId: string; itemId: string; approve: boolean; note?: string }

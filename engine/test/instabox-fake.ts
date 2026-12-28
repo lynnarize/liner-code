@@ -5,7 +5,8 @@
   waking, pausing, resizing and deleting a machine, certificates, leases, desktop links and the sign-in. It keeps what matters here as it
   is there: an Idempotency-Key makes a change once, reads wake nothing, a certificate, an exec and a lease wake a machine that paused by
   itself (each such wake is written down in `woken`), and one the person paused comes back by `resume` alone. Every request is kept whole,
-  so a test can look for the key in it, and `next` lets a test answer one call another way. `there` puts a machine in the account that
+  so a test can look for the key in it, and `next` lets a test answer one call another way. A port that is published has an address
+  (`ports`), and `visit` asks it as a browser or the Mac does: with no token it is turned away and wakes nothing, with it the machine wakes. `there` puts a machine in the account that
   nobody asked for here, as one made on Instabox's own page is.
 
   `instaboxRig()` is that API with a machine behind it: this Mac's Servers, SshEnv, Computers and Instabox as main.ts joins them, and an `ssh`
@@ -46,7 +47,7 @@ export const certFor = (publicKey: string) => {
   return `ssh-ed25519-cert-v01@openssh.com ${Buffer.concat([str("ssh-ed25519-cert-v01@openssh.com"), str(randomBytes(32)), str(pk), Buffer.alloc(40)]).toString("base64")} fake`;
 };
 
-export type Machine = { id: string; name: string; state: string; vcpus: number; memMiB: number; autoSuspendAfterSeconds: number | null; metadata: Record<string, string>; cooldownUntil: string | null; auto?: boolean; leases: Set<string>; /** The workspace it is in (org_1, the first key's, where unset). */ org?: string; /** How many looks it takes until it is ready for a connection once it runs. */ slow?: number; /** Why a check of Instabox's own locked it, with cooldownUntil. */ cooldownReason?: string; createdAt: string; /** What else its answer says: a template, a CI job, a Mac's lease. */ more?: Record<string, unknown> };
+export type Machine = { id: string; name: string; state: string; vcpus: number; memMiB: number; autoSuspendAfterSeconds: number | null; metadata: Record<string, string>; cooldownUntil: string | null; auto?: boolean; leases: Set<string>; /** The workspace it is in (org_1, the first key's, where unset). */ org?: string; /** How many looks it takes until it is ready for a connection once it runs. */ slow?: number; /** Why a check of Instabox's own locked it, with cooldownUntil. */ cooldownReason?: string; /** Its published ports, each with its access and its token. */ ports?: Map<number, { name: string; access: string; token?: string }>; createdAt: string; /** What else its answer says: a template, a CI job, a Mac's lease. */ more?: Record<string, unknown> };
 export type Call = { method: string; path: string; headers: IncomingMessage["headers"]; body: string; at: number };
 type Answer = { status?: number; body?: unknown; headers?: Record<string, string>; raw?: string; /** The call is done and its answer never comes. */ drop?: "before" | "after"; hang?: true; /** Its answer comes this much later (ms). */ late?: number };
 
@@ -155,6 +156,21 @@ export async function fakeInstabox(o: { tier?: string; /** Where it listens, for
     if (what === "wake") return use(m, "wake") ?? { status: 200, body: shape(m) };
     if (what === "desktop") return sub ? { status: 200, body: { url: `https://dashboard.instabox.sh/desktop/${m.id}#token=abc`, expiresAt: "" } } : { status: 200, body: { installed: true, running: true } };
     if (!key) return err(400, "bad_request");
+    if (what === "ports") {
+      const ports = (m.ports ??= new Map());
+      const url = (n: number) => `https://${n}-${m.id.slice(2)}.box.test`;
+      if (c.method === "DELETE") return ports.delete(Number(sub)) ? { status: 204 } : err(404, "not_found");
+      const b = JSON.parse(c.body) as { port: number; name?: string; protocol?: string; access?: string; rotateToken?: boolean };
+      if (Object.keys(b).some((k) => !["port", "name", "protocol", "access", "rotateToken"].includes(k))) return err(400, "unknown_field");
+      if (!Number.isInteger(b.port) || b.port < 1024 || b.port > 65_535 || [5901, 6768].includes(b.port)) return err(400, "bad_request");
+      const had = ports.get(b.port);
+      if (!had && ports.size >= 16) return err(429, "port_limit");
+      const access = b.access ?? had?.access ?? "public";
+      // The token is said by the publish that makes it alone.
+      const fresh = access === "private" && (!had?.token || b.rotateToken) ? `ibp_${randomBytes(18).toString("base64url")}` : undefined;
+      ports.set(b.port, { name: b.name ?? had?.name ?? `Port ${b.port}`, access, ...(access === "private" ? { token: fresh ?? had!.token } : {}) });
+      return { status: had ? 200 : 201, body: { id: `pub_${randomBytes(4).toString("hex")}`, machineId: m.id, port: b.port, name: ports.get(b.port)!.name, protocol: "http", url: url(b.port), access, createdAt: new Date().toISOString(), expiresAt: null, ...(fresh ? { token: fresh, tokenUrl: `${url(b.port)}/?_token=${fresh}` } : {}) } };
+    }
     if (what === "connections") {
       const no = use(m, "certificate");
       if (no) return no;
@@ -234,6 +250,27 @@ export async function fakeInstabox(o: { tier?: string; /** Where it listens, for
       o.onState?.(m);
       return m;
     },
+    /**
+      A visit to a published port's address: which port of which machine it is let through to, or how it is turned away. The token comes as
+      a script sends it, or in the address and then as the cookie that page leaves.
+    */
+    visit: (url: string, headers: Record<string, string> = {}): { status: number; location?: string; cookie?: string } | { machine: Machine; port: number } => {
+      const u = new URL(url);
+      const [, port, id] = /^(\d+)-([a-z0-9]+)\.box\.test$/.exec(u.host) ?? [];
+      const m = machines.get(`m_${id}`);
+      const p = m?.ports?.get(Number(port));
+      if (!m || !p) return { status: 404 };
+      const asked = u.searchParams.get("_token");
+      if (p.access === "private") {
+        if (asked !== null) {
+          if (asked !== p.token) return { status: 403 };
+          u.searchParams.delete("_token");
+          return { status: 302, location: u.pathname + u.search, cookie: `__Host-instabox_port_auth=${p.token}` };
+        }
+        if (headers.authorization !== `Bearer ${p.token}` && !headers.cookie?.includes(`__Host-instabox_port_auth=${p.token}`)) return { status: 401 };
+      }
+      return use(m, "visit") ? { status: 502 } : { machine: m, port: Number(port) };
+    },
     of: (method: string, re: RegExp) => calls.filter((c) => c.method === method && re.test(c.path)),
     close: () => (server.closeAllConnections(), server.close()),
   };
@@ -310,7 +347,7 @@ process.on("SIGTERM", () => { child.kill("SIGTERM"); process.exit(0); });
       // never started
     }
     f.cleanup();
-    rmSync(join(h.bin, ".."), { recursive: true, force: true });
+    rmSync(join(h.bin, ".."), { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   };
   const state = (): InstaboxState => boxes.state();
   return {

@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Bot, BotFolder, EngineEvent, MoveBundle, MovePlan, Snapshot } from "../../contracts/src/index.ts";
 import { BOT_FOLDER_NAME_MAX, BOT_FOLDERS_MAX } from "../../contracts/src/index.ts";

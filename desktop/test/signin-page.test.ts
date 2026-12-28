@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
+import { tmpdir } from "../../engine/test/temp.ts";
 import { join } from "node:path";
 import { before, test } from "node:test";
 import { comesBack, hostOf, mayLoad, mayShow, needsBrowser, ownerOf, placeIn, plainAgent, standInOf } from "../src/signin-rules.ts";

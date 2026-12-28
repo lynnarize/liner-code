@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
-import { tmpdir } from "node:os";
+import { systemTmpdir, tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { DesignFile, EngineEvent, ProviderInfo } from "../../contracts/src/index.ts";
 import { CODEX_PICTURES, emptyUsage, pictureKey } from "../../contracts/src/index.ts";
@@ -142,7 +142,7 @@ function setup(o: { mode?: Mode; signedIn?: boolean | undefined; endpoint?: stri
 }
 
 /** The temporary folders a picture run leaves behind: none, once it's done. */
-const leftovers = () => readdirSync(tmpdir()).filter((n) => n.startsWith("liner-pictures-"));
+const leftovers = () => readdirSync(systemTmpdir()).filter((n) => n.startsWith("liner-pictures-"));
 
 test("Codex is offered as a maker after your own endpoints only when it is found and signed in", async () => {
   const s = setup({ endpoint: "http://127.0.0.1:9/v1" });

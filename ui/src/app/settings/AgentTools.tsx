@@ -5,7 +5,7 @@
   this tool's part of it), and what only a technical reader wants: its version, path, commands and ids.
 */
 import { Suspense, lazy, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import type { BuiltinProvider, CheckTier, CustomModel, Endpoint, EndpointProtocol, ProviderInfo, RegistryAgent, Settings as EngineSettings, ToolAccount, ToolCheck, ToolCheckRow, ToolLimits } from "@contracts";
+import type { BuiltinProvider, CheckTier, CustomModel, EffortInfo, Endpoint, EndpointProtocol, ProviderInfo, RegistryAgent, Settings as EngineSettings, ToolAccount, ToolCheck, ToolCheckRow, ToolLimits } from "@contracts";
 import { ACCOUNT_HOME, accountId, ENDPOINT_TOOL, endpointKey, hostedName, hostedNames, isEndpoint, picturesGuess, toolPicturesKey, VOUCHER } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
@@ -21,7 +21,7 @@ import { ActionRow, FactRow, HostTile, Mono, OpenRow, Row, SearchIn, Section, Se
 import { endpointSaver } from "./endpoint-saves.ts";
 import { FindField } from "./FindField";
 import { checkedSince, sinceKey } from "./key-checks.ts";
-import { FINDS_FROM, ModelScan, useScan, type Scan } from "./ModelScan";
+import { FINDS_FROM, levelsLine, ModelScan, useScan, type Scan } from "./ModelScan";
 import { stillAsked, withAsked } from "./model-picks.ts";
 import { ACCOUNT_PAGE, AGENT_PAGE, LOOSE_PAGE, MODEL_PAGE } from "./places";
 import { andList, inToolOrder, toolName } from "./tools";
@@ -460,10 +460,10 @@ function EndpointKey({ e, p, trying, onKept }: { e: Endpoint; p?: ProviderInfo; 
   );
 }
 
-/** A model's row on a tool's page: its mark and name, whether it takes pictures and who said so, and the switch for it. */
-function ModelLine({ mark, label, title, pics, which, onPics, back, children }: { mark: string; label: string; title?: string; pics?: boolean; which?: string; onPics?: (on: boolean) => void; back?: () => void; children?: ReactNode }) {
+/** A model's row on a tool's page: its mark and name, whether it takes pictures and who said so, the effort levels it takes where they are given, and the switch for pictures. */
+function ModelLine({ mark, label, title, pics, which, efforts, onPics, back, children }: { mark: string; label: string; title?: string; pics?: boolean; which?: string; efforts?: EffortInfo[]; onPics?: (on: boolean) => void; back?: () => void; children?: ReactNode }) {
   return (
-    <Row lead={<ModelMark kind={markOf(mark)} size={18} />} title={<span title={title}>{label}</span>} note={[pics === undefined ? "" : pics ? "Sees pictures." : "Text only.", which ?? ""].filter(Boolean).join(" ") || undefined} back={back}>
+    <Row lead={<ModelMark kind={markOf(mark)} size={18} />} title={<span title={title}>{label}</span>} note={[pics === undefined ? "" : pics ? "Sees pictures." : "Text only.", which ?? "", efforts?.length ? `Effort: ${levelsLine(efforts)}.` : ""].filter(Boolean).join(" ") || undefined} back={back}>
       {children}
       {pics !== undefined && onPics && <NamedSwitch name={`${label} sees pictures`} checked={pics} onCheckedChange={onPics} />}
     </Row>
@@ -629,7 +629,7 @@ function EndpointModels({ e, p, scan, onScan }: { e: Endpoint; p?: ProviderInfo;
   const line = (m: string) => {
     const mine = e.pictures?.[m];
     const guess = picturesGuess(e.protocol, m);
-    return <ModelLine key={m} mark={`${pid}:${m}`} label={names.get(m) ?? m} title={names.get(m) === m ? undefined : m} pics={mine ?? guess} which={mine === undefined ? "A guess from its name." : undefined} back={mine === undefined ? undefined : () => set(m, null)} onPics={(on) => set(m, on)} />;
+    return <ModelLine key={m} mark={`${pid}:${m}`} label={names.get(m) ?? m} title={names.get(m) === m ? undefined : m} pics={mine ?? guess} which={mine === undefined ? "A guess from its name." : undefined} efforts={p?.models.find((x) => x.id === m)?.efforts} back={mine === undefined ? undefined : () => set(m, null)} onPics={(on) => set(m, on)} />;
   };
   const differs = models.some((m) => e.pictures?.[m] !== undefined && e.pictures[m] !== picturesGuess(e.protocol, m));
   return (

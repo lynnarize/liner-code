@@ -267,7 +267,7 @@ test("Coming back after half an hour away makes one away period, shown in the fi
   assert.deepEqual(readHere(JSON.stringify(back), NOW), back);
   // The app watches from its start, and a bot chat shows the card at its end, above the box.
   assert.match(ui("App.tsx"), /useEffect\(\(\) => watchHere\(window\), \[\]\);/);
-  assert.match(ui("bots/BotChat.tsx"), /\{loaded && <AwayCard chatId=\{chat\.id\} \/>\}/);
+  assert.match(ui("bots/BotChat.tsx"), /\{loaded && !opening && <AwayCard chatId=\{chat\.id\} \/>\}/);
   assert.match(ui("bots/AwayCard.tsx"), /rpc\("bots\.away", \{ since: away\.since \}\)/);
 });
 

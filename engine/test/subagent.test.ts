@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Item, ProviderInfo, Thread } from "../../contracts/src/index.ts";
 import { emptyUsage, stepKind } from "../../contracts/src/index.ts";

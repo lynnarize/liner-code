@@ -29,7 +29,7 @@ import { join } from "node:path";
 import type { Access, BuiltinProvider, CheckState, CheckTier, Endpoint, EndpointProtocol, ModelInfo, ProviderId, ProviderInfo, ToolCheck, ToolCheckRow } from "../../contracts/src/index.ts";
 import { ACCESS_NAMES, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf } from "../../contracts/src/index.ts";
 import { noEscapes, run, which } from "./exec.ts";
-import { endpointModels, endpointProvider, hostOf } from "./providers/endpoint.ts";
+import { callsAt, endpointModels, endpointProvider, hostOf } from "./providers/endpoint.ts";
 import { askEndpoint } from "./providers/plain.ts";
 import { pointedAt } from "./providers/pointed.ts";
 import type { ApprovalRequest, ProviderSession, ToolUpdate, TurnSink } from "./providers/types.ts";
@@ -151,7 +151,7 @@ export const CHECKS: Check[] = [
     run: async (c, d) => {
       if (c.kind === "endpoint" && c.endpoint) {
         try {
-          const ids = await endpointModels(c.endpoint.url, c.endpoint.protocol, d.keyOf(c.endpoint));
+          const ids = await endpointModels(callsAt(c.endpoint), c.endpoint.protocol, d.keyOf(c.endpoint));
           return ids.length ? pass(`${hostOf(c.endpoint.url)} lists ${ids.length} model${ids.length === 1 ? "" : "s"}`) : skip("It lists no models; the ones you typed are used.");
         } catch (e) {
           // One that doesn't list its models works from the ones you typed.

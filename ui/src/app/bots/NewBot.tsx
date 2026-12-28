@@ -8,10 +8,11 @@
   you for one in its first message. Opened on a bot (`edit`), it changes only the name and the face.
 */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import type { Bot, BotLimit, BotRole, ProviderInfo, ServerTool } from "@contracts";
-import { BOT_JOB_MAX, BOT_LIMITS, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_ROLES, BOT_RUNS_ON, botNamed, botNameOf, findRoles, roleOf, ROLES_FIRST, runsBots, startOf } from "@contracts";
+import type { Bot, BotLimit, BotRole, ProviderInfo, ServerFacts } from "@contracts";
+import { BOT_JOB_MAX, BOT_LIMITS, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_ROLES, BOT_RUNS_ON, botNamed, botNameOf, findRoles, GO_KEY, isEndpoint, roleOf, ROLES_FIRST, runsBots, startOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
-import { getState, goPlace, herePlace, readServerBots, rpc, rpcAt, rpcMac, useEngine } from "../engine";
+import { getState, goPlace, herePlace, readServerBots, rpc, rpcAt, rpcMac, takeAlwaysOn, useEngine } from "../engine";
+import { isGo } from "../cloud-models.ts";
 import { I } from "../icons";
 import { everyModel } from "../model";
 import { ColourMarks, ModelPop } from "../Models";
@@ -22,12 +23,14 @@ import { BotsEnd, BotsFree, useWarnBots, wakeServer } from "../settings/Instabox
 import { boxOf, homeNote, takesBots } from "../settings/instabox-words.ts";
 import { ComesWith } from "./ComesWith";
 import { openBotPlaces } from "./places-nav";
+import { homeOf } from "./always-words";
 import { BotFace } from "./Face";
-import { linePicture } from "./face-draw";
+import { linePicture } from "./face-bodies";
 import { hop } from "./face-greet";
 import { firstModel, needsSignIn } from "./first-run";
 import { useSheetGrow } from "./leaving";
 import { modelThere, shuffled } from "./settings/kit-words";
+import { computerOfServer, mayUse } from "../settings/environments.ts";
 import "./newbot.css";
 import { freshFace, NEW_SHAPES, NEW_TINTS, SHAPE_NAME, swatchOf, TINT_NAME, withOwn } from "./faces";
 
@@ -62,25 +65,39 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
   // Where it lives: this window's own computer until you pick another. What tools a server has is asked as it is picked.
   const servers = useEngine((s) => s.servers);
   const links = useEngine((s) => s.serverLinks);
-  // Where new bots live by default (Settings › Computers and devices), while that server can be reached; else here, and it is said.
-  const wanted = useEngine((s) => (s.place || edit ? undefined : s.servers.find((x) => x.id === s.settings.newBotsOn)));
+  // Where new bots live: the computer that keeps your bots on, else the one picked in Settings › Computers and devices, while it can be reached; else here, and it is said.
+  const wanted = useEngine((s) => (s.place || edit ? undefined : s.servers.find((x) => x.id === (homeOf(s.alwaysOn)?.serverId ?? s.settings.newBotsOn))));
   // One made at Instabox sleeps when nothing runs, and is woken for a new bot: its line being down doesn't rule it out.
   const instabox = useEngine((s) => s.instabox);
   const boxAt = (id: string) => boxOf(instabox, id);
   const canGo = (id: string) => (boxAt(id) ? takesBots(boxAt(id)!) : links[id]?.state === "connected");
   const [home, setHome] = useState(() => (wanted && canGo(wanted.id) ? wanted.id : herePlace));
+  // This Mac picked by hand, while your bots go to live elsewhere by themselves: this one stays, or it would be gone from here a moment later.
+  const [stays, setStays] = useState(false);
+  const goes = useEngine((s) => Boolean(s.alwaysOn?.home));
+  const stay = (b: { id: string }) => (stays && goes && !home ? rpcMac("alwaysOn.off", { botId: b.id }).then(takeAlwaysOn, (e: Error) => void toast.error(e.message)) : undefined);
   const warn = useWarnBots(!edit && home !== herePlace ? home : undefined);
   const away = home !== herePlace;
   const there = servers.find((s) => s.id === home)?.name ?? "this Mac";
-  const [tools, setTools] = useState<ServerTool[]>();
+  const [facts, setFacts] = useState<ServerFacts>();
   useEffect(() => {
-    setTools(undefined);
+    setFacts(undefined);
     if (!home || !away) return;
     let on = true;
-    void rpcMac("servers.facts", { id: home }).then((r) => on && setTools(r.facts?.tools), () => {});
+    void rpcMac("servers.facts", { id: home }).then((r) => on && setFacts(r.facts), () => {});
     return () => void (on = false);
   }, [home]);
-  const why = !edit && away ? modelThere(model, there, tools) : undefined;
+  // Which of your keys that computer may use now (settings/environments.ts mayUse): one it hasn't got yet goes to it as the bot is made there.
+  const computers = useEngine((s) => s.computers);
+  const homeAt = servers.find((s) => s.id === home);
+  const twin = homeAt && computerOfServer(homeAt, computers, instabox?.boxes);
+  const may = mayUse(twin, homeAt);
+  // In a server's own window neither is known, and a key is given from this Mac's own.
+  const known = homeAt && herePlace === "";
+  const noGo = useEngine((s) => !s.keys.includes(GO_KEY) && s.settings?.readGoKey !== true);
+  const why = !edit && away ? modelThere(model, there, facts?.tools, { models: facts?.models, ...(known ? { may, noGo } : {}), labels: settings.endpoints }) : undefined;
+  // This Mac's engine makes sure of the model there first: it gives its key and waits until that has arrived, or says why it can't run there.
+  const give = () => (home && model && (isGo(model) || isEndpoint(model.split(":")[0])) ? rpcMac("servers.mayUse", { id: home, bot: model }) : null);
   // The role it starts from, and whether the pop-up shows the list of them now. What a role filled in and you didn't change goes
   // again when you take it off.
   const [roleId, setRoleId] = useState<string | undefined>(undefined);
@@ -154,7 +171,7 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
   const go = () => {
     if (!can) return;
     setBusy(true);
-    const call = edit ? rpc("bots.update", { id: edit.id, name: name.trim(), face }) : (away ? wakeServer(home) : Promise.resolve()).then(() => rpcAt(home, "bots.create", { name: name.trim(), face, agent: `@${model}`, ...(job.trim() ? { job: job.trim() } : {}), limit, hello: true, ...(role ? { role: role.id } : {}) }));
+    const call = edit ? rpc("bots.update", { id: edit.id, name: name.trim(), face }) : (away ? wakeServer(home).then(give) : Promise.resolve()).then(() => rpcAt(home, "bots.create", { name: name.trim(), face, agent: `@${model}`, ...(job.trim() ? { job: job.trim() } : {}), limit, hello: true, ...(role ? { role: role.id } : {}) })).then(async (b) => (await stay(b), b));
     void call.then(
       // Made on another computer it isn't among this one's bots: that computer's are read again, and its chat opens from there.
       (b) => (onClose(), away && !edit ? (home && readServerBots(home), goPlace(home, { kind: "bot", id: b.id })) : onMade(b.id)),
@@ -263,7 +280,7 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
               <label key={s} className="lc-nb-shape" data-on={face.shape === s || undefined} title={SHAPE_NAME[s]}>
                 <input type="radio" className="l-sr-only" name="lc-nb-shape" checked={face.shape === s} aria-label={SHAPE_NAME[s]} onChange={() => setFace((f) => ({ ...f, shape: s }))} />
                 {face.shape === s && <i className="lc-nb-line" style={{ "--lc-nb-o": linePicture(s) } as CSSProperties} aria-hidden />}
-                <BotFace face={{ shape: s, tint: face.tint }} size={40} />
+                <BotFace face={{ shape: s, tint: face.tint }} size={36} />
               </label>
             ))}
           </div>
@@ -294,10 +311,16 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
                 </ColourMarks.Provider>
               </div>
             )}
+            {why && (
+              <p className="lc-nb-hint" data-k={why.gives ? undefined : "warn"} role="status">
+                {why.words}
+                {why.detail && <> {why.detail}</>}
+              </p>
+            )}
             <button type="button" className="lc-nb-adv l-focus" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
               <I.chevR size={12} className="lc-nb-chev" />
               <span>Advanced</span>
-              <span className="lc-nb-advn">{why ? why.words : away ? `it lives on ${there}` : wanted && !canGo(wanted.id) ? `it lives on ${os.here}: ${wanted.name} can't be reached` : role && job === role.job ? "its job is filled in from the role" : servers.length ? "its job, limits and computer" : "its job and what it may do"}</span>
+              <span className="lc-nb-advn">{away ? `it lives on ${there}` : wanted && !canGo(wanted.id) ? `it lives on ${os.here}: ${wanted.name} can't be reached` : role && job === role.job ? "its job is filled in from the role" : servers.length ? "its job, limits and computer" : "its job and what it may do"}</span>
             </button>
             <Unfold open={advanced}>
               <div className="lc-nb-more">
@@ -324,15 +347,15 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
                     <span className="lc-nb-l" id="lc-nb-home">
                       Where it lives
                     </span>
-                    {away && (
-                      <p className="lc-nb-hint" data-k={why ? "warn" : undefined} role="status">
-                        {why?.words ?? `It is made on ${there} and works there.`}
+                    {away && (!why || why.gives) && (
+                      <p className="lc-nb-hint" role="status">
+                        {`It is made on ${there} and works there.`}
                       </p>
                     )}
                     <div className="lc-nb-lims" role="radiogroup" aria-labelledby="lc-nb-home">
                       {[{ id: "", name: herePlace ? "This Mac" : os.Here, note: `Awake while the ${os.machine} is open` }, ...servers.map((s) => ({ id: s.id, name: s.name, note: boxAt(s.id) ? homeNote(boxAt(s.id)!) : links[s.id]?.state === "connected" || s.id === herePlace ? "Always awake" : "Can't be reached now" }))].map((p) => (
                         <label key={p.id} className="lc-nb-lim">
-                          <input type="radio" className="l-focus" name="lc-nb-home" checked={home === p.id} disabled={Boolean(p.id) && p.id !== herePlace && !canGo(p.id)} onChange={() => setHome(p.id)} />
+                          <input type="radio" className="l-focus" name="lc-nb-home" checked={home === p.id} disabled={Boolean(p.id) && p.id !== herePlace && !canGo(p.id)} onChange={() => (setHome(p.id), setStays(!p.id))} />
                           <span className="lc-nb-lw">
                             <span>{p.name}</span>
                             <span className="lc-nb-ln">{p.note}</span>

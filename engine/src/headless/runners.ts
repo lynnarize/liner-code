@@ -126,7 +126,7 @@ export async function decide(id: RunnerId, dir: string, env: NodeJS.ProcessEnv, 
   return { fetch: { asset, url: `${(env.LINER_OPENCODE_RELEASES || OPENCODE_RELEASES).replace(/\/+$/, "")}/v${OPENCODE_VERSION}/${asset}`, sha256 } };
 }
 
-export type RunnerState = { state: "ready"; path: string; from: "env" | "runners" | "path" } | { state: "installing" } | { state: "failed"; error: string };
+export type RunnerState = { state: "ready"; path: string; from: "env" | "runners" | "path" } | { state: "installing"; /** It isn't on this computer yet: it is being downloaded, which may take minutes. Without, it is only found and started once. */ download?: true } | { state: "failed"; error: string };
 /** How npm is run: the real one, or a test's. */
 export type Npm = (args: string[], env: NodeJS.ProcessEnv) => Promise<{ code: number; stderr: string }>;
 const realNpm: Npm = (args, env) => run(process.platform === "win32" ? "npm.cmd" : "npm", args, { env, timeout: 15 * 60_000 });
@@ -213,6 +213,7 @@ export class Runners {
     const d = await decide(id, this.dir, this.env, this.major);
     if ("use" in d) return this.found(id, d.use, d.from);
     if ("refuse" in d) return void this.states.set(id, { state: "failed", error: d.refuse });
+    this.states.set(id, { state: "installing", download: true });
     // Made here, its owner's alone, before anything else makes it with its own mode.
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     const job = this.queue.then(async () => {

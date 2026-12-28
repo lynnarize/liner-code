@@ -115,6 +115,8 @@ export type BotsRuntime = {
   groupsOn?: boolean;
   /** The API keys you added, by maker: one stands in for its tool's sign-in (bot-main.ts signedOut). */
   keys?: ReadonlyMap<string, string>;
+  /** On a server: whether the person's Mac lets a bot think with a model, and why not (runtime.ts). */
+  lent?: (agent: string) => { no?: string } | undefined;
   /** Looks at the tools again: one signed in since the last look still reads as signed out. */
   lookAgain?(): Promise<unknown>;
   /** What the safety modules need (bot-pause.ts, bot-stuck.ts, bot-backup.ts); see runtime.ts for each. */
@@ -343,6 +345,10 @@ export class Bots {
     const ref = endpointRef(String(agent ?? ""));
     const m = /^@([\w.-]+):(.+)$/.exec(ref);
     if (!m || !botRuns(m[1] as ProviderId)) throw new Error(`A bot runs on a model of ${BOT_RUNS_ON}.`);
+    // On a server, what the person's Mac lets its bots use is taken before it can run there (OpenCode still being fetched): it says hello once it can (owed).
+    const lent = this.runtime.lent?.(m[0]);
+    if (lent?.no) throw new Error(lent.no);
+    if (lent) return ref;
     const infos = this.runtime.providerInfo as ProviderInfo[];
     const info = infos.find((p) => p.id === m[1]);
     if (!info && isEndpoint(m[1]) && infos.length) throw new Error("That API endpoint isn't on this computer. Add it in Settings, or pick another model.");

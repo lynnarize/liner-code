@@ -173,9 +173,24 @@
   white-space: nowrap;
   color: var(--l-ink-3);
 }
+/* Its effort levels, by the tick. A long id gives way to them first, as the name says most of it. */
+.lc-picks-lv {
+  flex: 0 1 auto;
+  max-width: 55%;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--l-ink-2);
+}
 .lc-picks-row > .lc-pane-check {
   margin-left: auto;
   cursor: inherit;
+}
+.lc-picks-row > .lc-picks-lv + .lc-pane-check {
+  margin-left: 0;
 }
 .lc-picks-row[aria-disabled] {
   cursor: default;

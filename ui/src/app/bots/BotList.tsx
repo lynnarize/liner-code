@@ -38,7 +38,8 @@ import { DeleteBot } from "./DeleteBot";
 import { BotFace, GroupFaces, helperMark } from "./Face";
 import type { FaceState } from "./faces";
 import { firstRunRow } from "./first-run";
-import { botById, botLine, botState, liveBots } from "./words";
+import { isHome } from "./always-words";
+import { botById, botLine, botState, jobLine, liveBots } from "./words";
 import { groupFaceList, groupLine, liveGroups } from "./groups";
 import { botList, botMenu, chatOf, folderMoves, HIDDEN, letterRow, newFolderName, NO_FOLDER, rowSays, rowUnread, type ListPart } from "./list-rules";
 import { pauseAllBots } from "./pause-all";
@@ -133,6 +134,7 @@ export function BotList({ current, onBot, onFirst, firstOn, now }: { current?: s
   const wrote = useMemo(() => new Set(bots.filter((b) => b.lives && serverBots[b.lives.on]?.some((x) => x.id === ofRow(b.id).id && x.unread)).map((b) => b.id)), [bots, serverBots]);
   const links = useEngine((s) => s.serverLinks);
   const moving = useEngine((s) => s.moves);
+  const always = useEngine((s) => s.alwaysOn);
   const [noneShut, foldNone] = useFold("lc:sb-bots-none", false);
   const [hiddenShut, foldHidden] = useFold("lc:sb-bots-hidden", true);
   const list = useMemo(() => botList({ bots, chats, folders, tasks, plans, threads, talks, routines, needs, wrote }, { none: noneShut, hidden: hiddenShut }), [bots, chats, folders, tasks, plans, threads, talks, routines, needs, wrote, noneShut, hiddenShut]);
@@ -199,7 +201,7 @@ export function BotList({ current, onBot, onFirst, firstOn, now }: { current?: s
       const at = far?.now;
       // Down on purpose (an Instabox computer nothing uses now) is no trouble to say.
       const link = links[b.lives.on]?.resting ? undefined : links[b.lives.on]?.state;
-      const line = frozenLine(b.lives, at, link === undefined ? undefined : link === "connected", moveStopped(moving, ofRow(b.id).id));
+      const line = frozenLine(b.lives, at, link === undefined ? undefined : link === "connected", moveStopped(moving, ofRow(b.id).id), isHome(always, b.lives.on) ? jobLine(b.job) || "Always on" : undefined);
       return { ...base, text: rowSays(line), asks: Boolean(line.asks), unread: rowUnread(line, far?.unread), state: nowFace(at), there: b.lives.state === "gone" ? b.lives.name : undefined };
     }
     const line = botLine(b, chat, tasks, { now, pause, holds, bots, plans, threads, talks, routines });

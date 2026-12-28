@@ -9,9 +9,9 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
-import { tmpdir } from "node:os";
+import { shortTmpdir } from "./temp.ts";
 import { join } from "node:path";
-import type { Bot, EngineEvent, Item, MoveBundle, MovePlan, MoveProject, MoveState, ServerRun, Snapshot, Thread } from "../../contracts/src/index.ts";
+import type { Bot, EngineEvent, Item, MoveBundle, MovePlan, MoveProject, MoveState, ServerFacts, ServerRun, Snapshot, Thread } from "../../contracts/src/index.ts";
 import { fileSha256, Servers, stageServer, tarFolder, type MoveSide } from "../src/servers.ts";
 import { VERSION } from "../src/version.ts";
 import { boot, fake, face, git, repo } from "./bots-stand-in.ts";
@@ -33,7 +33,7 @@ const macSide = (call: <T>(method: string, params: unknown) => Promise<T>): Move
 
 /** The package packed now from this repo, never one an earlier release left in dist (servers.ts serverPackage would take that first). */
 async function packed() {
-  const tmp = realpathSync(mkdtempSync(join(tmpdir(), "lc-srv-pack-")));
+  const tmp = realpathSync(mkdtempSync(join(shortTmpdir(), "lc-srv-pack-")));
   const file = join(tmp, "server.tgz");
   await tarFolder(stageServer(join(tmp, "server")), file);
   return { file, version: VERSION, sha256: fileSha256(file) };
@@ -44,7 +44,7 @@ test("The real engine in server mode is installed, started and reached through t
   // Claude Code faked on this Mac only: the bot is made here; the server's engine finds its own tools, as a real one does.
   const fk = fake();
   t.after(() => fk.restore());
-  const e = boot(realpathSync(mkdtempSync(join(tmpdir(), "lc-srv-mac-"))));
+  const e = boot(realpathSync(mkdtempSync(join(shortTmpdir(), "lc-srv-mac-"))));
   const events: EngineEvent[] = [];
   const s = new Servers({ home: e.home, env: f.env, move: { ...macSide(e.call), reclaim: (p) => e.bots.move.reclaim(p), freeze: (p) => e.bots.move.freeze(p), own: (p) => e.bots.move.own(p), remove: (p) => e.bots.move.remove(p) }, emit: (x) => events.push(x), zone: "UTC", package: packed, retryMs: { first: 200, max: 1000 }, waits: { upMs: 60_000, pollMs: 500 } });
   t.after(() => (s.stop(), f.cleanup()));
@@ -80,7 +80,7 @@ test("The real engine in server mode is installed, started and reached through t
 
   // A bot with a project whose origin the server can clone (a bare repository on this computer).
   const dir = await repo();
-  const bare = join(realpathSync(mkdtempSync(join(tmpdir(), "lc-srv-origin-"))), "app.git");
+  const bare = join(realpathSync(mkdtempSync(join(shortTmpdir(), "lc-srv-origin-"))), "app.git");
   execFileSync("git", ["clone", "-q", "--bare", dir, bare]);
   await git(dir, "remote", "add", "origin", bare);
   await e.call("project.add", { path: dir });
@@ -185,9 +185,11 @@ test("Two real engines: a session on this Mac goes on on the server while the Ma
   const added = await until(async () => ((r: ServerRun) => (r.serverId || r.problem ? r : undefined))(await call<ServerRun>("servers.run", { runId })), 180_000, "the server to be added");
   assert.ok(added.serverId, added.problem?.message);
   const serverId = added.serverId;
+  // Its engine looks for its tools once it is up, and a session goes on only where its own is: asked for as the window asks, not left to the next minute's look.
+  await until(async () => (await call<{ facts?: ServerFacts }>("servers.facts", { id: serverId })).facts?.tools.some((x) => x.id === "codex" && x.installed), 60_000, "the server to find Codex");
 
   const dir = await repo();
-  const bare = join(realpathSync(mkdtempSync(join(tmpdir(), "lc-srv-trip-origin-"))), "app.git");
+  const bare = join(realpathSync(mkdtempSync(join(shortTmpdir(), "lc-srv-trip-origin-"))), "app.git");
   execFileSync("git", ["clone", "-q", "--bare", dir, bare]);
   await git(dir, "remote", "add", "origin", bare);
   const project = await call<{ id: string }>("project.add", { path: dir });

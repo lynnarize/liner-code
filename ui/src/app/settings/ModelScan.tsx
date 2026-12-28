@@ -1,13 +1,13 @@
 /*
   Finding a service's models (Settings › Agent tools): a row that asks the service for its list, and under it the list, each model with a tick that
   has it or not. The same on a service's own page, where a tick is saved at once, and on the page that adds one. A model the list lacks is typed in
-  the list's last line. Which rows there are and in what order is model-picks.ts.
+  the list's last line. Which rows there are and in what order is model-picks.ts. A model says the effort levels it takes there, where they are known.
 */
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { hostedNames } from "@contracts";
+import { hostedNames, type EffortInfo, type ListedModel } from "@contracts";
 import { RpcError } from "../engine";
 import { I, ModelMark } from "../icons";
-import { markOf } from "../model";
+import { levelName, markOf } from "../model";
 import { takeFocus, Unfold } from "../ui";
 import { FindField } from "./FindField";
 import { hasNoList, rowsOfPicks, typedIds, type PickRows } from "./model-picks.ts";
@@ -17,22 +17,24 @@ import { ActionRow, SmallButton } from "./parts";
 export const FINDS_FROM = 8;
 
 /** Where a scan stands. `bad` is why the last one failed, `none` that the service has no list to give, and `shown` that one has ended: what is under the row stays open from then on. */
-export type Scan = { busy: boolean; ids: string[] | null; bad?: string; none?: boolean; shown?: boolean };
+export type Scan = { busy: boolean; ids: string[] | null; /** The effort levels of those that are known to take some. */ efforts?: Record<string, EffortInfo[]>; bad?: string; none?: boolean; shown?: boolean };
 const NOT_YET: Scan = { busy: false, ids: null };
+/** A model's effort levels as a line of words: "Low, High, Max". */
+export const levelsLine = (efforts: readonly EffortInfo[]) => efforts.map((l) => levelName(l.label)).join(", ");
 export function useScan() {
   const [now, setNow] = useState<Scan>(NOT_YET);
   // Only the last one asked for counts: a slow answer from the service picked before it is nobody's.
   const nth = useRef(0);
-  const scan = async (ask: () => Promise<string[]>) => {
+  const scan = async (ask: () => Promise<ListedModel[]>) => {
     const n = ++nth.current;
     // Asked again, what the last one failed with no longer holds.
     setNow((was) => ({ ...was, busy: true, bad: undefined }));
     const next: Scan = await ask().then(
-      (ids) => ({ busy: false, ids, none: !ids.length }),
+      (all) => ({ busy: false, ids: all.map((m) => m.id), efforts: Object.fromEntries(all.flatMap((m) => (m.efforts?.length ? [[m.id, m.efforts]] : []))), none: !all.length }),
       // What it listed before stays to pick from.
       (e: unknown) => ({ busy: false, ids: null, bad: e instanceof Error ? e.message : String(e), none: hasNoList(e instanceof RpcError ? e.said : String(e)) }),
     );
-    if (n === nth.current) setNow((was) => ({ ...next, ids: next.ids ?? was.ids, shown: true }));
+    if (n === nth.current) setNow((was) => ({ ...next, ids: next.ids ?? was.ids, efforts: next.ids ? next.efforts : was.efforts, shown: true }));
   };
   const forget = () => (nth.current++, setNow(NOT_YET));
   return { ...now, scan, forget };
@@ -57,14 +59,14 @@ export function ModelScan({ title, whose, scan, off, early, onScan, have, only, 
     <>
       <ActionRow title={title} note={line} action={scan.busy ? "Scanning" : scan.shown ? "Scan again" : "Scan"} busy={scan.busy} disabled={off || scan.busy} onAct={onScan} />
       <Unfold open={Boolean(scan.shown || early)} className="lc-st-unfold">
-        <Picks listed={scan.ids} have={have} only={only} mark={mark} whose={whose} typing={Boolean(scan.none)} onTick={onTick} onType={onType} />
+        <Picks listed={scan.ids} efforts={scan.efforts} have={have} only={only} mark={mark} whose={whose} typing={Boolean(scan.none)} onTick={onTick} onType={onType} />
       </Unfold>
     </>
   );
 }
 
 /** What a service lists, each with its tick, those you have first. Past a few screens of them it scrolls in its own box. */
-function Picks({ listed, have, only, mark, whose, typing, onTick, onType }: { listed: string[] | null; have: readonly string[]; only?: string; mark: string; whose: string; typing: boolean; onTick: (id: string, on: boolean) => void; onType: (ids: string[]) => void }) {
+function Picks({ listed, efforts, have, only, mark, whose, typing, onTick, onType }: { listed: string[] | null; efforts?: Record<string, EffortInfo[]>; have: readonly string[]; only?: string; mark: string; whose: string; typing: boolean; onTick: (id: string, on: boolean) => void; onType: (ids: string[]) => void }) {
   const [query, setQuery] = useState("");
   const kept = useRef<PickRows | null>(null);
   const rows = (kept.current = rowsOfPicks(kept.current, have, listed)).ids;
@@ -112,7 +114,7 @@ function Picks({ listed, have, only, mark, whose, typing, onTick, onType }: { li
       {rows.length > 0 && (
         <div ref={box} className="lc-picks-box" role="group" aria-label={`Models of ${whose}`} onKeyDown={walk}>
           {shown.map((m) => (
-            <Pick key={m.id} id={m.id} name={m.name} mark={mark} on={has.has(m.id)} held={m.id === only} onPress={press} />
+            <Pick key={m.id} id={m.id} name={m.name} levels={efforts?.[m.id] && levelsLine(efforts[m.id])} mark={mark} on={has.has(m.id)} held={m.id === only} onPress={press} />
           ))}
           {!shown.length && <p className="lc-picks-none">No model by that name</p>}
         </div>
@@ -122,8 +124,8 @@ function Picks({ listed, have, only, mark, whose, typing, onTick, onType }: { li
   );
 }
 
-/** One model: its mark, its name, its long id where that says more, and the tick. A press anywhere on it ticks it. */
-const Pick = memo(function Pick({ id, name, mark, on, held, onPress }: { id: string; name: string; mark: string; on: boolean; held: boolean; onPress: (id: string, on: boolean) => void }) {
+/** One model: its mark, its name, its long id where that says more, its effort levels and the tick. A press anywhere on it ticks it. */
+const Pick = memo(function Pick({ id, name, levels, mark, on, held, onPress }: { id: string; name: string; levels?: string; mark: string; on: boolean; held: boolean; onPress: (id: string, on: boolean) => void }) {
   return (
     <button type="button" role="checkbox" className="lc-picks-row l-focus" data-pick aria-checked={on} aria-disabled={held || undefined} title={held ? "It needs one model. Tick another first." : undefined} onClick={() => !held && onPress(id, !on)}>
       <span className="lc-picks-m">
@@ -131,6 +133,7 @@ const Pick = memo(function Pick({ id, name, mark, on, held, onPress }: { id: str
       </span>
       <b>{name}</b>
       {name !== id && <small>{id}</small>}
+      {levels && <span className="lc-picks-lv" title={`Effort: ${levels}`}>{levels}</span>}
       <span className="lc-pane-check" aria-checked={on} aria-hidden>
         <I.check size={12} />
       </span>

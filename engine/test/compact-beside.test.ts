@@ -5,7 +5,7 @@
 */
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { EngineEvent, Item, ProviderInfo, Thread } from "../../contracts/src/index.ts";

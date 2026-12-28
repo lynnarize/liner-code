@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { SCM_DEFAULTS, scmKey, scmSettings } from "../../contracts/src/index.ts";
 import { azHasDevops, checkScmPatch, commitStyleNote, keyEnd, linearViewer, mergeMethodFor, parseFjAuth, parseGhAuth, parseGlabAuth, parseOriginAuth, parseTeaLogins, prTemplate, prTemplateNote, scanTools, SourceControl, versionIn, type Runner } from "../src/sourcecontrol.ts";

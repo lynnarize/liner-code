@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, closeSync, existsSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { freemem } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { PACKAGE_FILE, PACKAGE_PATH } from "../../../contracts/src/computers.ts";
+import { PACKAGE_FILE, PACKAGE_PATH, type ComputerTool } from "../../../contracts/src/computers.ts";
 import { setTimeout as wait } from "node:timers/promises";
 import { Door, DoorError, doorFetch } from "./door.ts";
 import { factsOf, gb, maxAgentsFor } from "./facts.ts";
@@ -159,6 +159,7 @@ export const RUN_HELP = `liner run: start a session on this computer, and land a
   liner run [--provider ENDPOINT] [--model ID] [--folder PATH] [--title T] [--access LEVEL] [--wait] "PROMPT"
   liner run --repo URL [--branch NAME] "PROMPT"    clone URL (or fetch the copy here) into the work folder, on NAME, run there
   liner run --provider opencode-go --model ID "PROMPT"   run on OpenCode Go, when the Mac turned it on (status lists its models)
+  liner run --provider claude|codex [--model ID] "PROMPT"  run on Claude Code or Codex, on the person's own plan, once they signed in here
   --wrap-after DURATION   once a turn has worked this long (default 3h, 0 for never) Liner tells the agent: "${WRAP_TEXT}"
                           into the turn when its tool takes a message mid-turn, else it ends the turn and sends that as the next
   --stop-after DURATION   stop it for good once it has worked this long, the turn the wrap-up starts included (default: never)
@@ -358,6 +359,7 @@ type Status = {
   jobs?: number;
   maxAgents: number;
   opencodeGo?: { models: string[] | null; note?: string };
+  tools?: ComputerTool[];
   config: { access: string; botAnswers: boolean; keepKeys: boolean; endpoints: { id: string; label: string; protocol: string; runner: string }[] } | null;
   configError?: string;
   runners: Record<string, { state: string; error?: string }>;
@@ -382,10 +384,12 @@ function statusLines(s: Status): string[] {
     for (const e of s.config.endpoints) {
       const p = s.providers.find((x) => x.id.endsWith(`.${e.id}`));
       const r = s.runners[e.runner];
-      out.push(`  ${e.label} (${e.id}): ${r?.state === "ready" ? (p?.available ? "ready" : "found, not ready") : r?.state === "failed" ? `couldn't fetch ${e.runner}: ${r.error}` : `fetching ${e.runner}`}`);
+      out.push(`  ${e.label} (${e.id}): ${s.tools?.find((t) => t.id === e.id)?.why === "refused" ? "its service turned its key away; the person puts a new one in Liner Code on their Mac" : r?.state === "ready" ? (p?.available ? "ready" : "found, not ready") : r?.state === "failed" ? `couldn't fetch ${e.runner}: ${r.error}` : `fetching ${e.runner}`}`);
     }
     if (s.opencodeGo) out.push(`  OpenCode Go: ${s.opencodeGo.note ?? (s.opencodeGo.models ? `ready, ${s.opencodeGo.models.length} models (${s.opencodeGo.models.slice(0, 4).join(", ")}${s.opencodeGo.models.length > 4 ? ", …" : ""})` : s.runners.opencode?.state === "failed" ? `couldn't fetch opencode: ${s.runners.opencode.error}` : "fetching opencode")}`);
     if (!s.config.endpoints.length && !s.opencodeGo) out.push("No endpoints yet: turn one on for this computer on the Mac (Settings › Computers and devices).");
+    // Never what a session runs on by itself: the person, or a run that says --provider, picks it.
+    for (const t of (s.tools ?? []).filter((x) => x.kind === "signin")) out.push(`  ${t.label}: ${t.why === "signed-out" ? (t.detail ?? "not signed in here") : t.why ? "being looked at" : `signed in, for a run that asks for it (--provider ${t.id})`}`);
   } else out.push(`No config from the Mac yet${s.configError ? ` (${s.configError})` : ""}.`);
   return out;
 }
@@ -411,7 +415,7 @@ async function start(home: string, flags: Record<string, string | true>, io: Io,
     if (typeof flags.to !== "string") throw new Failure("Pairing needs the Mac's address too: liner start --pair CODE --to URL");
     const door = new Door(flags.to, undefined, undefined, home);
     const name = typeof flags.name === "string" && flags.name.trim() ? flags.name.trim().slice(0, 60) : "Bot's computer";
-    const facts = await factsOf({ maxAgents: maxAgentsFor(freemem()), runners: [] });
+    const facts = await factsOf({ maxAgents: maxAgentsFor(freemem()), runners: [], tools: [] });
     let r: { computerId: string; key: string };
     try {
       r = await door.pair({ code: pairCode.trim().toUpperCase(), name, facts });

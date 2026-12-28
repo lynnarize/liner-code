@@ -8,7 +8,8 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
+import { systemTmpdir, tmpdir } from "./temp.ts";
 import { dirname, join } from "node:path";
 import type { Access, Item, ProviderInfo, Thread } from "../../contracts/src/index.ts";
 import { emptyUsage } from "../../contracts/src/index.ts";
@@ -34,7 +35,7 @@ async function until(ok: () => boolean, what: string, ms = 3000) {
 */
 function scratchHome(t: TestContext) {
   const saved = process.env.HOME;
-  const temp = realpathSync(tmpdir());
+  const temp = realpathSync(systemTmpdir());
   let home: string;
   try {
     home = mkdtempSync(join(dirname(temp), "lc-home-"));

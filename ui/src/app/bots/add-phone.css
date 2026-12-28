@@ -1,0 +1,126 @@
+/* The pop-up that adds a phone (AddPhone.tsx): the picture with its words beside it, and the phones there are. The cards are always.css's. */
+.lc-aph {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+.lc-aph > div:last-child {
+  flex: 1;
+  min-width: 0;
+}
+/* White in the dark look too: a camera reads dark squares on light. As large as a long link needs to be read across a desk. */
+.lc-aph-pic {
+  flex: none;
+  width: 196px;
+  height: 196px;
+  border-radius: var(--lc-r-menu);
+  background: #fff;
+  box-shadow: 0 0 0 0.5px var(--lc-line2);
+}
+.lc-aph-pic[data-wait] {
+  background: var(--l-wash-2);
+  box-shadow: none;
+}
+.lc-aph p {
+  margin: 0;
+  font-size: var(--lc-t-read);
+  line-height: 22px;
+  color: var(--l-ink);
+  text-wrap: pretty;
+}
+.lc-aph small {
+  display: block;
+  margin-top: 8px;
+  font-size: var(--lc-t-ui);
+  line-height: 18px;
+  color: var(--l-ink-3);
+}
+.lc-aph-came {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 2px;
+  font-size: var(--lc-t-read);
+  line-height: 22px;
+  color: var(--l-ink-2);
+}
+.lc-aph-came > svg {
+  flex: none;
+  color: var(--l-ok);
+}
+.lc-aph-came > p {
+  margin: 0;
+}
+.lc-aph-came b {
+  font-weight: 600;
+  color: var(--l-ink);
+}
+/* Whole, however long: it is run on another computer, so none of it may be out of sight. */
+.lc-aph-cmd {
+  align-items: flex-start;
+  padding: 8px 6px 8px 14px;
+}
+.lc-aph-cmd code {
+  padding: 4px 0;
+  overflow: visible;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+/* A phone the person hasn't seen in the list yet. */
+.lc-aph-new {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--l-ink);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 17px;
+  color: var(--lc-paper);
+}
+.lc-aph-say {
+  margin: 0;
+  font-size: var(--lc-t-ui);
+  line-height: 18px;
+  color: var(--l-ink-2);
+}
+.lc-aph-own {
+  display: grid;
+  gap: 8px;
+}
+.lc-aph-own b {
+  display: block;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-aph-own small {
+  display: block;
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-ink-3);
+}
+.lc-aph-own > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lc-aph-own input {
+  flex: 1;
+  min-width: 0;
+}
+.lc-aph-wrong {
+  margin: 0;
+  font-size: var(--lc-t-ui);
+  line-height: 18px;
+  color: var(--l-danger-text, var(--l-danger));
+}
+.lc-aph-more {
+  align-self: flex-start;
+}
+@media (max-width: 520px) {
+  .lc-aph {
+    flex-direction: column;
+  }
+}

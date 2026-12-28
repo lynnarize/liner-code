@@ -5,21 +5,27 @@ work shows up in Liner Code on your Mac, as a project named after that computer.
 never calls it, so it needs no open port.
 
 It needs Node 24 or later, git and npm. No agent tool has to be installed first: when you let it use an endpoint, it fetches
-the tool that endpoint runs through (OpenCode for Chat Completions endpoints, Claude Code for Anthropic ones) into its own
-folder. Endpoints that use the Responses protocol need Codex, which headless doesn't offer yet. It looks only at the tools
-its endpoints run through: other agent tools installed there are never started.
+OpenCode, which runs them all, into its own folder. Claude Code and Codex can run sessions too, each on its own sign-in on that
+computer: once one is installed there and you signed in to it (`claude auth login`, `codex login --device-auth`), it is offered
+within seconds, by its sign-in file being there, which is never read. A session runs on them only when you pick them, or with
+`liner run --provider claude` or `codex`; when nothing is picked they run only where nothing on a key works or is on its way. No other agent tool
+installed there is looked at or started.
 
 OpenCode is OpenCode 2 only. One already there (`LINER_BIN_OPENCODE`, or on PATH) is used when it is 2 or later; one
 below 2 is refused (set by hand) or passed over (on PATH). Otherwise OpenCode 2.4.3 is fetched from OpenCode's own GitHub
 releases, the archive for that computer's system, checked against the SHA-256 Liner has pinned for it (from the release's
 SHA256SUMS), and unpacked into `runners/opencode-2.4.3/`: no install script runs. OpenCode keeps its database, sign-ins
 and caches under `runners/opencode-home` (the daemon sets XDG_DATA_HOME, XDG_STATE_HOME and XDG_CACHE_HOME there for
-everything it starts; XDG_CONFIG_HOME stays the computer's own, since git and gh keep their settings there).
+everything it starts but Claude Code and Codex; XDG_CONFIG_HOME stays the computer's own, since git and gh keep their settings there).
 
 OpenCode Go works too, through OpenCode's own sign-in rather than as an endpoint: once you turn it on for that computer,
 its key is written as OpenCode's sign-in (`runners/opencode-home/data/opencode/auth.json`, 0600), deleted again when you
 turn Go off or Forget the computer, and kept in `keys.json` like the endpoints' keys. The bot runs
 `liner run --provider opencode-go --model <id> "…"`. If the OpenCode in use lists none of Go's models, `liner status` says so.
+
+A key its service turns away (an expired one, say) is noticed from the answers to the agents' own calls: `liner status` and your Mac
+say so, and sessions that name no model start on something else that works, until a new key comes or the service takes it again. Which
+keys were turned away is kept in `refused.json`, as hashes.
 
 `liner run` refuses a model the tool doesn't list (exit 3, naming the nearest ones it does), rather than let OpenCode run
 on its own default; a turn OpenCode starts on another model anyway is stopped at once. A turn that shows nothing for ten

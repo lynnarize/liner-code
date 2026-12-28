@@ -26,7 +26,7 @@ test("While a bot works its face and Thinking are the last row of the chat, afte
   assert.match(read("bots/BotChat.tsx"), /<Timeline [^\n]* chat [^\n]*thinking=\{thinking\} \/>/);
   assert.match(read("bots/GroupChat.tsx"), /<Timeline [^\n]* chat [^\n]*thinking=\{thinking\} sayHead/);
   const thinking = read("bots/Thinking.tsx");
-  assert.match(thinking, /<BotFace face=\{bot\.face\} who=\{bot\.id\} state="working" size=\{24\} \/>/);
+  assert.match(thinking, /<BotFace face=\{bot\.face\} who=\{bot\.id\} state="thinking" size=\{24\} \/>/);
   assert.match(thinking, /<span className="l-shimmer">\{quiet \? "Still thinking" : "Thinking"\}<\/span>/);
   assert.match(thinking, /useState\(!after\)/, "it doesn't show at once after your message");
 });

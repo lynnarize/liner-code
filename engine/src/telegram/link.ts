@@ -48,6 +48,8 @@ export type KeptLink = {
   /** Messages in the owner's chat that ask for the words to send, by their id there: which ask, and which words of it they were for. */
   prompts?: { mid: number; key: string; v: number }[];
   notes?: PhoneNote[];
+  /** When the bot left this Mac with its customers: what is kept here of them is as it was then, and another computer has the newer (telegram.ts letGo). */
+  left?: number;
 };
 
 const linkFile = (home: string, botId: string) => join(telegramDir(home, botId), "link.json");
@@ -61,6 +63,30 @@ export function readLink(home: string, botId: string): KeptLink | undefined {
 }
 export const writeLink = (home: string, botId: string, l: KeptLink) => writePrivate(linkFile(home, botId), JSON.stringify(l), { folder: true, sync: true });
 export const removeLink = (home: string, botId: string) => void (existsSync(linkFile(home, botId)) && rmSync(linkFile(home, botId), { force: true }));
+
+/** A line to Telegram as another computer of the person's hands it over with a bot: only the fields there are, each of its kind. Undefined when it isn't one. */
+export function linkFrom(x: unknown): KeptLink | undefined {
+  const r = asRecord(x);
+  const tg = asInt(r?.tg);
+  const offset = asInt(r?.offset);
+  if (!r || r.v !== 1 || !tg || tg < 0 || offset === undefined || offset < 0) return undefined;
+  const time = (k: "heard" | "worked") => (typeof r[k] === "number" && Number.isFinite(r[k]) ? { [k]: r[k] } : {});
+  const conn = (y: unknown): Connection | undefined => {
+    const c = asRecord(y);
+    const id = asText(c?.id, 200);
+    const user = asInt(c?.user);
+    return id && user ? { id, user, reply: c!.reply === true } : undefined;
+  };
+  const list = <T>(y: unknown, of: (z: Record<string, unknown>) => T | undefined): T[] => (Array.isArray(y) ? y : []).map(asRecord).flatMap((z) => ((t) => (t === undefined ? [] : [t]))(z && of(z)));
+  const owner = asRecord(r.owner);
+  const ownerId = asInt(owner?.id);
+  const connection = conn(r.connection);
+  const before = list(r.before, conn);
+  const day = asRecord(r.day);
+  const prompts = list(r.prompts, (p) => (asInt(p.mid) && typeof p.key === "string" && asInt(p.v) !== undefined ? { mid: asInt(p.mid)!, key: p.key, v: asInt(p.v)! } : undefined));
+  const notes = list(r.notes, (n) => ((k) => (typeof n.key === "string" && typeof n.customer === "string" && typeof n.ask === "string" && typeof n.name === "string" && typeof k?.id === "string" && typeof k.q === "string" && typeof k.a === "string" ? (n as PhoneNote) : undefined))(asRecord(n.kept)));
+  return { v: 1, tg, offset, ...time("heard"), ...time("worked"), secretary: r.secretary === true, ...(ownerId ? { owner: { id: ownerId, name: asText(owner!.name, 200) } } : {}), ...(connection ? { connection } : {}), ...(before.length ? { before } : {}), ...(typeof day?.on === "string" && asInt(day.n) !== undefined ? { day: { on: day.on, n: asInt(day.n)! } } : {}), ...(prompts.length ? { prompts } : {}), ...(notes.length ? { notes } : {}) };
+}
 
 /** What is still to do in Telegram, in the order to do it. */
 export function needsOf(way: TelegramWay, l: KeptLink): TelegramNeeds[] {

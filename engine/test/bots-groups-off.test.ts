@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { BotGroup, EngineEvent, MoveBundle, MovePlan, Snapshot } from "../../contracts/src/index.ts";
 import { AgentTools } from "../src/agent-tools.ts";

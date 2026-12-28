@@ -10,9 +10,10 @@ import { connect } from "node:net";
 import { join } from "node:path";
 import { bridge, bridgeCommand } from "../src/instabox/bridge.ts";
 import { until } from "./servers-fake.ts";
+import { shortTmpdir } from "./temp.ts";
 
 const rig = (t: { after(f: () => void): void }) => {
-  const dir = realpathSync(mkdtempSync("/tmp/lc-br-"));
+  const dir = realpathSync(mkdtempSync(join(shortTmpdir(), "lc-br-")));
   // A login that greets first, as a computer's own shell files may.
   writeFileSync(join(dir, "ssh"), `#!/bin/sh\necho "Welcome to the cloud"\nfor a; do :; done\nexec sh -c "$a"\n`, { mode: 0o755 });
   t.after(() => rmSync(dir, { recursive: true, force: true }));

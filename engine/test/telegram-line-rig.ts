@@ -5,7 +5,7 @@
 */
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Bot, CustomerAsk, EngineEvent, Item, TelegramSetup, TelegramWay } from "../../contracts/src/index.ts";
 import { createApi } from "../src/api.ts";

@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { SpawnOptions } from "@anthropic-ai/claude-agent-sdk";
 import { claude, claudeLooks } from "../src/providers/claude.ts";

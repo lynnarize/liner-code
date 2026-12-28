@@ -140,7 +140,7 @@ const drawn: Promise<{ scan: (p: Props) => string; key: (p: Props, keys: string[
     ui: `import { createElement as h } from "react"; const all = (p) => h("div", { "data-open": String(p.open ?? true), className: p.className }, p.open === false ? null : p.children); export const Unfold = all; export const UnfoldRows = all; export const NamedSwitch = () => null; export const takeFocus = () => {}; export const LookAgain = () => null; export const Tag = () => null; export const useConfirm = () => ({ asked: false, press() {} });`,
     Select: `export const Select = () => null;`,
     icons: `import { createElement as h } from "react"; export const I = new Proxy({}, { get: () => () => h("svg") }); export const ModelMark = () => h("svg"); export const StepMark = () => null;`,
-    model: `export const accessOf = () => ({ label: "" }); export const makerName = () => ""; export const markOf = (x) => x; export const plural = (n, w) => n + " " + w; export const since = () => "";`,
+    model: `export const levelName = (l) => l.charAt(0).toUpperCase() + l.slice(1); export const accessOf = () => ({ label: "" }); export const makerName = () => ""; export const markOf = (x) => x; export const plural = (n, w) => n + " " + w; export const since = () => "";`,
     os: `export const here = "this Mac"; export const keyStore = () => "the keychain"; export const windows = false;`,
     bridge: `export const bridge = {};`,
     services: `export const SERVICES = [];`,
@@ -193,6 +193,13 @@ test("Before a scan there is one row with one button; after it the row says how 
   // One way to type one, last and quiet: no second Add and no Done.
   assert.equal(after.match(/Type a model id/g)!.length, 1);
   assert.doesNotMatch(after, />(?:Add|Done)<\/button>|<input/);
+});
+
+test("Each model of a scan says the effort levels it takes there, and one whose levels aren't known says nothing of them", async () => {
+  const { scan } = await drawn;
+  const efforts = { "accounts/fireworks/models/glm-5p4": [{ id: "low", label: "Low" }, { id: "high", label: "High" }, { id: "max", label: "Max" }], "accounts/fireworks/models/hy4p1-flash": [{ id: "none", label: "none" }, { id: "high", label: "High" }] };
+  const html = scan({ scan: { shown: true, busy: false, ids: [...Object.keys(efforts), "plain-id"], efforts } });
+  assert.deepEqual([...html.matchAll(/<b>([^<]*)<\/b>(?:<small>[^<]*<\/small>)?(?:<span class="lc-picks-lv"[^>]*>([^<]*)<\/span>)?/g)].map((m) => [m[1], m[2]]).slice(-3), [["GLM 5.4", "Low, High, Max"], ["Hy4.1 Flash", "None, High"], ["plain-id", undefined]]);
 });
 
 test("From eight models up the list has a field to find one in, and not before", async () => {

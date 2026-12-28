@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { dirname, join } from "node:path";
 import type { Bot, BotFileDoc, BotMemory, BotSkill, ImportedBot, ImportReview, Item, MoveBundle } from "../../contracts/src/index.ts";
 import { IMPORT_TEXT_MAX, IMPORT_WORDS_MAX } from "../../contracts/src/index.ts";

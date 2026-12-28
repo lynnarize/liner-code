@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { CodedError, FRAME_CHANGED, rpcErrorCode, WRITER_CANCELLED } from "../../contracts/src/index.ts";
 import { Store } from "../src/store.ts";

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { BotServer, MoveState, BotLives, MovePlan, ServerFacts } from "../../contracts/src/index.ts";
 import { bringUp, lockedLine, moveStopped, forgetAnywayWords, forgetFirst, forgetWords, twiceCard, moveTitle, stuckWords, twiceWords, agoWords, arrivingWords, factsLine, landHereAsk, frozenLine, groupLives, homeWords, landHereWords, livesLine, memWords, moveLines, moveSteps, moveStepWords, nowFace, nowWords, onWords, pushedWords, serverName, serverProblemWords, serverStepWords, takeBackWords, toolWords, uptimeWords, MOVE_TOLD_MS, moveEnded, moveShown, moveStepAt, roomWords, serverLine } from "../../ui/src/app/bots/server-words.ts";
@@ -28,7 +28,7 @@ test("A bot that lives on a server keeps its row here, saying where and what it 
   assert.deepEqual(frozenLine({ ...gone, state: "leaving" }, undefined, false, true), { text: "Move stopped", asks: true }, "one whose move stopped runs nowhere until you settle it");
   assert.equal(moveStopped([{ step: "stuck", botIds: ["a", "b"] }, { step: "done", botIds: ["c"] }], "b"), true);
   assert.equal(moveStopped([{ step: "adopt", botIds: ["b"] }, { step: "failed", botIds: ["b"] }, { step: "stuck", botIds: ["a"] }], "b"), false);
-  assert.match(ui("bots/BotList.tsx"), /frozenLine\(b\.lives, at, [^\n]*, moveStopped\(moving, ofRow\(b\.id\)\.id\)\)/);
+  assert.match(ui("bots/BotList.tsx"), /frozenLine\(b\.lives, at, [^\n]*, moveStopped\(moving, ofRow\(b\.id\)\.id\), isHome\(always, b\.lives\.on\) \? jobLine\(b\.job\) \|\| "Always on" : undefined\)/);
   assert.deepEqual(frozenLine({ on: "mac", name: "this Mac", state: "gone", moveId: "m2", at: 1 }, undefined, undefined), { text: "On this Mac" }, "on a server's window, one that went back");
   assert.equal(nowWords(undefined), "");
   assert.equal(nowFace("needs"), "needs");
@@ -69,10 +69,11 @@ test("The server's card says its uptime and memory, or when it was last seen, an
   assert.deepEqual(toolWords({ id: "codex", label: "Codex", installed: true }), { text: "Can't tell whether it's signed in", act: "sign-in" }, "a server that can't tell isn't said to be signed out");
   assert.deepEqual(toolWords({ id: "codex", label: "Codex", installed: true, signedIn: false, key: true }), { text: "Uses its API key" });
   const card = ui("bots/BotPlaces.tsx");
-  assert.match(card, /\{facts && <ServerTools server=\{server\} \{\.\.\.has\} \/>\}/, "its tools, its key and its room for bots, as it says them");
+  assert.match(card, /<b>Sign-ins and keys<\/b>\s*<small data-tone=\{needs\.tone\}>\{needs\.text\}<\/small>/, "one row, which says only whether something a bot there needs is missing");
+  assert.match(card, /factsLine\([^\n]*<\/p>\s*<ServerTools server=\{server\} onKeys=\{onKeys\} \{\.\.\.has\} \/>/, "and opens its uptime and memory, its tools, its key and its room for bots, as it says them");
   assert.match(card, /\{up === "update" && <Row title="Update Liner there" end=\{version\}[^\n]*update\(\)\)\} \/>\}/, "Update only when it runs an older Liner Code than this Mac's");
   assert.match(card, /<Row title=\{`Forget \$\{server\.name\}`\}/);
-  assert.match(card, /<b>This Mac<\/b>\s*<span className="lc-pl-d">Awake while it's open<\/span>/);
+  assert.match(card, /<b>\{os\.Here\}<\/b>\s*<small>\{hereLine\(macBots\.length, always, os\.here\)\}<\/small>/);
 });
 
 test("A server that doesn't answer has a way to start Liner Code there, and one that is behind has Update in its place", () => {
@@ -82,9 +83,9 @@ test("A server that doesn't answer has a way to start Liner Code there, and one 
   assert.equal(bringUp(undefined, false), undefined, "not known yet");
   for (const link of ["offline", "connecting", "connected"] as const) assert.equal(bringUp(link, true), "update");
   const card = ui("bots/BotPlaces.tsx");
-  assert.match(card, /const up = bringUp\(link, Boolean\(version\) && isBehind\(/);
+  assert.match(card, /const up = bringUp\(link, Boolean\(version\) && serverBehind\(/);
   assert.match(card, /\{up === "start" && <Row title="Start Liner there" note=\{`Starts Liner Code on \$\{server\.name\}`\} [^\n]*update\(\)\)\} \/>\}/);
-  assert.match(card, /\{\(link === "offline" \|\| \(link === "connecting" && error\)\) && <p className="lc-pl-warn">/, "and the card says it isn't answering");
+  assert.match(card, /const stands = standsLine\(\{ link, error, box, facts, free: warn \}\);/, "and the card says it isn't answering (always-on-ui.test.ts)");
   assert.doesNotMatch(card, /has the new Liner Code<\/b>\n\s*<p>It switches over/, "an update that ended has switched over");
 });
 
@@ -138,7 +139,7 @@ test("The Move pop-up names who goes with the bot, the projects the other side w
   assert.doesNotMatch(moveLines({ ...plan, kit: true, kitStays: true }, "pilot", "harbor", "to").who, /skills/);
   assert.deepEqual([l.stays, l.signIn], [[], undefined], "nothing is said of Telegram, apps or sign-ins where there is nothing to say");
   const tide = { ...plan, bots: [{ ...plan.bots[1], name: "Tide" }], groups: [], projects: [] };
-  assert.deepEqual(moveLines({ ...tide, stays: { telegram: ["Tide"], apps: ["Gmail", "Notion"], connections: ["Linear"] } }, "pilot", "harbor", "to").stays, [
+  assert.deepEqual(moveLines({ ...tide, stays: { telegram: ["Tide"], apps: ["Gmail", "Notion"], connections: ["Linear"], used: ["Linear"] } }, "pilot", "harbor", "to").stays, [
     "The Telegram connection of Tide stays on this Mac: customers get no answer until it is connected on harbor.",
     "Gmail and Notion stay connected on this Mac. On harbor Tide uses the apps connected there.",
     "The add-on Linear stays on this Mac: its work on harbor goes without.",
@@ -148,7 +149,7 @@ test("The Move pop-up names who goes with the bot, the projects the other side w
     "Gmail stays connected on harbor. On this Mac Tide uses the apps connected here.",
   ]);
   assert.deepEqual(moveLines(tide, "pilot", "harbor", "from", true).stays, ["Customers on Telegram are answered from this Mac again, through the connection it had here."]);
-  assert.deepEqual(moveLines({ ...tide, stays: { connections: ["A", "B", "C", "D", "E"] } }, "pilot", "harbor", "to").stays, ["The add-ons A, B, C and 2 more stay on this Mac: its work on harbor goes without."]);
+  assert.deepEqual(moveLines({ ...tide, stays: { connections: ["A", "B", "C", "D", "E"], used: ["A", "B", "C", "D", "E"] } }, "pilot", "harbor", "to").stays, ["The add-ons A, B, C and 2 more stay on this Mac: its work on harbor goes without."]);
   assert.equal(moveLines({ ...tide, signIn: [{ bot: "Tide", tool: "Codex" }] }, "pilot", "harbor", "to").signIn, "Codex isn't signed in on harbor. Tide moves, and starts once you sign in there.");
   assert.match(ui("bots/MoveBot.tsx"), /\{lines\.stays\.map\(\(l\) => \([\s\S]*?\{lines\.signIn && <p className="lc-mv-l">\{lines\.signIn\}<\/p>\}/, "and the pop-up shows both");
   assert.equal(back.sessions, "1 work session stays on harbor.");
@@ -178,6 +179,8 @@ test("A move shows its four steps as the Mac saves them, with the step that stuc
   assert.match(pop, /rpcMac\("servers\.move", \{ botId: bot\.id, serverId, dir \}\)/);
   assert.match(card, /act\("servers\.retryMove"\)/);
   assert.match(card, /act\("servers\.keepHere"\)/);
+  // One that ended without going, other than by the person's own Keep it here, is asked for anew: the engine undid it, so there is no step to repeat.
+  assert.match(card, /m\.step === "failed" && m\.dir === "to" && !m\.kept && \(\s*<button [^>]*onClick=\{\(\) => askMove\(\{ bot, serverId: m\.serverId, dir: "to" \}\)\}>\s*Try again/);
   assert.match(card, /const take = takeBackWords\(m, link === "connected", bot\.name, server\);/);
   assert.match(card, /title=\{take\.title\} description=\{take\.description\}/);
   assert.match(card, /onConfirm=\{\(\) => \(setAsking\(false\), act\("servers\.takeBack"\)\)\}/);
@@ -228,15 +231,15 @@ test("A moved bot's row opens its place, its chat here is read only, and its pag
   const reads = ui("bots/server-bots.ts");
   assert.match(reads, /const SEEN_MS = 20_000;/);
   assert.match(reads, /const HIDDEN_MS = 60_000;/);
-  assert.match(ui("bots/BotChat.tsx"), /\{bot\.lives \? \(\s*<LivesBar name=\{bot\.name\} lives=\{bot\.lives\} open=\{\{ kind: "bot", id: bot\.id \}\} \/>/);
+  assert.match(ui("bots/BotChat.tsx"), /\{bot\.lives && !moving && !opening \? \(\s*<LivesBar name=\{bot\.name\} lives=\{bot\.lives\} open=\{\{ kind: "bot", id: bot\.id \}\} \/>/);
   assert.match(ui("bots/GroupChat.tsx"), /\{lead\?\.lives \? \(\s*<LivesBar name=\{group\.name\}/);
   const places = ui("bots/Places.tsx");
-  // Its Computer card offers the moves, none for a bot that lives elsewhere; a server is added from Where bots live, which the card opens.
-  assert.match(places, /const moves = bot\.lives \? \[\] : place \?/);
-  assert.match(places, /\{!bot\.retired &&\s*moves\.map/);
-  assert.match(places, /label: "Move to this Mac"/);
+  // Behind the ··· of its switch are the moves by hand, none for a bot that lives elsewhere, and Where bots live, where a server is added.
+  assert.match(places, /const moves = bot\.lives \|\| opening \? \[\] : place \?/);
+  assert.match(places, /\{!bot\.retired && \(\s*<Pop [^\n]*\s*\{\(close\) => \(\s*<>\s*\{moves\.map/);
+  assert.match(places, /label: `Move to \$\{os\.here\}`/);
   assert.match(places, /label: `Move to \$\{x\.name\}`/);
-  assert.match(places, /onClick=\{\(\) => openBotPlaces\(\)\}/);
+  assert.match(places, /<Row title="Where bots live" [^\n]*openBotPlaces\(\)\)\} \/>/);
   assert.match(ui("bots/BotPlaces.tsx"), /Add a server/);
   // Where bots live is in the menu of all your bots, a right-click on their icon in the rail, and in ⌘K (2026-12-22; it was in the Bots heading's ···).
   assert.match(ui("bots-menu.tsx"), /label: "Where bots live"[^\n]*onPick: \(\) => openBotPlaces\(\)/);

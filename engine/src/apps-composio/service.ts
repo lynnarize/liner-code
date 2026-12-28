@@ -12,12 +12,16 @@
   - What the gate and the person's settings say is looked at again in the moment of the press.
   - With no app connected, or none this bot may use, nothing is asked of Composio: not as the engine starts, not by a timer, not by a bot.
   - The cards' inputs, and what a bot is still to hear of them, are kept in a file of the bot's own that only the person's account reads,
-    beside its memory, in a place no agent reads (providers/acp.ts). They go with the bot. A move leaves them: the account they are for stays here.
+    beside its memory, in a place no agent reads (providers/acp.ts). They go with the bot when it is deleted.
+  - A bot that moves takes its apps along only where the account is opened by a key: to a server that has no account of its own, which is
+    given that key, or that has the very same one. Its cards that wait go too, and only from the Mac to a server. With a sign-in, or another
+    account there, the names of its apps go and nothing else.
 */
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AppAskItem, AppLevel, AppOfferItem, AppsRpc, AppsStatus, Bot, ConnectedApp, Item, Thread } from "../../../contracts/src/index.ts";
-import { APP_CHANGES, APP_SLUG } from "../../../contracts/src/index.ts";
+import type { AppAskItem, AppChanges, AppLevel, AppOfferItem, AppsRpc, AppsStatus, Bot, ConnectedApp, Item, MoveAlong, MoveCarry, Thread } from "../../../contracts/src/index.ts";
+import { APP_CHANGES, APP_SLUG, APP_TOOL } from "../../../contracts/src/index.ts";
 import type { McpResult } from "../agent-tools.ts";
 import { botDir } from "../bot-memory.ts";
 import { gotNowhere } from "../again.ts";
@@ -29,6 +33,7 @@ import { asRecord, asText } from "../telegram/tg-api.ts";
 import { Account, type AppsVault, composios, composioUrl, type Page, SIGN_AGAIN } from "./account.ts";
 import { AppsError, Client, fieldOf, given, type Opens, TOOLS } from "./client.ts";
 import { byItself, headOf, levelOf, stricter, titleOf, verbOf } from "./levels.ts";
+import { publicPost } from "./public.ts";
 import { backWords, didWords, fieldsFor, nameOf, needOf, oneLine, resultOf, shortSchema, signedOut, slugOf, toolOf, unfit, unsure, wholeSchema } from "./words.ts";
 
 type P<M extends keyof AppsRpc> = AppsRpc[M][0];
@@ -177,6 +182,7 @@ export class Apps {
     this.made.delete(botId);
     if (this.pending?.botId === botId) delete this.pending.botId;
     if (this.store.apps.some((a) => a.bots.includes(botId))) this.setApps(this.store.apps.map((a) => ({ ...a, bots: a.bots.filter((x) => x !== botId) })));
+    this.left();
   }
 
   /* What the app is told. */
@@ -533,7 +539,10 @@ export class Apps {
       this.change(a.slug, { changes: p.changes });
       if (p.changes === "never") for (const b of this.store.bots.filter((x) => !x.retired && !x.lives)) this.close(b, a.slug, `Changes in ${a.name} are switched off now.`, "changes");
     }
-    if (p.bots !== undefined) this.letIn(a.slug, p.bots);
+    if (p.bots !== undefined) {
+      this.letIn(a.slug, p.bots);
+      this.left();
+    }
     this.tell();
     return this.status();
   }
@@ -543,6 +552,7 @@ export class Apps {
     if (this.pending?.slug === a.slug) this.unwait();
     this.setApps(this.store.apps.filter((x) => x.slug !== a.slug));
     this.closeAll(a.slug, undefined, `${a.name} was taken out.`);
+    this.left();
     return this.status();
   }
   private closeAll(slug: string, only: "changes" | undefined, why: string) {
@@ -1083,7 +1093,8 @@ export class Apps {
     if (open.length >= OPEN_MOST) return fail(`${OPEN_MOST} of your cards wait for the person already. Wait for their answers before you ask for more.`);
     const id = uid("app");
     const app = { slug: a.slug, name: a.name };
-    const item: Item = { kind: "appask", id, turn: chat.turns, at: this.now(), app, tool, level, verb: verbOf(tool, a.slug), title, ...(why ? { why } : {}), fields: fieldsFor(input), state: "asking" };
+    const post = level === "sends" ? publicPost(tool, a.slug, input) : undefined;
+    const item: Item = { kind: "appask", id, turn: chat.turns, at: this.now(), app, tool, level, verb: verbOf(tool, a.slug), title, ...(why ? { why } : {}), fields: fieldsFor(input), ...(post ? { public: true as const, ...(post.media.length ? { media: post.media } : {}) } : {}), state: "asking" };
     // Kept first: a card with nothing behind it could never run.
     this.keep(b.id, { id, app, tool, input, level, state: "asking", at: this.now() });
     this.item(b, item);
@@ -1119,11 +1130,93 @@ export class Apps {
 
   /* Moving to another computer (bot-move.ts). */
 
-  /** Whether something of a bot's is on its way now: it moves once that has ended. */
+  /** Whether something of a bot's is on its way now, or a press on a card is just being looked at, which sends it: it moves once that has ended. */
   busy(botId: string) {
-    return this.recsOf(botId).some((r) => r.state === "running");
+    return this.recsOf(botId).some((r) => r.state === "running" || this.pressing.has(r.id));
   }
-  /** The apps a bot may use, by name, as they go along with it: the account stays with this computer. */
+  /** The apps a bot has here, by name: those it may use, and those a card of its that waits is about. */
+  using(b: Bot): string[] {
+    return [...new Set([...this.mine(b).map((a) => a.name), ...(this.account.on ? this.recsOf(b.id).filter((r) => OPEN.has(r.state)).map((r) => r.app.name) : [])])];
+  }
+  /** What the other computer is asked before these bots' apps could go along, or why they can't, in a sentence; undefined when they have none. */
+  along(bots: Bot[]): MoveAlong["apps"] | string | undefined {
+    const all = [...new Set(bots.flatMap((b) => this.using(b)))];
+    if (!all.length) return undefined;
+    const salt = randomBytes(16).toString("hex");
+    const print = this.account.print(salt);
+    if (print) return { names: all, salt, print };
+    return this.account.how === "signin" && this.account.on ? `${names(all)} ${all.length === 1 ? "opens" : "open"} through your Composio sign-in, which works on one computer at a time. With a Composio key instead, under Apps and tools, ${all.length === 1 ? "it goes" : "they go"} along.` : `${names(all)} can't go along, as Composio doesn't take what you signed in with any more.`;
+  }
+  /** Whether this computer's apps are the same account's, or a server has none yet and takes the key. */
+  takes(ask: MoveAlong["apps"]): "new" | "same" | undefined {
+    const print = typeof ask?.salt === "string" ? this.account.print(ask.salt) : undefined;
+    if (print !== undefined && print === ask!.print) return "same";
+    return this.bots.server && !this.offered ? "new" : undefined;
+  }
+  /** What goes along of the apps of bots that are frozen here (MoveCarry.apps). Back on the Mac its own list stands: a server says only which of these bots it let in there, for the Mac to take out who was taken out. */
+  packApps(botIds: string[], as: "new" | "same"): NonNullable<MoveCarry["apps"]> {
+    const key = as === "new" ? this.account.spare : undefined;
+    if (as === "new" && !key) throw new Error("The Composio key can't be read here any more, so its apps can't go along.");
+    const bots = this.store.bots.filter((b) => botIds.includes(b.id));
+    const there = Boolean(this.bots.server);
+    const apps = this.store.apps.flatMap((a) => ((mine) => (there || mine.length ? [{ slug: a.slug, name: a.name, changes: a.changes, bots: mine, ...(a.at ? { at: a.at } : {}), ...(a.trouble ? { trouble: a.trouble } : {}) }] : []))(bots.filter((b) => a.bots.includes(b.id) || (there && b.appsHad?.some((h) => h.slug === a.slug))).map((b) => b.id)));
+    const cards = there ? [] : bots.flatMap((b) => {
+      // What is open, or what the bot is still to hear of one. A turn it was being told in has ended by now.
+      const kept = this.recsOf(b.id).filter((r) => OPEN.has(r.state) || r.tell).map(({ given: _g, ...r }): Rec => (r.state === "connecting" ? { ...r, state: "asking" } : r));
+      if (!kept.length) return [];
+      const items = this.store.timeline(b.threadId).filter((x): x is Ask | Offer => (x.kind === "appask" || x.kind === "appoffer") && kept.some((r) => r.id === x.id)).map((x) => (x.kind === "appoffer" && x.state === "connecting" ? { ...x, state: "asking" as const } : x));
+      return [{ bot: b.id, kept, items }];
+    });
+    return { ...(key ? { key } : {}), apps, cards };
+  }
+  /** Takes them in for bots that arrive. On a server the bots are let in as they were on the Mac, each app by the stricter of two rules; on the Mac nobody is let in anywhere by another computer's word. Given the same again it is the same again. */
+  takeApps(raw: MoveCarry["apps"], botIds: string[]) {
+    const came = (Array.isArray(raw?.apps) ? raw.apps : []).flatMap((a) => (a && APP_SLUG.test(String(a.slug)) && !String(a.slug).startsWith("composio") ? [{ slug: String(a.slug), name: nameOf(String(a.slug), a.name), changes: APP_CHANGES.includes(a.changes) ? a.changes : ("asks" as const), bots: (Array.isArray(a.bots) ? a.bots : []).filter((id) => botIds.includes(id)), at: (Array.isArray(a.at) ? a.at : []).filter((x) => typeof x === "string" && /^ca_[\w-]{3,80}$/.test(x)).slice(0, 10), ...(a.trouble === "signin" ? { trouble: "signin" as const } : {}) }] : []));
+    if (!this.bots.server) {
+      const out = (a: ConnectedApp) => ((c) => (c ? a.bots.filter((id) => botIds.includes(id) && !c.bots.includes(id)) : []))(came.find((x) => x.slug === a.slug));
+      if (this.store.apps.some((a) => out(a).length)) this.setApps(this.store.apps.map((a) => ({ ...a, bots: a.bots.filter((id) => !out(a).includes(id)) })));
+      return;
+    }
+    if (raw?.key !== undefined) this.account.give(raw.key);
+    else if (!this.account.spare) throw new Error("The Composio key isn't here any more, so its apps can't come along.");
+    const next = [...this.store.apps];
+    for (const { bots, at, trouble, ...a } of came) {
+      const i = next.findIndex((x) => x.slug === a.slug);
+      const had = next[i];
+      const all = { ...(had ?? { ...a, since: this.now(), ...(at.length ? { at } : {}), ...(trouble ? { trouble } : {}) }), changes: had ? careful(had.changes, a.changes) : a.changes, bots: [...new Set([...(had?.bots ?? []), ...bots])] };
+      if (had) next[i] = all;
+      else next.push(all);
+    }
+    this.setApps(next);
+    for (const id of botIds) {
+      const b = this.store.bots.find((x) => x.id === id);
+      if (!b?.appsHad) continue;
+      const { appsHad, ...rest } = b;
+      const left = appsHad.filter((h) => !this.app(h.slug)?.bots.includes(id));
+      if (left.length !== appsHad.length) this.store.putBot({ ...rest, ...(left.length ? { appsHad: left } : {}) });
+    }
+    for (const c of Array.isArray(raw?.cards) ? raw.cards : []) {
+      const b = botIds.includes(c?.bot) ? this.store.bots.find((x) => x.id === c.bot) : undefined;
+      if (!b) continue;
+      for (const x of Array.isArray(c.kept) ? c.kept : []) {
+        const r = recFrom(x);
+        const it = r && (Array.isArray(c.items) ? c.items : []).find((y) => y?.id === r.id && y.kind === (r.tool ? "appask" : "appoffer"));
+        if (!r || !it) continue;
+        this.keep(b.id, r);
+        this.item(b, { ...it, app: r.app });
+      }
+      this.asks(b.id);
+    }
+  }
+  /** A bot left this server, was deleted here, or had an app taken from it: the key the Mac gave goes with the last one here that uses an app. One the person pasted here themselves stays. */
+  left() {
+    if (!this.bots.server || !this.account.given) return;
+    const here = new Set(this.store.bots.filter((b) => !b.retired && b.lives?.state !== "gone").map((b) => b.id));
+    if (this.store.apps.some((a) => a.bots.some((id) => here.has(id)))) return;
+    this.account.forget();
+    this.letGoOfAll("The Composio key went with the last bot that used your apps here.");
+  }
+  /** The apps a bot may use, by name, as they go along in its bundle: all there is of them where the account that opens them can't come (along). */
   packed(botId: string): Bot["appsHad"] {
     const mine = this.mine({ id: botId } as Bot).map((a) => ({ slug: a.slug, name: a.name }));
     const had = this.store.bots.find((b) => b.id === botId)?.appsHad ?? [];
@@ -1145,6 +1238,20 @@ export class Apps {
     for (const r of this.recsOf(botId).filter((x) => x.state !== "running")) this.quietly({ id: botId } as Bot, { ...r, state: OPEN.has(r.state) ? (r.tool ? "closed" : "declined") : r.state, tell: undefined, wakes: undefined, given: undefined });
     this.asks(botId);
   }
+}
+
+/** Of two rules for changes in an app, the one that does less by itself. */
+const careful = (a: AppChanges, b: AppChanges): AppChanges => (a === "never" || b === "never" ? "never" : a === "asks" || b === "asks" ? "asks" : "does");
+/** A card as the person's Mac kept it, for one that goes on on this server; undefined when it isn't one. What it would do is looked at again as it is pressed (mayRun). */
+function recFrom(x: unknown): Rec | undefined {
+  const r = asRecord(x);
+  const app = asRecord(r?.app);
+  if (!r || typeof r.id !== "string" || !/^[\w-]{1,80}$/.test(r.id) || typeof app?.slug !== "string" || !APP_SLUG.test(app.slug)) return undefined;
+  const of = { id: r.id, app: { slug: app.slug, name: nameOf(app.slug, app.name) }, at: Number(r.at) || 0, ...(typeof r.tell === "string" ? { tell: r.tell } : {}), ...(r.wakes === true ? { wakes: true as const } : {}) };
+  if (r.tool === undefined) return ["asking", "added", "declined"].includes(String(r.state)) ? { ...of, state: r.state as Rec["state"] } : undefined;
+  const input = asRecord(r.input);
+  if (typeof r.tool !== "string" || !APP_TOOL.test(r.tool) || !input || JSON.stringify(input).length > INPUT_MAX || !["asking", "done", "failed", "declined", "unknown", "closed"].includes(String(r.state))) return undefined;
+  return { ...of, tool: r.tool, input, level: r.level === "changes" ? "changes" : "sends", state: r.state as Rec["state"] };
 }
 
 /** Composio's names for sign-ins at an app ("ca_…"), wherever in its details of a connection they stand: its docs say they are there, and not under what word. */

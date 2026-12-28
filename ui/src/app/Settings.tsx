@@ -38,7 +38,7 @@ import { loosened, stayed } from "./settings/loosened.ts";
 import { MaintenancePlace } from "./settings/Maintenance";
 import { InsidePage, NameInside, OpenRow, SearchIn, type Searching } from "./settings/parts";
 import { Safety } from "./settings/Permissions";
-import { findsFor, fitter, groupsNow, insideOf, MOVED, PAGE_IDS, PLACES, placeOf, toolAsked, type PlaceGroup, type SettingsPage } from "./settings/places";
+import { findsFor, fitter, groupsNow, insideOf, MOVED, PAGE_IDS, PLACES, placeOf, computerAsked, toolAsked, type PlaceGroup, type SettingsPage } from "./settings/places";
 import { PlanPlace } from "./settings/Plan";
 import { ProjectsAndGit } from "./settings/ProjectsAndGit";
 import { calm, fail } from "./settings/shared";
@@ -78,10 +78,10 @@ const TABBABLE = "a[href], button:not(:disabled), input:not(:disabled):not([type
 
 /** Memoised: App hands it callbacks of one identity, so a session's news elsewhere doesn't redraw the page you're reading. */
 export const Settings = memo(function Settings({ initial = "general", onClose, onAgent, onOpen: onOpenSession, closing: leaving = false }: Props) {
-  // The place asked for last (App writes it for lc:open-settings), by its own id or an old one (settings/places.ts MOVED), or one tool's page.
+  // The place asked for last (App writes it for lc:open-settings), by its own id or an old one (settings/places.ts MOVED), or one tool's or one computer's page.
   const [ask] = useState(() => {
     const said = textRead(sessionStorage, "lc:settings", null);
-    return placeOf(wordRead(sessionStorage, "lc:settings", [...PAGE_IDS, ...Object.keys(MOVED)], said !== null && toolAsked(said) ? said : initial));
+    return placeOf(wordRead(sessionStorage, "lc:settings", [...PAGE_IDS, ...Object.keys(MOVED)], said !== null && (toolAsked(said) || computerAsked(said)) ? said : initial));
   });
   const [page, setPage] = useState<SettingsPage>(ask.page);
   // The group to bring up once the page is drawn, when an old place became one of a page's (Worktrees in Projects and git),

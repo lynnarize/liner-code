@@ -137,8 +137,9 @@ export class Door {
   push(req: PushRequest) {
     return this.call<PushResponse>("POST", "/events", req);
   }
-  inbox(signal?: AbortSignal) {
-    return this.call<InboxResponse>("GET", "/inbox?wait=1", undefined, { ms: POLL_MS, signal });
+  /** `fresh`: this Liner just started, so what the Mac handed out before and never heard of again is wanted now, not in a minute. A Mac on an older Liner Code ignores it. */
+  inbox(signal?: AbortSignal, fresh = false) {
+    return this.call<InboxResponse>("GET", `/inbox?wait=1${fresh ? "&fresh=1" : ""}`, undefined, { ms: POLL_MS, signal });
   }
   ack(ids: string[]) {
     return this.call<unknown>("POST", "/inbox/ack", { ids } satisfies InboxAck);

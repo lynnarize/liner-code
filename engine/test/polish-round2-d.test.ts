@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { ProviderInfo } from "../../contracts/src/index.ts";
 import { emptyUsage, WRITER_CANCELLED } from "../../contracts/src/index.ts";

@@ -12,7 +12,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { binIn, claudePackage, decide, OPENCODE_SHA256, OPENCODE_VERSION, opencodeAsset, opencodeAuth, runnerFor, Runners, SDK_VERSION, type Npm } from "../src/headless/runners.ts";
 import { filesOf } from "../src/headless/home.ts";

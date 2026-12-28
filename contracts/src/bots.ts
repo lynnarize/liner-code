@@ -109,6 +109,8 @@ export type Bot = {
   asks?: BotAsks;
   /** It asks which model its sessions should use before its first one, once. */
   askOnce?: true;
+  /** You switched Always on off for it: it stays on this Mac, and never goes to a computer that stays on by itself (contracts/src/always-on.ts). */
+  staysHere?: true;
   /** You paused it: it starts nothing, and what comes back for it is shown but not read until you turn it on again. */
   paused?: boolean;
   /**
@@ -175,7 +177,7 @@ export type Bot = {
   makeAsk?: string;
   /** The bots it suggested wait for your answer on their card in its chat, from before bots made them at once (`botproposal`): its row and Inbox say so, as a question it asks. */
   teamAsk?: true;
-  /** Apps it could use on the computer it came from, by name: the account that opens them stayed there, so here it is told to ask for them. */
+  /** Apps it could use on the computer it came from, by name, where the account that opens them stayed there: here it is told to ask for them. */
   appsHad?: { slug: string; name: string }[];
   /**
     What its newest open card asks about an app of the person's (contracts/src/apps.ts), so its row and Inbox say so as a question it asks:

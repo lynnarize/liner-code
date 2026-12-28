@@ -1,6 +1,6 @@
 /*
-  What the session page and a bot's chat say of each other, as the app works it out before it draws: the pick for one
-  message (once.ts), @ and a bot's name (at-bots.ts), the cards of a tool that is signed out and of no internet (stop-card.ts), what a bot's work asks in its chat, and every bot's part of a plan in its lead's profile. Run with
+  What the session page and a bot's chat say of each other, as the app works it out before it draws: what a session runs by itself while one
+  message is on another model (once.ts), @ and a bot's name (at-bots.ts), the cards of a tool that is signed out and of no internet (stop-card.ts), what a bot's work asks in its chat, and every bot's part of a plan in its lead's profile. Run with
   `node --test engine/test/session-and-bots-ui.test.ts`.
 */
 import { test } from "node:test";
@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import type { Bot, BotPlan, BotTask, Item, Thread } from "../../contracts/src/index.ts";
 import { botsFor, botsNamed, canName, handOut, handWords, wordsFor } from "../../ui/src/app/at-bots.ts";
 import { mentionAt } from "../../ui/src/app/composer-rules.ts";
-import { onceNow, onceOffered, onceSent, ownRuns, pickOnce, shownRuns, takesOnce, turnOnce } from "../../ui/src/app/once.ts";
+import { ownRuns } from "../../ui/src/app/once.ts";
 import { alsoOut, alsoWords, stopWords, whenWords } from "../../ui/src/app/stop-card.ts";
 import { rowAskOf } from "../../ui/src/app/inbox-list.ts";
 import { profileParts, workAskWords } from "../../ui/src/app/bots/page-words.ts";
@@ -21,42 +21,14 @@ const session = (id: string, o: Partial<Thread> = {}) => ({ id, projectId: "pr",
 const keel = bot("keel", "Keel", { job: "Reviews changes before they land." });
 const quill = bot("quill", "Quill", { job: "Writes the release notes." });
 
-/* ---------- Only for the next message ---------- */
+/* ---------- One message on another model ---------- */
 
-const SONNET = "claude:sonnet";
-const OPUS = "claude:opus";
-const own = { agent: `@${SONNET}`, effort: "high" };
-
-test("Turned on after a pick, the switch gives the session its own model back and keeps the pick for the message", () => {
-  const was = { ...own, runs: SONNET };
-  const t = turnOnce(was, { agent: `@${OPUS}`, model: undefined, effort: "max", runs: OPUS });
-  assert.deepEqual(t, { once: { ref: OPUS, effort: "max" }, back: { agent: `@${SONNET}`, model: undefined, effort: "high" } });
-  assert.deepEqual(turnOnce(was, was), { once: { ref: SONNET, effort: "high" } }, "with nothing picked it changes the session");
-  // The card moved the session to another tool: that isn't taken back, as its conversation went along.
-  assert.equal(turnOnce(was, { agent: "@codex:gpt", effort: "high", runs: "codex:gpt" }).back, undefined);
-});
-
-test("While the switch is on a pick changes the message's model and never the session, and another tool's is refused", () => {
-  const on = { ref: SONNET, effort: "high" };
-  assert.deepEqual(pickOnce(on, { agent: `@${OPUS}`, sidekick: undefined, model: undefined }), { once: { ref: OPUS, effort: "high" } });
-  assert.deepEqual(pickOnce(on, { effort: "max" }), { once: { ref: SONNET, effort: "max" } });
-  assert.deepEqual(pickOnce(on, { agent: "@codex:gpt" }), { once: on, refused: true });
-  assert.deepEqual(pickOnce(on, { access: "read" }), { once: on, rest: { access: "read" } }, "the permissions wait for one message too");
-  // Fusion and an agent of yours are the session's.
-  assert.equal(pickOnce(on, { sidekick: "claude:haiku" }).once, null);
-  assert.equal(pickOnce(on, { agent: "frontend" }).once, null);
-});
-
-test("The box shows the pick, sends it only where it differs, and shows the session's own again while that message runs", () => {
-  const once = { ref: OPUS, effort: "max" };
-  assert.deepEqual(shownRuns(own, once), { agent: `@${OPUS}`, model: undefined, effort: "max" });
-  assert.deepEqual(onceSent(own, SONNET, once), { model: OPUS, effort: "max" });
-  assert.equal(onceSent(own, SONNET, { ref: SONNET, effort: "high" }), undefined);
-  assert.equal(onceNow({ ...own, sidekick: "claude:haiku" }, SONNET, once), undefined, "a pair's lead is swapped for one message");
-  assert.equal(onceNow(own, "codex:gpt", once), undefined, "it outlives a move to another tool");
-  assert.deepEqual(ownRuns({ agent: `@${SONNET}`, model: OPUS, effort: "max" }, { once: OPUS, effort: "high", onceEffort: "max" }), { agent: `@${SONNET}`, model: undefined, effort: "high" });
-  // After the send, and only once it went, the pick is let go.
-  assert.match(ui("Composer.tsx"), /: onSend\(payload\)\);\s*if \(waits\)[^\n]*\n\s*\/\/[^\n]*\n\s*setOnce\(undefined\);/);
+test("While one message runs on another model the box shows the session's own, and the model card has no switch for one message", () => {
+  const own = { agent: "@claude:sonnet", effort: "high" };
+  assert.deepEqual(ownRuns({ ...own, model: "claude:opus", effort: "max" }, { once: "claude:opus", effort: "high", onceEffort: "max" }), { ...own, model: undefined });
+  assert.equal(ownRuns(own, undefined), own);
+  // What you pick in the card is the session's, always.
+  assert.doesNotMatch(ui("Composer.tsx") + ui("Models.tsx"), /Just this once|OnceSwitch|detEnd/);
 });
 
 /* ---------- @ and a bot's name ---------- */
@@ -113,11 +85,6 @@ test("When the second of two bots doesn't get a message, the same words sent aga
   const c = ui("Composer.tsx");
   assert.match(c, /const handed = keepHere \? NO_BOTS : named\.filter\(\(b\) => !has\(b\)\);/);
   assert.match(c, /if \(r\.got\.length\) setHad\(\{ text: said,/);
-});
-
-test("A command of Liner Code's leaves the pick for the next message, and says so", () => {
-  assert.deepEqual(["/goal all tests pass", "/reviewer", "/compact", "Fix it", "/teamwork build it"].map(takesOnce), [false, false, false, true, true]);
-  assert.match(ui("Composer.tsx"), /if \(waits\) return void toast\(KEPT_WORDS\.title/);
 });
 
 test("The box says whose chat the words go to before they go, and with bots hidden or none it offers none", () => {
@@ -210,16 +177,4 @@ test("A bot that leads a plan lists every bot's part under Sessions, before Star
   assert.deepEqual(done.map((x) => [x.title, x.by, x.line, x.thread]), [["Write the notes", "Quill", { text: "Ready to land", tone: "warn" }, "s_quill"]], "a part tried again is there twice");
   // Its own work beside the plan stays, and another bot's plan isn't its.
   assert.deepEqual(profileParts(quill, { bots, plans: [plan({ state: "started" })], tasks: [task("quill")], threads: [running("quill")] }).map((x) => [x.title, x.by]), [["Write the notes", undefined]]);
-});
-
-test("Just this once stands in the card only when it means something: a model or a level picked since the card opened, or while it is on", () => {
-  const was = { agent: "@claude:opus", effort: "medium", runs: "claude:opus" };
-  assert.equal(onceOffered(was, was, undefined), false, "a card at rest has the row");
-  assert.equal(onceOffered(was, { ...was, effort: "high" }, undefined), true);
-  assert.equal(onceOffered(was, { ...was, effort: "ultracode" }, undefined), true);
-  assert.equal(onceOffered(was, { ...was, agent: "@claude:sonnet", runs: "claude:sonnet" }, undefined), true);
-  assert.equal(onceOffered(was, was, { ref: "claude:opus", effort: "high" }), true, "it can't be turned off again");
-  // Nothing would be given back: another tool has the session now, or a pair does.
-  assert.equal(onceOffered(was, { ...was, agent: "@codex:sol", runs: "codex:sol" }, undefined), false);
-  assert.equal(onceOffered(was, { ...was, sidekick: "codex:sol", effort: "high" }, undefined), false);
 });

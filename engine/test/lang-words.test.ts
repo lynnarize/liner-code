@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { collect, missing, unsettled, type Piece } from "../../ui/lang/collect.ts";
 import { areaFiles, ID_DIR, readDictionary, readGaps, readNots, readSaid, type Words } from "../../ui/lang/dictionary.ts";

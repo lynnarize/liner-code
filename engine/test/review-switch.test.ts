@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { ProviderId, ProviderInfo, Settings, Thread } from "../../contracts/src/index.ts";
 import { emptyUsage, isPair, reviewOn } from "../../contracts/src/index.ts";

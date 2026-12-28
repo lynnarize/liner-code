@@ -10,10 +10,12 @@
   One engine owns a bot. Moving bots between the Mac and a server is a move with an id (MoveState), the source frozen first
   (Bot.lives), so a bot is never awake on both. Sign-ins on the server are the person's own, made there.
 */
-import type { Item, Project, Thread } from "./index.ts";
+import type { Endpoint, Item, Project, Thread } from "./index.ts";
 import type { SkillDraft } from "./bot-kit.ts";
 import type { Bot, BotAsk, BotFace, BotGroup, BotLimit, BotPlan, BotTask } from "./bots.ts";
-import type { SshProblemKind } from "./computers.ts";
+import type { ComputerTool, SshProblemKind } from "./computers.ts";
+import type { BotTelegram } from "./telegram.ts";
+import type { AppAskItem, AppChanges, AppOfferItem } from "./apps.ts";
 import type { BotRoutine, WakeRun, WakeWhen } from "./wakes.ts";
 
 /** The server engine's home under the person's home there, and the folder of the socket the tunnel reaches (0700). */
@@ -63,7 +65,26 @@ export type BotServer = {
   bots?: ServerBot[];
   /** Bots this Mac holds awake that run there as well, as the server last listed them (BotTwice): each one's row here says so. */
   twice?: BotTwice[];
+  /**
+    Which of the person's API endpoints its bots may use, whether OpenCode Go is on for them and whether the keys are kept there, for a server
+    that is no computer for sessions too. One that is both has one set of switches, its Computer's (computers.ts), and these are unset.
+  */
+  mayUse?: ServerMayUse;
+  /**
+    Whether the person said themselves if the keys are kept there (ServerMayUse.keepKeys): true once they did, false where a move or a bot made there
+    switched the first of them on and nobody asked. Unset: never a key there, or from before this was written down, and then a switch that is off counts as theirs.
+  */
+  keepChosen?: boolean;
+  /** When the person was told that their bots go to live there, with their chats and the keys they think with (contracts/src/always-on.ts): as they added it, or by their press. Unset: none goes by itself. */
+  told?: number;
 };
+/** See BotServer.mayUse. Nothing of the person's goes to a server until they switch it on. */
+export type ServerMayUse = { endpoints: string[]; opencodeGo: boolean; keepKeys: boolean };
+/**
+  What this Mac gives a server for its bots (server.setModels): the endpoints it may use and only their keys, named as runtime.keys names them,
+  and the Go key as GO_KEY names it. Sent whole as the tunnel comes up and as anything of it changes: what isn't in it is taken away there.
+*/
+export type ServerModels = { endpoints: Endpoint[]; keys: Record<string, string>; opencodeGo: boolean; keepKeys: boolean };
 /**
   A bot awake on both computers. `old`: the server's copy has an ownership number no higher than this Mac's, as when that computer was
   put back from a backup; it is told to freeze it (move.freeze) and is asked again until it has. `newer`: the server's is higher, so
@@ -112,6 +133,8 @@ export type ServerFacts = {
   room?: number;
   /** It takes an API key of its own (server.setKey). Unset: an older engine. */
   takesKeys?: true;
+  /** What its bots can run on through OpenCode there: Go and the endpoints this Mac lets it use, each with why it can't run now. Unset: an older engine, which runs bots on Claude Code and Codex alone. */
+  models?: ComputerTool[];
   /** It takes sessions that go on there while the Mac sleeps (contracts/src/trips.ts). Unset: an older engine. */
   trips?: true;
   /** It quits as soon as no bot turn runs (server.restartWhenIdle). */
@@ -160,13 +183,21 @@ export type MoveState = {
   at?: MoveStep;
   /** It stuck because no answer came, rather than on a refusal in words (`error`). */
   unanswered?: true;
+  /** Always on made it (contracts/src/always-on.ts), not the person's press on Move. */
+  byItself?: true;
   /** Keep it here was pressed and the source is told so, but its answer hasn't come: from here on Try again and a restart finish that, never the move. */
   keeping?: true;
-  /** Keep it here was pressed while the other computer couldn't be asked whether it took the bots: the move waits for the person, and never goes on by itself as that computer answers again. */
+  /** The engine keeps the bots where they were by itself (`keeping` with nobody's press on Keep it here), as the target said that it doesn't have them. */
+  undoing?: true;
+  /** Keep it here was pressed while the other computer couldn't be asked whether it took the bots: the move never goes on by itself as that computer answers again, and is kept then if it says that it doesn't have them. */
   keepAsked?: true;
+  /** It ended as the person kept them where they were, so nothing offers it again. */
+  kept?: true;
   error?: string;
   /** Source project id → target project id, once prepared. */
   projects?: Record<string, string>;
+  /** What the target said it takes beside the bundle, before anything froze (MoveTakes): it is handed over right before `confirm`, and a move without it leaves that where it was. */
+  along?: MoveTakes;
   createdAt: number;
   updatedAt: number;
 };
@@ -198,16 +229,49 @@ export type MovePlan = {
   kitStays?: true;
   /**
     What the bots use that stays on the computer they leave, all by name: `telegram`, the bots that answer customers there through a
-    Telegram bot; `apps`, the apps they may use through the person's account; `connections`, the add-ons their work gets.
+    Telegram bot; `apps`, the apps they may use through the person's account; `connections`, the add-ons their work gets, which is every one
+    the person connected and didn't switch off for them. `used`: those of `connections` that they, or work they started, really called in the
+    last 30 days. Only `telegram`, `apps` and `used` are something a bot would miss, and keep it from going by itself.
   */
-  stays?: { telegram?: string[]; apps?: string[]; connections?: string[] };
+  stays?: { telegram?: string[]; apps?: string[]; connections?: string[]; used?: string[] };
   /** Bots whose tool is on the server and not signed in there: they move, and start once the person signs in there. */
   signIn?: { bot: string; tool: string }[];
+  /** The keys of this Mac's that the bots think with and the server hasn't been given yet, by name ("Fireworks", "OpenCode Go"): said before the press, which switches them on for it. */
+  gives?: string[];
   /** Each bot whole, when it was asked for (`parts`) and the engine it lives on can say it. */
   parts?: MoveParts[];
   can: boolean;
   why?: string;
+  /** What `why` says passes by itself (a turn, a wait, a due routine): asked again a little later, it may go. */
+  passes?: true;
+  /** Why what `stays` names can't go along, in one sentence: the engine that drives the move says it (engine/src/move-along.ts), with what would mend it. */
+  staysWhy?: string;
+  /** Of `stays`, what can go along in calls of its own, if the other side takes it. Only between the engines: the one that drives the move asks for it, and takes it off before the window gets the plan. */
+  along?: MoveAlong;
 };
+/**
+  What a bot uses that isn't in the bundle and can go along all the same, as the engine it leaves says it: each bot that answers customers through
+  a Telegram bot, by that bot's number, and the apps, where the Composio account is opened by a key. `print`: of `salt` and that key, so an
+  engine that has a key can tell whether it is this one, and one that has another learns nothing of it. `apart`: why something of `stays` can't, in one sentence.
+*/
+export type MoveAlong = { telegram?: { bot: string; name: string; /** Unset: it isn't connected now, and only the customers' chats kept from before go. */ tg?: number }[]; apps?: { names: string[]; salt: string; print: string }; apart?: string };
+/** What the other side takes of it (move.takes): bots by id, and the apps, where it has no Composio account of its own yet (`new`: the key goes with them) or has this very one (`same`). `why`: why not, for what it doesn't. */
+export type MoveTakes = { telegram: string[]; apps?: "new" | "same"; why?: string };
+/**
+  What goes beside the bundle (move.carry gives it, move.take takes it), some of it at a time: the token of a Telegram bot, its customers' chats
+  as they are kept there and the cards that show their words, and the key and rules of the apps. It passes through the Mac's engine from one side to
+  the other and is written by neither of them but where each keeps such a thing. `after`: the item a card stands behind in the bot's chat.
+*/
+export type MoveCarry = {
+  chats?: { bot: string; list: unknown[] };
+  telegram?: { bot: string; /** The three of one that is connected; of one that was, `link` alone. */ token?: string; link?: unknown; is?: Omit<BotTelegram, "trouble" | "phoneTrouble">; /** Every customer whose chat went before. */ customers: string[]; cards: MoveCard[] }[];
+  apps?: { key?: string; apps: { slug: string; name: string; changes: AppChanges; bots: string[]; at?: string[]; trouble?: "signin" }[]; cards: { bot: string; kept: unknown[]; items: (Item & (AppAskItem | AppOfferItem))[] }[] };
+  /** What to ask for next; unset on the last. */
+  next?: string;
+};
+export type MoveCard = { after?: string; item: Item };
+/** What the target has of it now, for the source to let go of (move.gone). */
+export type MoveTook = { telegram?: string[]; apps?: true };
 
 /** One bot as Import bots shows it before it moves here from a server: all of its words, so nothing comes unseen. Its files by name only. */
 export type MoveParts = {

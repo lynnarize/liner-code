@@ -120,9 +120,9 @@ test("An app connected for no bot in particular is used by none until Done says 
 test("The button stands at the foot of the Bots list, outside of what scrolls, and its list and an app's own rows are the app's one pop-up", () => {
   const side = part(ui("Sidebar.tsx"), "function BotsPane", "</nav>");
   assert.ok(side.indexOf("<AppsPill />") > side.indexOf("<BotList "), "under the bots");
-  assert.match(side, /<\/div>\s*<\/div>\s*<div className="lc-bl-foot">\s*<AppsPill \/>/);
+  assert.match(side, /<\/div>\s*<\/div>\s*<div className="lc-bl-foot">\s*<AlwaysCard at="list" shown=\{seen\} \/>\s*<AppsPill \/>/);
   const pill = ui("bots/apps/AppsPill.tsx");
-  assert.match(pill, /if \(!botsFor\(bots\)\.length\) return null;/, "with no bot there is nobody to use an app");
+  assert.match(pill, /if \(!botsFor\(bots\)\.length\) return away\.length \? <AppsAway bots=\{away\} \/> : null;/, "with no bot there is nobody to use an app");
   assert.doesNotMatch(pill, /\bwidth=/);
   assert.match(pill, /<ConfirmRow icon=.* title="Disconnect" sure=/, "taking one out for every bot asks first");
   // Reading is always done and sending always asks: neither is offered as a choice.

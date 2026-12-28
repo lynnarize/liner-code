@@ -23,6 +23,7 @@ import { AskDock, useDockAsk } from "./Ask";
 import { ShipCard } from "./Ship";
 import { I, ModelMark } from "./icons";
 import { computerOf, MirrorNote } from "./mirror";
+import { leaveProblem, sendsAs } from "./cloud-models.ts";
 import { andList } from "./list-words";
 import { agentOf, checkpointsOf, markOf, modelLabel, sumLines, threadModel } from "./model";
 import { ModelPicker } from "./Models";
@@ -613,7 +614,10 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
         stick();
         return;
       }
-      await rpc("thread.send", { id: thread.id, text: m.text, files: m.files, mode: m.mode, ...(m.once ? { once: m.once } : {}) });
+      // To a session on another computer, the model picked for it in the box goes along (cloud-models.ts).
+      const as = sendsAs(thread);
+      await rpc("thread.send", { id: thread.id, text: m.text, ...as, files: m.files, mode: m.mode, ...(m.once ? { once: m.once } : {}) });
+      if (as.agent) leaveProblem(thread);
       stick();
     } catch (e) {
       fail(e);

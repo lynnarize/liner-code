@@ -16,7 +16,7 @@ test("Enable Fusion switched on and off again in the picker puts the lead's effo
   // On sets the pair's effort (Medium unless Settings says otherwise); off says nothing of a level. The lead's own is kept and handed back on the way out (Composer.tsx onSettings).
   assert.match(on, /effort: pairEffortFor\(/);
   assert.doesNotMatch(off, /effort/, "switching Fusion off decides a level of its own, High turned to Medium");
-  assert.match(src, /change\(throughPair\(own, patch\)\)/, "switching Fusion on forgets the effort the model ran at");
+  assert.match(src, /change\(throughPair\(settings, patch\)\)/, "switching Fusion on forgets the effort the model ran at");
   for (const had of ["high", "", "ultracode"]) {
     const pair: { sidekick?: string; effort?: string; effortAlone?: string } = throughPair({ effort: had }, { sidekick: "codex:sol", effort: "medium" });
     assert.equal(pair.effort, "medium");

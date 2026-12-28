@@ -2,7 +2,8 @@
   The one quiet card over a session's message box when it can't go on: its tool is signed out, or this computer has no internet
   (stop-card.ts says which and in what words). It takes the place of the red error in the chat, which stays one grey line there.
 
-  An endpoint whose key was refused opens that endpoint's own page in Settings, where the key is.
+  An endpoint whose key was refused opens that endpoint's own page in Settings, where the key is. A session on another computer opens what
+  helps there: that computer's page at its keys or its sign-ins, never this Mac's own sign-in.
   Signed out, Sign in opens the tool's own sign-in in the terminal, as Settings does; once the tool says it is in, the session you
   pressed it in goes on from where it stopped, also with another one open (sign-in-wait.ts), and so do the bots it says wait for this too. A tool that can't say so has Go on instead, for you to press. Another tool that is
   ready is a press too, never taken by itself. Offline goes away with the line's return. While
@@ -11,13 +12,16 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
-import { getState, rpc, subscribe, threadOf, useEngine } from "./engine";
+import { getState, herePlace, rpc, subscribe, threadOf, useEngine } from "./engine";
 import { serverName } from "./bots/server-words";
 import { bridge, isNative } from "./bridge";
 import { I, ModelMark } from "./icons";
 import { agentOf, markOf } from "./model";
 import { offlineSince, useOnline } from "./online";
 import { LOOK_MS, signInWaits } from "./sign-in-wait";
+import { labelThere, leaveProblem, modelNext, modelOn, nextModel, sendsAs, watchNext, wayTo } from "./cloud-models.ts";
+import { markThere, openWay, useEnvTools } from "./EnvModel";
+import { computerOf } from "./mirror";
 import { alsoOut, alsoWords, stopCardOf, stopWords, whenWords, type StopCard as Card } from "./stop-card";
 import * as os from "./os";
 
@@ -49,10 +53,20 @@ export function useStopCard(thread: Thread | undefined): Card | null {
   const providers = useEngine((s) => s.providers);
   const away = useEngine((s) => Boolean(s.server));
   const carries = useEngine((s) => s.settings?.continueAfterRestart ?? true);
-  return thread ? stopCardOf({ thread, ref: thread.model ?? agentOf(thread.agent, agents, providers).model, providers, online, away, carries }) : null;
+  // A mirror goes by the model it ran on, by what its computer takes, and by the model picked in the box for its next message.
+  const there = useEnvTools(thread?.remote?.computerId);
+  const computers = useEngine((s) => s.computers);
+  useSyncExternalStore(watchNext, () => nextModel(thread?.id));
+  // In a server's own page the keys its bots think with came from this Mac, and are changed there.
+  const server = useEngine((s) => serverName(s));
+  const next = thread?.remote ? modelNext(thread) : undefined;
+  const pick = next && next !== modelOn(thread!) ? { ref: next, label: labelThere(there?.tools ?? [], next) } : undefined;
+  const on = thread?.remote ? { id: thread.remote.computerId, name: computerOf(thread, { ...getState(), computers })?.name ?? "", switches: there?.switches === true, ...(pick ? { pick } : {}) } : server ? { id: herePlace, name: server, switches: false } : undefined;
+  return thread ? stopCardOf({ thread, ref: thread.remote ? modelOn(thread) : (thread.model ?? agentOf(thread.agent, agents, providers).model), providers, online, on, away, carries }) : null;
 }
 
 export function StopCard({ thread, card }: { thread: Thread; card: Card }) {
+  if (card.kind === "signin" && card.there) return <RefusedThere thread={thread} card={card} there={card.there} />;
   return card.kind === "offline" ? <Offline thread={thread} card={card} /> : <SignedOut key={card.provider} thread={thread} card={card} />;
 }
 
@@ -77,6 +91,43 @@ function Offline({ thread, card }: { thread: Thread; card: Extract<Card, { kind:
           </button>
         </div>
       )}
+    </section>
+  );
+}
+
+/** Refused on the computer the session runs on: the way to its keys or its sign-ins, and Go on, which has it carry on once that is done. */
+function RefusedThere({ thread, card, there }: { thread: Thread; card: Extract<Card, { kind: "signin" }>; there: NonNullable<Extract<Card, { kind: "signin" }>["there"]> }) {
+  const [busy, setBusy] = useState(false);
+  const w = stopWords(card, os.here);
+  const goOn = () => {
+    setBusy(true);
+    const as = sendsAs(thread);
+    void (thread.remote ? rpc("thread.send", { id: thread.id, text: "Continue where you left off.", ...as }).then(() => as.agent && leaveProblem(thread), fail) : tryAgain(thread.id)).finally(() => setBusy(false));
+  };
+  // With another model picked, going on needs no key: that is the press then, and the key can still be put right.
+  const picked = there.next !== undefined;
+  const on = (
+    <button type="button" className="lc-btn l-focus" data-kind={picked ? "accent" : "plain"} title={thread.remote ? "It carries on where it stopped" : "Try the same message again"} disabled={busy} onClick={goOn}>
+      Go on
+    </button>
+  );
+  const tool = { ...there.tool, models: [] };
+  return (
+    <section className="lc-dask lc-stopc" data-calm="" aria-label={w.title}>
+      <div className="lc-dask-top">
+        <ModelMark kind={markThere(tool)} size={16} />
+        <h3 className="lc-dask-h" role="status">{w.title}</h3>
+      </div>
+      <div className="lc-dask-body">
+        <p className="lc-stopc-line">{w.line}</p>
+      </div>
+      <div className="lc-dask-acts">
+        {picked && on}
+        <button type="button" className="lc-btn l-focus" data-kind={picked ? "plain" : "accent"} onClick={() => openWay(wayTo(tool, there.id))}>
+          {card.key ? "Put a new key in" : "Sign in there"}
+        </button>
+        {!picked && on}
+      </div>
     </section>
   );
 }

@@ -71,6 +71,8 @@ export const WAYS: { [M in RpcMethod]?: Way } = {
   "swarm.addWorker": { read: field("brief"), thread: "threadId" },
   "security.finding.ask": { read: field("text") },
   "environments.start": { read: field("text"), project: "projectId", goes: "remote" },
+  // A message to a bot on its way to another computer: it is sent there, or here if the move fails.
+  "alwaysOn.hold": { read: field("text"), bot: "botId", goes: "remote" },
   "bots.create": { read: field("job"), goes: "kept" },
   "bots.update": { read: field("job"), bot: "id", goes: "kept" },
   "bots.addRoutine": { read: field("title", "what"), bot: "botId", goes: "kept" },

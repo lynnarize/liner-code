@@ -33,6 +33,7 @@ import { commandRisk, isDestructive, namesSecret, ruleFor } from "../risk.ts";
 import { onlyReads } from "../reads.ts";
 import { CANCEL_MS, namesKeys, checkoutOf, commandWords, followsLinks, fromFolder, gitInside, heardCommands, inFolder, jsonc, linerCall, listsNames, OPENCODE_NOTES, OPENCODE_SAVED_OFF, OPENCODE_SAVED_ON, OPENCODE_SCAN_DENIED, OPENCODE_UNASKED, opencodeFiles, opencodeOwn, opencodeRead, opencodeSavedOn, policiesIn, savedApprovalsOn, outsideWord, plainOutput, readableOutside, readsNamed, reachWhy, MISPLACED, RENAMED, runsFrom, runWords, secretFile, tempPlace } from "./acp.ts";
 import { OPENCODE_LIST, opencodeApiIn, opencodeModelList } from "./models.ts";
+import { cataloguedIn, plainModel, type Catalogued } from "./endpoint-levels.ts";
 import { KEY_VAR, LINER_WAIT_SEC, lookedFor, ResumeFailed, RunnerExited, scrub, type ApprovalRequest, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText } from "./types.ts";
 import { besides, moreUnsent, withUnsent, within } from "./unsent.ts";
 import { imageType } from "./attachments.ts";
@@ -1068,10 +1069,13 @@ export class OpenCodeDaemon {
   }
 
   /**
-    The models OpenCode lists in `dir`, each with its effort levels and price (models.ts opencodeModelList), read once the
-    folder's list is loaded (OPENCODE_MODELS); null when it lists none, can't say, or `signal` stopped the ask.
+    The models OpenCode lists in `dir`, as `parse` reads its answer (each with its effort levels and price: models.ts
+    opencodeModelList), read once the folder's list is loaded (OPENCODE_MODELS); null when it lists none, can't say, or `signal`
+    stopped the ask.
   */
-  async models(dir: string, signal?: AbortSignal): Promise<ModelInfo[] | null> {
+  async models(dir: string, signal?: AbortSignal): Promise<ModelInfo[] | null>;
+  async models<T>(dir: string, signal: AbortSignal | undefined, parse: (text: string) => T[] | null): Promise<T[] | null>;
+  async models(dir: string, signal?: AbortSignal, parse: (text: string) => unknown[] | null = opencodeModelList): Promise<unknown[] | null> {
     await this.waitSse();
     const names = new Set([dir]);
     try {
@@ -1083,7 +1087,7 @@ export class OpenCodeDaemon {
     const said = () => [...names].some((n) => this.modelsSaid.has(n));
     const read = async () => {
       const r = await this.request("GET", `/api/model?location[directory]=${encodeURIComponent(dir)}`, undefined, signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000)).catch(() => null);
-      return r?.status === 200 ? opencodeModelList(r.text) : null;
+      return r?.status === 200 ? parse(r.text) : null;
     };
     // Each pause lets go of `signal` as it ends: the agree loop pauses up to twenty times, and every listener left on the
     // look's signal stayed there until it was done with, past Node's warning at eleven.
@@ -1110,7 +1114,7 @@ export class OpenCodeDaemon {
     }
     let list = await read();
     if (said() || signal?.aborted || this.closed) return signal?.aborted ? null : list;
-    const print = (l: ModelInfo[] | null) => (l ? JSON.stringify(l) : "");
+    const print = (l: unknown[] | null) => (l ? JSON.stringify(l) : "");
     let last = print(list);
     for (const end = Date.now() + OPENCODE_MODELS.agree; Date.now() < end; ) {
       await pause(OPENCODE_MODELS.every);
@@ -1352,6 +1356,40 @@ export async function opencodeModels(path: string, env: NodeJS.ProcessEnv, scrat
     clearTimeout(timer);
     signal?.removeEventListener("abort", stopped);
     // Not waited for: the list is shown now, and a quit waits for the ending (shutdownOpenCodeDaemons).
+    void mine?.shutdown();
+  }
+}
+
+/** How long a newer catalogue is waited for, and how often it is looked for meanwhile, in ms (opencodeCatalogue). */
+const CATALOGUE = { newer: 3000, every: 250 };
+/**
+  What OpenCode's catalogue says of `services`' models (endpoint-levels.ts), asked as opencodeModels asks, of a server started for it.
+  OpenCode lists a service only once it has a key for it, so each is given the word "none" for one: listing sends
+  a service nothing of the person's (2.6.7, watched through a proxy: it asks for its own catalogue, as it does by itself, and for
+  OpenRouter reads the list OpenRouter shows anyone), and no key of theirs is near it.
+  Its first answer is the catalogue it has, the one inside the program where it never fetched another, and the newest comes a second
+  later (2.6.7: GLM 5.4 was in that alone). So while a model of `wanted` isn't in it, it is read again, for CATALOGUE.newer at most.
+*/
+export async function opencodeCatalogue(path: string, env: NodeJS.ProcessEnv, scratch: string, version: string | undefined, services: string[], wanted?: Promise<readonly string[]>, signal?: AbortSignal, timeout = 12_000): Promise<Catalogued[] | null> {
+  if (!opencodeApiIn(version) || signal?.aborted || !services.length) return null;
+  mkdirSync(scratch, { recursive: true });
+  const stop = AbortSignal.any([AbortSignal.timeout(timeout), ...(signal ? [signal] : [])]);
+  const { [KEY_VAR]: _key, ...rest } = env;
+  const config = { provider: Object.fromEntries(services.map((s) => [s, { options: { apiKey: "none" } }])), enabled_providers: services };
+  let mine: OpenCodeDaemon | undefined;
+  try {
+    mine = await OpenCodeDaemon.spawn(path, { ...rest, OPENCODE_CONFIG_CONTENT: JSON.stringify(config) }, undefined, stop);
+    let list = await mine.models(scratch, stop, cataloguedIn);
+    const ids = ((await wanted?.catch(() => [])) ?? []).map(plainModel);
+    const lacks = () => ids.some((id) => !list?.some((m) => m.id === id));
+    for (const end = Date.now() + CATALOGUE.newer; lacks() && Date.now() < end && !stop.aborted; ) {
+      await new Promise((ok) => setTimeout(ok, CATALOGUE.every));
+      list = (await mine.models(scratch, stop, cataloguedIn)) ?? list;
+    }
+    return list;
+  } catch {
+    return null;
+  } finally {
     void mine?.shutdown();
   }
 }

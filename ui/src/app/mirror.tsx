@@ -3,10 +3,12 @@
   is, whether that computer is awake, and the quiet line over a mirrored session's message box that says where it really
   runs. Settings › Environments, the sidebar's rows and the chat all read a computer the same way from here.
 */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Computer, ProviderInfo, Thread } from "@contracts";
 import { hostedName, splitModel } from "@contracts";
+import { modelOn, pickNext, pickTip, readying, readyingTip, toolOf, waitsFor } from "./cloud-models.ts";
 import { getState, useEngine } from "./engine";
+import { EnvWho, useEnvTools, useModelNext } from "./EnvModel";
 import { I, ModelMark, type MarkKind } from "./icons";
 import { accessOf, markOf, modelLabel, sourceMarkOf, toolMarkOf } from "./model";
 import { AWAKE_MS, isAwake } from "./session-state";
@@ -55,7 +57,8 @@ export function MirrorNote({ thread }: { thread: Thread }) {
     <div className="lc-mirror" role="note">
       <I.server size={14} />
       <span className="lc-mirror-t">
-        Mirrored from {of.name}, the bot's own computer. It runs there; what you send goes there.
+        {/* One paired with a code is a bot's own; one of yours, over SSH or at Instabox, is only named. */}
+        {of.computer?.ssh ? <>It runs on {of.name}; what you send goes there.</> : <>Mirrored from {of.name}, the bot's own computer. It runs there; what you send goes there.</>}
       </span>
       {of.computer && !awake && <span className="lc-mirror-sleep">{of.computer.seenAt ? `Asleep since ${clockAt(of.computer.seenAt, now)}` : "Asleep"}</span>}
     </div>
@@ -68,7 +71,7 @@ export function MirrorNote({ thread }: { thread: Thread }) {
   service its id names (opencode-go → OpenCode Go), else none ("other", the cube). Never one of this Mac's agents.
 */
 export function mirrorModel(t: Pick<Thread, "agent" | "model">, providers: ProviderInfo[]): { label: string; mark: MarkKind } {
-  const ref = t.agent.startsWith("@") ? t.agent.slice(1) : (t.model ?? "");
+  const ref = modelOn(t) ?? "";
   const { provider, model } = splitModel(ref);
   const known = providers.find((p) => p.id === provider)?.models.some((m) => m.id === model);
   const label = (known ? modelLabel(ref, providers) : (hostedName(model) ?? model.split("/").pop())) || model || "Its own model";
@@ -79,21 +82,41 @@ export function mirrorModel(t: Pick<Thread, "agent" | "model">, providers: Provi
 }
 
 /**
-  In a mirrored session's message box, in place of the picker, the + and the access menu: a plain chip with the model as that
-  computer runs it and where, and its access as plain words. Nothing here opens: what it runs with is set on that computer.
+  In a mirrored session's message box, in place of this Mac's picker, the + and the access menu: the model that computer runs it on, where,
+  and its access as plain words. The model opens the picker of what that computer has (EnvModel.tsx), where its Liner Code takes another one
+  for a session that is going: the pick goes with your next message. Else it is still, and its tooltip says what would change that.
 */
-export function MirrorChip({ thread }: { thread: Thread }) {
+export function MirrorChip({ thread, align }: { thread: Thread; align: "start" | "end" }) {
   const providers = useEngine((s) => s.providers);
   const computers = useEngine((s) => s.computers);
   const projects = useEngine((s) => s.projects);
+  const tools = useEnvTools(thread.remote?.computerId);
+  const next = useModelNext(thread);
   const { label, mark } = mirrorModel(thread, providers);
-  const where = computerOf(thread, { ...getState(), computers, projects })?.name;
-  return (
-    <span className="lc-mirror-chip" title={`It runs ${label} on ${where}; that is set there`}>
-      <ModelMark kind={mark} size={14} />
-      <span className="lc-mirror-chip-m">{label}</span>
+  const of = computerOf(thread, { ...getState(), computers, projects });
+  const where = of?.name;
+  const words: ReactNode = (
+    <>
       <span className="lc-mirror-chip-w">· on {where}</span>
       {thread.access && <span className="lc-mirror-chip-w">· {accessOf(thread.access).label}</span>}
+    </>
+  );
+  // One that computer hasn't started yet has no model: it is getting ready there, that computer picks as it starts, or it has nothing to run it on
+  // (EnvWho says so). One can be picked all the same.
+  if (of?.computer && tools?.switches) {
+    const why = !next ? (readying(tools) ? readyingTip(of.name) : `${where} picks a model as it starts. One picked here takes over from your next message`) : waitsFor(tools, next) ? pickTip(tools, { ref: next, waits: true }, of.name) : !toolOf(tools.tools, next) ? `${where} hasn’t got ${label} any more. Pick another model` : next === modelOn(thread) ? `On ${where}. Another model picked here takes over from your next message` : `From your next message on, on ${where}`;
+    return (
+      <span className="lc-mirror-chip" data-opens="">
+        <EnvWho computer={of.computer} tools={tools} value={next} named={next || tools.first ? { label, mark } : undefined} side="top" align={align} tip={why} onPick={(ref) => pickNext(thread, ref)} />
+        {words}
+      </span>
+    );
+  }
+  return (
+    <span className="lc-mirror-chip" title={tools ? `It runs ${label} on ${where}. Update Liner Code there to change its model from here` : `It runs ${label} on ${where}; that is set there`}>
+      <ModelMark kind={mark} size={14} />
+      <span className="lc-mirror-chip-m">{label}</span>
+      {words}
     </span>
   );
 }

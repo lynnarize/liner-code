@@ -13,7 +13,6 @@ import { alike, BLACK_WHITE, inkOn, paintOf, TINTS } from "../../ui/src/app/bran
 import { BAR, barShare, bestWith, doesLine, doesName, howEnd, JOBS, nameAlone, pairNames, shownWays, stepAt, swapNames, tuned, waysSaved, withJob, type SentWays } from "../../ui/src/app/fusion-words.ts";
 import { pairTall, PICKER } from "../../ui/src/app/picker.ts";
 import { likeSession } from "../../ui/src/app/precheck-state.ts";
-import { pickOnce } from "../../ui/src/app/once.ts";
 
 const read = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
 const code = (f: string) => read(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
@@ -182,11 +181,10 @@ test("the card has the sidekick's own effort under it, at Default till one is pi
   assert.match(code("design/session.ts"), /sidekickEffort: r\.sidekickEffort/);
 });
 
-test("a new session like this one starts with its sidekick's level, and a pick for one message never takes it along", () => {
+test("a new session like this one starts with its sidekick's level", () => {
   const t = { agent: `@${OPUS}`, sidekick: FLASH, sidekickEffort: "max" } as never;
   assert.equal(likeSession(t).sidekickEffort, "max");
   assert.ok(!("sidekickEffort" in likeSession({ agent: `@${OPUS}`, sidekickEffort: "max" } as never)), "no sidekick, nobody it is for");
-  assert.deepEqual(pickOnce({ ref: OPUS, effort: "low" }, { agent: `@${SONNET}`, sidekick: undefined, sidekickEffort: undefined }), { once: { ref: SONNET, effort: "low" } });
 });
 
 test("Settings offers the slider's four steps and Automatic, says a mix a settings file holds, and reads a word there isn't as automatic", () => {

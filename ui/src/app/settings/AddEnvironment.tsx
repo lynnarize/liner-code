@@ -14,7 +14,9 @@ import type { Computer, ComputerPairing, SshHost, SshRun } from "@contracts";
 import { PACKAGE_PATH, SSH_STEPS } from "@contracts";
 import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
+import { saysGo } from "../bots/always-words";
 import { AddServer } from "../bots/BotPlaces";
+import { GoThere } from "../bots/GoThere";
 import { liveBots } from "../bots/words";
 import { rpc, rpcMac, useEngine } from "../engine";
 import { I, StepMark } from "../icons";
@@ -50,6 +52,9 @@ export function AddEnvironment({ onClose, onOpenEnv, start = "ssh", bots, target
   // What it is for is asked only of someone with bots, or with a server already: bots are never pushed on anyone else.
   const canBots = useEngine((x) => liveBots(x.bots).length > 0 || x.servers.length > 0) || bots === true;
   const [use, setUse] = useState<ComputerFor>(asked ?? (bots ? "bots" : "both"));
+  // That bots go to live there by themselves, said under what it's for, where they can (bots/GoThere.tsx).
+  const [told, setTold] = useState(true);
+  const says = useEngine((x) => saysGo(x.alwaysOn, liveBots(x.bots).length)) && !bots;
   // For both, sessions come first; then the same computer gets the part where bots live.
   const [then, setThen] = useState<string | null>(null);
   const forBots = asked === "bots" || (canBots && (use === "bots" || (use === "both" && then !== null)));
@@ -106,13 +111,14 @@ export function AddEnvironment({ onClose, onOpenEnv, start = "ssh", bots, target
               <span className="lc-env-label">What it's for</span>
               <Segmented<ComputerFor> size="sm" value={use} onValueChange={(v) => (stop(), setUse(v))} options={[{ value: "both", label: "Sessions and bots" }, { value: "sessions", label: "Your sessions" }, { value: "bots", label: "Bots" }]} aria-label="What it's for" />
               <p className="lc-env-hint">{use === "bots" ? `Bots live there and carry on with ${os.here} closed.` : use === "both" ? `You pick it for a session, bots can live there, and both carry on with ${os.here} closed.` : "You pick it under the message box when you start a session."}</p>
+              {says && use !== "sessions" && <GoThere on={told} onChange={setTold} />}
             </div>
           )}
           {then && <p className="lc-env-hint" role="status">Your sessions can run on {then} now. Next, the part where bots live.</p>}
           {way === "code" ? (
             <WithCode onPaired={(c) => leave(() => toast.success(`${c.name} paired`, { description: "Its sessions show in the sidebar under its name." }))} />
           ) : forBots ? (
-            <AddServer key={then ?? "pick"} live={server} target={then ?? target} bringing={bots} onDone={() => leave()} onCancel={() => leave()} />
+            <AddServer key={then ?? "pick"} live={server} target={then ?? target} bringing={bots} told={!target && told} onDone={() => leave()} onCancel={() => leave()} />
           ) : (
             <OverSsh live={live} target={target} onReady={canBots && use === "both" && !target ? setThen : undefined} onOpenEnv={(c) => leave(() => onOpenEnv(c))} onDone={() => leave()} onCancel={() => leave()} />
           )}

@@ -12,7 +12,7 @@ import { execSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Endpoint, ProviderId, ProviderInfo, ToolCheckRow } from "../../contracts/src/index.ts";

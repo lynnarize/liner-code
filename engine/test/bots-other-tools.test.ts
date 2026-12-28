@@ -147,15 +147,15 @@ test("A bot that thinks with OpenCode, Antigravity CLI or an endpoint isn't move
   try {
     const e = boot();
     const bot = await makeBot(e);
-    for (const [agent, name] of [["@opencode:opencode-go/a", "OpenCode"], ["@antigravity:gemini-4-neon", "Antigravity CLI"], ["@opencode.api-deepseek:deep-1", "deepseek"]]) {
+    for (const [agent, name] of [["@opencode:zen/a", "OpenCode"], ["@antigravity:gemini-4-neon", "Antigravity CLI"], ["@opencode.api-deepseek:deep-1", "deepseek"]]) {
       e.store.putBot({ ...e.store.bot(bot.id), agent });
       const p = await e.bots.move.plan({ botId: bot.id, server: true });
       assert.equal(p.can, false);
-      assert.match(p.why ?? "", new RegExp(`thinks with ${name}, and a server has only Claude Code and Codex`));
+      assert.match(p.why ?? "", new RegExp(`thinks with ${name}, and a server has only Claude Code, Codex, OpenCode Go and the API endpoints in Settings`));
       assert.equal((await e.bots.move.plan({ botId: bot.id })).why?.includes("thinks with"), undefined, "to another place it may");
     }
-    assert.match(modelThere("opencode:a/b", "harbor", undefined)!.words, /OpenCode is set up only on this computer/);
-    assert.match(modelThere("opencode.api-x:a", "harbor", undefined)!.words, /Your API endpoints are set up only on this computer/);
+    assert.match(modelThere("opencode:a/b", "harbor", undefined)!.words, /This sign-in of OpenCode is set up only on this computer/);
+    assert.equal(modelThere("opencode.api-x:a", "harbor", undefined, { labels: [] })!.stops, true, "nor an endpoint that isn't in Settings");
   } finally {
     f.restore();
   }

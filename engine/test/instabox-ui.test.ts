@@ -209,7 +209,7 @@ test("With a computer there that isn't in the list yet, the card and the pop-up 
   assert.match(dialog, /yours: \{ actions: full \? null : <SmallButton onClick=\{toForm\}>Make a new one<\/SmallButton> \}/);
   // One press on it, by the person alone, and the warning about bots on the free plan as New computer has it, which stops nobody.
   assert.equal(dialog.match(/rpcMac\("instabox\.use"/g)?.length, 1);
-  assert.match(dialog, /const use = \(id: string\) => \(setUsing\(id\), start\(\(\) => rpcMac\("instabox\.use", \{ id \}\)\)\);/);
+  assert.match(dialog, /const use = \(id: string\) => \(setUsing\(id\), start\(\(\) => rpcMac\("instabox\.use", \{ id, \.\.\.yes \}\)\)\);/);
   assert.match(dialog, /disabled=\{Boolean\(busy\) \|\| Boolean\(o\.why\)\} onClick=\{\(\) => onUse\(o\.id\)\}>\s*Use it/);
   assert.equal(dialog.match(/\{a\.tier === "free" && <BotsFree onOwn=\{onOwn\} \/>\}/g)?.length, 2, "as in New computer");
 });
@@ -299,7 +299,7 @@ test("A GPU and the day a computer deletes itself are said on its row and its pa
   assert.match(page, /disabled=\{!can \|\| Boolean\(b\.spec\.gpus\)\}/);
   assert.match(ui("bots/MoveBot.tsx"), /\{dir === "to" && <BotsEnd serverId=\{serverId\} \/>\}/);
   assert.match(ui("bots/NewBot.tsx"), /\{!edit && home !== herePlace && <BotsEnd serverId=\{home\} \/>\}/);
-  assert.match(ui("settings/Computers.tsx"), /\{hasBots && <BotsEnd serverId=\{bots\.value \|\| undefined\} \/>\}/);
+  assert.match(ui("settings/Computers.tsx"), /\{hasBots && <BotsEnd serverId=\{lives \|\| undefined\} \/>\}/);
 });
 
 test("One that runs another computer's sessions is taken over by one press that says what it ends, in the pop-up and on its page, and one that lost touch is linked again.", () => {
@@ -307,7 +307,7 @@ test("One that runs another computer's sessions is taken over by one press that 
   assert.deepEqual(fix, { line: "Another computer uses it for sessions.", made: "Use it here, and that one can’t any more. What is on it stays.", label: "Use it here", do: "take" });
   const dialog = ui("settings/Instabox.tsx");
   assert.match(dialog, /finish\(problem\.boxId!, fix\.do === "take"\)/);
-  assert.match(dialog, /rpcMac\("instabox\.finish", \{ id, \.\.\.\(take \? \{ take: true as const \} : \{\}\) \}\)/);
+  assert.match(dialog, /rpcMac\("instabox\.finish", \{ id, \.\.\.\(take \? \{ take: true as const \} : \{\}\), \.\.\.\(saidFor\.current \? yes : \{\}\) \}\)/);
   assert.match(dialog, /b\.apart && !still && <ActionRow title=\{apartWords\(b\.apart, os\.here\)\.line\}/);
   assert.match(ui("settings/Computers.tsx"), /rpcMac\("instabox\.finish", \{ id: b\.id, \.\.\.\(b\.apart === "taken" \? \{ take: true as const \} : \{\}\) \}\)/);
   assert.match(ui("settings/Computers.tsx"), /x\.box\?\.apart \? apartWords\(x\.box\.apart, os\.here\)\.short/);

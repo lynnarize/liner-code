@@ -245,6 +245,11 @@ button.lc-map-c {
   color: var(--l-ink-3);
   cursor: pointer;
 }
+/* In a row's line it is one more word of it, and makes the row no taller. */
+.lc-st-whole > .lc-ways-l {
+  margin-top: 0;
+  padding-block: 0;
+}
 @media (hover: hover) {
   .lc-ways-l:hover {
     color: var(--l-ink);

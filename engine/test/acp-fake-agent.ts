@@ -4,7 +4,7 @@
   client and waits for its answer, `wait(ms)`, and `turn`, the number of the prompt under way (1 for the first).
 */
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { acpProvider, type AcpSpec } from "../src/providers/acp.ts";
 import type { ApprovalRequest, OpenOptions, ToolUpdate, TurnSink } from "../src/providers/types.ts";

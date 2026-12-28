@@ -21,6 +21,7 @@ import { onlyReads } from "../reads.ts";
 import { linerTitle } from "../agent-tools.ts";
 import { TOOLS } from "../liner-tools.ts";
 import { GROUP_TOOL_NAMES } from "../bot-tools.ts";
+import { signInFiles } from "../sign-ins.ts";
 import { OWN_CHAT_TOOL_NAMES } from "../bot-wake-tools.ts";
 import { acpCommands, acpModelRequest, acpModels, agyModels, opencodeApiIn, thoughtLevels } from "./models.ts";
 import { imagePart } from "./attachments.ts";
@@ -31,7 +32,7 @@ import { AGY_BOT_CHECK, AGY_OWN_CHECK, AGY_BOTS_FROM, AGY_NOT_BARE, agyBotsHere,
 import { asksToRead, commandStartsPrograms, inAny, inputStartsPrograms, realOf, startsPrograms } from "./agy-places.ts";
 import { agyUnfit, lookAtAgy, lookAtOwn, lookAtWork } from "./agy-check.ts";
 import { chatOnly } from "../bot-words.ts";
-import { commandOf as slashOf, openOpenCodeServer, opencodeModels, runsByItself, shellLineIn } from "./opencode-server.ts";
+import { commandOf as slashOf, openOpenCodeServer, opencodeCatalogue, opencodeModels, runsByItself, shellLineIn } from "./opencode-server.ts";
 import { askToTrust, heldFor, HERMES_HELD, OPENCODE_HELD, OPENCODE_STILL, ownFiles, projectWordsFor, type OwnTool } from "./project-files.ts";
 import { inertSlashes, LINER_WAIT_SEC, lookedFor, ResumeFailed, RunnerExited, saysOf, scrub, type OpenOptions, type Provider, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText } from "./types.ts";
 import { besides, moreUnsent, withUnsent } from "./unsent.ts";
@@ -1176,7 +1177,7 @@ export const secretFile = (path: string, platform = process.platform) =>
   skills); a shell's history, where tokens get typed; a browser's cookies and saved logins; Liner Code's own keys (its /outside
   door's, the dev build's engine token, the surfaces'), and what agy keeps of bots' chats and work, whole (agy-chat.ts).
 */
-const CREDENTIAL = /(?:^|[\\/])(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.password-store|Keychains|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.pgpass|\.my\.cnf|\.terraformrc|id_(?:rsa|ed25519|ecdsa|dsa)[^\\/]*|[^\\/]*\.(?:pem|key|p12|pfx|keychain|keychain-db|kdbx))(?:[\\/]|$)|[\\/]\.config[\\/](?:gh|gcloud|op|hub|git[\\/]credentials|github-copilot)(?:[\\/]|$)|[\\/]\.codex[\\/](?:auth\.json$|shell_snapshots(?:[\\/]|$))|[\\/]\.claude\.json$|[\\/]\.claude[\\/]\.credentials\.json$|[\\/]opencode[\\/]auth\.json$|[\\/]\.hermes[\\/]auth\.json$|[\\/]\.gemini[\\/](?:oauth_creds|google_accounts|mcp-oauth-tokens)\.json$|[\\/]\.grok[\\/]user-settings\.json$|[\\/]\.cursor[\\/]cli-config\.json$|[\\/]\.liner-(?:code|server)[\\/](?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|instabox|token|server-keys\.json|telegram-keys\.json|composio-keys\.json|agy|bots[\\/][^\\/]+[\\/](?:telegram|agy|apps\.json))(?:[\\/]|$)|[\\/]\.liner-headless(?:[\\/]|$)|^[\\/]proc[\\/][^\\/]+[\\/](?:task[\\/][^\\/]+[\\/])?(?:environ|cmdline|mem|maps)$|[\\/]\.(?:zsh|bash|sh|python|node_repl|psql|mysql|sqlite|irb|rediscli)_history$|[\\/]\.zhistory$|[\\/]fish_history$|[\\/]\.lesshst$|[\\/]cookies\.sqlite$|[\\/]Library[\\/]Cookies(?:[\\/]|$)|[\\/]Application Support[\\/].*[\\/](?:Cookies|Login Data)$/i;
+const CREDENTIAL = /(?:^|[\\/])(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.password-store|Keychains|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.pgpass|\.my\.cnf|\.terraformrc|id_(?:rsa|ed25519|ecdsa|dsa)[^\\/]*|[^\\/]*\.(?:pem|key|p12|pfx|keychain|keychain-db|kdbx))(?:[\\/]|$)|[\\/]\.config[\\/](?:gh|gcloud|op|hub|git[\\/]credentials|github-copilot)(?:[\\/]|$)|[\\/]\.codex[\\/](?:auth\.json$|shell_snapshots(?:[\\/]|$))|[\\/]\.claude\.json$|[\\/]\.claude[\\/]\.credentials\.json$|[\\/]opencode[\\/]auth\.json$|[\\/]\.hermes[\\/]auth\.json$|[\\/]\.gemini[\\/](?:oauth_creds|google_accounts|mcp-oauth-tokens)\.json$|[\\/]\.grok[\\/]user-settings\.json$|[\\/]\.cursor[\\/]cli-config\.json$|[\\/]\.liner-(?:code|server)[\\/](?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|phone|instabox|token|server-keys\.json|server-models|telegram-keys\.json|composio-keys\.json|agy|bots[\\/][^\\/]+[\\/](?:telegram|agy|apps\.json))(?:[\\/]|$)|[\\/]\.liner-headless(?:[\\/]|$)|^[\\/]proc[\\/][^\\/]+[\\/](?:task[\\/][^\\/]+[\\/])?(?:environ|cmdline|mem|maps)$|[\\/]\.(?:zsh|bash|sh|python|node_repl|psql|mysql|sqlite|irb|rediscli)_history$|[\\/]\.zhistory$|[\\/]fish_history$|[\\/]\.lesshst$|[\\/]cookies\.sqlite$|[\\/]Library[\\/]Cookies(?:[\\/]|$)|[\\/]Application Support[\\/].*[\\/](?:Cookies|Login Data)$/i;
 /**
   A key or a folder of them by its path alone: ~/.ssh, a .pem, a cloud's sign-in and the like (a .env file is risk.ts namesSecret's),
   Liner Code's own (linerKey), and a process's environment and memory under /proc, where a running engine's keys can be read.
@@ -1197,11 +1198,13 @@ function headlessHome(home: string, paths: PlatformPath) {
 
 /** Liner Code's own keys where LINER_HOME moves its home, as CREDENTIAL names them in ~/.liner-code; all of a headless home. */
 function linerKey(path: string, paths: PlatformPath) {
+  // Claude Code's and Codex's sign-ins where CLAUDE_CONFIG_DIR and CODEX_HOME move them: CREDENTIAL names their usual places.
+  if (Object.values(signInFiles(process.env)).some((f) => paths.resolve(f) === paths.resolve(path))) return true;
   const home = process.env.LINER_HOME;
   if (!home) return false;
   const rel = paths.relative(paths.resolve(home), paths.resolve(path));
   if (!stays(rel, paths)) return false;
-  return headlessHome(home, paths) || /^(?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|instabox|token|server-keys\.json|telegram-keys\.json|composio-keys\.json|agy|bots[\\/][^\\/]+[\\/](?:telegram|agy|apps\.json))(?:[\\/]|$)/.test(rel);
+  return headlessHome(home, paths) || /^(?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|phone|instabox|token|server-keys\.json|server-models|telegram-keys\.json|composio-keys\.json|agy|bots[\\/][^\\/]+[\\/](?:telegram|agy|apps\.json))(?:[\\/]|$)/.test(rel);
 }
 
 /** A key, a password or a sign-in, as far as its path can tell: a .env file, a key folder or file, or a name that says secret. */
@@ -4771,6 +4774,9 @@ export const setCommandsAgainMs = (ms: number) => void (COMMANDS_AGAIN_MS = ms);
 /** The environment that keeps a tool from its project's own files (project-files.ts). */
 const heldEnv = (tool: OwnTool | undefined) => (tool === "opencode" ? OPENCODE_HELD : tool === "hermes" ? HERMES_HELD : {});
 
+/** The opencode program itself, not a runner that starts it. */
+const ITSELF = /(^|[\\/])opencode(\.exe|\.cmd)?$/i;
+
 /** A tool that speaks ACP: found by its command, its models and commands asked of a throwaway session. */
 export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
   const { label, cmd } = spec;
@@ -4815,7 +4821,7 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
       // OpenCode 2 lists each model's effort levels and price in its server's model list, which its ACP session doesn't carry: asked
       // there first when it is the opencode program itself; an older one, or an answer in another shape, falls back to the session.
       // Its version, from the gate's --version (kept while the program is the same file), says whether it has that list at all.
-      if (isOpenCode && /(^|[\\/])opencode(\.exe|\.cmd)?$/i.test(cmd[0])) {
+      if (isOpenCode && ITSELF.test(cmd[0])) {
         const path = which(cmd[0], envOf(env));
         const version = path && !signal?.aborted ? (await checkGate(path, envOf(env), spec.min ?? "0.0.0", label, cmd[0]).catch(() => null))?.version : undefined;
         const own = path && version ? await opencodeModels(path, { ...envOf(env), ...OPENCODE_HELD }, scratch, version, signal).catch(() => null) : null;
@@ -4826,6 +4832,11 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
       const models = path ? (await listed(path, envOf(env))).models : [];
       return models.length ? [{ id: "default", label: `${label} default`, description: `The model ${label} is set up with` }, ...models] : [];
     },
+    ...(isOpenCode && ITSELF.test(cmd[0]) ? { catalogue: async (env: NodeJS.ProcessEnv, scratch: string, services: string[], wanted?: Promise<readonly string[]>, signal?: AbortSignal) => {
+      const path = which(cmd[0], envOf(env));
+      const version = path && !signal?.aborted ? (await checkGate(path, envOf(env), spec.min ?? "0.0.0", label, cmd[0]).catch(() => null))?.version : undefined;
+      return path && version ? opencodeCatalogue(path, { ...envOf(env), ...OPENCODE_HELD }, scratch, version, services, wanted, signal) : null;
+    } } : {}),
     // Its commands as its own sessions said them. Each throwaway session opened in your project stays in the tool's history (and
     // starts it cold), so one is opened only while no session in that folder has said them, once a folder a run, and never for an
     // agent asked none. A folder never offers another's: ACP doesn't say which commands are the tool's own and which the

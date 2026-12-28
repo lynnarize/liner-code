@@ -11,7 +11,7 @@
 */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { shortTmpdir } from "./temp.ts";
 import { join } from "node:path";
 
 export type FakeCfg = {
@@ -43,7 +43,7 @@ const LINER_TS = join(import.meta.dirname, "..", "src", "headless", "liner.ts");
 
 export function fakeSsh(): FakeSsh {
   // Under /tmp where there is one: a socket's path has to stay short, and macOS's own temp folder is long.
-  const root = realpathSync(mkdtempSync(join(existsSync("/tmp") ? "/tmp" : tmpdir(), "lc-ssh-")));
+  const root = realpathSync(mkdtempSync(join(shortTmpdir(), "lc-ssh-")));
   const bin = join(root, "bin");
   const dir = join(root, "fake");
   const remoteHome = join(root, "server-home");

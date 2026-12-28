@@ -22,14 +22,15 @@
   - A paste of 32 KiB or more comes as a text file. Drafts outlast a restart.
 */
 import { Fragment, isValidElement, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode, type RefObject } from "react";
-import type { Access, Bot, CommandInfo, SkillInfo, Effort, HandOver, OnceRun, PairTuning, Project, ProviderInfo, QueuedMessage, Item, SessionMode, Thread } from "@contracts";
+import { flushSync } from "react-dom";
+import type { Access, Bot, CommandInfo, SkillInfo, Effort, HandOver, PairTuning, Project, ProviderInfo, QueuedMessage, Item, SessionMode, Thread } from "@contracts";
 import { botsShown, castOf, listedHere, neverFast, openCodeHasGo, picturesOf, runsFast, shortlistOf, splitModel, throughPair, waysOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { shownWords } from "./chat-cards.ts";
 import { is } from "./keymap";
 import { anyModal, MODAL } from "./menu-keys";
 import { mirror } from "./mdMirror";
-import { isPrompt, onStream, rpc, useEngine, useItemsWhere } from "./engine";
+import { herePlace, isPrompt, onStream, rpc, useEngine, useItemsWhere } from "./engine";
 import { ProjectRowMark } from "./ProjectMark";
 import { tr } from "./lang.ts";
 import { serverName } from "./bots/server-words";
@@ -68,7 +69,7 @@ import { prefersReducedMotion } from "@liner/lib/spring";
 import { botsFor, botsNamed, canName, handOut, handWords, keepWords, wordsFor } from "./at-bots";
 import { BotFace } from "./bots/Face";
 import { jobLine } from "./bots/words";
-import { keepOnce, KEPT_WORDS, onceKept, onceNow, onceOffered, onceSent, OTHER_TOOL, otherToolWords, ownRuns, pickOnce, shownRuns, takesOnce, turnOnce, type Once } from "./once";
+import { ownRuns } from "./once";
 import { ARRIVE_EASE, arrived, arriveMs, arriving, firstOf, freshen, makeStack, partCard, shiftOf } from "./arrive";
 import { EXIT_SLACK, MOTION, SETTLE } from "./motion";
 import { CAME, useGlide } from "./glide";
@@ -82,8 +83,8 @@ import { CAME, useGlide } from "./glide";
   before Fusion went on, and `fast` the tool Fast is turned on for (contracts' Thread): undefined in a patch clears any of them.
 */
 export type RunSettings = { agent: string; sidekick?: string; model?: string; effort: Effort; access: Access; review?: boolean; tuning?: PairTuning; sidekickEffort?: Effort; effortAlone?: Effort; fast?: string };
-/** `once`: this message only, on another model or effort of the session's tool (the prompt check's "Use <fast model>", Precheck.tsx; the picker's switch, once.ts). */
-export type Outgoing = { text: string; files: { name: string; data: string }[]; mode: "queue" | "steer"; once?: string | OnceRun; /** A bot's chat: the message an edited queued message answered, when it goes as a new one. */ reply?: string };
+/** `once`: this message only, on another model of the session's tool (the prompt check's "Use <fast model>", Precheck.tsx). */
+export type Outgoing = { text: string; files: { name: string; data: string }[]; mode: "queue" | "steer"; once?: string; /** A bot's chat: the message an edited queued message answered, when it goes as a new one. */ reply?: string };
 
 type Props = {
   variant: "home" | "session";
@@ -156,10 +157,11 @@ type Props = {
   */
   facts?: { onPr: () => void };
   /**
-    Home, with one of your environments picked under the box: what runs there, said as a still chip ("devbox's own model")
-    in place of the picker, the access menu, the + and the mode, none of which travel there (only the words go).
+    Home, with one of your environments picked over the box: the chip that picks what runs there (EnvModel.tsx EnvWho), or words that say it
+    still ("devbox's own model") until that computer's models are known, in place of this Mac's picker, the access menu, the + and the mode,
+    none of which travel there (only the words and the model go).
   */
-  remoteWho?: string;
+  remoteWho?: ReactNode;
   /** A session's own box and the New session page: @ offers your bots too, and `onHanded` hears that a message went to them. */
   mates?: { onHanded?: (bots: Bot[]) => void };
   /**
@@ -400,6 +402,25 @@ export function seedComposer(key: string, text: string) {
   else addToDraft(key, text);
 }
 
+/**
+  The box on screen takes its draft as it is kept now: what was being written in this window's own copy of a bot's chat, whose place this
+  page takes once the bot is there (bots/ServerPage.tsx). Two pages, one storage: this box read it as it was made, a moment before, and
+  its caret goes after the last of the words.
+*/
+export function rereadDraft(key: string) {
+  const box = shownBoxes.get(key);
+  if (!box) return;
+  const words = draftOf(key);
+  // Drawn before the next letter comes. A box made with words in it has its caret before them, and where it was, it stays (set): the next letter goes after them all.
+  if (words !== box.words()) flushSync(() => box.set(words, [...box.files()]));
+  for (const el of document.querySelectorAll<HTMLTextAreaElement>(".lc-composer textarea.lc-field")) if (el.value === words) el.setSelectionRange(words.length, words.length);
+  const had = box.files();
+  void loadDraftFiles(key).then((files) => (files.length || had.length) && shownBoxes.get(key) === box && box.files() === had && box.set(box.words(), files));
+}
+
+/** What the box on screen holds, kept at once: another page's box takes its place now. Its files are that one's from here, so none that went from there comes back with the next box here. */
+export const keepShown = (key: string) => ((box) => box && (keepDraft(key, box.words()), draftFiles.delete(key)))(shownBoxes.get(key));
+
 /** Files waiting to go, by draft: kept in memory, and in IndexedDB so a reload doesn't lose them (draftFiles.ts). */
 const draftFiles = new Map<string, File[]>();
 function keepFiles(key: string, files: File[]) {
@@ -555,49 +576,17 @@ const toBase64 = (f: File) =>
   });
 
 export function Composer({ variant, project, thread, draftKey: draftAt, settings: runsNow, onSettings: change, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, dock, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false, facts, remoteWho, bot, mates }: Props) {
-  // A session mirrored from another computer (Thread.remote): it takes words only, and what it runs with is set there.
+  // A session mirrored from another computer (Thread.remote): it takes words only, and runs on what that computer has.
   const mirrored = variant === "session" && Boolean(thread?.remote);
   // Whether the line under the box shows the session's changes and pull request (Settings, Appearance).
   const look = useLook();
   const agents = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
   const draftKey = thread?.id ?? draftAt ?? "home";
-  /*
-    What the session runs (`own`), and the pick for one message that stands in its place while "Only for the next message" is on
-    (once.ts): the box, its picker and its keys all read and change `settings`, and a change goes to the pick or to the session.
-  */
-  const onceFor = variant === "session" && !aside && !bot && !mirrored && !canvas && !thread?.security ? thread?.id : undefined;
-  const [, redrawOnce] = useState(0);
-  const own = ownRuns(runsNow, thread?.onceFrom, agentOf(runsNow.agent, agents, providers).effort);
-  const ownModel = own.model ?? agentOf(own.agent, agents, providers).model;
-  const once = onceFor ? onceNow(own, ownModel, onceKept(onceFor)) : undefined;
-  const settings = shownRuns(own, once);
-  const setOnce = (next: Once | undefined) => onceFor && (keepOnce(onceFor, next), redrawOnce((n) => n + 1));
-  // Whatever changes who works goes out by `out`, which keeps the lead's own level as a pair begins and gives it back as one ends,
-  // from what the session runs and never from a pick for one message (contracts' throughPair).
-  const out = (patch: Partial<RunSettings>) => change(throughPair(own, patch));
-  const onSettings = (patch: Partial<RunSettings>) => {
-    if (!once) return out(patch);
-    const p = pickOnce(once, patch);
-    const from = splitModel(ownModel).provider;
-    if (p.refused) return void toast("It stays with this session's tool", { description: otherToolWords(providers.find((x) => x.id === from)?.label ?? from) });
-    setOnce(p.once ?? undefined);
-    if (p.rest) out(p.rest);
-  };
-  // What ran as the picker opened: the switch gives it back to the session when what you picked since is for one message.
-  const pickerWas = useRef({ ...own, runs: ownModel });
-  const flipOnce = (on: boolean) => {
-    if (!on) {
-      const sent = onceSent(own, ownModel, once);
-      setOnce(undefined);
-      // Off, the pick is the session's.
-      if (sent) change({ ...(sent.model !== ownModel ? { agent: `@${sent.model}`, model: undefined } : {}), effort: sent.effort ?? "" });
-      return;
-    }
-    const t = turnOnce(pickerWas.current, { ...own, runs: ownModel });
-    setOnce(t.once);
-    if (t.back) change(t.back);
-  };
+  // What the session runs by itself: while one message is on its way on another model (the prompt check's), what it goes back to (once.ts).
+  const settings = ownRuns(runsNow, thread?.onceFrom, agentOf(runsNow.agent, agents, providers).effort);
+  // Whatever changes who works goes out here, which keeps the lead's own level as a pair begins and gives it back as one ends (contracts' throughPair).
+  const onSettings = (patch: Partial<RunSettings>) => change(throughPair(settings, patch));
   const [text, setText] = useState(() => draftOf(draftKey));
   // A queued message being edited: it keeps its place in the queue, and the draft it pushed aside comes back after.
   const [editing, setEditing] = useState<{ id: string; draft: string; /** The message it answers, in a bot's chat, held from the start: the queue may take it while you edit. */ reply?: string } | null>(null);
@@ -696,8 +685,16 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     pendingDraft.current = null;
     if (p) keepDraft(p.key, p.text);
   };
+  const opened = useRef(true);
   useEffect(() => {
     pendingDraft.current = { key: draftKey, text: editing ? editing.draft : text };
+    // A server's page can go at any moment, and the box that takes its place reads the draft as it is made (bots/ServerPage.tsx): kept with each
+    // letter there. Not as it opens, with the words it began with: a box in the window may have newer ones by then.
+    if (herePlace) {
+      if (opened.current) pendingDraft.current = null;
+      opened.current = false;
+      return flushDraft();
+    }
     const t = setTimeout(flushDraft, 300);
     return () => clearTimeout(t);
   }, [text, draftKey, editing]);
@@ -913,7 +910,11 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     return () => ro.disconnect();
   }, []);
   useEffect(() => {
-    if (autoFocus) field.current?.focus();
+    const el = field.current;
+    if (!autoFocus || !el) return;
+    el.focus();
+    // One that opens with words in it has its caret before them: what is written goes on after them.
+    if (el.value && el.selectionStart === 0 && el.selectionEnd === 0) el.setSelectionRange(el.value.length, el.value.length);
   }, [autoFocus, thread?.id]);
 
   // Invalidate cached slash commands when providers refresh or the engine reconnects.
@@ -1155,11 +1156,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       if (used.length) t = `${t}\n\n${used.map(([name, path]) => `Use the ${name} skill${path ? ` (${path})` : ""}.`).join("\n")}`;
       skillsUsed.current.clear();
       const from = document.activeElement;
-      const picked = onceSent(own, ownModel, once);
-      // A command isn't the one message: it goes on the session's own model, and the pick waits for the next.
-      const waits = Boolean(picked) && !takesOnce(t);
-      const oneRun = way.once ?? (waits ? undefined : picked);
-      const payload: Outgoing = { text: t || "Here are the files.", files: await Promise.all(sent.map(async (f) => ({ name: f.name, data: await toBase64(f) }))), mode: how, ...(oneRun ? { once: oneRun } : {}), ...(edit?.reply ? { reply: edit.reply } : {}) };
+      const payload: Outgoing = { text: t || "Here are the files.", files: await Promise.all(sent.map(async (f) => ({ name: f.name, data: await toBase64(f) }))), mode: how, ...(way.once ? { once: way.once } : {}), ...(edit?.reply ? { reply: edit.reply } : {}) };
       // Reading the files can take a moment: words written in the box meanwhile aren't what was sent, so they stay.
       left = here.current ? box.current.text === said : wentOut(draftPlace(key), draft, edit?.draft);
       setText((cur) => (cur === said ? (edit?.draft ?? "") : cur));
@@ -1182,9 +1179,6 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       }
       // The check's "Start a new session" and split send it somewhere else.
       await (way.to ? way.to(payload, said.trim()) : onSend(payload));
-      if (waits) return void toast(KEPT_WORDS.title, { description: KEPT_WORDS.note });
-      // That was the one message: the box shows the session's own again.
-      setOnce(undefined);
     } catch (e) {
       // The draft comes back to try again, unless you've started a new one. Whoever sent it has said what went wrong. With this box gone it
       // comes back to the draft it left, where the next box finds it.
@@ -1547,7 +1541,6 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       </span>
       {effortLabel && <span className="lc-who-eff">{effortLabel}</span>}
       {fastMark}
-      {once && <span className="lc-who-once">once</span>}
     </>
   );
   // Permissions as a short list (Claude Code's own): Auto, Manual and Reviewer decides, each a
@@ -2204,14 +2197,18 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
           */}
           <div className="lc-card-row" ref={tray}>
             {mirrored && thread ? (
-              // A mirrored session runs with what its computer set: a plain chip, with no +, picker, effort or access menu (mirror.tsx).
-              <MirrorChip thread={thread} />
+              // A mirrored session runs on its computer, on a model of that computer's: its chip, with no +, effort or access menu (mirror.tsx).
+              <MirrorChip thread={thread} align={hang} />
             ) : remoteWho ? (
-              // Home on one of your environments: it runs with what that computer set, so nothing of this Mac's is offered here.
-              <span className="lc-mirror-chip lc-remote-who" title="Set on that computer; only your words go there">
-                <I.server size={14} />
-                <span className="lc-mirror-chip-m">{remoteWho}</span>
-              </span>
+              // Home on one of your environments: what runs there is picked from what that computer has, so nothing of this Mac's is offered here.
+              typeof remoteWho === "string" ? (
+                <span className="lc-mirror-chip lc-remote-who" title="Set on that computer; only your words go there">
+                  <I.server size={14} />
+                  <span className="lc-mirror-chip-m">{remoteWho}</span>
+                </span>
+              ) : (
+                remoteWho
+              )
             ) : bot ? (
               plus
             ) : (
@@ -2219,8 +2216,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
                 {plus}
                 {/* Who works and the access level stand straight after the +, as boards Main and Home draw the row; their menus open from their left edge (`hang`). */}
                 <span className="lc-seg">
-                  <Pop label={`Who works on this, and how hard: ${whoNow.full}${effortLabel ? `, ${effortLabel}` : ""}${fastHere ? ", Fast" : ""}${once ? ", only for the next message" : ""}. Change it`} onOpenChange={(open) => open && (pickerWas.current = { ...own, runs: ownModel })} side={variant === "home" ? "bottom" : "top"} align={hang} bare keep={variant === "home"} triggerClass="lc-seg-b lc-who" trigger={whoChip}>
-                    {(close) => <WhoPanel project={project} settings={settings} onSettings={onSettings} compare={compare} onCompare={onCompare} onNewAgent={onNewAgent} close={close} solo={aside} fast={!aside && !(thread && neverFast(thread))} once={onceFor && !own.sidekick && own.agent !== "demo" ? { on: Boolean(once), offered: onceOffered(pickerWas.current, { ...own, runs: ownModel }, once), runs: ownModel, flip: flipOnce, tool: splitModel(ownModel).provider } : undefined} />}
+                  <Pop label={`Who works on this, and how hard: ${whoNow.full}${effortLabel ? `, ${effortLabel}` : ""}${fastHere ? ", Fast" : ""}. Change it`} side={variant === "home" ? "bottom" : "top"} align={hang} bare keep={variant === "home"} triggerClass="lc-seg-b lc-who" trigger={whoChip}>
+                    {(close) => <WhoPanel project={project} settings={settings} onSettings={onSettings} compare={compare} onCompare={onCompare} onNewAgent={onNewAgent} close={close} solo={aside} fast={!aside && !(thread && neverFast(thread))} />}
                   </Pop>
                   {!accessUnder && accessPick}
                 </span>
@@ -2242,10 +2239,6 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   );
 }
 
-/** Under the effort: whether what is picked here is for the next message alone. */
-function OnceSwitch({ on, onFlip }: { on: boolean; onFlip: (on: boolean) => void }) {
-  return <SwitchRow data-kind="once" icon={<I.ahead size={16} />} title="Just this once" aria-label="Just this once, only for the next message" on={on} tip={on ? "Only for the next message. After it this session goes back to its own model" : "On, what you pick here is only for the next message"} onFlip={onFlip} />;
-}
 /** Whether Fast is on for a model a session runs, as the engine will send it (contracts' runsFast). */
 const fastOn = (fast: string | undefined, ref: string, providers: ProviderInfo[], told: string[] | undefined) => {
   const { provider, model } = splitModel(ref.replace(/^@/, ""));
@@ -2253,7 +2246,7 @@ const fastOn = (fast: string | undefined, ref: string, providers: ProviderInfo[]
 };
 
 /** `solo`: one model answers here (a side chat), so the panel offers no Fusion and nothing that makes a pair. */
-type PanelProps = { project: Project; settings: RunSettings; onSettings: (patch: Partial<RunSettings>) => void; compare: string[]; onCompare?: (refs: string[]) => void; onNewAgent?: () => void; close: () => void; solo?: boolean; /** Its sessions can run in Fast (contracts' neverFast says which never do). */ fast?: boolean; /** A session: the switch "Just this once" (once.ts), whether it means something now (onceOffered), and the tool its session stays with while it is on. */ once?: { on: boolean; offered: boolean; /** The model the session itself runs, whatever is picked for the message. */ runs: string; flip: (on: boolean) => void; tool: string } };
+type PanelProps = { project: Project; settings: RunSettings; onSettings: (patch: Partial<RunSettings>) => void; compare: string[]; onCompare?: (refs: string[]) => void; onNewAgent?: () => void; close: () => void; solo?: boolean; /** Its sessions can run in Fast (contracts' neverFast says which never do). */ fast?: boolean; };
 
 /*
   How a pair works past who does which job (FusionCard.tsx), as four lines a session can change for itself, in the words Settings has
@@ -2305,7 +2298,7 @@ const HOW: { k: LineKey; name: string; opts: { v: string | number; label: string
   lead with its effort and switches, the sidekick with its own, and what the sidekick does. Who leads and who helps are each picked from every tool, in
   this same card. A click on a model picks it and leaves the card open; a choice here is this session's own and leaves Settings as they are.
 */
-function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgent, close, solo = false, fast: canFast = false, once }: PanelProps) {
+function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgent, close, solo = false, fast: canFast = false }: PanelProps) {
   const agents = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
   const picks = useEngine((s) => s.settings.picks);
@@ -2505,20 +2498,18 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
     becomes a pair takes a pair's effort (Settings, Medium unless set), as picking Fusion always has. Off, the lead works
     alone. What the pair does is the switch's tooltip.
   */
-  // The model that will lead: the session's own, also while the card shows a pick for one message (picker.ts sideFor).
-  const leads = once?.runs ?? runs;
   const freshSide = useMemo(() => {
-    if (own || !leads) return undefined;
+    if (own || !runs) return undefined;
     const cast = castFor(toolNow);
-    return sideFor(leads, cast && pairReady(cast) ? cast.sidekick : undefined, shortlistOf(providers, "quicker", { except: [leads] }));
-  }, [own, leads, toolNow, providers, picks]);
+    return sideFor(runs, cast && pairReady(cast) ? cast.sidekick : undefined, shortlistOf(providers, "quicker", { except: [runs] }));
+  }, [own, runs, toolNow, providers, picks]);
   /** Fusion off or on starts the pair afresh: a list it had open in the list's place goes. */
   const closeLists = () => setOpen("");
   // On, the pair works at its own effort. The level the lead had alone is kept, and comes back, on the way out (onSettings, throughPair).
   const fusionOn = () => {
     if (solo || own || !freshSide) return;
     closeLists();
-    onSettings({ sidekick: freshSide, tuning: undefined, effort: pairEffortFor(leads, providers, pairEffort) });
+    onSettings({ sidekick: freshSide, tuning: undefined, effort: pairEffortFor(runs, providers, pairEffort) });
   };
   const fusionOff = () => {
     closeLists();
@@ -2546,13 +2537,12 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
       onCompare?.(compare.filter((x) => x !== `@${ref}`));
     },
   };
-  // Fast is the session's, for the tool that runs it now; a pick for one message is that message's model and level only.
+  // Fast is the session's, for the tool that runs it now.
   const told = useEngine((s) => s.settings.fastTold);
   const fast: FastHook | undefined = canFast
     ? {
         on: (ref) => fastOn(settings.fast, ref, providers, told),
         flip: (ref, on) => onSettings({ fast: on ? splitModel(ref).provider : undefined }),
-        held: once?.on ? "Fast is this session's, not one message's: turn “Just this once” off to change it" : undefined,
       }
     : undefined;
   // One of your agents is the pick whether it works alone or leads a pair.
@@ -2597,13 +2587,11 @@ function WhoPanel({ project, settings, onSettings, compare, onCompare, onNewAgen
       onSource={(ref) => onSettings({ agent: `@${ref}`, model: undefined })}
       // A side chat is one model answering a quick question: no Fusion there; the Demo run is a scripted pair of its own.
       footEnd={solo || way === "demo" ? undefined : fusionSwitch}
-      detEnd={once?.offered && way !== "demo" ? <OnceSwitch on={once.on} onFlip={once.flip} /> : undefined}
       details={solo ? undefined : pairBlock}
       tall={own && !solo ? { px: tall, set: setTall } : undefined}
       inList={solo ? undefined : pairList}
       // While Fusion is on, the sidekick's row is grey and doesn't pick; a key's pick of it says why (sidekickAsLead).
-      // While a pick is for one message, another tool's models are grey too, and a key's pick says why (once.ts).
-      refuse={own && settings.sidekick ? (ref) => (ref === settings.sidekick ? "Sidekick" : undefined) : once?.on ? (ref) => (splitModel(ref).provider !== once.tool ? OTHER_TOOL : undefined) : undefined}
+      refuse={own && settings.sidekick ? (ref) => (ref === settings.sidekick ? "Sidekick" : undefined) : undefined}
       places={[
         {
           id: AGENTS_TAB,

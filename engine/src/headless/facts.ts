@@ -7,7 +7,7 @@
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { cpus, freemem, totalmem } from "node:os";
-import type { ComputerFacts } from "../../../contracts/src/computers.ts";
+import type { ComputerFacts, ComputerTool } from "../../../contracts/src/computers.ts";
 import { VERSION } from "../version.ts";
 
 const GiB = 1024 ** 3;
@@ -31,7 +31,7 @@ let gitSaid: Promise<string | undefined> | undefined;
 export const gitVersion = () =>
   (gitSaid ??= new Promise((resolve) => execFile("git", ["--version"], { timeout: 5000 }, (err, out) => resolve(err ? undefined : /(\d+\.\d+(\.\d+)?)/.exec(String(out))?.[1]))));
 
-export async function factsOf(o: { maxAgents: number; runners: string[] }): Promise<ComputerFacts> {
+export async function factsOf(o: { maxAgents: number; runners: string[]; tools: ComputerTool[] }): Promise<ComputerFacts> {
   const git = await gitVersion();
   return {
     platform: process.platform,
@@ -45,6 +45,7 @@ export async function factsOf(o: { maxAgents: number; runners: string[] }): Prom
     version: VERSION,
     runners: o.runners,
     maxAgents: o.maxAgents,
+    tools: o.tools,
   };
 }
 

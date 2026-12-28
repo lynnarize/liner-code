@@ -10,7 +10,8 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFile
 import { createServer, type Server } from "node:http";
 import { createServer as createSecure } from "node:https";
 import { connect } from "node:net";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { emptyUsage } from "../../contracts/src/index.ts";
 import { createApi } from "../src/api.ts";

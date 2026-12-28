@@ -8,15 +8,20 @@
   The window's shortcuts work from here: a press with Command (or Ctrl) that nothing here took is made again in the window, and what
   the window took is no longer this page's. The person's shortcuts are this Mac's settings, so the window hands them over; this
   server's own are never read for it.
+
+  Kept loaded out of sight (server-frames.ts) it shows no bot: it has the server's list and the newest chats read, so the one that is opened is
+  there at once, and asks this Mac's engine nothing meanwhile.
 */
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { AgentProfile, KeyBinding } from "@contracts";
 import { Toaster, toast } from "@liner/components/toast/toast";
 import { startAgentBrowser } from "../agentBrowser";
 import { Boundary } from "../Boundary";
 import { lazyAgain } from "../early";
+import { rereadDraft } from "../Composer";
 import { openTab } from "../dock";
-import { getState, GO_PLACE, herePlace, onNotify, useEngine } from "../engine";
+import { getState, GO_PLACE, herePlace, loadItems, onNotify, useEngine, watchMac } from "../engine";
 import { wordWrite } from "../kept.ts";
 import { setBindings } from "../keymap";
 import { entering } from "../look";
@@ -28,7 +33,8 @@ import { useWindowStart } from "../window-start";
 import { watchHere } from "./away-time";
 import { BotChat, BotWaits } from "./BotChat";
 import { PLACES_EVENT } from "./places-nav";
-import { heardFrom, readToPage, sameShow, windowsKey, type Bar, type Show } from "./server-page";
+import { atItsEnd } from "./at-its-end";
+import { macPlace, readToPage, sameShow, TAKE_DRAFT, TAKE_KEYS, TO_PAGE, windowsKey, type Bar, type Show } from "./server-page";
 import { tell } from "./tell";
 import "./server-page.css";
 
@@ -40,6 +46,8 @@ const NewBot = lazyAgain(() => import("./NewBot").then((m) => m.NewBot));
 const AppAsk = lazyAgain(() => import("../AppAsk").then((m) => m.AppAsk));
 
 const none = () => {};
+/** How many chats are read ahead. */
+const READ_AHEAD = 4;
 /** What stands over the page and holds the keyboard or the eye: a dialog, a menu, Settings. */
 const DIM = "dialog[open]:not([data-closing]), .lc-st-pop:not([data-closing])";
 
@@ -69,25 +77,64 @@ export function ServerFrame() {
     return () => clearTimeout(t);
   }, [missing, show?.bot]);
 
-  useEffect(() => tell({ liner: "state", ready: ready && (Boolean(bot) || gone), gone }), [ready, Boolean(bot), gone]);
+  // Its chat is waited for a moment too, so the page comes up with it and not as a blank one that fills.
+  const [late, setLate] = useState(false);
+  const loaded = useEngine((s) => !bot || Boolean(show?.page) || s.items[bot.threadId] !== undefined);
+  useEffect(() => {
+    if (!bot || loaded) return;
+    const t = window.setTimeout(() => setLate(true), 1200);
+    return () => clearTimeout(t);
+  }, [Boolean(bot), loaded]);
+  // And till it stands at its newest message: a long chat finds its height as it is laid out, and would be seen to run down to its end.
+  const [laid, setLaid] = useState<string>();
+  const drawn = ready && (loaded || late);
+  const page = Boolean(show?.page);
+  useEffect(() => {
+    if (!bot) return setLaid(undefined);
+    if (drawn && !page) return atItsEnd(document, () => setLaid(bot.id));
+  }, [drawn, bot?.id, page]);
+  const up = bot ? drawn && (page || laid === bot.id) : ready && gone;
+  const rests = !show;
+  useEffect(() => watchMac(!rests), [rests]);
+  // The chats most likely to be opened next, one after the other: while it waits for a bot to show, and after the one that shows.
+  useEffect(() => {
+    if (!ready || !loaded) return;
+    let on = true;
+    void (async () => {
+      const s = getState();
+      const chats = s.bots.filter((b) => !b.retired).flatMap((b) => s.chats.find((c) => c.id === b.threadId) ?? []);
+      for (const c of chats.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, READ_AHEAD)) if (on && !getState().items[c.id]) await loadItems(c.id).catch(() => {});
+    })();
+    return () => void (on = false);
+  }, [ready, loaded, show?.bot]);
+  useEffect(() => tell({ liner: "state", ready: up, gone }), [up, gone]);
 
   useEffect(() => {
     document.documentElement.dataset.framed = "";
-    const hear = (e: MessageEvent) => {
-      if (!heardFrom(e, window.parent, location.origin)) return;
-      const m = readToPage(e.data);
+    const hear = (e: Event) => {
+      const m = readToPage((e as CustomEvent<unknown>).detail);
       if (m?.liner === "pressed") return void document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      // Out of sight, and still loaded: nothing of a bot's is on screen, so nothing of it is read or seen by being here.
+      if (m?.liner === "rest") return void (setShow(null), setSettings(false), setMaking(null), setAgent(null));
       if (!m) return;
       setBindings(m.keys as KeyBinding[]);
-      setSidebar(m.sidebar);
-      setShow((was) => {
-        if (was && sameShow(was, m.show)) return was;
-        const p = m.show.page;
-        if (p?.kind === "session" && p.tab) keepDock(p.id, openTab(keptDock(p.id), p.tab as Tab));
-        return m.show;
+      // Drawn before the window goes on, so the letter typed next is in this bot's box and not in the one before it.
+      flushSync(() => {
+        setSidebar(m.sidebar);
+        setShow((was) => {
+          if (was && sameShow(was, m.show)) return was;
+          const p = m.show.page;
+          if (p?.kind === "session" && p.tab) keepDock(p.id, openTab(keptDock(p.id), p.tab as Tab));
+          return m.show;
+        });
       });
     };
-    window.addEventListener("message", hear);
+    window.addEventListener(TO_PAGE, hear);
+    // What was being written in the window's own copy of this chat goes on here.
+    const draft = () => at.current && rereadDraft(getState().bots.find((b) => b.id === at.current?.bot)?.threadId ?? "");
+    window.addEventListener(TAKE_DRAFT, draft);
+    const keys = () => (!document.activeElement || document.activeElement === document.body) && document.querySelector<HTMLElement>(".lc-botchat .lc-composer textarea.lc-field")?.focus({ preventScroll: true });
+    window.addEventListener(TAKE_KEYS, keys);
     tell({ liner: "up" });
     // Who is there is the window's to say of itself. An agent there that asks for a Browser hears that there is none (agentBrowser.ts).
     const there = window.parent;
@@ -97,7 +144,9 @@ export function ServerFrame() {
     window.addEventListener("pagehide", off);
     return () => {
       off();
-      window.removeEventListener("message", hear);
+      window.removeEventListener(TO_PAGE, hear);
+      window.removeEventListener(TAKE_DRAFT, draft);
+      window.removeEventListener(TAKE_KEYS, keys);
       window.removeEventListener("pagehide", off);
     };
   }, []);
@@ -115,7 +164,8 @@ export function ServerFrame() {
     const on: Record<string, (d: { id?: string; tab?: string; add?: boolean; edit?: string; place?: string; open?: { kind: string; id: string } } | string | undefined) => void> = {
       "lc:open-session": (d) => typeof d === "object" && d.id && open(d.id),
       "lc:show-surface": (d) => typeof d === "object" && d.id && open(d.id, d.tab),
-      "lc:open-settings": (d) => (wordWrite(sessionStorage, "lc:settings", typeof d === "string" ? d : "general"), setSettings(true)),
+      // The keys it was given are this Mac's to change; the rest of its settings are its own.
+      "lc:open-settings": (d) => typeof d === "string" && macPlace(d) ? tell({ liner: "settings", place: d }) : (wordWrite(sessionStorage, "lc:settings", typeof d === "string" ? d : "general"), setSettings(true)),
       "lc:usage": () => at.current && tell({ liner: "open", show: { bot: at.current.bot, page: { kind: "usage" } } }),
       "lc:new-bot": (d) => setMaking({ edit: typeof d === "object" ? d?.edit : undefined }),
       [PLACES_EVENT]: (d) => tell({ liner: "window", ask: typeof d === "object" && d?.add ? "places-add" : "places" }),

@@ -1,9 +1,12 @@
 /*
   The one quiet card over a session's message box when it can't go on for a reason that isn't its work: its tool is signed out,
   or this computer has no internet (StopCard.tsx draws it). Which of the two, and its words, without React, so node tests them.
+  A session on another computer has it for that computer's own refusals (`there`): what helps is on that computer's page, never this Mac's sign-in.
+  So has a bot's chat in a server's own page when the key refused is one this Mac gave that server.
 */
 import type { Bot, ProviderInfo, Thread } from "../../../contracts/src/index.ts";
-import { splitModel } from "../../../contracts/src/index.ts";
+import { GO_KEY, isEndpoint, splitModel } from "../../../contracts/src/index.ts";
+import { isGo, leftBehind } from "./cloud-models.ts";
 import { locale } from "./lang.ts";
 import { andList } from "./list-words.ts";
 
@@ -23,6 +26,8 @@ export type StopCard =
       none?: true;
       /** Another tool that is ready, by its model and its name. */
       other?: { model: string; label: string };
+      /** It was refused on another computer, where the session runs: which one, what is refused there, and whether another model can be picked for the session from here. */
+      there?: { id: string; name: string; tool: { id: string; kind: "go" | "endpoint" | "signin" }; switches: boolean; /** A model of another tool was picked for the next message since, by its name: the refusal isn't its. */ next?: string };
     };
 
 /** Whether an address is this computer's own (engine/src/offline.ts onThisComputer says the same of what waits). A tool's own settings can say so too (ModelInfo.here). */
@@ -39,11 +44,16 @@ const here = (url: string | undefined) => {
   What the card says of this session now, or null. `ref`: the model it runs ("claude:…"). `online`: this computer's line.
   A session that runs elsewhere (a mirror, `away`: the window looks at a server) has nothing to do with this computer's line, and
   one whose model answers from here or that is the Demo needs none. `carries`: Settings' switch for cut work going on by itself.
+  `on`: the computer a mirror runs on, whether it takes another model for a session that is going, and the one picked for its next message; or, in
+  a server's own page, that server. A mirror's `ref` is the model it ran on, never the pick.
 */
-export function stopCardOf(o: { thread: Pick<Thread, "status" | "problem" | "remote" | "sideOf" | "queue" | "anyway">; ref: string | undefined; providers: readonly ProviderInfo[]; online: boolean; away?: boolean; carries?: boolean }): StopCard | null {
+export function stopCardOf(o: { thread: Pick<Thread, "id" | "status" | "problem" | "remote" | "sideOf" | "queue" | "anyway">; ref: string | undefined; providers: readonly ProviderInfo[]; online: boolean; away?: boolean; carries?: boolean; on?: On }): StopCard | null {
   const { thread: t } = o;
-  if (t.remote || t.sideOf || !o.ref) return null;
+  if (t.sideOf || !o.ref) return null;
+  if (t.remote) return refusedThere({ thread: t, ref: o.ref, providers: o.providers, on: o.on ?? { id: t.remote.computerId, name: "that computer", switches: false } });
   const { provider, model } = splitModel(o.ref);
+  const given = o.away && o.on && (isGo(o.ref) || isEndpoint(provider)) ? refusedThere({ thread: t, ref: o.ref, providers: o.providers, on: o.on }) : null;
+  if (given) return given;
   const p = o.providers.find((x) => x.id === provider);
   const waits = t.status === "error" && Boolean(t.problem?.waits);
   const local = provider === "demo" || here(p?.endpoint) || p?.models.some((m) => m.id === model && m.here) || (t.anyway && !waits);
@@ -66,6 +76,24 @@ export function stopCardOf(o: { thread: Pick<Thread, "status" | "problem" | "rem
     ...(p?.endpoint && /^Liner Code has no key for /.test(t.problem.message) ? { none: true as const } : {}),
     ...(other && name ? { other: { model: other, label: name } } : {}),
   };
+}
+
+type On = { id: string; name: string; switches: boolean; pick?: { ref: string; label: string } };
+/**
+  A session on another computer that stopped as its key or its sign-in was refused there. What was refused is what `problem.tool` names, and in a
+  record from before it was kept, the model the session ran on (`ref`): never one picked since, which the card only names as what goes on next.
+  A session that is on another tool by now has none, nor has a message just sent on another model while that computer hasn't said how it went.
+*/
+function refusedThere({ thread: t, ref, providers, on }: { thread: Pick<Thread, "id" | "status" | "problem">; ref: string; providers: readonly ProviderInfo[]; on: On }): StopCard | null {
+  const { provider } = splitModel(ref);
+  if (t.status !== "error" || t.problem?.kind !== "auth" || (t.problem.tool ?? provider) !== provider || leftBehind(t)) return null;
+  const go = isGo(ref);
+  const kind = go ? "go" : isEndpoint(provider) ? "endpoint" : "signin";
+  // By the name a computer has for it (ComputerTool.id): an endpoint's own id, without the tool it runs through.
+  const id = go ? GO_KEY : kind === "endpoint" ? provider.slice(provider.indexOf(".") + 1) : provider;
+  const label = go ? "OpenCode Go" : (providers.find((x) => x.id === provider)?.label ?? (id === "codex" ? "Codex" : id === "claude" ? "Claude Code" : id));
+  const other = on.pick && (splitModel(on.pick.ref).provider !== provider || isGo(on.pick.ref) !== go);
+  return { kind: "signin", provider, label, known: false, key: kind !== "signin", there: { id: on.id, name: on.name, tool: { id, kind }, switches: on.switches, ...(other ? { next: on.pick!.label } : {}) } };
 }
 
 /** A moment as the card says it: "10:46", and on another day the day too, so an old one never reads as today's. */
@@ -103,6 +131,13 @@ export function stopWords(c: StopCard, here: string, at?: string): { title: stri
     return c.back
       ? { title: "The internet is back", line: c.stays ? "What you sent goes in a moment." : "What waited goes on in a moment.", box: "Write to this session" }
       : { title: "You're offline", line: `What you send waits${c.stays ? " until the internet is back" : ", and work that was cut goes on by itself when the internet is back"}. Files, changes and the terminal still work.`, box: "Write now; it goes when you're back online" };
+  if (c.there) {
+    const { name, switches, next } = c.there;
+    const title = c.key ? `${c.label} refused ${name}’s key` : `${c.label} couldn’t sign in on ${name}`;
+    if (next) return { title, line: `Your work is saved. Your next message goes on with ${next}.`, box: "Write to this session" };
+    if (c.key) return { title, line: switches ? "Your work is saved. Put a new key in, or pick another model." : "Your work is saved. Put a new key in, then go on from here.", box: "Give it a new key to go on" };
+    return { title, line: switches ? "Your work is saved. Sign in there, or pick another model." : "Your work is saved. Sign in there, then go on from here.", box: "Sign in to go on" };
+  }
   if (c.key && c.none) return { title: `There's no key for ${c.label} here`, line: "Your work is saved. Add its key again in Settings, then go on from here.", box: "Give it its key to go on" };
   if (c.key) return { title: `${c.label} refused its key`, line: "Your work is saved. Put a new key in Settings, then go on from here.", box: "Give it a new key to go on" };
   return {

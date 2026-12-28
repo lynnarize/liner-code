@@ -4,7 +4,7 @@
   own chat told apart by who speaks. A bot's tool call is made from inside its fake turn, as its MCP server would pass it on.
 */
 import { cpSync, mkdtempSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Bot, BotAsk, EngineEvent, Item } from "../../contracts/src/index.ts";
 import type { McpResult } from "../src/agent-tools.ts";

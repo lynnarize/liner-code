@@ -9,7 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { dirname, join, relative, resolve } from "node:path";
 import type { Access, ProviderInfo } from "../../contracts/src/index.ts";
 import { ACCESS, emptyUsage } from "../../contracts/src/index.ts";
@@ -33,7 +33,9 @@ const LOOSE: Rules = { modelProvider: "gemini", model: "neon", theme: "dark", to
 let shared: string | undefined;
 /** The fake `agy`, the person's home it has always run on, and a project. A message says what its model does: "RUN <file>", "WRITE <file>", "READ <file>", "SERVE <file>" (a tool of a server of the person's), "LATER <file>" (a command, half a second later). */
 function fakeAgy(theirs: Rules | null = LOOSE, how?: How) {
-  const root = mkdtempSync(join(tmpdir(), "lc-agyread-"));
+  // Deep in its own folder: one deaf to --gemini-dir takes the ".." of the next flag from the wrong place, which leads three folders above this.
+  const root = join(mkdtempSync(join(tmpdir(), "lc-agyread-")), "a", "b", "c");
+  mkdirSync(root, { recursive: true });
   // One program for every test that asks nothing special of it, as each is looked at before its first session, which takes a second or two.
   const bin = how ? root : (shared ??= mkdtempSync(join(tmpdir(), "lc-agyread-bin-")));
   writeFileSync(join(bin, "how.json"), JSON.stringify(how ?? {}));
@@ -271,7 +273,7 @@ test("An agy that doesn't hear one of the three folders it is told, or ends on i
     const at = statSync(join(fake.root, "agy"));
     writeFileSync(join(fake.root, "how.json"), JSON.stringify({ deaf }));
     assert.equal(statSync(join(fake.root, "agy")).ctimeMs, at.ctimeMs);
-    // Without the first, the second leads where agy can't write, and it says so itself.
+    // Without the first, the second leads somewhere else altogether, and why it ends there is agy's to say.
     assert.match((await once(fake, `RUN ${fake.file("made")}`)).failed, deaf === "--gemini-dir" ? /./ : /didn't take the settings that hold it to the access level, so nothing was sent/, deaf);
     assert.deepEqual([fake.prompts(), existsSync(fake.file("made"))], [1, false]);
   }

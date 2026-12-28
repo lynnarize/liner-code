@@ -15,6 +15,7 @@ The app as built also contains the software below, each under its own terms.
 | [Phosphor Icons](https://github.com/phosphor-icons/react) (@phosphor-icons/react) | 2.1.10 | MIT, © 2023 Phosphor Icons | Every icon in the app, set in `ui/src/app/icons.tsx` and Liner Design's tool row |
 | [Lobe Icons](https://github.com/lobehub/lobe-icons) (@lobehub/icons-static-svg) | 1.101.0 | MIT, © LobeHub | The drawings of the makers' and tools' logos, one colour, in `ui/src/app/brands.ts`, and their colours in `ui/src/app/colour-logos.tsx` |
 | [gilbarbara/logos](https://github.com/gilbarbara/logos), [Simple Icons](https://github.com/simple-icons/simple-icons) | – | CC0 1.0 | The logos of apps a bot may use, in `ui/src/app/bots/apps/AppLogo.tsx`: Gmail, Slack, Figma and Trello from the first, HubSpot, Linear and Stripe from the second. Notion's there is Lobe Icons', and Google Drive's, Outlook's, Excel's, Teams', Discord's, Dropbox's, LinkedIn's, Instagram's and YouTube's are Phosphor's |
+| [Bloub](https://github.com/meowsora/bloub) (packages/core) | 1b73d065 | MIT, © 2026 Jérémy Perret, © 2026 MeowSora | Bots' faces: their outlines, eyes, movements and the Matrix, Sticker and Flat looks, in `ui/src/app/bots/bloub`. Its licence is below |
 | [OpenCode](https://github.com/anomalyco/opencode) | – | MIT, © 2025 opencode | The OpenCode Zen and OpenCode Go marks in `ui/src/app/brands.ts`, drawn from OpenCode's own. Its licence is below |
 
 DeepSeek Harness plugins run under a loader, a set of design tokens and a host shaped after
@@ -107,6 +108,33 @@ SOFTWARE.
 MIT License
 
 Copyright (c) 2026 T3 Tools Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Bloub's licence
+
+```
+MIT License
+
+Copyright (c) 2026 Jérémy Perret
+Copyright (c) 2026 MeowSora
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

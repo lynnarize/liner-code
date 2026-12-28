@@ -3,27 +3,35 @@
   Mac's, with its lists, and the chat, the profile and the sessions that bot runs there are a page of that server's, in a frame here
   (ServerFrame.tsx; place.ts says why two pages, server-page.ts what they say to each other). The frame talks to that server alone.
 
-  Until the server answers, its bot's name stands in the top row with the server's beside it, over a plain sentence on what is
-  going on, and the chat as it was before the move can be read. A bot that was deleted there can be taken off this Mac's list.
+  The page of the computer your bots live on is loaded before it is asked for (server-frames.ts), so its chat is mostly there at once. Where it
+  isn't, the chat as this Mac last had it stands here with its box till the page is up, however long that takes (Opening.tsx): it opens like any
+  other and nothing jumps, its last line says that what is new isn't there yet, and what is being written goes on in the page. Of a bot that was
+  made there this Mac has no chat: its name stands in the top row with the server's beside it, over a plain sentence on what is going on. A bot that was deleted there can be taken off this Mac's list.
   A bot's settings opened there stand over its chat, in the frame, and the lists beside it work on; what is opened from those is asked of
   them there. While a dialog is open in the frame the rest of the
   window dims with it, a press anywhere else closes the frame's menus and one in the frame closes the window's, and the window's
   shortcuts work from it. Styles: server-page.css.
 */
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal, flushSync } from "react-dom";
 import type { Bot, BotServer } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
-import { GO_PLACE, readServerBots, rpc, rpcMac, useEngine } from "../engine";
+import { keepShown, rereadDraft } from "../Composer";
+import { getState, GO_PLACE, readServerBots, readServers, rpc, rpcMac, takeAlwaysOn, useEngine } from "../engine";
 import { tr } from "../lang.ts";
 import { askTitle } from "./apps/tool-title.ts";
-import { awayWords, placeUrl, SERVER_FRAME } from "../place";
+import { AWAY_SAY_MS, awayWords } from "../place";
+import { comesUp } from "./always-words";
 import { BotFace } from "./Face";
 import { tintColour } from "./faces";
+import { atItsEnd, pageGoes } from "./at-its-end";
 import { askMove } from "./MoveBot";
+import { sentSeen } from "./Moving";
+import { Opening, type Opens } from "./Opening";
 import { openBotPlaces } from "./places-nav";
-import { heardFrom, readToWindow, serverShows, type Bar, type Show, type ToPage } from "./server-page";
+import { leaveFrame, pageRests, sayTo, takeFrame, type Frame } from "./server-frames";
+import { serverShows, TAKE_DRAFT, TAKE_KEYS, type Bar, type Show, type ToPage, type ToWindow } from "./server-page";
 import { ServerChip } from "./ServerChip";
 import { escapeBeside, LEAVE, leaveBotSettings, stepBotSettings } from "./settings/over-window";
 import { useBox, wakeServer } from "../settings/InstaboxParts";
@@ -34,9 +42,13 @@ import "./server-page.css";
 
 const NO_KEYS: never[] = [];
 const ROW_MS = 4000;
+/** How long a page that is loaded may take to show a bot before the chat stands here in its place: longer than it mostly needs, and too short to be seen. */
+const SOON_MS = 120;
 
 export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }: { server: BotServer; show: Show; /** This Mac's own record of the bot, or its row's name and face. */ bot: Pick<Bot, "id" | "name" | "face"> | undefined; /** Its chat as it was here before it moved, to read while the server can't be reached. */ before?: ReactNode; sidebar: boolean; onShow: (s: Show) => void; /** A bot that lives elsewhere. */ onGo: (place: string, botId: string) => void }) {
-  const frame = useRef<HTMLIFrameElement>(null);
+  const slot = useRef<HTMLDivElement>(null);
+  const kept = useRef<Frame | null>(null);
+  const page = () => kept.current?.el.contentWindow ?? null;
   const [up, setUp] = useState(0);
   const [at, setAt] = useState({ ready: false, gone: false });
   const [over, setOver] = useState(false);
@@ -44,31 +56,42 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
   // The bot whose chat from before it moved is read now: another one's page starts without.
   const [readingOf, setReading] = useState<string | null>(null);
   const reading = readingOf === show.bot;
+  // Shown once it answered, and kept: a server that drops later says so in its own page, over the chat as it stands.
+  const [shown, setShown] = useState(false);
   const keys = useEngine((s) => s.settings.keybindings) ?? NO_KEYS;
   const notify = useEngine((s) => s.settings.notify);
-  const say = (m: ToPage) => frame.current?.contentWindow?.postMessage(m, location.origin);
+  const say = (m: ToPage) => sayTo(kept.current ?? undefined, m);
 
-  const on = useRef({ onShow, onGo, notify, bot });
-  on.current = { onShow, onGo, notify, bot };
-  useEffect(() => {
-    const hear = (e: MessageEvent) => {
-      if (!heardFrom(e, frame.current?.contentWindow, location.origin)) return;
-      const m = readToWindow(e.data);
-      if (!m) return;
-      // Loaded anew, nothing is up in it, whatever the page before it had said.
+  const on = useRef({ onShow, onGo, notify, bot, shows: show.bot });
+  on.current = { onShow, onGo, notify, bot, shows: show.bot };
+  // The frame is put in its place before anything is painted, with what its page said of itself so far, and goes back as this goes.
+  useLayoutEffect(() => {
+    const f = takeFrame(server.id, slot.current!);
+    kept.current = f;
+    f.hear = (m: ToWindow) => {
       if (m.liner === "up") (setUp((n) => n + 1), setOver(false));
-      else if (m.liner === "state") setAt({ ready: m.ready, gone: m.gone });
+      // Drawn within this, so a letter typed into the chat that stands here is in its box by then, or comes after, and never in between.
+      else if (m.liner === "state") flushSync(() => (setAt({ ready: m.ready, gone: m.gone }), m.ready && (setShown(true), setReading(null))));
       else if (m.liner === "open") on.current.onShow(m.show);
       else if (m.liner === "window") openBotPlaces({ add: m.ask === "places-add" });
+      else if (m.liner === "settings") window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: m.place }));
       // Back to this Mac: the pop-up is the window's, over everything, and names the bot this page is of.
       else if (m.liner === "move" && on.current.bot?.id === m.bot) askMove({ bot: on.current.bot, serverId: server.id, dir: "from" });
+      // Always on, switched off there: this Mac's engine brings it back, at a quiet moment. Or on again before that.
+      else if ((m.liner === "off" || m.liner === "on") && on.current.bot?.id === m.bot) void (m.liner === "on" ? rpcMac("alwaysOn.on", { botId: m.bot }) : rpcMac("alwaysOn.off", { botId: m.bot })).then((r) => (takeAlwaysOn(r), readServers()), (e: unknown) => toast.error(e instanceof Error ? e.message : String(e)));
       else if (m.liner === "go") on.current.onGo(m.place, m.bot);
       else if (m.liner === "over") setOver(m.on);
       else if (m.liner === "bar") setBar(m.bar);
       // It is on screen here: told only while the window isn't the one in front.
       else if (m.liner === "notice" && on.current.notify && !document.hasFocus()) bridge.notify(tr(m.title, "EngineEvent.title"), askTitle(tr(m.body, "EngineEvent.body")), undefined, true);
     };
-    window.addEventListener("message", hear);
+    setUp(f.now.up);
+    setAt({ ready: f.now.ready, gone: f.now.gone });
+    setOver(f.now.over);
+    setBar(f.now.bar);
+    return () => ((kept.current = null), pageGoes(on.current.shows), leaveFrame(f));
+  }, []);
+  useEffect(() => {
     // A press in the window's lists closes what is open in the page, which hears no press outside itself.
     const press = (e: PointerEvent) => e.isTrusted && say({ liner: "pressed" });
     window.addEventListener("pointerdown", press, true);
@@ -76,7 +99,6 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
     const there = () => setReading(null);
     window.addEventListener(GO_PLACE, there);
     return () => {
-      window.removeEventListener("message", hear);
       window.removeEventListener("pointerdown", press, true);
       window.removeEventListener(GO_PLACE, there);
     };
@@ -86,17 +108,16 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
   useEffect(() => {
     if (up) say({ liner: "show", ...(JSON.parse(told) as { show: Show; sidebar: boolean; keys: unknown[] }) });
   }, [up, told]);
-  // The keyboard goes into the chat as it opens, as it does for a bot of this Mac's, unless it is in something else by then.
+  // The keyboard goes into the chat as it opens, as it does for a bot of this Mac's, unless it is in something else by then: the box of the copy
+  // that stands here, too. The page has it as soon as its box is there, a moment before it is seen, so no letter of a quick hand is lost.
   useEffect(() => {
     const a = document.activeElement;
-    if (at.ready && (!a || a === document.body || a.closest(".lc-side"))) frame.current?.contentWindow?.focus();
-  }, [at.ready, show.bot]);
+    if (up && (!a || a === document.body || a === kept.current?.el || a.closest(".lc-side"))) (page()?.focus(), page()?.dispatchEvent(new Event(TAKE_KEYS)));
+  }, [up, at.ready, show.bot]);
 
   const link = useEngine((s) => s.serverLinks[server.id]);
   const connected = useEngine((s) => s.connected);
   const box = useBox(server.id);
-  // Shown once it answered, and kept: a server that drops later says so in its own page, over the chat as it stands.
-  const [shown, setShown] = useState(false);
   useEffect(() => {
     if (at.ready) (setShown(true), setReading(null));
   }, [at.ready]);
@@ -115,20 +136,70 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
   // Something else opened in the window is asked of a bot's settings that are up in the page, there, in their own window.
   useEffect(() => {
     if (!at.ready) return;
-    const leaves = (e: Event) => frame.current?.contentWindow && !leaveBotSettings(frame.current.contentWindow) && e.preventDefault();
+    const leaves = (e: Event) => {
+      const w = page();
+      if (w && !leaveBotSettings(w)) e.preventDefault();
+    };
     // And Escape on the window's lists goes back a step in them, as in those of a bot that lives here.
-    const back = (e: KeyboardEvent) => frame.current?.contentWindow && escapeBeside(e, document) && stepBotSettings(frame.current.contentWindow) && (e.preventDefault(), e.stopPropagation());
+    const back = (e: KeyboardEvent) => {
+      const w = page();
+      if (w && escapeBeside(e, document) && stepBotSettings(w)) (e.preventDefault(), e.stopPropagation());
+    };
     window.addEventListener(LEAVE, leaves);
     document.addEventListener("keydown", back);
     return () => (window.removeEventListener(LEAVE, leaves), document.removeEventListener("keydown", back));
   }, [at.ready]);
   const name = bot?.name ?? "This bot";
   const app = document.querySelector(".lc-app");
+  useEffect(() => void (kept.current && (kept.current.el.title = `${name}, on ${server.name}`)), [name, server.name]);
   const what = serverShows({ shown, gone: at.gone, reading });
-  if (what === "before") return before;
+  // Its chat as this Mac last had it, in the page's place till that is up: at once where the page has to load, or the bot came here a moment
+  // ago, and else only once a moment passed, which one that is loaded doesn't need.
+  const came = useEngine((s) => Boolean(comesUp(s.moves, show.bot, Date.now())));
+  const [slow, setSlow] = useState(() => !pageRests(server.id));
+  const [long, setLong] = useState(false);
+  const waits = what === "waits";
+  useEffect(() => {
+    setLong(false);
+    if (!waits) return setSlow(false);
+    const t = [window.setTimeout(() => setSlow(true), SOON_MS), window.setTimeout(() => setLong(true), AWAY_SAY_MS)];
+    return () => t.forEach((x) => clearTimeout(x));
+  }, [waits, show.bot]);
+  // For as long as the page doesn't come it stands, with its box and what was just sent, and its last line says how that computer is.
+  const stands = waits && Boolean(before) && (came || slow);
+  const how = awayWords(server.name, link, connected, long ? AWAY_SAY_MS : 0);
+  const asleep = box && sleeps(box) ? box : undefined;
+  // One that sleeps is answered for by what was last read of it (engine/src/instabox/last.ts), in a moment: only where there is none is it said.
+  const [dozes, setDozes] = useState(false);
+  useEffect(() => {
+    if (!waits || !asleep) return setDozes(false);
+    const t = window.setTimeout(() => setDozes(true), 1200);
+    return () => clearTimeout(t);
+  }, [waits, Boolean(asleep), show.bot]);
+  const opens: Opens = { id: server.id, name: server.name, ...(asleep ? (dozes ? { away: { title: `${server.name} is asleep`, line: rests(asleep) ? asleep.why : undefined, wakes: !rests(asleep) } } : {}) : how.working && !how.line ? {} : { away: { title: how.title, line: how.line, sends: connected } }) };
+  // The box this one takes the place of kept its last letters only as it went, which is after this one was drawn with those before them.
+  useEffect(() => {
+    // Right after this, as nothing can be drawn at once from inside an effect.
+    if (stands) queueMicrotask(() => rereadDraft(getState().bots.find((b) => b.id === show.bot)?.threadId ?? ""));
+  }, []);
+  // And it stands at its newest message, as the page will, from when its messages are read.
+  const stand = useRef<HTMLDivElement>(null);
+  const read = useEngine((s) => s.items[s.bots.find((b) => b.id === show.bot)?.threadId ?? ""] !== undefined);
+  useLayoutEffect(() => (stands && read && stand.current ? atItsEnd(stand.current) : undefined), [stands, read, show.bot]);
+  const stood = useRef(false);
+  useLayoutEffect(() => {
+    // What was being written there is the page's now, and so is the keyboard, unless it is in something else: in the same moment, so no letter falls between the two.
+    if (what === "frame" && stood.current) {
+      keepShown(getState().bots.find((b) => b.id === show.bot)?.threadId ?? "");
+      page()?.dispatchEvent(new Event(TAKE_DRAFT));
+      if (!document.activeElement || document.activeElement === document.body) (page()?.focus(), page()?.dispatchEvent(new Event(TAKE_KEYS)));
+    }
+    stood.current = stands;
+    if (what === "frame") sentSeen(show.bot);
+  }, [what, stands, show.bot]);
   return (
     <div className="lc-srvp" data-on={what === "frame" || undefined}>
-      <iframe ref={frame} key={server.id} className={SERVER_FRAME} src={placeUrl(server.id)} title={`${name}, on ${server.name}`} />
+      <div ref={slot} className="lc-srvp-slot" />
       {/* The rest of the window dims with the page's own dialog, which dims the page itself. */}
       {over && app && createPortal(<i className="lc-srvp-dim" aria-hidden />, app)}
       {bar.map((b, i) => (
@@ -140,7 +211,20 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
           <span className="l-shimmer">Reconnecting to {server.name}</span>
         </div>
       )}
-      {what !== "frame" && (
+      {stands && (
+        <div ref={stand} className="lc-srvp-came">
+          {/* A wait of its own for its code: one further out would put this page away meanwhile, and its frame with it. */}
+          <Suspense fallback={null}>
+            <Opening.Provider value={opens}>{before}</Opening.Provider>
+          </Suspense>
+        </div>
+      )}
+      {what === "before" && (
+        <div className="lc-srvp-came">
+          <Suspense fallback={null}>{before}</Suspense>
+        </div>
+      )}
+      {(what === "gone" || (waits && !stands)) && (
         <div className="lc-srvp-wait lc-session lc-botchat lc-onebot" style={bot && ({ "--lc-bot-tint": tintColour(bot.face.tint) } as CSSProperties)}>
           <header className="lc-top lc-bc-top" data-drag>
             <span className="lc-bc-side" data-drag />
@@ -148,16 +232,16 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
             <span className="lc-bc-pill">
               {bot && <BotFace face={bot.face} who={bot.id} size={20} />}
               <span className="lc-bc-pn">{name}</span>
-              <ServerChip name={server.name} instabox={Boolean(box)} />
+              <ServerChip id={server.id} name={server.name} instabox={Boolean(box)} />
             </span>
             <span className="lc-bc-side" data-drag />
           </header>
           {what === "gone" ? (
             <Gone name={name} server={server.name} botId={show.bot} known={Boolean(before)} onRead={before ? () => setReading(show.bot) : undefined} />
           ) : box && sleeps(box) ? (
-            <Asleep key={box.id} name={server.name} serverId={server.id} why={rests(box) ? box.why : undefined} onRead={before ? () => setReading(show.bot) : undefined} />
+            <Asleep key={box.id} name={server.name} serverId={server.id} why={rests(box) ? box.why : undefined} />
           ) : (
-            <Waits name={server.name} link={link} mac={connected} onRead={before ? () => setReading(show.bot) : undefined} />
+            <Waits name={server.name} link={link} mac={connected} />
           )}
         </div>
       )}
@@ -165,8 +249,8 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
   );
 }
 
-/** What goes on while the server hasn't answered yet, in a sentence, with what can be done meanwhile once it takes long. */
-function Waits({ name, link, mac, onRead }: { name: string; link: Parameters<typeof awayWords>[1]; mac: boolean; onRead?: () => void }) {
+/** What goes on while the server hasn't answered yet, of a bot this Mac has no copy of the chat of: in a sentence, with what can be done meanwhile once it takes long. */
+function Waits({ name, link, mac }: { name: string; link: Parameters<typeof awayWords>[1]; mac: boolean }) {
   const [since] = useState(() => Date.now());
   const [now, setNow] = useState(since);
   useEffect(() => {
@@ -182,11 +266,6 @@ function Waits({ name, link, mac, onRead }: { name: string; link: Parameters<typ
       {w.line && <p>{w.line}</p>}
       {(!w.working || w.line) && (
         <span className="lc-srvp-acts">
-          {onRead && (
-            <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" onClick={onRead}>
-              Read its chat from before it moved
-            </button>
-          )}
           <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" onClick={() => openBotPlaces()}>
             Where bots live
           </button>
@@ -197,7 +276,7 @@ function Waits({ name, link, mac, onRead }: { name: string; link: Parameters<typ
 }
 
 /** An Instabox computer that sleeps, and whose bot's chat this Mac has no copy of: opening it needs the computer awake, so that is the person's press, never this page's own doing. */
-function Asleep({ name, serverId, why, onRead }: { name: string; serverId: string; why?: string; onRead?: () => void }) {
+function Asleep({ name, serverId, why }: { name: string; serverId: string; why?: string }) {
   const [busy, setBusy] = useState(false);
   // Its chat as last read mostly comes in a moment, and then stands here in place of this.
   const [late, setLate] = useState(false);
@@ -217,11 +296,6 @@ function Asleep({ name, serverId, why, onRead }: { name: string; serverId: strin
       <b>{busy ? `Waking ${name}` : `${name} is asleep`}</b>
       <p>{why ?? "Its files are kept. The chat opens once it is awake."}</p>
       <span className="lc-srvp-acts">
-        {onRead && (
-          <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" onClick={onRead}>
-            Read its chat from before it moved
-          </button>
-        )}
         <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy || Boolean(why)} aria-busy={busy || undefined} onClick={wake}>
           Wake it
         </button>

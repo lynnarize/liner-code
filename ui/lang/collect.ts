@@ -108,7 +108,7 @@ export const LINERS = new RegExp(
     "ModelInfo\\.(?:label|price\\.note)", "VaultKeyRow\\.(?:what|label)", "ProviderInfo\\.detail", "CleanupItem\\.(?:why|name)", "BotSafetyItem\\.title",
     "SshProblem\\.message", "SshLink\\.error", "Instabox(?:Box|Other)\\.why", "InstaboxProblem\\.message", "InstaboxAccount\\.error", "InstaboxState\\.signInError", "InstaboxStep\\.fact", "MovePlan\\.why", "MoveProject\\.problem", "AwayView\\.rows\\.title", "FreeCheckResult\\.note", "ScanReaderChoice\\.label", "ScanDepthChoice\\.", "ScanRecord\\.(?:error|title)", "SpecialistSource\\.via",
     "EffortInfo\\.", "AddonInfo\\.reaches", "ConnectionAsk\\.(?:server|moved)", "ToolLimits\\.detail", "LimitWindow\\.label", "Precheck\\.(?:caption|action)", "PrTestResult\\.summary", "GroupRow\\.part", "Thread\\.doing\\.text", "CustomerAsk\\.(?:note|trouble)", "App(?:Ask|Use)Item\\.note", "AppField\\.label",
-    "PictureInfo\\.maker\\.name", "PictureModel\\.", "AppUpdate\\.error", "ToolUpdate\\.error", "EnvAgent\\.label", 'Rpc\\."(?:github\\.repos|pr\\.status|pr\\.list)"\\.detail', "RunningProcess\\.(?:tool|label)", "WorklistResult\\.unavailable\\.", "VaultEntry\\.unusable", "TurnProblem\\.message", "DesignFileInfo\\.unreadable",
+    "PictureInfo\\.maker\\.name", "PictureModel\\.", "AppUpdate\\.error", "ToolUpdate\\.error", "ComputerTool\\.detail", 'Rpc\\."(?:github\\.repos|pr\\.status|pr\\.list)"\\.detail', "RunningProcess\\.(?:tool|label)", "WorklistResult\\.unavailable\\.", "VaultEntry\\.unusable", "TurnProblem\\.message", "DesignFileInfo\\.unreadable",
     "DesignPresence\\.label", "BotTelegram\\.trouble\\.text", "BotRoutine\\.stopped\\.why", "ImportReview\\.where", "ImportBot\\.left", "ImportReview\\.left", "ImportedBot\\.check", "FrameBuild\\.changed", "McpAsk\\.access", "TunnelCheck\\.why", "ServerLink\\.error", "ServerProblem\\.message",
     "BackupChoice\\.(?:label|note)", "AppsStatus\\.trouble", "BotAsk\\.why", "BotTelegram\\.phoneTrouble", "CheckTest\\.said", "ComputerPairing\\.message", "DshAsk\\.(?:saves\\.why|left)", "FoundSkill\\.no", "IconSummary\\.error", "KeyFound\\.what", "LaunchServer\\.problem", "LibraryItem\\.app\\.ended", "MaintenanceFailure\\.words",
     "McpAsk\\.(?:summary|runsOn)$", "McpStatus\\.tunnel\\.note", "ModeGuide\\.(?:blurb|name)", "MoveState\\.error", "PlanShares\\.label", 'Rpc\\."(?:bots\\.landing"\\.why|checkpoint\\.diff"\\.note|git\\.status"\\.note|design\\.attach"\\.left|thread\\.remove"\\.kept)', "ScanReaderChoice\\.note",
@@ -286,6 +286,18 @@ function engineSaid(asked: (key: string) => boolean, isName: (words: string) => 
   }
   for (let i = 0; i < 2; i++) asks.forEach(([ask]) => ask()), again();
   for (const [ask, take] of asks) take(ask());
+  // They are looked up with bare gaps, so one that would read as another there ("{0} {1:lives|live} on {2}.") is left out.
+  const bares = new Set([...sentences.keys()].map(bare));
+  for (const [key, { node, gaps }] of [...sentences]) {
+    const path = rel(node.getSourceFile().fileName);
+    const first = REFUSES.test(path) && /^[\p{Lu}“{]/u.test(key) && !asked(key) ? firstOf(key) : undefined;
+    if (!first || bares.has(bare(first))) continue;
+    bares.add(bare(first));
+    const n = gaps.filter((_, i) => new RegExp(`\\{${i}[:}]`).test(first)).length;
+    sentences.set(first, { node, gaps: gaps.slice(0, n) });
+    const slots = kept.of[path]?.[bare(key)]?.slice(0, n);
+    if (slots?.some((s) => s.length)) kept.of[path][bare(first)] ??= slots;
+  }
   for (const k of sentences.keys()) words.delete(k);
   const sorted = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   // Where anything can stand, a whole sentence of the engine's is known as one already: only that one can be there is said, so that anywhere else such a sentence is somebody's own.
@@ -297,6 +309,9 @@ function engineSaid(asked: (key: string) => boolean, isName: (words: string) => 
   alike(kept);
   return { sentences, words, gaps: { of: sorted(Object.fromEntries(Object.entries(kept.of).filter(([, o]) => Object.keys(o).length).map(([f, o]) => [f, sorted(o)]))), in: sorted(kept.in), near: sorted(Object.fromEntries(Object.entries(kept.near).map(([f, l]) => [f, l.sort()]))) } satisfies KeptGaps };
 }
+/** Where what can keep a bot from moving is said. The switch of Always on says only why, which is the first sentence (engine/src/always-on.ts firstSentence), so that one is a sentence of the engine's by itself too. */
+const REFUSES = /^engine\/src\/(?:servers|bot-move|move-along|telegram\/telegram|apps-composio\/(?:service|account)|instabox\/(?:boxes|client))\.ts$/;
+const firstOf = (key: string) => /^(?:“[^”]*”|[^“])*?[.!?](?=\s+\S)/u.exec(key)?.[0];
 /** Words that hold the same wherever they were met are one, and those that don't are numbered from two. */
 function alike(kept: KeptGaps) {
   const plain = (name: string) => name.replace(/~\d+$/, "");

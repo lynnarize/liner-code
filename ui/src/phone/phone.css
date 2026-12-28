@@ -1,0 +1,869 @@
+/*
+  The phone's page. The colours are the app's own (ui/src/app/app.css), light and dark by the phone. Every size of a letter is in rem, so
+  a phone set to larger text gets it; what is pressed is 44 high or more; and nothing here is loaded from anywhere, no font either.
+*/
+:root {
+  color-scheme: light dark;
+  --paper: #fdfdfd;
+  --ink: #333338;
+  --ink-2: #55555d;
+  --ink-3: #6e6e78;
+  --line: rgba(24, 24, 27, 0.09);
+  --line-2: rgba(24, 24, 27, 0.14);
+  --wash: rgba(24, 24, 27, 0.034);
+  --wash-2: rgba(24, 24, 27, 0.07);
+  --bubble: #efeff0;
+  --card: #ffffff;
+  --field: #ffffff;
+  --act: oklch(0.6 0.215 29);
+  --warn: #8a5712;
+  --wrong: oklch(0.55 0.2 24);
+  --blue: oklch(0.5 0.17 264);
+  --keys: 0 0 0 2px var(--paper), 0 0 0 4px #2a7cef;
+  font: 400 100%/1.4 -apple-system, BlinkMacSystemFont, "Roboto", "Segoe UI", system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #1a1a1d;
+    --ink: #d0d0d4;
+    --ink-2: #aaaaaf;
+    --ink-3: #929297;
+    --line: rgba(255, 255, 255, 0.07);
+    --line-2: rgba(255, 255, 255, 0.115);
+    --wash: rgba(255, 255, 255, 0.055);
+    --wash-2: rgba(255, 255, 255, 0.09);
+    --bubble: #2d2d30;
+    --card: #232326;
+    --field: #232326;
+    --act: oklch(0.6 0.2 30);
+    --warn: #e2ae63;
+    --wrong: oklch(0.71 0.17 22);
+    --blue: oklch(0.76 0.11 260);
+  }
+}
+/* The size of text the person set for the whole iPhone comes with the system's own body style, and only with it. */
+@supports (font: -apple-system-body) {
+  @media (hover: none) and (pointer: coarse) {
+    :root {
+      font: -apple-system-body;
+      line-height: 1.4;
+    }
+  }
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--paper);
+  color: var(--ink);
+}
+button,
+textarea {
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+button {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+h1,
+h2,
+p,
+dl,
+dd,
+ul {
+  margin: 0;
+  padding: 0;
+}
+ul {
+  list-style: none;
+}
+:focus-visible {
+  outline: none;
+  box-shadow: var(--keys);
+}
+h1:focus,
+.ph-feed:focus {
+  outline: none;
+  box-shadow: none;
+}
+.ph-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* ---------- A page ---------- */
+
+.ph-page {
+  position: fixed;
+  inset: var(--ph-y, 0) 0 auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 46rem;
+  height: var(--ph-h, 100dvh);
+  margin: 0 auto;
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  overflow: hidden;
+}
+.ph-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ---------- The list ---------- */
+
+.ph-scroll > h1 {
+  padding: calc(1.6rem + env(safe-area-inset-top)) 1.25rem 0.75rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.ph-bot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 76px;
+  padding: 10px 1.25rem;
+  text-align: start;
+}
+.ph-bot:active {
+  background: var(--wash);
+}
+.ph-bot:focus-visible {
+  box-shadow: inset 0 0 0 2px #2a7cef;
+}
+.ph-bot-t {
+  flex: 1;
+  min-width: 0;
+}
+.ph-bot-h {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+.ph-bot b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 1rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ph-bot time {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.ph-bot small {
+  display: block;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ph-bot small[data-lit] {
+  color: var(--warn);
+}
+/* Something new says so in full ink, as a mail does. */
+.ph-bot[data-new] small:not([data-lit]) {
+  color: var(--ink);
+  font-weight: 600;
+}
+.ph-bot[data-away] > .ph-face {
+  opacity: 0.45;
+}
+.ph-bot[data-away] b {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+.ph-none {
+  padding: 0.5rem 1.25rem;
+  color: var(--ink-2);
+}
+.ph-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 3rem;
+  padding: 0.5rem 1.25rem calc(0.75rem + env(safe-area-inset-bottom));
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+.ph-foot > svg {
+  flex: none;
+}
+
+/* ---------- A chat ---------- */
+
+.ph-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+  padding: calc(8px + env(safe-area-inset-top)) 16px 8px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.ph-ib {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--ink-2);
+}
+.ph-ib:active {
+  background: var(--wash-2);
+}
+.ph-head > .ph-face {
+  margin-left: -4px;
+}
+.ph-who {
+  flex: 1;
+  min-width: 0;
+  margin-left: 4px;
+}
+.ph-who > h1 {
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ph-who > p {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 0.78125rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Turned over: its start is its foot, so older ones over it move nothing. The rows in it stand the right way up, in their order. */
+.ph-feed {
+  display: flex;
+  flex: 1;
+  flex-direction: column-reverse;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.ph-rows {
+  flex: none;
+  width: 100%;
+  padding: 12px 16px 14px;
+}
+.ph-row {
+  display: flex;
+  flex-direction: column;
+  margin-top: 9px;
+}
+.ph-row:empty {
+  display: none;
+}
+.ph-top {
+  display: flex;
+  justify-content: center;
+}
+.ph-line {
+  align-self: center;
+  max-width: 34rem;
+  padding: 6px 0 2px;
+  color: var(--ink-3);
+  font-size: 0.78125rem;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.ph-line[data-warn] {
+  color: var(--warn);
+}
+.ph-me {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.ph-me > p,
+.ph-say {
+  position: relative;
+  max-width: 84%;
+  padding: 9px 14px;
+  border-radius: 18px;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.ph-me > p {
+  background: var(--ph-tint, #345fb4);
+  color: #fff;
+  white-space: pre-wrap;
+}
+/* On its way: a shade lighter until it is there. */
+.ph-me:is([data-out="waits"], [data-out="lost"], [data-out="no"]) > p {
+  opacity: 0.8;
+}
+.ph-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 84%;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.ph-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  column-gap: 12px;
+  max-width: 100%;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  text-align: end;
+}
+/* As high to the finger as any, without standing as high in the chat. */
+.ph-state > .ph-link {
+  margin: -10px 0;
+}
+.ph-state[data-wrong],
+.ph-wrong {
+  color: var(--wrong);
+}
+.ph-state[data-late] {
+  animation: ph-come 200ms ease 1200ms backwards;
+}
+.ph-say {
+  align-self: flex-start;
+  background: var(--bubble);
+}
+.ph-say > * + *:not(.ph-sr + *) {
+  margin-top: 0.55em;
+}
+.ph-say p {
+  white-space: pre-wrap;
+}
+.ph-say a {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* The site a link leads to, after its words, with the arrow no words can draw. */
+.ph-host {
+  display: inline-block;
+  max-width: 100%;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--wash-2);
+  color: var(--ink-2);
+  font: 0.75rem/1.4 ui-monospace, "SF Mono", Menlo, "Roboto Mono", monospace;
+  overflow-wrap: anywhere;
+}
+.ph-host > svg {
+  margin-right: 3px;
+  vertical-align: -1px;
+}
+.ph-say code {
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: var(--wash-2);
+  font: 0.8125rem/1.45 ui-monospace, "SF Mono", Menlo, "Roboto Mono", monospace;
+}
+.ph-say pre {
+  max-width: 100%;
+  margin: 0.55em 0 0;
+  padding: 9px 11px;
+  overflow-x: auto;
+  border-radius: 10px;
+  background: var(--wash-2);
+  overscroll-behavior-x: contain;
+}
+.ph-say > .ph-sr + pre {
+  margin-top: 0;
+}
+.ph-say pre > code {
+  padding: 0;
+  background: none;
+  overflow-wrap: normal;
+  white-space: pre;
+}
+.ph-list > li {
+  display: flex;
+  gap: 8px;
+  white-space: pre-wrap;
+}
+.ph-list > li + li {
+  margin-top: 0.3em;
+}
+.ph-list > li > span:last-child {
+  min-width: 0;
+}
+.ph-li {
+  flex: none;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.ph-list > li[data-deep="1"] {
+  padding-inline-start: 1.1em;
+}
+.ph-list > li[data-deep="2"] {
+  padding-inline-start: 2.2em;
+}
+.ph-list > li[data-deep="3"] {
+  padding-inline-start: 3.3em;
+}
+.ph-works {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 0;
+  color: var(--ink-3);
+  font-size: 0.9375rem;
+}
+.ph-link {
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- A card ---------- */
+
+.ph-card {
+  align-self: flex-start;
+  width: 100%;
+  max-width: 30rem;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line-2);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.ph-card > h2 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: pre-wrap;
+}
+.ph-card > * + * {
+  margin-top: 10px;
+}
+.ph-small {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+.ph-card > h2 + .ph-qh {
+  margin-top: 2px;
+}
+.ph-wrong {
+  font-size: 0.8125rem;
+}
+.ph-asked {
+  background: none;
+}
+.ph-q {
+  color: var(--ink-3);
+}
+.ph-a {
+  margin-top: 2px;
+  white-space: pre-wrap;
+}
+.ph-opts {
+  display: grid;
+  gap: 8px;
+}
+.ph-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--wash-2);
+  text-align: start;
+}
+.ph-opt > span {
+  flex: 1;
+  min-width: 0;
+}
+.ph-opt b {
+  display: block;
+  font-weight: 500;
+}
+.ph-opt small {
+  display: block;
+  margin-top: 1px;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+.ph-opt:active:not(:disabled) {
+  background: var(--line-2);
+}
+.ph-opt[data-on] {
+  box-shadow: inset 0 0 0 1.5px var(--ink-2);
+}
+.ph-opt:disabled:not([data-on]) {
+  opacity: 0.5;
+}
+.ph-own {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  font-size: max(16px, 1rem);
+  line-height: 1.4;
+  resize: none;
+}
+.ph-own::placeholder,
+.ph-box > textarea::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+.ph-own:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink-3);
+}
+.ph-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* With the button, under a line of the card's own: who gets it. */
+.ph-do[data-says] {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-2);
+}
+.ph-whom {
+  margin-bottom: 10px;
+}
+.ph-do > .ph-small {
+  margin: -6px 0 10px;
+}
+.ph-who-is {
+  font-weight: 600;
+}
+/* In these letters l, I and 1 are three. */
+.ph-who-is[data-address] {
+  font-family: ui-monospace, "SF Mono", Menlo, "Roboto Mono", monospace;
+  font-size: 0.94em;
+}
+.ph-all {
+  display: block;
+  margin: -4px 0 -8px;
+}
+.ph-btn {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  background: var(--wash-2);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.ph-btn[data-main] {
+  background: var(--act);
+  color: #fff;
+}
+.ph-btn:active:not(:disabled) {
+  filter: brightness(0.93);
+}
+.ph-btn:disabled {
+  opacity: 0.5;
+}
+/* What would go out, and what somebody wrote, stand on a ground or behind a line of their own, and nothing drawn in them comes out of it:
+   a text that holds "To" and an address is never taken for the card's own lines. */
+.ph-reply,
+.ph-val,
+.ph-quote {
+  position: relative;
+  overflow: hidden;
+  overflow: clip;
+  white-space: pre-wrap;
+  unicode-bidi: isolate;
+}
+.ph-reply,
+.ph-val {
+  padding: 9px 13px;
+  border-radius: 12px;
+  background: var(--bubble);
+}
+.ph-quote {
+  margin-top: 4px;
+  padding-inline-start: 11px;
+  border-inline-start: 2px solid var(--line-2);
+}
+.ph-fields > div + div {
+  margin-top: 10px;
+}
+.ph-fields dd {
+  margin-top: 3px;
+}
+.ph-fields dt {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+.ph-mac {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.ph-mac > svg {
+  flex: none;
+}
+.ph-over > p {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+.ph-over > p > svg {
+  flex: none;
+}
+.ph-over .ph-link {
+  margin: -6px 0;
+}
+.ph-over > .ph-card {
+  margin-top: 6px;
+}
+
+/* ---------- The foot of a chat ---------- */
+
+.ph-low {
+  position: relative;
+  flex: none;
+  padding: 0 11px calc(12px + env(safe-area-inset-bottom));
+}
+:root[data-keys] .ph-low {
+  padding-bottom: 8px;
+}
+.ph-down {
+  position: absolute;
+  right: 14px;
+  bottom: calc(100% + 8px);
+  background: var(--card);
+  box-shadow:
+    0 0 0 0.5px var(--line-2),
+    0 4px 14px rgb(0 0 0 / 0.12);
+}
+.ph-note {
+  margin-bottom: 10px;
+  padding: 13px 15px;
+  border-radius: 18px;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.ph-note > b {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.ph-note > p {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+.ph-box {
+  display: flex;
+  align-items: flex-end;
+  padding: 3px;
+  border-radius: 26px;
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.ph-box:focus-within {
+  box-shadow: inset 0 0 0 1px var(--ink-3);
+}
+.ph-box > textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 6px 11px 16px;
+  font-size: max(16px, 1rem);
+  line-height: 1.375;
+  resize: none;
+}
+.ph-box > textarea:focus {
+  outline: none;
+  box-shadow: none;
+}
+.ph-send {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--wash-2);
+  color: var(--ink-2);
+}
+.ph-send[data-can] {
+  background: var(--ph-tint, #345fb4);
+  color: #fff;
+}
+.ph-send:active:not(:disabled) {
+  filter: brightness(0.93);
+}
+
+/* ---------- No list to show, and a bot on the Mac ---------- */
+
+.ph-gate {
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+}
+.ph-gate > div {
+  width: 100%;
+  max-width: 26rem;
+  max-height: 100%;
+  padding: calc(1.5rem + env(safe-area-inset-top)) 1.75rem calc(1.5rem + env(safe-area-inset-bottom));
+  text-align: center;
+}
+.ph-gate h1 {
+  font-size: 1.375rem;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.ph-gate h1 + p {
+  margin-top: 0.6rem;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.ph-btn[data-big] {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 1.6rem;
+  border-radius: 26px;
+  font-size: 1rem;
+}
+.ph-gate .ph-btn + p,
+.ph-gate .ph-wrong,
+.ph-gate .ph-wrong + p {
+  margin-top: 1rem;
+}
+.ph-sheet {
+  width: 100%;
+  max-width: 34rem;
+  margin: auto auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: 24px 24px 0 0;
+  background: var(--card);
+  color: var(--ink);
+}
+.ph-sheet > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 26px 24px calc(18px + env(safe-area-inset-bottom));
+  text-align: center;
+}
+.ph-sheet::backdrop {
+  background: rgb(20 20 24 / 0.32);
+}
+.ph-sheet h2 {
+  margin-top: 6px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.ph-sheet p {
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  text-wrap: pretty;
+}
+.ph-sheet .ph-btn {
+  width: 100%;
+  margin-top: 10px;
+}
+
+/* ---------- A face ---------- */
+
+/* The body is as wide as the face's own box, and its shadow and glow stand out past it, as on the Mac (bots.css .lc-face). */
+.ph-face {
+  position: relative;
+  display: inline-block;
+  flex: none;
+}
+.ph-face-pic {
+  position: absolute;
+  top: -26.25%;
+  left: -26.25%;
+  display: block;
+  width: 152.5%;
+  height: 152.5%;
+  pointer-events: none;
+}
+/* What shows of its canvas (face-live.ts): all of it, or one of the ready pictures on it. */
+.ph-face-pic > span {
+  position: absolute;
+  display: block;
+  overflow: hidden;
+}
+.ph-face-pic :is(canvas, img) {
+  display: block;
+  max-width: none;
+}
+
+/* ---------- What moves ---------- */
+
+@keyframes ph-come {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ph-sheet[open] {
+    animation: ph-up 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes ph-up {
+    from {
+      transform: translateY(40%);
+      opacity: 0;
+    }
+  }
+}

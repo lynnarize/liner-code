@@ -1,89 +1,11 @@
 /*
-  A bot's face as data: its twenty-two bodies on a 32-unit box, where the eyes sit in each, its fourteen tints, the two ways it
-  is drawn and which faces New bot offers. face-draw.ts draws them and Face.tsx shows them. No React and no alias imports here,
-  so plain Node can test it (engine/test/bots-faces.test.ts).
+  A bot's face as data: the names of its twenty-two bodies, its fourteen tints and what colour each is, the three ways it is drawn
+  and which faces New bot offers. The bodies' outlines are in face-bodies.ts, face-play.ts moves them, face-paint.ts draws them and
+  Face.tsx shows them. No React and no alias imports here, so plain Node can test it (engine/test/bots-faces.test.ts).
 */
 import type { BotShape, BotTint } from "../../../../contracts/src/bots.ts";
 import { BOT_SHAPES, BOT_TINTS } from "../../../../contracts/src/bots.ts";
-
-const r1 = (n: number) => Math.round(n * 10) / 10;
-type P = [number, number];
-/** A polygon with its corners rounded by `r`, as a path. */
-const poly = (p: P[], r: number) =>
-  p
-    .map((q, i) => {
-      const a = p[(i + p.length - 1) % p.length];
-      const b = p[(i + 1) % p.length];
-      const to = (t: P) => {
-        const d = Math.hypot(t[0] - q[0], t[1] - q[1]);
-        return [r1(q[0] + ((t[0] - q[0]) * r) / d), r1(q[1] + ((t[1] - q[1]) * r) / d)];
-      };
-      return (i ? "L" : "M") + to(a).join(" ") + "Q" + q.map(r1).join(" ") + " " + to(b).join(" ");
-    })
-    .join("") + "Z";
-/** A round body with `n` soft lobes. */
-const lobe = (R: number, a: number, n: number, o: number) =>
-  Array.from({ length: 72 }, (_, i) => {
-    const t = (i * Math.PI) / 36;
-    const r = R * (1 + a * Math.cos(n * t + o * n));
-    return (i ? "L" : "M") + r1(16 + r * Math.sin(t)) + " " + r1(16 - r * Math.cos(t));
-  }).join("") + "Z";
-
-/** The bodies, each a path on a 32 box. */
-export const SHAPE_PATH: Record<BotShape, string> = {
-  round: "M16 2a14 14 0 1 1 0 28a14 14 0 0 1 0-28Z",
-  block: "M11 2.5H21A8.5 8.5 0 0 1 29.5 11V21A8.5 8.5 0 0 1 21 29.5H11A8.5 8.5 0 0 1 2.5 21V11A8.5 8.5 0 0 1 11 2.5Z",
-  arch: "M16 2.2A12.8 12.8 0 0 1 28.8 15V25.6A4 4 0 0 1 24.8 29.6H7.2A4 4 0 0 1 3.2 25.6V15A12.8 12.8 0 0 1 16 2.2Z",
-  leaf: "M6.2 2.5H17A12.5 12.5 0 0 1 29.5 15V25.8A3.7 3.7 0 0 1 25.8 29.5H15A12.5 12.5 0 0 1 2.5 17V6.2A3.7 3.7 0 0 1 6.2 2.5Z",
-  hex: "M13.4 2.6a5.2 5.2 0 0 1 5.2 0l7.4 4.3a5.2 5.2 0 0 1 2.6 4.5v9.2a5.2 5.2 0 0 1-2.6 4.5l-7.4 4.3a5.2 5.2 0 0 1-5.2 0l-7.4-4.3a5.2 5.2 0 0 1-2.6-4.5v-9.2a5.2 5.2 0 0 1 2.6-4.5Z",
-  bean: "M12 3.4C18 1 24.6 4 27.4 9.4C30 14.4 29.8 21 25.6 25.4C21.4 29.8 14.4 30.6 9 27.8C3.6 25 1.4 19.4 2.6 13.8C3.6 9 7 5.4 12 3.4Z",
-  drop: "M16 1.6C18.6 6 28.6 11.4 28.6 18.8a12.6 11.8 0 0 1-25.2 0C3.4 11.4 13.4 6 16 1.6Z",
-  pill: "M11 5.6H21a10.4 10.4 0 0 1 0 20.8H11A10.4 10.4 0 0 1 11 5.6Z",
-  kite: poly([[16, -0.6], [32.6, 16], [16, 32.6], [-0.6, 16]], 7),
-  sail: poly([[16, -0.5], [32.2, 28.8], [-0.2, 28.8]], 7.5),
-  gem: poly([0, 1, 2, 3, 4].map((i): P => [16 + 16.4 * Math.sin(i * 1.2566), 17 + 16.4 * -Math.cos(i * 1.2566)]), 6),
-  clover: lobe(12.9, 0.13, 4, 0.785),
-  bloom: lobe(13.1, 0.12, 5, 0),
-  shell: lobe(13.7, 0.055, 9, 0),
-  ghost: "M4 15C4 7.5 9.4 2.5 16 2.5S28 7.5 28 15V25.4Q28 29.4 24.7 28.6Q22.5 28 21.2 26.5Q19.6 29.6 16 29.6T10.8 26.5Q9.5 28 7.3 28.6Q4 29.4 4 25.4Z",
-  squircle: "M16 1.8C27.6 1.8 30.2 4.4 30.2 16S27.6 30.2 16 30.2 1.8 27.6 1.8 16 4.4 1.8 16 1.8Z",
-  triangle: "M13.4 4.6Q16 1.4 18.6 4.6L29 24Q31.2 28.4 26.4 28.4H5.6Q.8 28.4 3 24Z",
-  octopus: "M16 2.6C21.8 2.6 26 6.8 26 12.6C26 15.6 25.2 17.6 24 19.2Q28.6 19.6 29.2 23Q29.6 26.4 26.4 26.4Q25.6 29.6 22.2 28.8Q20.4 30.8 17.9 29.6Q16 30.8 14.1 29.6Q11.6 30.8 9.8 28.8Q6.4 29.6 5.6 26.4Q2.4 26.4 2.8 23Q3.4 19.6 8 19.2C6.8 17.6 6 15.6 6 12.6C6 6.8 10.2 2.6 16 2.6Z",
-  dome: "M2.4 16C2.4 -3.2 29.6 -3.2 29.6 16V24.2Q29.6 29.8 24 29.8H8Q2.4 29.8 2.4 24.2Z",
-  shield: "M16 2.2L27.2 5.6Q28.6 6 28.6 7.5V16Q28.6 25.6 16 29.8Q3.4 25.6 3.4 16V7.5Q3.4 6 4.8 5.6Z",
-  octagon: "M11.4 2.4H20.6Q22 2.4 23 3.4L28.6 9Q29.6 10 29.6 11.4V20.6Q29.6 22 28.6 23L23 28.6Q22 29.6 20.6 29.6H11.4Q10 29.6 9 28.6L3.4 23Q2.4 22 2.4 20.6V11.4Q2.4 10 3.4 9L9 3.4Q10 2.4 11.4 2.4Z",
-  cloud: "M7 13.4Q7.4 4.2 16 4.2Q24.6 4.2 25 13.4Q30 14.6 30 20.6Q30 27.8 22.8 27.8H9.2Q2 27.8 2 20.6Q2 14.6 7 13.4Z",
-};
-
-/**
-  Where a body's features go. `k`: how far down its eyes sit, in the panel's dot rows (1.2 units each) from the middle. `c`: the
-  line x + y = c its sticker's corner folds on, 3 to 5 in from the body's lower right edge. `small`: a body too narrow at its
-  eyes for full ones.
-*/
-export const SHAPE_META: Record<BotShape, { k: number; c: number; small?: true }> = {
-  round: { k: 0, c: 47.5 },
-  block: { k: 0, c: 49 },
-  arch: { k: 0, c: 51 },
-  leaf: { k: 0, c: 51 },
-  hex: { k: 0, c: 47.5 },
-  bean: { k: 0, c: 47.5 },
-  drop: { k: 2, c: 49 },
-  pill: { k: 0, c: 47.5 },
-  kite: { k: 0, c: 46 },
-  sail: { k: 3, c: 51, small: true },
-  gem: { k: 1, c: 49.5 },
-  clover: { k: 0, c: 48.5 },
-  bloom: { k: 0, c: 48.5 },
-  shell: { k: 0, c: 48 },
-  ghost: { k: -1, c: 48 },
-  squircle: { k: 0, c: 50 },
-  triangle: { k: 3, c: 51, small: true },
-  octopus: { k: -2, c: 49 },
-  dome: { k: 1, c: 51 },
-  shield: { k: -1, c: 46.5 },
-  octagon: { k: 0, c: 48.5 },
-  cloud: { k: 1, c: 49 },
-};
+import type { AvatarColors, Rgb } from "./bloub/drawing.ts";
 
 /** The tints as paint: a bot's bubbles, its Send and its marks, the same in light and dark, each dark enough for white words. */
 export const TINT_COLOUR: Record<BotTint, string> = {
@@ -119,6 +41,40 @@ export const TINT_GLOW: Record<BotTint, string> = {
   pink: "#ff4fa3",
   sky: "#1fb2f5",
 };
+/**
+  The tints as a flat body, under white eyes: bloub's own palette where it has the colour, and ours for olive, violet, plum and sky.
+  A pair is one for the light look and one for the dark; the black and white bot's turns round, eyes and all.
+*/
+export const TINT_FLAT: Record<BotTint, string | readonly [light: string, dark: string]> = {
+  ink: ["#000000", "#ffffff"],
+  red: "#fb2c3f",
+  rust: "#fe6a10",
+  amber: "#f69312",
+  olive: "#8ea520",
+  green: "#13c16f",
+  teal: "#15b8a3",
+  navy: "#1e86fc",
+  violet: "#6b5cff",
+  plum: "#b54bff",
+  slate: ["#959595", "#777777"],
+  lavender: "#905afa",
+  pink: "#f93498",
+  sky: "#1ba9ec",
+};
+/** The black and white bot's sticker is plain silver: bloub's foil turns to it for a grey. */
+const SILVER = "#a8a8a8";
+const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as unknown as Rgb;
+const WHITE: Rgb = [1, 1, 1];
+const BLACK: Rgb = [0, 0, 0];
+/** What bloub is told to draw a face in. The black and white bot's eyes are white in Matrix, where bloub would light them ice blue. */
+export function faceColours(tint: string | undefined, style: FaceStyle, dark: boolean): AvatarColors {
+  const t = tintOf(tint);
+  if (style === "matrix") return t === "ink" ? { body: BLACK, eyes: WHITE, lamp: WHITE, onDark: dark } : { body: rgb(TINT_GLOW[t]), eyes: WHITE, onDark: dark };
+  // A plain grey would come out as the same silver.
+  if (style === "sticker" && (t === "ink" || t === "slate")) return { body: rgb(t === "ink" ? SILVER : TINT_GLOW.slate), eyes: BLACK };
+  const flat = TINT_FLAT[t];
+  return { body: rgb(typeof flat === "string" ? flat : flat[+dark]), eyes: t === "ink" && dark ? BLACK : WHITE };
+}
 /** A tint's dot in New bot: its glow, and near black for ink, whose white would be lost on the card. */
 export const swatchOf = (t: BotTint) => (t === "ink" ? "#1d1e24" : TINT_GLOW[t]);
 
@@ -146,15 +102,15 @@ export function freshFace(bots: readonly { face: { shape: BotShape; tint: BotTin
   return { shape, tint: bright[0] };
 }
 
-/** The two ways a face is drawn: a dark LED panel whose eyes glow, or a holographic sticker with a peeling corner. */
-export type FaceStyle = "matrix" | "sticker";
-export const FACE_STYLES: readonly FaceStyle[] = ["matrix", "sticker"];
+/** The three ways a face is drawn: a dark LED panel whose eyes glow, a holographic sticker with a peeling corner, or one plain colour. */
+export type FaceStyle = "matrix" | "sticker" | "flat";
+export const FACE_STYLES: readonly FaceStyle[] = ["matrix", "sticker", "flat"];
 
 /**
-  How a bot stands, as its face shows it: awake (it blinks), working (three dots run), asleep (flat dim eyes: paused), needs
-  (uneven eyes looking up: it asks you), glad (two arcs: its work came back done).
+  How a bot stands, as its face shows it: awake (it blinks), working (it reads across its lines), thinking (it looks up, one way and the
+  other), asleep (shut eyes, leaning over: paused), needs (uneven eyes: it asks you), glad (two arcs: its work came back done).
 */
-export type FaceState = "awake" | "working" | "asleep" | "needs" | "glad";
+export type FaceState = "awake" | "working" | "thinking" | "asleep" | "needs" | "glad";
 
 /** A face that isn't known (an older record, a hand-edited file) is drawn as the first body in ink, never as nothing. */
 export const shapeOf = (s: string | undefined): BotShape => ((BOT_SHAPES as readonly string[]).includes(s ?? "") ? (s as BotShape) : "round");

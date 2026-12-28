@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { BOT_TOOL_NAMES, TOOLS as BOT_TOOLS } from "../src/bot-tools.ts";
 import { MAIN_TOOL_NAMES, MAIN_TOOLS } from "../src/bot-main-tools.ts";

@@ -151,7 +151,7 @@ button.lc-nb-role {
   height: 50px;
   border-radius: var(--lc-r-card);
 }
-/* The face picked wears a thin grey line that follows its own outline (face-draw.ts lineSvg), with a gap between them. */
+/* The face picked wears a thin grey line that follows its own outline (face-bodies.ts lineSvg), with a gap between them. */
 .lc-newbot .lc-nb-shape[data-on] {
   background: none;
   box-shadow: none;
@@ -165,12 +165,12 @@ button.lc-nb-role {
   background: var(--l-ink-5);
   mask: var(--lc-nb-o) no-repeat 0 0 / 100% 100%;
 }
-/* With a border around faces it goes round that: a square of 38, as Face.tsx draws it at this size. */
+/* With a border around faces it goes round that: a square of 34, as Face.tsx draws it at this size. */
 html[data-face-box] .lc-nb-line {
-  top: calc(50% - 22.5px);
-  left: calc(50% - 22.5px);
-  width: 45px;
-  height: 45px;
+  top: calc(50% - 20.5px);
+  left: calc(50% - 20.5px);
+  width: 41px;
+  height: 41px;
   border-radius: var(--lc-r-card);
   background: none;
   box-shadow: inset 0 0 0 1.25px var(--l-ink-5);

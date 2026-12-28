@@ -94,7 +94,7 @@ export const PLACES: Place[] = [
           { label: "Behind the work", words: "background wallpaper picture image photo blur desktop see-through shows through" },
         ],
       },
-      { at: "faces", label: "Bot faces", words: "bot faces bots face border square around blink faces move", finds: [{ label: "Matrix or Sticker", words: "bot faces matrix led panel sticker stickers holographic" }] },
+      { at: "faces", label: "Bot faces", words: "bot faces bots face border square around blink faces move", finds: [{ label: "Matrix, Sticker or Flat", words: "bot faces matrix led panel sticker stickers holographic flat plain colour bloub" }] },
       { at: "layout", label: "Layout", words: "motion animation animations animate move moves movement slide fade quick full reduce designs design page pages html panel inline chat carry on pick up cards recent uncommitted import app icon icons logo bend white sky cobalt pull request" },
     ],
   },

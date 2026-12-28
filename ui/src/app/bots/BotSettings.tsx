@@ -251,7 +251,7 @@ export function BotSettings({ bot, closing, onClose }: { bot: Bot; /** On its wa
           ) : (
             <>
               <div className="lc-bsp-who">
-                <BotFace face={bot.face} who={bot.id} state={bot.paused ? "asleep" : "awake"} size={56} />
+                <BotFace face={bot.face} who={bot.id} state={bot.paused ? "asleep" : "awake"} size={64} />
                 <div className="lc-bsp-name">
                   <h2>{bot.name}</h2>
                   {!bot.lives && (

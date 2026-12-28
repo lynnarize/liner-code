@@ -71,7 +71,7 @@ export function BotPage({ bot, chat, onClose, sheet, onSettings, customer, onCus
       </button>
       <div className="lc-pf-scroll">
         <div className="lc-pf-who">
-          <BotFace face={bot.face} who={bot.id} state={botState(bot, chat, tasks, threads, allPaused, plans, stops)} size={60} />
+          <BotFace face={bot.face} who={bot.id} state={botState(bot, chat, tasks, threads, allPaused, plans, stops)} size={64} />
           <h2>{bot.name}</h2>
           <p>{whoLine(bot, providers)}</p>
         </div>

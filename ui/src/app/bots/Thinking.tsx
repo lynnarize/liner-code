@@ -40,7 +40,7 @@ export function Thinking({ bot, after, quiet }: { bot: Pick<Bot, "id" | "name" |
   if (!shown || !bot) return null;
   return (
     <div ref={row} className="lc-bc-think" role="status" title={quiet}>
-      <BotFace face={bot.face} who={bot.id} state="working" size={24} />
+      <BotFace face={bot.face} who={bot.id} state="thinking" size={24} />
       <span className="l-sr-only">{bot.name} is </span>
       <span className="l-shimmer">{quiet ? "Still thinking" : "Thinking"}</span>
     </div>

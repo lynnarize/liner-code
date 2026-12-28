@@ -1182,12 +1182,13 @@ button.lc-pf-row:hover {
 .lc-ms-in > :last-child {
   margin-bottom: auto;
 }
+/* The room a big face is given: 24 under it, and 8 from its words' title to the rest (a new chat has the same, bots.css). */
 .lc-ms-in > h1 {
-  margin: 14px 0 6px;
+  margin: 24px 0 8px;
   font-family: var(--lc-font-name);
   font-size: 28px;
   font-weight: 600;
-  line-height: 30px;
+  line-height: 34px;
   letter-spacing: -0.015em;
   color: var(--l-ink);
 }

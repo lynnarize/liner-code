@@ -56,22 +56,21 @@ test("Nothing a bot shows is ringed in orange while it waits: not a card, a plan
 
 test("A bot's eyes turn to the mouse on its row and its face keeps still, only with faces moving, and a small sign does nothing", async () => {
   const { glance, GREETS_FROM } = await import("../../ui/src/app/bots/glance.ts");
-  assert.deepEqual(glance(0, 0, 40), { x: 0, y: 0 });
-  const right = glance(200, 0, 40);
-  assert.ok(right.x > 4 && right.x < 6 && right.y === 0, `too little to see, or past the face: ${JSON.stringify(right)}`);
-  assert.ok(glance(-200, 0, 40).x < 0);
-  assert.ok(Math.abs(glance(0, 200, 40).y) < right.x, "up and down they have less room");
-  assert.ok(glance(4, 0, 40).x < right.x / 4, "a pointer on the middle of the face turns the eyes all the way");
-  assert.ok(glance(20, 0, 40).x > right.x / 2, "a pointer at the edge of the face hardly turns them");
+  assert.deepEqual(glance(0, 0), { x: 0, y: 0 });
+  const right = glance(200, 0);
+  assert.deepEqual(right, { x: 1, y: 0 }, "too little to see, or past as far as they go");
+  assert.equal(glance(-200, 0).x, -1);
+  assert.ok(glance(4, 0).x < right.x / 4, "a pointer on the middle of the face turns the eyes all the way");
+  assert.ok(glance(20, 0).x > right.x / 2, "a pointer at the edge of the face hardly turns them");
   assert.equal(GREETS_FROM, 22, "the 20px sign at a session's end moves as you run down the list");
   const greet = read("bots/face-greet.ts");
   assert.match(greet, /if \(!host \|\| !facesMove\(\)\) return;/, "eyes turn with Faces move off or with reduced motion");
   assert.match(greet, /e\.pointerType === "mouse"/);
-  // Only a pick in New bot hops the face: nothing the pointer does by moving starts an animation.
+  assert.match(greet, /if \(!face \|\| face\.offsetWidth < GREETS_FROM\) return;/);
+  // Only a pick in New bot hops the face: the pointer turns its eyes, there and back, and starts nothing else (the body's stillness: bots-faces.test.ts).
   const pointer = greet.slice(greet.indexOf("const look = "));
   assert.doesNotMatch(pointer, /hop\(|\.animate\(|requestAnimationFrame|setInterval/);
-  // The eyes move by `translate`, since a blink is a transform, and glide there and back.
-  assert.match(pointer, /eyes\.style\.translate = /);
-  assert.match(read("bots/bots.css"), /\.lc-face > img\[data-k="eyes"\] \{\s*transition: translate \d+ms var\(--l-ease-out\);/);
+  assert.match(pointer, /faceIn\(on\.face\)\?\.look\(glance\(/);
+  assert.match(pointer, /const leave = [\s\S]*?\?\.look\(undefined\);/);
   assert.match(read("bots/Face.tsx"), /import "\.\/face-greet";/);
 });

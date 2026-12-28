@@ -143,8 +143,10 @@ const rank = (e: Edit) => (/^\)|^, (?:\d+|"[^\n]*")\)$|^\}$|^`\}/.test(e.to) ? 0
 /* ---------- In the build ---------- */
 
 const slash = (p: string) => p.split(sep).join("/");
+/** bloub's code draws the bots' faces and says nothing to a person: its words are names inside a shader, which must reach it as they are. */
+const DRAWS = "ui/src/app/bots/bloub/";
 /** The files whose words the app shows: its own, the parts it draws with (whose copy here is never edited, but says a word or two), and the types and small logic it shares with the engine. */
-export const hasWords = (path: string) => /^(?:ui\/src\/app|ui\/src\/liner|contracts\/src|desktop\/src)\/.*\.tsx?$/.test(path) && !/\.d\.ts$/.test(path) && !/^(?:ui\/src\/app\/lang(?:-parts)?|contracts\/src\/saying|desktop\/src\/lang(?:-table)?)\.ts$/.test(path);
+export const hasWords = (path: string) => /^(?:ui\/src\/app|ui\/src\/liner|contracts\/src|desktop\/src)\/.*\.tsx?$/.test(path) && !/\.d\.ts$/.test(path) && !path.startsWith(DRAWS) && !/^(?:ui\/src\/app\/lang(?:-parts)?|contracts\/src\/saying|desktop\/src\/lang(?:-table)?)\.ts$/.test(path);
 
 /** The transform for a build of one kind, with the results kept by what went in, so a file that didn't change isn't read twice. */
 export function words(o: { dir?: string; plain: string; parts?: string; said?: readonly string[] }) {

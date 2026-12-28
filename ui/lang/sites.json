@@ -985,13 +985,6 @@
    "87851c4 bots 1",
    "f7c9afb round 1"
   ],
-  "ui/src/app/bots/face-draw.ts": [
-   "61a5090 e 1",
-   "9754210 e{0} 1",
-   "9c45002 k 1",
-   "b6f56cd kf 1",
-   "fdea883 ke 1"
-  ],
   "ui/src/app/bots/faces.ts": [
    "27ce16b Black 1"
   ],

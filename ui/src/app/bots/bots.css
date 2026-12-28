@@ -1,8 +1,8 @@
 /* Bots: their faces, their chat, their page, New bot and the work they start. Tokens and the one card look come from app.css. */
 
 /*
-  The face: pictures one over the next (Face.tsx), each with 6 of room round its 32 box for the shadow and the glow, so
-  each stands that far out past the face's own box. Only a picture's opacity or transform ever moves, never what is in it.
+  The face: a box (Face.tsx) with room round the body for its shadow, its glow and its hop. The body is as wide as the face's own
+  box, so a size says how big a face looks, and the rest stands out past it: bloub's picture is 3.05 of the body's radius across.
 */
 .lc-face {
   position: relative;
@@ -17,14 +17,24 @@
 .lc-bc-fresh > .lc-face {
   pointer-events: auto;
 }
-.lc-face > :is(img, i) {
+.lc-face > :is(.lc-face-pic, i) {
   position: absolute;
-  top: -18.75%;
-  left: -18.75%;
+  top: -26.25%;
+  left: -26.25%;
   display: block;
-  width: 137.5%;
+  width: 152.5%;
   max-width: none;
-  height: 137.5%;
+  height: 152.5%;
+}
+/* What shows of its canvas (face-live.ts): all of it, or one of the ready pictures on it. */
+.lc-face-pic > span {
+  position: absolute;
+  display: block;
+  overflow: hidden;
+}
+.lc-face-pic :is(canvas, img) {
+  display: block;
+  max-width: none;
 }
 /*
   Border around faces (Settings, Appearance; look.ts puts it on the page): a rounded square of the bot's colour, a quarter round,
@@ -56,7 +66,7 @@ html[data-face-box][data-theme="dark"] .lc-face[data-box]::before {
   background: color-mix(in oklab, var(--lc-face-c) 58%, #17171b);
   box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.2);
 }
-html[data-face-box] .lc-face[data-box] > img {
+html[data-face-box] .lc-face[data-box] > .lc-face-pic {
   top: calc(50% - var(--lc-face-k) * 0.6875);
   left: calc(50% - var(--lc-face-k) * 0.6875);
   width: calc(var(--lc-face-k) * 1.375);
@@ -78,37 +88,10 @@ html[data-face-box] .lc-sb-bot-f > .lc-gf {
   zoom: 0.76;
 }
 /* A group's faces overlap: a thin ring of what they sit on keeps them apart. */
-/* The eyes glide to the pointer and back (face-greet.ts), and nothing runs once they are there; a blink is a transform, so the two never meet. */
-.lc-face > img[data-k="eyes"] {
-  transition: translate 240ms var(--l-ease-out);
-}
 .lc-face > i {
   background: var(--lc-gf-ring, var(--lc-paper));
   mask-repeat: no-repeat;
   mask-size: 100% 100%;
-}
-/* Working: three dots run, for as long as the turn does. (Awake, it blinks: face-look.ts.) A face that waits for you stands still, as a
-   bot can wait for hours and anything that went on would have the window drawn 60 times a second all that while. These pictures are only there while faces move (face-draw.ts faceLayers), so with Faces move off, or under reduced
-   motion, there is nothing to animate. */
-@media (prefers-reduced-motion: no-preference) {
-  .lc-face > img:is([data-k="c1"], [data-k="c2"], [data-k="c3"]) {
-    animation: lc-face-dot 1.2s ease-in-out infinite;
-  }
-  .lc-face > img[data-k="c2"] {
-    animation-delay: 0.2s;
-  }
-  .lc-face > img[data-k="c3"] {
-    animation-delay: 0.4s;
-  }
-}
-@keyframes lc-face-dot {
-  0%,
-  100% {
-    opacity: 0.3;
-  }
-  40% {
-    opacity: 1;
-  }
 }
 
 /* ---------- The chat (BotChat.tsx) ---------- */
@@ -244,14 +227,14 @@ html[data-face-box] .lc-sb-bot-f > .lc-gf {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-top: 18vh;
   text-align: center;
   color: var(--l-ink-3);
   font-size: var(--lc-t-ui);
 }
 .lc-bc-fresh > b {
-  margin-top: 6px;
+  margin-top: 16px;
   font-size: var(--lc-t-title);
   font-weight: 600;
   color: var(--l-ink);

@@ -24,7 +24,7 @@ import { boxOf, homeNote, takesBots } from "../settings/instabox-words.ts";
 import { ComesWith } from "./ComesWith";
 import { openBotPlaces } from "./places-nav";
 import { BotFace } from "./Face";
-import { linePicture } from "./face-draw";
+import { linePicture } from "./face-bodies";
 import { hop } from "./face-greet";
 import { firstModel, needsSignIn } from "./first-run";
 import { useSheetGrow } from "./leaving";
@@ -275,7 +275,7 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
               <label key={s} className="lc-nb-shape" data-on={face.shape === s || undefined} title={SHAPE_NAME[s]}>
                 <input type="radio" className="l-sr-only" name="lc-nb-shape" checked={face.shape === s} aria-label={SHAPE_NAME[s]} onChange={() => setFace((f) => ({ ...f, shape: s }))} />
                 {face.shape === s && <i className="lc-nb-line" style={{ "--lc-nb-o": linePicture(s) } as CSSProperties} aria-hidden />}
-                <BotFace face={{ shape: s, tint: face.tint }} size={40} />
+                <BotFace face={{ shape: s, tint: face.tint }} size={36} />
               </label>
             ))}
           </div>

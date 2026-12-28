@@ -514,7 +514,7 @@ function Fresh({ bot, chat, state }: { bot: Bot; chat: Thread; state: ReturnType
   const why = bot.lives ? undefined : asleepWords({ name: bot.name, owes, tool: tool?.label, stands: out ? "out" : gone ? "gone" : !tool && looked ? "lost" : "ready", where: onServer ? onServer.name : os.here, held, paused: Boolean(bot.paused), online });
   return (
     <div className="lc-bc-fresh">
-      <BotFace face={bot.face} who={bot.id} state={state} size={56} />
+      <BotFace face={bot.face} who={bot.id} state={state} size={72} />
       <b>{bot.name}</b>
       <span>{why ?? (jobLine(bot.job) || "Getting to know its job")}</span>
       {out || gone ? (

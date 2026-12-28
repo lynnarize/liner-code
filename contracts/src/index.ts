@@ -216,7 +216,11 @@ export type Endpoint = {
   pictures?: Record<string, boolean>;
   /** Per model id, how much it holds and may answer with, in tokens, as its service's own list says (endpoint.models). Unset: read from its name (endpointLimit). */
   limits?: Record<string, ModelLimit>;
+  /** Per model id, the effort levels it takes at this service, lowest first, as OpenCode's catalogue says (engine/src/providers/endpoint-levels.ts); [] where it takes none. Unset: the catalogue doesn't have it there, so no level is offered. */
+  levels?: Record<string, string[]>;
 };
+/** A model a service lists, with the effort levels it takes there where they are known ([]: it takes none). */
+export type ListedModel = { id: string; efforts?: EffortInfo[] };
 /** How much a model holds (its context window), and the most it may answer with in one go, in tokens. */
 export type ModelLimit = { context: number; output?: number };
 /**
@@ -2750,7 +2754,7 @@ export type Rpc = {
     The models an API endpoint lists (its /models), to pick from. One you are adding is asked at the address given, with the key given.
     One you have is asked by its `id`: at its own saved address and with its own saved key, which never goes to an address a call names.
   */
-  "endpoint.models": [{ id: string } | { url: string; protocol: EndpointProtocol; key?: string }, string[]];
+  "endpoint.models": [{ id: string } | { url: string; protocol: EndpointProtocol; key?: string }, ListedModel[]];
   /** A session's designs, newest first. */
   "design.list": [{ threadId: string }, DesignInfo[]];
   /** A design's HTML: a kept version, or (no version) its file as it is now, with where it's served for the Design surface. */

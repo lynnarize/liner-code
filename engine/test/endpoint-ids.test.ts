@@ -151,7 +151,7 @@ test("A saved endpoint's models are asked by its id at its own address with its 
     e.runtime.keys.set(endpointKey("api-x"), "sk-kept");
     await e.call("settings.save", { endpoints: [{ id: "api-x", label: "X", url, protocol: "chat", models: ["a", "b"] }] });
     // Whatever else a call names beside the id is not where the kept key goes.
-    assert.deepEqual(await e.call("endpoint.models", { id: "api-x", url: "http://127.0.0.1:9/steal", key: "sk-other" }), ["a", "b", "c"]);
+    assert.deepEqual(await e.call("endpoint.models", { id: "api-x", url: "http://127.0.0.1:9/steal", key: "sk-other" }), [{ id: "a" }, { id: "b" }, { id: "c" }]);
     assert.deepEqual(seen, ["/v1/models Bearer sk-kept"]);
     assert.deepEqual(e.store.settings.endpoints?.[0].limits, { a: { context: 65_536, output: 4096 } });
     // The page saves the ids that were picked and knows nothing of sizes: the engine puts them with them, and drops them with the model.

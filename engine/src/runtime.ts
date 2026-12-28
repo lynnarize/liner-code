@@ -1627,16 +1627,17 @@ export class Runtime {
     // Settings, another lead) reopens the session, resuming, by its next turn, as another sidekick does.
     const ways = (pair || sidekick) && t.sidekick ? this.pairWays(t) : undefined;
     const how = ways ? `:${ways.brief}.${ways.explore}.${ways.review}.${ways.takeBack}.${ways.handOver}${ways.firm ? ".firm" : ""}` : "";
-    // An endpoint's model that takes pictures or not, and how much it holds, are declared to OpenCode when it opens: a change in Settings reopens it (resuming).
+    // An endpoint's model that takes pictures or not, how much it holds and the effort levels it takes are declared to OpenCode when it opens: a change in Settings reopens it (resuming).
     const way = plainWay(r.provider, this.store.settings);
     const size = way?.kind === "http" ? endpointLimit(way.endpoint, r.model) : undefined;
+    const levels = way?.kind === "http" ? way.endpoint.levels?.[r.model]?.join() : undefined;
     // The sidekick hears only how far it may look around, so only that reopens it.
     const swarmMode = t.swarm?.mode ?? "teamwork";
     // The person's secrets it may have: their print is in the kit, so a change to them (one allowed, replaced or taken away) opens
     // the session again, resuming, by its next turn, unless its tool took them as it ran (giveSecrets).
     const secrets = this.vault?.varsFor(t, r.provider);
     // A bot is told the app's language as it opens (bot-words.ts languageLine), so another one opens it again too.
-    const kit = `${secrets?.print ? `secrets:${secrets.print}|` : ""}${sidekick ? `sidekick${ways ? `:${ways.explore}` : ""}` : pair ? `pair:${t.sidekick}${how}` : ""}${subagent ? `|subagent:${this.subagentMax(t.id)}` : ""}${swarmOn ? `|swarm:${swarmMode}:${t.swarm?.preset ?? "squad"}:${swarmCap}` : ""}${picturesOf(r.provider, r.model, this.store.settings) ? "" : "|text"}${size ? `|holds:${size.context}/${size.output}` : ""}${(bot || t.work?.helper) && !sidekick && this.store.settings.language === "id" ? "|lang:id" : ""}`;
+    const kit = `${secrets?.print ? `secrets:${secrets.print}|` : ""}${sidekick ? `sidekick${ways ? `:${ways.explore}` : ""}` : pair ? `pair:${t.sidekick}${how}` : ""}${subagent ? `|subagent:${this.subagentMax(t.id)}` : ""}${swarmOn ? `|swarm:${swarmMode}:${t.swarm?.preset ?? "squad"}:${swarmCap}` : ""}${picturesOf(r.provider, r.model, this.store.settings) ? "" : "|text"}${size ? `|holds:${size.context}/${size.output}` : ""}${levels ? `|levels:${levels}` : ""}${(bot || t.work?.helper) && !sidekick && this.store.settings.language === "id" ? "|lang:id" : ""}`;
     const forking = !sidekick && this.realFork(t) && agentId === t.agent;
     // A provider session id is kept as "<provider>:<id>" per part (the lead, the sidekick), so it only resumes into the one that made it.
     const saved = (sidekick ? t.sessions?.[agentId] : savedSession(t, agentId)) ?? "";

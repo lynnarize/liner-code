@@ -10,7 +10,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
 import { isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, hostedName, isPair, isRemote, NO_PROJECT, READS_GO_KEY, RESTORED, ROUTINES_ON, sealable, sessionIconOf, splitModel, startIn, startOf, runsFast, throughPair, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
 import type { Vault } from "./vault.ts";
-import type { AddedAgent, CommandInfo, DayModelUse, Effort, FileChange, Item, FoundRepo, GitCommit, ModelInfo, ModelUser, OnceRun, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, RestoredSettings, RpcResult, ServerBot, ServerFacts, SessionInfo, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
+import type { AddedAgent, CommandInfo, DayModelUse, Effort, Endpoint, FileChange, Item, FoundRepo, GitCommit, ListedModel, ModelInfo, ModelUser, OnceRun, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, RestoredSettings, RpcResult, ServerBot, ServerFacts, SessionInfo, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, classWaysIn, pairShare, TUNING } from "./sidekick.ts";
 import { accountId, emptyUsage, keptSince, languageOf, prChecksOf, sameChecks, speedOf, speedOver, USUAL_MIN_TURNS, type SpeedInsight } from "../../contracts/src/index.ts";
 import { branchOf, capture, changes, diffFiles, forget, isRepo, keep, literal, local, lookChanged, PATCH, prefixOf, through, undo } from "./checkpoints.ts";
@@ -24,7 +24,9 @@ import { Backgrounds } from "./backgrounds.ts";
 import { findFiles, gitStatus, readInside, tree } from "./files.ts";
 import { savedModelsNamed } from "./providers/claude.ts";
 import { ensureSampleProject } from "./providers/demo.ts";
-import { callsAt, detectOnce, endpointModels, withLimits } from "./providers/endpoint.ts";
+import { callsAt, detectOnce, endpointModels, withFacts } from "./providers/endpoint.ts";
+import { learnt, levelsSaid, serviceOf } from "./providers/endpoint-levels.ts";
+import { effortOf } from "./providers/models.ts";
 import { skillsIn, toolLevels } from "./providers/models.ts";
 import { onAcpCommands, onAcpEfforts } from "./providers/acp.ts";
 import { onOpenCodeModels } from "./providers/opencode-server.ts";
@@ -467,6 +469,32 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       asking.delete(id);
     }
   };
+  // The effort levels of the endpoints' models, asked of OpenCode's catalogue: their services don't list them (endpoint-levels.ts).
+  // At a Scan and at Look again, and else once a run for a service with a model whose levels aren't known: one saved before
+  // there were any, or one the catalogue hadn't yet.
+  const learned = new Set<string>();
+  const learnLevels = async (es: Pick<Endpoint, "url" | "protocol">[], wanted: Promise<readonly string[]>): Promise<void> => {
+    const tool = providers.opencode.endpoints ?? providers.opencode;
+    const services = [...new Set(es.flatMap((e) => serviceOf(e) ?? []))];
+    if (!services.length || !tool.catalogue) return;
+    for (const s of services) learned.add(s);
+    learnt((await tool.catalogue(env, join(store.home, "probe"), services, wanted).catch(() => null)) ?? []);
+  };
+  /** The endpoints as they are kept, with what was read of their models since. True when that changed any. */
+  const keepFacts = (): boolean => {
+    const was = store.settings.endpoints ?? [];
+    const now = was.map((e) => withFacts(e, e));
+    if (JSON.stringify(now) === JSON.stringify(was)) return false;
+    syncProviders(store.setSettings({ endpoints: now }), runtime.keys, runtime.promo, runtime.stuckKeys);
+    return true;
+  };
+  /** Asks for the levels that aren't known, or all of them again (`all`), and looks at the tools again when that brought any. */
+  const lookLevels = async (all: boolean) => {
+    const es = (store.settings.endpoints ?? []).filter((e) => all || (!learned.has(serviceOf(e) ?? "") && e.models.some((m) => !e.levels?.[m])));
+    if (!es.some((e) => serviceOf(e))) return;
+    await learnLevels(es, Promise.resolve(es.flatMap((e) => (serviceOf(e) ? e.models : []))));
+    if (keepFacts()) void detect();
+  };
   // Overlapping looks (a key and its endpoint saved together, an agent added then removed) can
   // finish out of order: only the newest one's answer counts, and an older one waits for it.
   let detectGen = 0;
@@ -496,6 +524,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       });
       publish();
       for (const d of detected) void askModels(d.id, forced);
+      // Its opencode is needed for the ask, and a server's endpoints come from the person's Mac with their levels on them.
+      if (!x.server && detected.some((d) => d.id === "opencode" && d.available)) void lookLevels(forced).catch((e) => console.error("[levels]", e instanceof Error ? e.message : e));
       return detected;
     })();
     detecting = run;
@@ -2456,16 +2486,19 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       return settings;
     },
     "endpoint.models": async (p) => {
-      if (!("id" in p)) return endpointModels(p.url, p.protocol, p.key);
+      // Its levels are asked for beside its list, which never waits on them for long, nor fails with them.
+      const listed = async (at: Pick<Endpoint, "url" | "protocol">, ask: Promise<string[]>): Promise<ListedModel[]> => {
+        const [ids] = await Promise.all([ask, learnLevels([at], ask)]);
+        return ids.map((id) => ((l) => ({ id, ...(l ? { efforts: l.map((x) => effortOf(x)) } : {}) }))(levelsSaid(at, id)));
+      };
+      if (!("id" in p)) return listed(p, endpointModels(p.url, p.protocol, p.key));
       // A saved one by its id alone: a key kept for one address is never sent to another that a call names.
       const e = (store.settings.endpoints ?? []).find((x) => x.id === p.id);
       if (!e) throw new Error("That API endpoint isn't on this computer any more.");
-      const ids = await endpointModels(callsAt(e), e.protocol, runtime.keys.get(endpointKey(e.id)));
-      // What the list says of its models' sizes is kept on it at once: a session opened after this goes by it.
-      const was = store.settings.endpoints ?? [];
-      const now = was.map((x) => (x.id === e.id ? withLimits(x, x) : x));
-      if (JSON.stringify(now) !== JSON.stringify(was)) syncProviders(store.setSettings({ endpoints: now }), runtime.keys, runtime.promo, runtime.stuckKeys);
-      return ids;
+      const all = await listed(e, endpointModels(callsAt(e), e.protocol, runtime.keys.get(endpointKey(e.id))));
+      // What was read of its models' sizes and levels is kept on it at once: a session opened after this goes by it, and the picker shows it.
+      if (keepFacts()) void detect();
+      return all;
     },
 
     "agents.save": ({ agents }) => {
@@ -2562,8 +2595,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       pairSettings(patch as Record<string, unknown>);
       // Picked for a model as thread.compactAt offers it, and no other way: a size its tool can't take would be told to it all the same.
       delete patch.compactAt;
-      // How much each model holds is the engine's to know: it read the service's list, where the page only has the ids that were picked.
-      if (patch.endpoints) patch.endpoints = patch.endpoints.map((e) => withLimits(e, (store.settings.endpoints ?? []).find((x) => x.id === e.id)));
+      // How much each model holds and which effort levels it takes is the engine's to know: it read them, where the page only has the ids that were picked.
+      if (patch.endpoints) patch.endpoints = patch.endpoints.map((e) => withFacts(e, (store.settings.endpoints ?? []).find((x) => x.id === e.id)));
       if (patch.accounts) patch.accounts = patch.accounts.map((a) => ({ ...a, id: accountId(a.id) }));
       const settings = store.setSettings(patch);
       if ("swarmMaxActive" in patch) runtime.swarm.settingChanged();

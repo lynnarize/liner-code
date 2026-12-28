@@ -918,7 +918,10 @@ model runs on the session's. The endpoint is a provider of its own in
 | OpenAI Chat Completions | `@ai-sdk/openai-compatible` | its address |
 
 OpenCode is also told how much each model holds: what the service's own `/models` says when you
-look for its models, else a size by the model's name (`contracts/src/model-limits.ts`). An endpoint
+look for its models, else a size by the model's name (`contracts/src/model-limits.ts`). And which
+effort levels it takes: services don't list those, so Liner Code reads them from OpenCode's own catalogue, service by service,
+at a Scan, at Look again and once for a model whose levels it doesn't know, with no key and no word of yours
+(`engine/src/providers/endpoint-levels.ts`). A model or a service the catalogue doesn't have shows no effort. An endpoint
 added when they ran through Claude Code or Codex is the same endpoint: its sessions, bots and picks
 are moved once, and a session goes on with the conversation so far.
 

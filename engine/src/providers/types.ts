@@ -7,6 +7,7 @@
 import type { Access, AgentRun, ApprovalWhy, CallSize, CommandInfo, CompactNote, ContextUse, Effort, ErrorWhy, LimitWindow, ModelHolds, ModelInfo, SkillInfo, PlanEntry, ProviderInfo, Question, Risk, ToolKind, ToolLimits, Usage } from "../../../contracts/src/index.ts";
 import { homedir } from "node:os";
 import type { Connection } from "../addons.ts";
+import type { Catalogued } from "./endpoint-levels.ts";
 
 /**
   What a tool wrote to stderr, fit for the timeline, which is shown and saved: home folders become ~,
@@ -434,6 +435,8 @@ export interface Provider {
   limits?(env: NodeJS.ProcessEnv, scratch: string, o?: { readGoKey?: boolean }): Promise<Omit<ToolLimits, "provider" | "label" | "at"> | null>;
   /** Asks the tool which models it runs, in a scratch folder. Slower than detect; the engine caches it. `signal`: give up, and end what was started for it. */
   models?(env: NodeJS.ProcessEnv, scratch: string, signal?: AbortSignal): Promise<ModelInfo[]>;
+  /** What the tool's catalogue says of the effort levels at these services (endpoint-levels.ts serviceOf), asked in a scratch folder with no key; null when it can't say. `wanted`: the models it is asked for, which a newer catalogue is waited for a moment. Only OpenCode has one. */
+  catalogue?(env: NodeJS.ProcessEnv, scratch: string, services: string[], wanted?: Promise<readonly string[]>, signal?: AbortSignal): Promise<Catalogued[] | null>;
   /**
     How long, in milliseconds, the tool waits on one call to Liner Code's tools before it gives up on it, when that's less
     than LINER_WAIT_SEC and Liner Code can't raise it (Hermes reads its limits from your own config). A sidekick's brief is

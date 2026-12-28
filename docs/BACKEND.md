@@ -850,7 +850,10 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   debug models` (20 seconds). Antigravity: `agy models` (30 seconds). OpenCode 2 and later: `GET /api/model` for the probe
   folder on its local server (the shared `opencode serve` when a session has one up, else one started for the ask and ended
   after it), read once the server says the folder's models are loaded (`model.updated`), its whole process group ended past
-  30 seconds or on a stop, and asked again whenever a running server says its models changed; an older OpenCode, or one
+  30 seconds or on a stop, and asked again whenever a running server says its models changed. An API endpoint's models get their effort
+  levels the same way (`opencodeCatalogue`, 12 seconds): a server of its own is told of the endpoints' services with the word "none"
+  for a key, since it lists only those that have one, and what it says goes on the endpoint (`Endpoint.levels`) and to OpenCode as
+  the model's `variants`; an older OpenCode, or one
   whose list fails, and every other ACP agent: `initialize` and `session/new` in the probe folder (45 seconds), then it is ended. All
   run with the engine's environment; only a model's id, name, description, group, levels, default and price are kept.
 - **Design icons** use the existing authenticated RPC and model routes. `icons.draw` calls

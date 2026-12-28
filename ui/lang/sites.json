@@ -444,6 +444,9 @@
    "84abb1b p.label 1\tRunningProcess.label",
    "bcd731f f.words 1"
   ],
+  "ui/src/app/settings/ModelScan.tsx": [
+   "4d86e3e l.label 1"
+  ],
   "ui/src/app/settings/SourceControl.tsx": [
    "4cc7b90 t?.how 1",
    "b557940 t.how 1",

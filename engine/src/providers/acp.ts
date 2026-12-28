@@ -32,7 +32,7 @@ import { AGY_BOT_CHECK, AGY_OWN_CHECK, AGY_BOTS_FROM, AGY_NOT_BARE, agyBotsHere,
 import { asksToRead, commandStartsPrograms, inAny, inputStartsPrograms, realOf, startsPrograms } from "./agy-places.ts";
 import { agyUnfit, lookAtAgy, lookAtOwn, lookAtWork } from "./agy-check.ts";
 import { chatOnly } from "../bot-words.ts";
-import { commandOf as slashOf, openOpenCodeServer, opencodeModels, runsByItself, shellLineIn } from "./opencode-server.ts";
+import { commandOf as slashOf, openOpenCodeServer, opencodeCatalogue, opencodeModels, runsByItself, shellLineIn } from "./opencode-server.ts";
 import { askToTrust, heldFor, HERMES_HELD, OPENCODE_HELD, OPENCODE_STILL, ownFiles, projectWordsFor, type OwnTool } from "./project-files.ts";
 import { inertSlashes, LINER_WAIT_SEC, lookedFor, ResumeFailed, RunnerExited, saysOf, scrub, type OpenOptions, type Provider, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText } from "./types.ts";
 import { besides, moreUnsent, withUnsent } from "./unsent.ts";
@@ -4774,6 +4774,9 @@ export const setCommandsAgainMs = (ms: number) => void (COMMANDS_AGAIN_MS = ms);
 /** The environment that keeps a tool from its project's own files (project-files.ts). */
 const heldEnv = (tool: OwnTool | undefined) => (tool === "opencode" ? OPENCODE_HELD : tool === "hermes" ? HERMES_HELD : {});
 
+/** The opencode program itself, not a runner that starts it. */
+const ITSELF = /(^|[\\/])opencode(\.exe|\.cmd)?$/i;
+
 /** A tool that speaks ACP: found by its command, its models and commands asked of a throwaway session. */
 export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
   const { label, cmd } = spec;
@@ -4818,7 +4821,7 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
       // OpenCode 2 lists each model's effort levels and price in its server's model list, which its ACP session doesn't carry: asked
       // there first when it is the opencode program itself; an older one, or an answer in another shape, falls back to the session.
       // Its version, from the gate's --version (kept while the program is the same file), says whether it has that list at all.
-      if (isOpenCode && /(^|[\\/])opencode(\.exe|\.cmd)?$/i.test(cmd[0])) {
+      if (isOpenCode && ITSELF.test(cmd[0])) {
         const path = which(cmd[0], envOf(env));
         const version = path && !signal?.aborted ? (await checkGate(path, envOf(env), spec.min ?? "0.0.0", label, cmd[0]).catch(() => null))?.version : undefined;
         const own = path && version ? await opencodeModels(path, { ...envOf(env), ...OPENCODE_HELD }, scratch, version, signal).catch(() => null) : null;
@@ -4829,6 +4832,11 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
       const models = path ? (await listed(path, envOf(env))).models : [];
       return models.length ? [{ id: "default", label: `${label} default`, description: `The model ${label} is set up with` }, ...models] : [];
     },
+    ...(isOpenCode && ITSELF.test(cmd[0]) ? { catalogue: async (env: NodeJS.ProcessEnv, scratch: string, services: string[], wanted?: Promise<readonly string[]>, signal?: AbortSignal) => {
+      const path = which(cmd[0], envOf(env));
+      const version = path && !signal?.aborted ? (await checkGate(path, envOf(env), spec.min ?? "0.0.0", label, cmd[0]).catch(() => null))?.version : undefined;
+      return path && version ? opencodeCatalogue(path, { ...envOf(env), ...OPENCODE_HELD }, scratch, version, services, wanted, signal) : null;
+    } } : {}),
     // Its commands as its own sessions said them. Each throwaway session opened in your project stays in the tool's history (and
     // starts it cold), so one is opened only while no session in that folder has said them, once a folder a run, and never for an
     // agent asked none. A folder never offers another's: ACP doesn't say which commands are the tool's own and which the

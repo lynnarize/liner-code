@@ -1240,6 +1240,8 @@
  "See what stopped": "Lihat yang berhenti",
  "See what {0} has.": "Lihat model yang ada di {0}.",
  "Sees pictures.": "Bisa melihat gambar.",
+ "Effort: {0}": "Upaya: {0}",
+ "Effort: {0}.": "Upaya: {0}.",
  "Sees your projects, sessions, pull requests, issues and scans. It changes nothing.": "Melihat proyek, sesi, pull request, issue, dan pemindaian kamu. Tidak mengubah apa pun.",
  "Select all shown": "Pilih semua",
  "Selected sessions": "Sesi yang dipilih",

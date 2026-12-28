@@ -66,15 +66,15 @@ test("Notes that aren't here say why, and never leave the dialog empty", () => {
 
 /* ---------- As it is drawn ---------- */
 
-type Drawn = { toCircle: () => void; card: () => string; body: (n: ReleaseNotes) => string; glyphs: Record<string, string> };
-const world = { updates: { checking: false, app: app(), tools: [], dismissed: {} } as Updates };
+type Drawn = { toCircle: () => void; card: () => string; body: (n: ReleaseNotes) => string; dialog: () => string; glyphs: Record<string, string> };
+const world = { updates: { checking: false, app: app(), tools: [], dismissed: {} } as Updates, state: {} as Record<string, unknown> };
 (globalThis as { __notes?: unknown }).__notes = world;
 const drawn: Promise<Drawn> = (async () => {
   const out = await build({
     stdin: {
       contents: `import { createElement as h } from "react"; import { renderToStaticMarkup as html } from "react-dom/server";
-        import { NotesCard, toCircle } from "./NotesCard.tsx"; export { toCircle }; import { Body, NOTE_GLYPHS } from "./PatchNotes.tsx";
-        export const card = () => html(h(NotesCard)); export const body = (notes) => html(h(Body, { notes, id: "d" }));
+        import { NotesCard, toCircle } from "./NotesCard.tsx"; export { toCircle }; import { Body, NOTE_GLYPHS, Notes } from "./PatchNotes.tsx";
+        export const card = () => html(h(NotesCard)); export const body = (notes) => html(h(Body, { notes, id: "d" })); export const dialog = () => html(h(Notes, { onClose() {} }));
         export const glyphs = Object.fromEntries(Object.entries(NOTE_GLYPHS).map(([k, G]) => [k, html(h(G, { size: 18 }))]));`,
       resolveDir: dir, loader: "tsx",
     },
@@ -82,7 +82,7 @@ const drawn: Promise<Drawn> = (async () => {
     alias: { "@contracts": fileURLToPath(new URL("../../contracts/src/index.ts", import.meta.url)) }, loader: { ".css": "empty" },
     plugins: [{ name: "stubs", setup(b) {
       const stubs: Record<string, string> = {
-        engine: `export const useEngine = (pick) => pick({ updates: globalThis.__notes.updates, settings: {}, threads: [] }); export const rpc = () => new Promise(() => {}); export const getState = () => ({ servers: [] });`,
+        engine: `export const useEngine = (pick) => pick({ updates: globalThis.__notes.updates, settings: {}, threads: [], sides: [], chats: [], ...globalThis.__notes.state }); export const rpc = () => new Promise(() => {}); export const getState = () => ({ servers: [] });`,
         bridge: `export const bridge = {}; export const isNative = () => true;`,
         Updates: `export const updates = {};`,
         ui: `export const usePresence = (open) => ({ mounted: open, closing: false, onEnd() {} });`,
@@ -144,6 +144,21 @@ test("Each icon a release may name is drawn as the set's own file of that name",
     const { line, fill } = drawing(name, readFileSync(new URL(`../../docs/brand/icons/svg/${name}.svg`, import.meta.url), "utf8"));
     for (const path of [line, fill]) if (path) assert.ok(d.glyphs[name].includes(`d="${path}"`), `${name} is drawn as something else`);
   }
+});
+
+test("Before Restart to update the notes count every session a restart would cut, as the list of updates does", async (t) => {
+  const d = await drawn;
+  const before = world.updates.app;
+  t.after(() => ((world.updates.app = before), (world.state = {})));
+  world.updates.app = app({ state: "ready" });
+  const at = (id: string, status: string, more: object = {}) => ({ id, status, archived: false, ...more });
+  world.state = { settings: { continueAfterRestart: false }, threads: [at("a", "done"), at("far", "running", { remote: {} })] };
+  assert.match(d.dialog(), /Restart to update<\/button><p>Or it goes in when you next quit\.<\/p>/, "one on another computer is not cut by a restart here");
+  // One that waits for your answer, a side chat and a bot's chat were left out, and the button said nothing of them.
+  world.state = { ...world.state, threads: [at("a", "waiting")] };
+  assert.match(d.dialog(), /A restart stops the session at work\./);
+  world.state = { ...world.state, sides: [at("s", "running")], chats: [at("b", "running")] };
+  assert.match(d.dialog(), /A restart stops the 3 sessions at work\./);
 });
 
 /* ---------- Where it is opened ---------- */

@@ -108,9 +108,9 @@ function ChooseTools() {
   const [stood] = useState(sources);
   const close = () => {
     askImport(false);
-    // The keyboard goes back where it was by itself; from a menu that has gone, to the row this is about, else to the message box.
+    // The keyboard goes back where it was by itself; from a menu that has gone, to the row this is about, else (or with the lists hidden, the row out of reach) to the message box.
     requestAnimationFrame(() => {
-      if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>(".lc-sb-im .lc-sb-fd-b, .lc-composer textarea.lc-field")?.focus({ preventScroll: true });
+      if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>(".lc-sb-im .lc-sb-fd-b:not([inert] *), .lc-composer textarea.lc-field")?.focus({ preventScroll: true });
     });
   };
   useEffect(() => {

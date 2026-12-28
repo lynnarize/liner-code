@@ -40,7 +40,7 @@ import { Late } from "../Late";
 import { PaneField } from "../Pane";
 import { Row } from "../ui";
 import { TitleEnds, TitleMenu, type Away } from "../TabTitle";
-import { PickRow, useRowLook, ViewMenu } from "../ViewMenu";
+import { PickRow, toView, useRowLook, ViewMenu } from "../ViewMenu";
 import { shows, type RowLook } from "../view-settings.ts";
 import { isAskTitle, isFixTitle } from "../security-title.ts";
 import { byPress, fixAt, isSideList, problemSay, problemTitles, type SideList } from "./side-rules.ts";
@@ -653,7 +653,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
       )}
       {search !== null && (
         <PaneField className="lc-sb-filter" icon={<N.search size={14} />}>
-          <input value={search} placeholder="Filter by name or project" aria-label={inProblems ? "Filter the problems by name, file or project" : "Filter the scans and fixes by name or project"} autoFocus onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), setSearch(null))} onBlur={(e) => !e.target.value.trim() && setSearch(null)} />
+          <input value={search} placeholder="Filter by name or project" aria-label={inProblems ? "Filter the problems by name, file or project" : "Filter the scans and fixes by name or project"} autoFocus onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), setSearch(null), toView())} onBlur={(e) => !e.target.value.trim() && setSearch(null)} />
         </PaneField>
       )}
 

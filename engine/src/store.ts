@@ -307,6 +307,8 @@ export function fourLevels(s: Pick<State, "settings" | "threads">): Pick<State, 
 
 /** Where the state from before pairs is kept, beside state.json: written once, never over an earlier copy. */
 export const BEFORE_PAIRS = "state.before-pairs.json";
+/** The same for the state as the last version without bots left it, since what this one moves in it can't be moved back. */
+const BEFORE_BOTS = "state.before-bots.json";
 
 /** Settings as they were saved before pairs: read once by `toPairs`, and what `fromWorkStyle` makes. */
 type OldPicks = { frontier?: string; cheaper?: string; second?: string; lead?: string; sidekick?: string; checker?: string };
@@ -447,6 +449,14 @@ export class Store {
     // Saved last by a version from before bots: they come back from the copy beside it. A home still without a bot after that isn't
     // a leftover of a crash, so it is noted and kept, whatever is made of it later (bots.ts start).
     const botless = !("bots" in saved) && Array.isArray(saved.projects);
+    if (botless && existsSync(file) && !existsSync(join(home, BEFORE_BOTS))) {
+      try {
+        writeAtomic(join(home, BEFORE_BOTS), readFileSync(file, "utf8"), { mode: 0o600 });
+      } catch (e) {
+        // With no room for it the engine starts all the same, and the next start tries again while nothing was saved.
+        console.error(`[store] ${BEFORE_BOTS} couldn't be saved (${e instanceof Error ? e.message : String(e)})`);
+      }
+    }
     const back = botsBack(home, saved);
     if (back) console.error(`[store] state.json came without its bots, as an older version saves it; ${back.bots!.length} back from ${BOTS_BESIDE}`);
     Object.assign(saved, back);
@@ -576,6 +586,8 @@ export class Store {
     for (const t of this.state.threads) if (t.agentsAtWork || t.teamGoes) t.agentsAtWork = t.teamGoes = undefined;
     // What it was doing went with its turn: a line saved by chance alongside a later save is never read back.
     for (const t of this.state.threads) if (t.doing) t.doing = undefined;
+    // So did how fast it was writing: a turn that was cut off has no figure, and what is saved of it would read as still going.
+    for (const t of this.state.threads) if (!t.remote && (t.speed?.live || t.speed?.sidekick?.live)) delete t.speed;
     // What only reads (a bot's chat, say) still does where an older version, for which it was a session like any, let it do more.
     for (const t of this.state.threads) if (heldRead(t)) t.access = "read";
     // So did a compaction beside the chat: nothing of it carries on, and the message box offers it again. What was sent while it went only

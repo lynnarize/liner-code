@@ -71,6 +71,12 @@ test("An import that failed can be tried again: its tools count as offered only 
   assert.ok(clear.indexOf("offered(sources)") > clear.indexOf('rpc("imports.clear"'), "taking them off counts before it worked");
 });
 
+test("With the left bar hidden the keyboard goes on to the message box as the import's card closes, not to the Imported row nobody sees", () => {
+  // The row stays in the page while the bar is hidden, inert: focusing it does nothing, and the keyboard was left nowhere.
+  assert.match(app("ImportCard.tsx"), /querySelector<HTMLElement>\("\.lc-sb-im \.lc-sb-fd-b:not\(\[inert\] \*\), \.lc-composer textarea\.lc-field"\)/);
+  assert.match(app("Sidebar.tsx"), /inert=\{!p\.shown && p\.pop === null\}/);
+});
+
 test("After Not now there is a way back into the import: from the list's own menu and from ⌘K", () => {
   assert.match(app("Sidebar.tsx"), /<Row title="Import sessions…"[^\n]*askImport\(\)/);
   assert.match(app("App.tsx"), /id: "import", label: "Import sessions…"[^\n]*askImport\(\)/);

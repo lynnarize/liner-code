@@ -14,7 +14,7 @@ import { locale } from "./lang.ts";
 import { toCircle, usePicture } from "./NotesCard";
 import { allReleases, missingWords, nextStep, notesOn, releasePage } from "./patch-notes.ts";
 import { closeSheet, openSheet, useSheetParting } from "./sheet";
-import { footLine, updateRows } from "./update-notices";
+import { atWork, footLine, updateRows } from "./update-notices";
 import { updates } from "./Updates";
 import { whenText } from "./when.ts";
 import "./patch-notes.css";
@@ -51,7 +51,7 @@ export function PatchNotes() {
   return asked ? <Notes key={asked.version ?? ""} asked={asked.version} onClose={close} /> : null;
 }
 
-function Notes({ asked, onClose }: { asked?: string; onClose: () => void }) {
+export function Notes({ asked, onClose }: { asked?: string; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const pressedOutside = useRef(false);
   const id = useId();
@@ -102,8 +102,8 @@ function Notes({ asked, onClose }: { asked?: string; onClose: () => void }) {
   const leave = () => closeSheet(ref.current, onClose);
 
   const step = nextStep(app, version, isNative());
-  // Before a restart, what becomes of the sessions at work, in the words the Update button's pop-up has for it.
-  const working = useEngine((s) => s.threads.filter((t) => !t.archived && t.status === "running").length);
+  // Before a restart, what becomes of the sessions at work, counted and said as the Update button's pop-up does (Updates.tsx).
+  const working = useEngine((s) => atWork(s.threads) + atWork(s.sides) + atWork(s.chats));
   const carryOn = useEngine((s) => s.settings.continueAfterRestart !== false);
   const why = step.act === "restart" ? footLine(updateRows({ app, tools: [], dismissed: {} }, { app: "auto", tools: "off" }, { native: true }), { working, carryOn }) : step.why;
   const page = notes?.url ?? (version === app.latest ? app.url : undefined) ?? releasePage(app.repo, version);

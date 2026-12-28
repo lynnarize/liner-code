@@ -161,8 +161,8 @@ export async function claudeTold(env: NodeJS.ProcessEnv, id: string, cwd: string
     } else if (o.type === "assistant" && Array.isArray(m?.content)) {
       if (typeof m.model === "string" && !m.model.startsWith("<")) t.on(m.model);
       for (const b of m.content as Json[]) {
-        if (b.type === "text" && typeof b.text === "string") t.says(b.text, at);
-        else if (b.type === "tool_use" && typeof b.name === "string") {
+        if (b?.type === "text" && typeof b.text === "string") t.says(b.text, at);
+        else if (b?.type === "tool_use" && typeof b.name === "string") {
           const { title, kind } = step(b.name, (b.input as Json) ?? {}, cwd);
           t.did(b.name, kind, title, at);
         }

@@ -5,10 +5,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
-import { farSocketOf, fileSha256, okZone, serverInstallScript, serverManifest, serverNodeScript, serverPackage, serverStartScript, stageServer } from "../src/servers.ts";
+import { farSocketOf, fileSha256, okZone, serverInstallScript, serverManifest, serverNodeScript, serverPackage, serverStartScript, stageServer, tarFolder } from "../src/servers.ts";
 import { NODE_SHA256 } from "../src/ssh-env.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
@@ -23,7 +24,7 @@ test("The server package carries the engine and the contracts as they are, the r
   assert.equal(m.engines.node, ">=24");
   assert.deepEqual(m.dependencies, engine.dependencies);
   const dir = stageServer(join(mkdtempSync(join(tmpdir(), "lc-srv-pack-")), "server"), ROOT);
-  for (const f of ["package.json", "LICENSE", "engine/src/main.ts", "engine/src/version.ts", "engine/src/skills/liner-2/SKILL.md", "contracts/src/index.ts", "contracts/src/servers.ts"]) assert.ok(existsSync(join(dir, f)), f);
+  for (const f of ["package.json", "LICENSE", "THIRD_PARTY_NOTICES.md", "engine/src/main.ts", "engine/src/version.ts", "engine/src/skills/liner-2/SKILL.md", "contracts/src/index.ts", "contracts/src/servers.ts"]) assert.ok(existsSync(join(dir, f)), f);
   assert.ok(!existsSync(join(dir, "engine", "test")));
   // Of ui/ only the page a phone gets there, as a build (stagePhonePage), and none of what it is made from.
   assert.deepEqual(readdirSync(join(dir, "ui")), ["dist-phone"]);
@@ -46,6 +47,20 @@ test("Running from source with no packed file, the server package is packed on t
   assert.doesNotMatch(list, /\.test\.ts$/m);
   assert.doesNotMatch(list, /(^|\/)\._/m, "no macOS ._ files");
   assert.equal(await serverPackage({ LINER_SERVER_PACK: "/nonexistent/server.tgz" }), undefined);
+});
+
+test("The server package names nobody: not the account it was packed under, which goes out with every release", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lc-srv-who-"));
+  mkdirSync(join(dir, "server"));
+  writeFileSync(join(dir, "server", "package.json"), "{}\n");
+  await tarFolder(join(dir, "server"), join(dir, "server.tgz"));
+  // As written in it, and not as tar shows it: a number of an account reads as that account's name on the computer it is of.
+  const raw = gunzipSync(readFileSync(join(dir, "server.tgz")));
+  for (let at = 0; raw[at]; at += 512 + 512 * Math.ceil(parseInt(raw.toString("latin1", at + 124, at + 135), 8) / 512)) {
+    const field = (from: number, long: number) => raw.toString("latin1", at + from, at + from + long).replace(/[\0 ]+$/, "");
+    assert.deepEqual([field(265, 32), field(297, 32)].filter((n) => n && n !== "root" && n !== "wheel"), [], `${field(0, 100)} says whose it was`);
+    assert.equal(parseInt(field(108, 8), 8), 0, `${field(0, 100)} has the number of an account`);
+  }
 });
 
 test("Only an IANA time zone goes into the server's service", () => {

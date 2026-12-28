@@ -44,7 +44,7 @@ import { AllowedHere } from "../Allowed";
 import { projectTint } from "../project-tint";
 import { FolderLabel, LineRow, ProjectTile } from "../SideCards";
 import { TitleEnds, TitleMenu } from "../TabTitle";
-import { PickRow, useRowLook, ViewMenu } from "../ViewMenu";
+import { PickRow, toView, useRowLook, ViewMenu } from "../ViewMenu";
 import { rowHeight, type RowLook } from "../view-settings.ts";
 import { listArrows, MakerMark, rowWords, saysWhere, SideMark, SideSign, useWindowFocused } from "../SideList";
 import { asksYou, bucketOf, markLabelOf, markStateOf, worksNow, needsYou } from "../session-state";
@@ -917,7 +917,7 @@ export function DesignDrawer({ shown, away = false }: { shown: boolean; away?: b
       </TitleEnds>
       {filtering && (
         <PaneField className="lc-sb-filter" icon={<N.search size={14} />}>
-          <input value={q} autoFocus onChange={(ev) => setQ(ev.target.value)} placeholder="Filter designs" aria-label="Filter designs" onKeyDown={(ev) => ev.key === "Escape" && (ev.preventDefault(), setQ(""), setFiltering(false))} onBlur={(ev) => !ev.target.value.trim() && setFiltering(false)} />
+          <input value={q} autoFocus onChange={(ev) => setQ(ev.target.value)} placeholder="Filter designs" aria-label="Filter designs" onKeyDown={(ev) => ev.key === "Escape" && (ev.preventDefault(), setQ(""), setFiltering(false), toView())} onBlur={(ev) => !ev.target.value.trim() && setFiltering(false)} />
         </PaneField>
       )}
 

@@ -51,7 +51,12 @@ const keptAs = (x: unknown): Kept | undefined => {
   return r && tokenOk(r.access) && tokenOk(r.refresh) ? { access: r.access, refresh: r.refresh, until: Number(r.until) || 0 } : undefined;
 };
 const b64 = (b: Buffer) => b.toString("base64url");
-const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const same = (a: string, b: string) => {
+  // By their bytes: as many letters can be more of them, and timingSafeEqual throws at that.
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+};
 
 const page = (title: string, body: string, language: Language | undefined) =>
   `<!doctype html><html lang="${languageOf(language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${say(title, language)}</title><style>body{font:15px/1.5 -apple-system,system-ui,sans-serif;max-width:460px;margin:18vh auto;padding:0 20px;color:#333338;background:#f3f3f4}@media(prefers-color-scheme:dark){body{color:#dcdce0;background:#18181a}}h1{font-size:20px}</style></head><body><h1>${say(title, language)}</h1><p>${say(body, language)}</p></body></html>`;

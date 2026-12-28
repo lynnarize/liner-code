@@ -277,7 +277,7 @@ export async function fakeInstabox(o: { tier?: string; /** Where it listens, for
 }
 export type FakeInstabox = Awaited<ReturnType<typeof fakeInstabox>>;
 
-export async function instaboxRig(o: { tier?: string; waits?: InstaboxOptions["waits"]; key?: boolean; livesOn?: () => number; now?: () => number; packs?: boolean; /** How often a line asks how its server is. */ pingMs?: number } = {}) {
+export async function instaboxRig(o: { tier?: string; waits?: InstaboxOptions["waits"]; key?: boolean; livesOn?: () => number; now?: () => number; packs?: boolean; /** How often a line asks how its server is. */ pingMs?: number; platform?: NodeJS.Platform } = {}) {
   const f = fakeServerSsh();
   const h = fakeSsh();
   const stateFile = join(f.dir, "machines.json");
@@ -333,7 +333,7 @@ process.on("SIGTERM", () => { child.kill("SIGTERM"); process.exit(0); });
   const pkg = standInPackage(f.root, "0.0.1");
   mkdirSync(join(f.liner), { recursive: true, mode: 0o700 });
   writeFileSync(join(f.liner, "tools.json"), JSON.stringify([{ id: "claude", label: "Claude Code", installed: true }, { id: "codex", label: "Codex", installed: true }]));
-  const servers = new Servers({ home, env, move: mac, emit: (e) => store.emit(e), zone: "UTC", package: async () => pkg, log, waits: { rpcMs: 3000, upMs: 8000, pollMs: 100, pingMs: o.pingMs ?? 200 }, get route() { return boxes?.route; } });
+  const servers = new Servers({ home, env, move: mac, emit: (e) => store.emit(e), zone: "UTC", package: async () => pkg, log, waits: { rpcMs: 3000, upMs: 8000, pollMs: 100, pingMs: o.pingMs ?? 200 }, ...(o.platform ? { platform: o.platform } : {}), get route() { return boxes?.route; } });
   const make = () => new Instabox({ home, env, keys, emit: (e) => store.emit(e), servers: () => servers, environments: () => environments, computers: () => computers, working: () => working, unfinished: () => working || unfinished, livesOn: () => o.livesOn?.() ?? 0, given: (id) => (computers.list().find((c) => c.id === id)?.endpoints ?? []).map((e) => store.settings.endpoints?.find((x) => x.id === e)?.label ?? e), paused: () => paused, packs: async () => o.packs !== false, log, now: o.now, waits: { tickMs: 100, lookMs: 200, restMs: 200, useMs: 1000, lingerMs: 500, leadMs: 500, againMs: 50, upMs: 6000, ...o.waits } });
   boxes = make();
   const cleanup = () => {

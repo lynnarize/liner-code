@@ -201,6 +201,11 @@ test("Every list has a title with View and ···, and in Bots, Design and Secur
   for (const f of ["TabTitle.tsx", "ViewMenu.tsx", "Sidebar.tsx", "design/Drawer.tsx", "security/Side.tsx"]) assert.doesNotMatch(read(f).replaceAll('<PickRow title="Group" icon={<N.tiles size={16} />}', ""), /[IN]\.(?:tiles|guide)\b/, f);
 });
 
+test("Escape in the filter of Design or Security gives the keyboard to View, which opened it, as the field goes", () => {
+  assert.match(read("ViewMenu.tsx"), /export const toView = \(\) => document\.querySelector<HTMLElement>\("\.lc-lt-view"\)\?\.focus\(/);
+  for (const f of ["design/Drawer.tsx", "security/Side.tsx"]) assert.match(read(f), /=== "Escape" && \([^\n]*, toView\(\)\)\}/, f);
+});
+
 test("The title is 36 high in the title's type with buttons of 30 and icons of 18, and its middle is the rail's first icon's", () => {
   const box = rule(css, ".lc-lt");
   assert.match(box, /height: 36px;/);

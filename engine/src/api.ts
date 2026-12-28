@@ -965,6 +965,9 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     const path = here !== abs && here.toLowerCase() === abs.toLowerCase() ? here : abs;
     const isGit = await isRepo(path);
     const info = isGit ? await repoInfo(path) : {};
+    // Asked for twice at once (two sessions of a new folder opened from Imported), the other one made it while git was read: one folder is one project.
+    const made = projectAt(abs, here);
+    if (made) return quiet ? made : asked(made);
     return store.putProject({ id: uid("pr"), name: name ?? basename(path), path, agent, git: isGit, ...info, createdAt: Date.now(), ...(quiet ? { imported: true as const } : {}) });
   };
 

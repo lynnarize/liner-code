@@ -12,6 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import { zstdCompressSync } from "node:zlib";
 import type { ImportedSession, ImportSource, Thread } from "../../contracts/src/index.ts";
 import { allPast, streamTranscript } from "../src/imports.ts";
+import { reading } from "../src/imports/db.ts";
 import { ITEMS_MAX } from "../src/imports/shared.ts";
 import { folderAt } from "../src/main-folder.ts";
 import { engine, mac, MIN, T0, until } from "./imports-rig.ts";
@@ -442,6 +443,60 @@ test("A folder added as a link, in another case or as a worktree of a project is
   } finally {
     e.restore();
   }
+});
+
+test("A transcript with a hole in what was said opens with the rest of it", async () => {
+  const m = mac();
+  const app = m.folder("code/app");
+  m.claude("c1", app, "Fix the login", T0, { more: [{ type: "assistant", cwd: app, timestamp: new Date(T0).toISOString(), message: { role: "assistant", content: [null, { type: "text", text: "And the logout." }] } }] });
+  const t = await streamTranscript("claude", "c1", app, m.env);
+  assert.deepEqual(t.items.flatMap((i) => (i.kind === "text" ? [i.text] : [])), ["Done.", "And the logout."]);
+});
+
+test("Two sessions of one new folder opened at once are in one project, and so is the folder added twice at once", async () => {
+  const m = mac();
+  const app = m.repo("code/app");
+  const other = m.repo("code/other");
+  m.claude("c1", app, "Fix the login", T0);
+  m.codex("x1", app, "Speed up the tests", T0 + MIN);
+  const e = engine(m);
+  try {
+    await e.call("imports.bring", { sources: ["claude", "codex"] });
+    const [a, b] = await Promise.all(["claude:c1", "codex:x1"].map((key) => e.call<Thread>("imports.open", { key })));
+    assert.equal(a.projectId, b.projectId);
+    assert.deepEqual(e.store.projects.map((p) => [realpathSync(p.path), p.imported]), [[app, true]]);
+    const [one, two] = await Promise.all([other, other].map((path) => e.call<{ id: string }>("project.add", { path })));
+    assert.equal(one.id, two.id);
+    // Opened from Imported and asked for by the person in the same moment: it is one of theirs.
+    m.claude("c2", m.repo("code/third"), "Tidy up", T0 + 2 * MIN);
+    await e.call("imports.bring", { sources: ["claude", "codex"] });
+    const [t, p] = await Promise.all([e.call<Thread>("imports.open", { key: "claude:c2" }), e.call<{ id: string }>("project.add", { path: join(m.home, "code", "third") })]);
+    assert.equal(t.projectId, p.id);
+    assert.equal(e.store.project(p.id).imported, undefined);
+    assert.equal(e.store.projects.length, 3);
+  } finally {
+    e.restore();
+  }
+});
+
+test("A database whose every row takes long to find lets the engine do other work between them, however few there are", async () => {
+  const path = join(mac().home, "slow.db");
+  const d = new DatabaseSync(path);
+  d.exec("CREATE TABLE t (n INTEGER); INSERT INTO t VALUES (1), (2), (3), (4), (5)");
+  d.close();
+  let others = 0;
+  let on = true;
+  const beat = () => void (others++, on && setImmediate(beat));
+  let rows = 0;
+  await reading(path, (db) => {
+    setImmediate(beat);
+    // Some tens of milliseconds a row, as a table with no index to go by takes.
+    return db.each("SELECT (WITH RECURSIVE c(x) AS (SELECT t.n UNION ALL SELECT x + 1 FROM c WHERE x < 400000) SELECT max(x) FROM c) AS x FROM t", [], () => void rows++);
+  });
+  const during = others;
+  on = false;
+  assert.equal(rows, 5);
+  assert.ok(during >= 3, `the engine was let at other work ${during} times`);
 });
 
 test("A folder taken off Recents keeps the time it was, and comes back when that is taken away", async () => {

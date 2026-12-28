@@ -6,7 +6,7 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { ProviderInfo, Thread, UsageRecord } from "../../contracts/src/index.ts";
@@ -284,6 +284,15 @@ test("under a pair's names what doesn't fit beside the verdict goes under it, in
   assert.match(css, /\.lc-dial-who > span \+ span \{\s*flex-wrap: wrap;/);
   assert.match(css, /\.lc-dial-who > span \+ span > small \{\s*flex: 0 1 auto;\s*min-width: 0;\s*max-width: 100%;/);
   assert.match(read("ui/src/app/Speed.tsx"), /<small title=\{says\}>\{says\}<\/small>\s*\{wrote && <small title=\{wrote\}>/);
+});
+
+test("a figure saved while a turn was writing is gone after a restart, and one of a turn that ended stays", () => {
+  const home = mkdtempSync(join(tmpdir(), "lc-speed-cut-"));
+  const base = { projectId: "p", agent: "@claude:opus", title: "One", status: "waiting", access: "ask", turns: 1, createdAt: 1, updatedAt: 1 };
+  const speeds = { cut: { tps: 24, live: true }, helper: { tps: 0, sidekick: { tps: 30, live: true } }, ended: { tps: 40 }, whole: { tps: 12, whole: true, turn: 1 } };
+  writeFileSync(join(home, "state.json"), JSON.stringify({ projects: [], threads: Object.entries(speeds).map(([id, speed]) => ({ ...base, id, speed })), settings: { onboarded: true } }));
+  const store = new Store(home);
+  assert.deepEqual(store.threads.map((t) => [t.id, t.speed]), [["cut", undefined], ["helper", undefined], ["ended", speeds.ended], ["whole", speeds.whole]]);
 });
 
 test("the dial goes from 10 to 2000 tokens a second, each ten times as far as the last, and what is slower or faster stays on its ends", () => {

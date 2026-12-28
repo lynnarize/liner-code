@@ -10,6 +10,9 @@ import type { DatabaseSync } from "node:sqlite";
 export type Row = Record<string, unknown>;
 type Param = string | number;
 
+/** How long rows are read before the engine does other work, in ms: by the clock, since a few rows of a large table with no index take as long as thousands of others. */
+const AT_ONCE = 10;
+
 /** Whether a database keeps a write-ahead log, by its header. */
 function keepsWal(path: string) {
   const fd = openSync(path, "r");
@@ -60,10 +63,12 @@ export async function reading<T>(path: string, read: (db: Reading) => Promise<T>
       all: (sql, ...params) => on.prepare(sql).all(...params) as Row[],
       get: (sql, ...params) => on.prepare(sql).get(...params) as Row | undefined,
       each: async (sql, params, fn) => {
-        let n = 0;
+        let since = performance.now();
         for (const r of on.prepare(sql).iterate(...params)) {
           if (fn(r as Row) === false) break;
-          if (++n % 100 === 0) await new Promise((r) => setImmediate(r));
+          if (performance.now() - since < AT_ONCE) continue;
+          await new Promise((r) => setImmediate(r));
+          since = performance.now();
         }
       },
     });

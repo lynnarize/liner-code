@@ -43,6 +43,9 @@ export function PickRow<T extends string>({ title, icon, on, options, onPick }: 
 /** The one list that is mounted, beside the rail or as a pop-up over the page (Sidebar.tsx). */
 const listOnScreen = () => document.querySelector<HTMLElement>(".lc-list");
 
+/** The keyboard on to View, for a filter it opened that goes with the keyboard in it. */
+export const toView = () => document.querySelector<HTMLElement>(".lc-lt-view")?.focus({ preventScroll: true });
+
 /** `rows`: the list's own choices. `onRow`: more of what stands on a row, under its parts. `switches`: its own, after Compact. `last`: what stands alone at the end. */
 export function ViewMenu({ place, label, rows, onRow, switches, last }: { place: RailPlace; /** Its spoken name, which starts with the word. */ label: string; rows: (close: () => void) => ReactNode; onRow?: ReactNode; switches?: ReactNode; last?: (close: () => void) => ReactNode }) {
   const look = useRowLook(place);

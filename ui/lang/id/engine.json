@@ -1118,6 +1118,8 @@
  "Liner Code isn't ready yet. Try again in a moment.": "Liner Code belum siap. Coba lagi sebentar lagi.",
  "Liner Code isn't running on {0}: its socket in ~/.liner-server/run isn't there.": "Liner Code tidak berjalan di {0}: socket-nya di ~/.liner-server/run tidak ada.",
  "Liner Code isn't set up on {0}: ~/.liner-server/run isn't there.": "Liner Code belum disiapkan di {0}: ~/.liner-server/run tidak ada.",
+ "Liner Code on Windows can't reach a computer your bots would live on yet, so none can be added from this PC.": "Liner Code di Windows belum bisa menjangkau komputer tempat bot kamu akan tinggal, jadi belum ada yang bisa ditambahkan dari PC ini.",
+ "Liner Code on Windows can't reach a computer your bots would live on yet, so none can be added from this PC. It works from a Mac.": "Liner Code di Windows belum bisa menjangkau komputer tempat bot kamu akan tinggal, jadi belum ada yang bisa ditambahkan dari PC ini. Dari Mac bisa.",
  "Liner Code on {0} didn't answer through the SSH tunnel at its new address.": "Liner Code di {0} tidak menjawab lewat tunnel SSH di alamat barunya.",
  "Liner Code on {0} didn't answer through the SSH tunnel: {1}": "Liner Code di {0} tidak menjawab lewat tunnel SSH: {1}",
  "Liner Code on {0} didn't answer through the SSH tunnel{1}": "Liner Code di {0} tidak menjawab lewat tunnel SSH{1}",

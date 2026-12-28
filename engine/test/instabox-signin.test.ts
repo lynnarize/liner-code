@@ -73,6 +73,8 @@ test("A way back with another word, from another place or with a no signs nobody
   // Another page's guess ends nothing: the person can still come back.
   assert.equal((await r.yes(url, { state: "guess" })).status, 400);
   assert.equal(r.boxes.state().signInError, undefined);
+  // As many letters as the right one and more bytes: it is answered as any other, and not left waiting.
+  assert.equal((await r.yes(url, { state: "é".repeat(new URL(url).searchParams.get("state")!.length) }).catch(() => ({ status: 0 }))).status, 400);
   assert.equal((await r.yes(url, { iss: "https://evil.example" })).status, 400);
   assert.match(r.boxes.state().signInError!, /didn't come from Instabox/);
   assert.equal(r.api.of("POST", /oauth\/token/).length, 0);

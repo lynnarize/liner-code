@@ -115,7 +115,8 @@ itself yet: run the next setup, which puts the new version in place of the old o
 Maintenance has it on Automatic, and it can be Ask me or Never. The checks are written out under
 [Updates](#updates).
 
-On Windows the Terminal is PowerShell, without full-screen programs for now. Building it from a
+On Windows the Terminal is PowerShell, without full-screen programs for now, and a computer for your
+bots to live on, which Always on and your phone need, can only be added from a Mac. Building it from a
 Mac: `npm run win` (it needs NSIS: `brew install makensis`).
 
 Stuck? Open a [Discussion](https://github.com/lynnarize/liner-code/discussions). Q&A is for
@@ -851,6 +852,7 @@ docs/BACKEND.md            what the backend needs, now and later
 | --- | --- |
 | Projects, threads, agents, settings, groups | `~/.liner-code/state.json` |
 | That state as it was before sessions moved over to pairs (0.2.5), copied once | `~/.liner-code/state.before-pairs.json` |
+| That state as the last version before bots (0.3.9) left it, copied once | `~/.liner-code/state.before-bots.json` (only you can read it) |
 | Routines and their runs (kept while routines are off) | `~/.liner-code/routines.json` |
 | Sessions with no project ("No project") | `~/.liner-code/Scratch` (a Git repo) |
 | Each thread's timeline | `~/.liner-code/threads/<id>.jsonl` |

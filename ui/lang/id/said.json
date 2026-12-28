@@ -1379,6 +1379,8 @@
  "Liner Code isn't running on {0}: its socket in ~/.liner-server/run isn't there.",
  "Liner Code isn't set up on {0}: ~/.liner-server/run isn't there.",
  "Liner Code makes and removes the copies sessions work in, so OpenCode's worktree tools aren't used here. Work in the folder you are in.",
+ "Liner Code on Windows can't reach a computer your bots would live on yet, so none can be added from this PC.",
+ "Liner Code on Windows can't reach a computer your bots would live on yet, so none can be added from this PC. It works from a Mac.",
  "Liner Code on {0} didn't answer through the SSH tunnel at its new address.",
  "Liner Code on {0} didn't answer through the SSH tunnel: {1}",
  "Liner Code on {0} didn't answer through the SSH tunnel{1}",

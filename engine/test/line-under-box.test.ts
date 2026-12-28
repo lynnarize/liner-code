@@ -52,10 +52,10 @@ test("In a narrow box the words give way and the counts stay", () => {
   const css = source("app.css");
   assert.match(css, /\.lc-under \{\s*container-type: inline-size;/);
   // Each step comes where the words are 14 and no longer 12 (2026-12-28), measured with long names and every figure on the line: the words
-  // of a full context go first, then the computer and the project, last the access level's word, and the branch gives way in between, never to nothing.
+  // of a full context go first, then the computer and the project, last the speed (the access level has no icon to stand for its word), and the branch gives way in between, never to nothing.
   assert.match(css, /@container \(max-width: 700px\) \{\s*\.lc-under-w \{\s*display: none;/);
   const page = source("session-page.css");
   assert.match(page, /@container \(max-width: 600px\) \{\s*\.lc-under-at > \.lc-under-u:not\(:last-child\) \{\s*display: none;/);
-  assert.match(page, /@container \(max-width: 350px\) \{\s*\.lc-under :is\(\.lc-access \.lc-ctl-label, \.lc-speed > svg\) \{\s*display: none;/);
+  assert.match(page, /@container \(max-width: 350px\) \{\s*\.lc-under > \.lc-under-pre \{\s*display: none;/);
   assert.match(css, /\.lc-under-u \{[^}]*white-space: nowrap;/, "a name on the line wraps");
 });

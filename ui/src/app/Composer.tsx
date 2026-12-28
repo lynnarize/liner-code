@@ -1548,7 +1548,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const accessPick = accessLock ? (
     // Held where it is (a scan stays at Read only): a chip that says so, with nothing to open.
     <span className={accessUnder ? "lc-under-u lc-access" : "lc-seg-b lc-access"} data-locked="" role="note" title={accessLock} aria-label={`Permissions: ${lev.label}. ${accessLock}`}>
-      <I.lock size={14} />
+      {!accessUnder && <I.lock size={14} />}
       <span className="lc-ctl-label">{lev.short}</span>
     </span>
   ) : (
@@ -1562,7 +1562,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       triggerClass={accessUnder ? "lc-under-u lc-under-b lc-access" : "lc-seg-b lc-access"}
       trigger={
         <>
-          <LevelIcon size={14} />
+          {/* On the line under the box it is words alone, as the speed beside it is (the owner, 2026-12-28); its list has the icons. */}
+          {!accessUnder && <LevelIcon size={14} />}
           <span className="lc-ctl-label">{lev.short}</span>
         </>
       }

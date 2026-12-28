@@ -1,7 +1,7 @@
 /*
   A new name for a session, written by the quick model from what was said in it (thread.retitle, Regenerate title in the ··· menus).
   Before one is asked for, a session is called by the first words of its first message (memory.ts titleFrom). Here is what the model
-  is given and how its answer is read; the asking is api.ts's. The model reads `text`, what the agent was told, never a line Liner
+  is given and how its answer is read; the asking is titles.ts's, for one session and for many at once. The model reads `text`, what the agent was told, never a line Liner
   wrote for the person (runtime.ts shownOf), so the name may be read by agents as it is.
 */
 import type { Item } from "../../contracts/src/index.ts";

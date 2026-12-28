@@ -219,6 +219,11 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   Home (Settings › Appearance) turns that off. After an import it goes on looking in the tools you picked, until you take them off the list. It keeps the list in `~/.liner-code/imports.json`: each session's title,
   time, folder and the tool's own id. What was said in one is copied into Liner Code only once you open it. None of this
   sends a request anywhere. A message you send in one carries it on in its tool, and what was said goes to that tool's model as it did there.
+- **Regenerate title** (a session's ···) and **Regenerate titles** (View, over the sessions list) send what was
+  said in a session, cut to about 8,000 characters and with Vault's values hidden, to Claude's Haiku on your own
+  account, or without it to the session's own model, which names it. Titles does so for each session you
+  pick it for, one after another. Neither runs until you press it. The names it replaced stay in
+  `~/.liner-code/titles-run.json` until the next run, for Undo.
 - **A voucher** (Settings › Agent tools › Voucher) is the one model that runs through Liner Code's
   site: DeepSeek V4.1 Flash, on the site's OpenCode Go plan, under Promo in the model picker.
   Redeeming it sends only the code to linercode.dev, which says whether it's good; the code is then
@@ -717,8 +722,8 @@ useful line. One of your agents can run alone instead.
   by itself for a long session you left, just before its cache runs out. It is off until you turn it
   on: a summary loses some detail, and it uses your plan even if you never come back.
 - **Small things go to the quickest model.** Commit messages, pull request text, a
-  session's new title (··· › Regenerate title) and Reviewer decides (ALLOW or ASK for one step) run
-  on Haiku or a mini model, not the session's own.
+  session's new title (··· › Regenerate title, or many at once under View › Regenerate titles) and
+  Reviewer decides (ALLOW or ASK for one step) run on Haiku or a mini model, not the session's own.
 - **Checks have a limit.** At most 2 fix rounds by default (3 at most); after that it's yours.
 - **A spending cap.** Settings › General › Session limit can stop a session at a dollar amount; your
   next message is the go-ahead for another cap's worth. A sidekick's use counts toward it. (Claude
@@ -847,6 +852,7 @@ docs/BACKEND.md            what the backend needs, now and later
 | Sessions with no project ("No project") | `~/.liner-code/Scratch` (a Git repo) |
 | Each thread's timeline | `~/.liner-code/threads/<id>.jsonl` |
 | Sessions you imported and didn't carry on yet: their titles, folders and times, and which you had already | `~/.liner-code/imports.json` (only you can read it) |
+| The names Regenerate titles took in its last run, for Undo | `~/.liner-code/titles-run.json` (only you can read it) |
 | Bots and the work they were asked for (a bot's job is here), and a copy of that alone, for when an older version of Liner Code saved without it | `~/.liner-code/state.json`, `~/.liner-code/bots-state.json` |
 | The save before the last of that state, and of a bot's memory, skills and answers, and one of them that was damaged | beside each, with `.bak` and `.broken` at the end of its name |
 | That all bots are paused, and what to go on with when you resume | `~/.liner-code/bots-paused.json` |

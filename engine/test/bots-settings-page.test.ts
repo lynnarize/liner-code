@@ -96,8 +96,8 @@ test("A bot's settings in a server's page keep to their frame, and what is press
 
 test("The top row of a bot's settings moves the window and starts clear of what stands over it: the window's buttons with the lists hidden, its lights in a bot's own window", () => {
   const css = ui("bots/settings/page.css");
-  assert.match(css, /max\(16px, var\(--lc-bsp-in, 0px\), calc\(\(100% - 752px\) \/ 2 \+ 14px\)\)/);
-  assert.match(css, /\.lc-app:not\(\[data-sidebar\]\) \.lc-bsp \{\s*--lc-bsp-in: var\(--lc-wb-in\);/);
+  assert.match(css, /max\(calc\(var\(--lc-in\) \+ 16px\), var\(--lc-bsp-in, 0px\), calc\(\(100% \+ var\(--lc-in\) - 752px\) \/ 2 \+ 14px\)\)/);
+  assert.match(css, /\.lc-app:not\(\[data-sidebar\]\) \.lc-bsp \{\s*--lc-bsp-in: calc\(var\(--lc-in\) \+ var\(--lc-wb-in\)\);/);
   const [hidden, solo] = [css.indexOf(".lc-app:not([data-sidebar]) .lc-bsp"), css.indexOf(".lc-app.lc-solo .lc-bsp")];
   assert.ok(hidden > 0 && solo > hidden, "a bot's own window says nothing of lists, and its lights would lose to the buttons it hasn't");
   assert.match(css.slice(solo), /^[^{]*\{\s*--lc-bsp-in: calc\(var\(--lc-lights-x, 0px\) \+ 4px\);/);

@@ -93,7 +93,7 @@
   color: var(--l-danger-text);
 }
 
-/* The speed on the line under the box (Speed.tsx): a gauge, the figure and "tok/s" in the line's own ink. */
+/* The speed on the line under the box (Speed.tsx): the figure and "tok/s" in the line's own ink, with no icon. */
 .lc-pick.lc-speed {
   gap: 6px;
   height: 26px;

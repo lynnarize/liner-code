@@ -249,12 +249,11 @@ function CarryList({ c, now, intro, close, onCarryOn }: { c: Carry; now: number;
 }
 
 /**
-  Carry on beside the sidebar: one row in the Folders menu (Sessions while grouped by status) with the count at its end (`onCount` tells
-  the sidebar the count): pressing it opens a panel beside the sidebar, by where the work is, so however much there is
-  your sessions don't move. The panel hangs from a button kept out of sight at the heading's end (`opener` presses it),
-  so it opens level with the heading. Pressing one there brings it in and opens it, or for the work not committed,
-  writes the ask to finish it into Home's box. With nothing to carry on the heading's menu has no row; More's Carry on
-  still opens the panel, which says so, and it stays until you close it.
+  Carry on beside the sidebar: one row in the ··· of the Sessions title, with the count at its end (`onCount` tells the sidebar the
+  count): pressing it opens a panel beside the sidebar, by where the work is, so however much there is your sessions don't move. The
+  panel hangs from a button kept out of sight at the title's end (`opener` presses it), so it opens level with the title. Pressing one
+  there brings it in and opens it, or for the work not committed, writes the ask to finish it into Home's box. With nothing to carry on
+  the panel says so, and it stays until you close it.
 */
 type CarryOnProps = { projectId?: string; now: number; onOpen: (id: string) => void; onCarryOn?: (projectId: string, text: string) => void; side: () => HTMLElement | null; onCount: (n: number) => void; opener: MutableRefObject<(() => void) | null> };
 export function CarryOn(props: CarryOnProps) {
@@ -278,7 +277,7 @@ function CarryOnPanel({ projectId, now, onOpen, onCarryOn, side, onCount, opener
     },
     [],
   );
-  // The button the panel hangs from is out of sight: once the panel closes, the keyboard goes back to the menu it was opened from (the "Folders" menu button over the sidebar's list), rather than to it or to nowhere.
+  // The button the panel hangs from is out of sight: once the panel closes, the keyboard goes back to the title's ··· it was opened from, rather than to it or to nowhere.
   const holder = useRef<HTMLSpanElement>(null);
   const back = useRef<HTMLElement | null>(null);
   opener.current = () => {
@@ -289,7 +288,7 @@ function CarryOnPanel({ projectId, now, onOpen, onCarryOn, side, onCount, opener
   useEffect(() => {
     if (showing) return void (wasOpen.current = true);
     const at = document.activeElement;
-    if (wasOpen.current && (!at || at === document.body || holder.current?.contains(at))) (back.current?.isConnected ? back.current : side()?.querySelector<HTMLElement>(".lc-sb-vw"))?.focus({ preventScroll: true });
+    if (wasOpen.current && (!at || at === document.body || holder.current?.contains(at))) (back.current?.isConnected ? back.current : side()?.querySelector<HTMLElement>(".lc-lt-more"))?.focus({ preventScroll: true });
     wasOpen.current = false;
   }, [showing, count]);
   return (

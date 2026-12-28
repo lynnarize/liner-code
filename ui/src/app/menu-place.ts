@@ -22,7 +22,8 @@ export const POP_W = 236;
 export const PICK_W = 320;
 /**
   The pickers over New session's box are wider too (the owner, 2026-12-28): folders' names, a branch's and a computer's need the room, and
-  the three stand side by side, so all of them take it, and so do the lists that open beside them.
+  the three stand side by side, so all of them take it, and so do the lists that open beside them. The speed's dial takes it as well (its
+  board, 2026-12-28): a half circle at a menu's width has no room for the figure in it and the scale round it.
 */
 export const FOLDER_W = 300;
 

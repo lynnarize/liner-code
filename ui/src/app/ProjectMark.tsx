@@ -1,5 +1,5 @@
 /*
-  A project's mark outside the sidebar, before its name in the session's header and on Home's chip, as the sidebar's Look menu
+  A project's mark outside the sidebar, before its name in the session's header and on Home's chip, as the sidebar's View
   has it (project-mark.ts): the folder icon or its initials, both in the project's own colour, or nothing.
 */
 import { useSyncExternalStore, type CSSProperties } from "react";

@@ -228,6 +228,11 @@ export const paintOf = (brand: string, lighter = false): string | undefined => {
   if (lighter) return Array.isArray(tint) ? `linear-gradient(90deg, ${tint.map(lighterOf).join(", ")})` : tint ? lighterOf(tint) : `color-mix(in oklab, var(--l-accent) 55%, #fff)`;
   return Array.isArray(tint) ? `linear-gradient(90deg, ${tint.join(", ")})` : tint;
 };
+/** The same colour, or a gradient's colours in order, for a line drawn in it (the speed's dial): an SVG stroke takes no CSS gradient. */
+export const strokeOf = (brand: string, lighter = false): string[] => {
+  const tint = TINTS[brand as Brand] ?? BLACK_WHITE;
+  return (Array.isArray(tint) ? tint : [tint]).map((c) => (lighter ? lighterOf(c) : c));
+};
 /** The makers whose colours read as one side by side: the blues, the oranges, and those that are black or white. */
 const HUES: Partial<Record<Brand, "blue" | "warm" | "ink">> = {
   deepseek: "blue", qwen: "blue", meta: "blue", glm: "blue", kimi: "blue", antigravity: "blue", openrouter: "blue",

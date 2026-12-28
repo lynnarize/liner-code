@@ -44,7 +44,7 @@ const has = (tag: string, attr: string) => {
 /** Settings' pages that still hand their pop-ups the width they had. It does nothing: each goes from here as its page is next worked on, and none is added. */
 const STILL_SAY = ["Archive"].map((f) => `app/settings/${f}.tsx`);
 
-test("No pop-up has a width of its own but the model picker and New session's pickers: a menu, a side menu and a right-click's are all POP_W, and no caller asks for another", () => {
+test("No pop-up has a width of its own but the model picker, New session's pickers and the speed's dial: a menu, a side menu and a right-click's are all POP_W, and no caller asks for another", () => {
   assert.equal(POP_W, 236);
   assert.match(read("app/app.css"), new RegExp(`--lc-pop-w: ${POP_W}px;`), "the sheets' width and the script's have come apart");
   const ui = read("app/ui.tsx");
@@ -54,8 +54,8 @@ test("No pop-up has a width of its own but the model picker and New session's pi
   for (const p of panels) assert.match(p, /style=\{\{ width: (at\.w \?\? POP_W|(?:pos\?\.w \?\? )?Math\.min\(POP_W, )/, `a panel is not as wide as every other: ${p.slice(0, 160)}`);
   // The one exception, by the owner's word: whatever holds the picker is as wide as it, under its trigger and beside a menu alike.
   assert.match(read("app/app.css"), new RegExp(`--lc-pick-w: ${PICK_W}px;`), "the picker's width and the script's have come apart");
-  // And the pickers over New session's box with the lists beside them, by the owner's word of 2026-12-28 ("ours it's too small").
-  assert.match(ui, /const widthOf = \(panel: HTMLElement\) => \(panel\.querySelector\("\.lc-pk"\) \? PICK_W : panel\.querySelector\("\.lc-fm"\) \? FOLDER_W : POP_W\);/);
+  // And the pickers over New session's box with the lists beside them, by the owner's word of 2026-12-28 ("ours it's too small"), and the speed's dial as wide (its board of that day).
+  assert.match(ui, /const widthOf = \(panel: HTMLElement\) => \(panel\.querySelector\("\.lc-pk"\) \? PICK_W : panel\.querySelector\("\.lc-fm, \.lc-dial"\) \? FOLDER_W : POP_W\);/);
   assert.equal(ui.split("Math.min(widthOf(p), vw - EDGE * 2)").length - 1, 2, "a panel that may hold the picker is placed at a menu's width");
   const asks: string[] = [];
   for (const f of files(".tsx")) for (const name of ["Pop", "ContextMenu", "SubMenu"]) for (const t of tags(read(f), name)) if (has(t, "(width|least|minWidth)") && !STILL_SAY.includes(f)) asks.push(`${f}: ${t.slice(0, 90)}`);

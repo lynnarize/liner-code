@@ -626,9 +626,9 @@
     content: none;
   }
 }
-/* Narrower still (a session on its own in a small window), the access level keeps its icon alone, as it does in the box, and the speed its words, so the branch has a few letters. */
+/* Narrower still (a session on its own in a small window), the speed goes, so the access level keeps its words and the branch a few letters. */
 @container (max-width: 350px) {
-  .lc-under :is(.lc-access .lc-ctl-label, .lc-speed > svg) {
+  .lc-under > .lc-under-pre {
     display: none;
   }
 }

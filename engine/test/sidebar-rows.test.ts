@@ -55,7 +55,7 @@ test("A pull request on a row says its number first, then how it stands", () => 
 test("How a session at rest stands is said to a screen reader by its row, and its card comes for the keyboard as for the pointer, after the same wait", () => {
   // The row says only the computer it rests on: "Answered · 1 file to review" and "Stopped" were on the card alone, which a mouse alone opened.
   assert.match(row, /const stands = cardState\(t, said, \{ busy \}\);/);
-  assert.match(row, /"aria-description": !far && stands === line\.text \? undefined : stands,/);
+  assert.match(row, /"aria-description": !far && stands === line\.text && worded \? undefined : stands,/);
   assert.match(row, /onFocus: \(e\) => byKeys\(\) && ctl\.current\.pointAt\(t\.id, /);
   assert.match(row, /onBlur: \(\) => ctl\.current\.leaveRow\(\),/);
   assert.match(side, /else cardTimer\.current = window\.setTimeout\(show, MOTION\.cardWait\);/);
@@ -124,7 +124,7 @@ test("A row or folder you clicked does not keep its buttons up: they show for th
   assert.match(css, /\.lc-sb-fd-h:is\(:hover, :has\(:focus-visible\)\) > \.lc-sb-fd-acts,/);
 });
 
-test("The list fades at its foot only while more is under it, by 24px and never to nothing, so the next row shows through it, a list that fits shows its last row whole, and no blank band sits above the foot groups", () => {
+test("The list fades at its foot only while more is under it, by 24px and never to nothing, so the next row shows through it, a list that fits shows its last row whole", () => {
   assert.match(block(".lc-sb-scroll[data-down]"), /--lc-fade-down: 24px;/);
   assert.match(css, /@property --lc-fade-down \{\s*syntax: "<length>";\s*inherits: false;\s*initial-value: 0px;/);
   // The mask's foot ends at a fifth, not transparent: a row under the edge still shows (it ended at nothing, and the next row never peeked).
@@ -132,8 +132,7 @@ test("The list fades at its foot only while more is under it, by 24px and never 
   assert.match(mask, /#000 calc\(100% - var\(--lc-fade-down\)\), rgb\(0 0 0 \/ 0\.2\)$/, "the list's foot fades to nothing");
   // No solid ground colour is laid over the list's foot: the old overlay is gone.
   assert.doesNotMatch(css + side, /lc-sb-blur/);
-  // What stands under a list (Security's imports) sits on its edge; the 12 above is the list's own, inside what scrolls.
-  assert.doesNotMatch(block(".lc-sb-feet"), /margin/);
+  // The 12 at its foot is the list's own, inside what scrolls.
   assert.match(block(".lc-sb-inner"), /padding-bottom: 12px;/);
   // Nothing sizes the list or its neighbours by data-down: that moves the list's edge and sets data-down again (it flickered so).
   for (const r of rulesFor("[data-down]")) assert.doesNotMatch(r.body, /margin|padding|height|display/, `"${r.sel}" changes a size while the list overflows`);
@@ -153,37 +152,9 @@ test("The window's own row is Hide and Search, then Back and Forward, at 16 in 2
 
 // The top row's pill and round buttons went with the rail (2026-12-22): rail.test.ts has the card, the rail's icons and Inbox's dot.
 
-test("The Sessions header holds the view switcher on the left and ··· options on the right, with no duplicate Filter field", () => {
-  assert.doesNotMatch(side, /<SideHead|title="Sessions"/, "the old SideHead is still drawn");
-  assert.doesNotMatch(side, /lc-sb-view|VIEW_WORDS|"By status"|"By folder"/, "the old view menu or By status is still in the sidebar");
-  assert.equal(css.includes(".lc-sb-view"), false, "the old view menu's styles are still in the stylesheet");
-  const lrow = side.slice(side.indexOf('<div className="lc-sb-lrow" data-k="sessions">'), side.indexOf("<CarryOn "));
-  for (const r of ["Active sessions", "Settled", "Snoozed", "Archived", "Carry on", "Needs you first", "Last activity", "Date started", "Group by", "Sort by", "Look", "New group", "Add a project"]) assert.ok(lrow.includes(`title="${r}"`), `the header menus have no ${r}`);
-  // Group by's three and Look's three are drawn from their ids, their words kept apart (sidebar-short-menu.test.ts).
-  assert.match(lrow, /title=\{GROUP_WORD\[g\]\}/);
-  assert.match(lrow, /title=\{LOOK_WORD\[l\]\}/);
-  // No line runs down a folder since sidebar B, so its two choices left the Look menu, and their keys are no longer read.
-  for (const r of ["Line down each folder", "State mark on the line"]) assert.ok(!side.includes(r), `the Look menu still offers ${r}`);
-  assert.doesNotMatch(side, /"lc:sb-line"|"lc:sb-mark"/);
-  // Add a project is the ··· menu's last row, and no + stands beside it (the rail, 2026-12-22: still one control for it).
-  assert.match(lrow, /<Row title="Add a project"[^\n]*addProject\(\)/);
-  assert.doesNotMatch(lrow, /aria-label="Add a project"/);
-  assert.doesNotMatch(lrow, /Filter the list/);
-  assert.match(lrow, /\{putAwayAll\.snoozed > 0 && <Row title="Snoozed"/);
-  assert.doesNotMatch(side, /lc-sb-ladd|lc-sb-lmore|lc-sb-filter/);
-  assert.match(read("CarryOn.tsx"), /side\(\)\?\.querySelector<HTMLElement>\("\.lc-sb-vw"\)/);
-  // A list's own heading, small and grey in the words' column (2026-12-25), its chevron only under the pointer or with the keyboard on it.
-  const vw = block(".lc-sb-vw");
-  assert.match(vw, /height: 28px;/);
-  assert.match(vw, /margin-left: calc\(var\(--lc-sb-x\) - 8px\);\s*padding: 0 8px;/);
-  assert.match(vw, /font-size: var\(--lc-t-ui\);/);
-  assert.match(vw, /color: var\(--l-ink-3\);/);
-  assert.match(block(".lc-sb-vw > svg"), /opacity: 0;/);
-  assert.match(css, /\.lc-sb-vw:is\(:hover, :focus-visible, \[aria-expanded="true"\]\) > svg \{\s*opacity: 1;/);
-  assert.match(block(".lc-sb-scroll"), /margin: calc\(8px - var\(--lc-ring\)\)/);
-});
+// The Sessions title, its View and its ···: sidebar-lines-live.test.ts and sidebar-short-menu.test.ts.
 
-// Add-ons and your apps: sidebar-lines-live.test.ts. Security's foot rows: polish-sidebar.test.ts.
+// Add-ons and your apps: sidebar-lines-live.test.ts. Security's two ways to import: security-face-plain-words.test.ts.
 
 test("Everything the old sidebar did is still reachable from the rail and its lists", () => {
   // Where each went with the rail (2026-12-22): read from the list, the rail and App together.
@@ -202,14 +173,14 @@ test("Everything the old sidebar did is still reachable from the rail and its li
     ["the next session or bot that needs you", /id: "next-needs"/],
     ["the Add-ons page", /onPick=\{pick\(onAddons\)\}/],
     ["a bot's chat, and your first bot", /<BotList current=\{current\} onBot=\{onBot\} onFirst=\{onFirst\} /],
-    ["New bot, from the card over the bots", /if \(at === "bots"\) return setPop\(null\), setBotDialog\(\{\}\);/],
+    ["New bot, from the + over the bots", /if \(at === "bots"\) return setPop\(null\), setBotDialog\(\{\}\);/],
     ["each app", /onClick: \(\) => p\.onApp\(a\.id\)/],
     ["Carry on", /carryOpen\.current\?\.\(\)/],
-    ["Settled, from the Sessions menu", /pick\("settled"\)/],
-    ["the way back from a put-away place", /aria-label="Back to sessions"[^\n]*onClick=\{backToFolders\}/],
-    ["Snoozed", /pick\("snoozed"\)/],
-    ["Archive", /pick\("archive"\)/],
-    ["the sort", /setOrder\("started"\)/],
+    ["Settled, from View", /id: "settled", title: "Settled"/],
+    ["the way back from a put-away place", /back: "Back to sessions", onBack: backToFolders/],
+    ["Snoozed", /id: "snoozed", title: "Snoozed"/],
+    ["Archive", /id: "archive", title: "Archived"/],
+    ["the sort", /onPick=\{setOrder\}/],
     ["a new project", /<Row title="Add a project"/],
     ["Add-ons, from ⌘K", /id: "addons", label: "Add-ons"/],
     ["a new group", /setNaming\(\{\}\)/],

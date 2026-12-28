@@ -135,12 +135,18 @@ export function lastUsed(ts: Thread[]): number | null {
   return at;
 }
 
+/** Names as a person sorts them: capitals make no difference, and 10 comes after 9. */
+export const nameOrder = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+
 /** What the order of the folders reads of each: its id, when it was made, when it was last used (null with no sessions), and whether a session in it is live. */
 export type FolderFacts = { id: string; createdAt: number; last: number | null; live: boolean };
 
-/** Folders with a live session first, then the rest; in each part the newest "last used" first, and a folder with no sessions by when it was made. */
-export function folderOrder<T extends FolderFacts>(fs: T[]): T[] {
-  return [...fs].sort((a, b) => Number(b.live) - Number(a.live) || (b.last ?? b.createdAt) - (a.last ?? a.createdAt));
+/**
+  Folders with a live session first, then the rest; in each part the newest "last used" first, and a folder with no sessions by when it
+  was made, or all of them by their names while the list is sorted by name.
+*/
+export function folderOrder<T extends FolderFacts & { name?: string }>(fs: T[], byName = false): T[] {
+  return [...fs].sort((a, b) => Number(b.live) - Number(a.live) || (byName && nameOrder(a.name ?? "", b.name ?? "")) || (b.last ?? b.createdAt) - (a.last ?? a.createdAt));
 }
 
 /**
@@ -148,7 +154,7 @@ export function folderOrder<T extends FolderFacts>(fs: T[]): T[] {
   put away and not shown under Pinned or one of your groups, or the one holding the open session. A project with nothing
   else (only settled, snoozed or archived sessions, or none) is not listed: it is still a project, on Home and in Settings
   (the owner, 2026-11-29, on sixteen folders the old setup page had ticked, most hidden behind a row that counted the rest).
-  Settled sessions are in the Settled place alone, from the Sessions menu (the owner, 2026-12-15: "just remove the settled",
+  Settled sessions are in the Settled place alone, from View's Filter (the owner, 2026-12-15: "just remove the settled",
   taking away the folder's settled line). No cap: every one listed shows.
 */
 export function listedProjects(ids: readonly string[], ts: Thread[], o: { now?: number; current?: string | null; groups?: ReadonlySet<string> } = {}): string[] {
@@ -158,6 +164,19 @@ export function listedProjects(ids: readonly string[], ts: Thread[], o: { now?: 
   // One opened from Imported lists no folder: it is lit in its own row there.
   const holds = o.current ? ts.find((t) => t.id === o.current && !t.imported)?.projectId : undefined;
   return ids.filter((id) => has.has(id) || id === holds);
+}
+
+/**
+  With Show forks off, the forks of a session that are listed all the same: those `keep` says (one that is live, open, being renamed or
+  picked), so nothing that waits on you is ever out of the list. One kept under a fork that isn't comes up in its place.
+*/
+export function forksKept<T extends { id: string }>(id: string, forks: ReadonlyMap<string, readonly T[]>, keep: (t: T) => boolean): T[] {
+  return (forks.get(id) ?? []).flatMap((k) => (keep(k) ? [k] : forksKept(k.id, forks, keep)));
+}
+/** The same for a list with no folders: a fork leaves it while the session it came from is in it too, unless it is kept. */
+export function withoutForks<T extends { id: string; forkOf?: string }>(ts: readonly T[], keep: (t: T) => boolean): T[] {
+  const ids = new Set(ts.map((t) => t.id));
+  return ts.filter((t) => !t.forkOf || !ids.has(t.forkOf) || keep(t));
 }
 
 /** "Step k of n" for a working session's plan: the running step, or the next one to do when none runs, never past the last. */

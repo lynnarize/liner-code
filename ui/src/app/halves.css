@@ -43,6 +43,32 @@
 .lc-app .lc-besides[data-way="down"] > .lc-beside:nth-child(2) {
   grid-row: 3;
 }
+/* With the lists hidden the sheets themselves go under the rail's icons, and what is on them keeps clear (app.css --lc-in): on the left one
+   of two side by side, and on both of two over each other. A window too small for the least of each gives both a little less there, so nothing
+   is ever scrolled under the icons or the window's buttons. */
+.lc-app .lc-paper[data-two] {
+  padding-left: 0;
+}
+.lc-app .lc-beside:first-child,
+.lc-app [data-way="down"] > .lc-beside {
+  box-sizing: border-box;
+  padding-left: var(--lc-in);
+  transition: padding-left var(--lc-list-ms) var(--lc-ease-settle);
+}
+.lc-app:not([data-sidebar]) .lc-besides[data-way="right"] {
+  --lc-half-least: min(440px, (100% - var(--lc-in) - var(--lc-gap)) / 2);
+  grid-template-columns: minmax(calc(var(--lc-half-least) + var(--lc-in)), var(--lc-half-a)) var(--lc-gap) minmax(var(--lc-half-least), var(--lc-half-b));
+}
+.lc-app:not([data-sidebar]) .lc-besides[data-way="down"] {
+  --lc-half-least: min(320px, (100% - var(--lc-gap)) / 2);
+  grid-template-rows: minmax(var(--lc-half-least), var(--lc-half-a)) var(--lc-gap) minmax(var(--lc-half-least), var(--lc-half-b));
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-app .lc-beside:first-child,
+  .lc-app [data-way="down"] > .lc-beside {
+    transition: none;
+  }
+}
 /* A picture behind the session shows through both, as it does through the one sheet; the desktop behind the window comes through each as through it. */
 html[data-bg]:not([data-bg="desktop"]) .lc-app .lc-beside {
   background: none;

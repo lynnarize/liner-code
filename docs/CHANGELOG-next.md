@@ -295,3 +295,13 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - A bot's page has its colour from edge to edge, and a model with a long name stays inside its box there.
 - Regenerate title in a session's ··· menu, on the page and in the sidebar, names it anew from what was said in it. The quick model writes the name, the old one stays when it still fits, and Undo brings it back.
 - In the lists beside the rail each row has one mark, under its folder's icon: a small grey dot at rest, blue for an answer you haven't opened, and the working or waiting mark in the same place. A session with an icon of its own keeps that there, and says how it stands beside its words.
+- The speed and the access level under the message box are words alone, with no icon before them.
+- With Fusion, how fast the sidekick writes is counted too, and the line under the message box says it while the sidekick is the one writing.
+- Press the speed under the message box and a dial shows how fast the model wrote, in its maker's colour, with a line at its usual. With Fusion there are two rings, the lead's and the sidekick's, each with what it wrote.
+- Regenerate titles, under View over your sessions, names earlier sessions from what was said in them: those with an unclear name, or every one. A name you typed yourself stays, you can stop it on the way, and Undo puts the old names back.
+- Hide the sidebar and its icons stay as they are, size and place: the page slides in under them and fills the window, with the window's buttons and the page's own title on one line. A press on an icon opens its list as a card over the page.
+- Each list beside the rail has a title: Sessions, Bots, Design and Security, level with the rail's first icon. In Bots, Design and Security a + beside it makes a new one, with the same key as before.
+- One menu, View, holds how a list is shown, and it opens beside the list so you see each choice as you make it: Sort, now by name too, what is listed (Active, Settled, Snoozed or Archived, with counts), how it is grouped, and what stands on a row. What you had chosen stays. The ··· beside it holds only what you can do, such as Add a project, Import sessions and Pause all bots, and Security's two imports moved there from the foot.
+- Compact makes a row one line, and what stands on a row can be turned off part by part: when it last moved, what it is doing, whose model. A session that asks you something keeps its words. Same in every tab makes all four lists follow.
+- Show forks can be off: a session's forks then leave the list, but one that works, needs you or is open stays.
+- Bots can be sorted by last message or by name, and can say when each last wrote.

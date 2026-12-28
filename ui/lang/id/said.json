@@ -1786,6 +1786,7 @@
  "Pick the tool that reads it.",
  "Pick what it should look at: quick checks only, this branch's changes or the whole project.",
  "Pick which one stays.",
+ "Pick which titles: unclear or all.",
  "Pick who reads it.",
  "Pick whose files stay.",
  "Picture",

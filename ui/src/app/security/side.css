@@ -1,7 +1,7 @@
 /*
   Liner Security's sidebar body (Side.tsx), drawn with Code's own parts since 2026-12-04 (app.css, the blocks "Left tab: lines
   with live sessions" and the places, class prefix lc-sb-), as Liner Design's is: here only what Security adds to them. The
-  body takes the sidebar's height so its list scrolls and Import stays at the foot. A row's words are picked to fit (Side.tsx
+  body takes the sidebar's height so its list scrolls. A row's words are picked to fit (Side.tsx
   useFit), so nothing here cuts them with "…": a name or a state that still ran long (while the list is first measured) is
   clipped at the row's edge, never ellipsed.
 */
@@ -11,9 +11,20 @@
   flex-direction: column;
   min-height: 0;
 }
-/* Its pages stand 8 under New check, and 8 over the heading, whose list follows it as Code's does. */
+/* Its pages stand right under the title, and a small heading under them says what the list shows. */
 .ls-side > .lc-sb-places {
-  margin: 8px 0;
+  margin: 0;
+}
+.ls-side-h {
+  flex: none;
+  margin-top: 6px;
+  padding-left: 8px;
+  font-weight: 400;
+}
+.ls-side-h > em {
+  margin-left: 6px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
 }
 .ls-side > .lc-sb-scroll {
   margin-top: calc(var(--lc-ring) * -1);
@@ -32,12 +43,6 @@
 .ls-side-kind {
   display: flex;
   flex-direction: column;
-}
-.ls-side-kind > .lc-sb-lab {
-  height: 32px;
-  margin-top: 4px;
-  padding-left: var(--lc-sb-x);
-  color: var(--l-ink-3);
 }
 /* How bad a problem is: the triangle before its words, red for the two worst. */
 .ls-side-lv {

@@ -1,10 +1,10 @@
 /*
   The list beside the rail (Rail.tsx), one for each of its places, and the window's own buttons over them: Hide, Search, Back and
-  Forward. 252 wide until you drag its edge (SideRail.tsx), under one row that makes the place's own new thing: New session,
-  New bot, New design, New check. Every list has the same two columns: icons with their middle 16 from its edge, New's over the
-  folders', and words from 32. Only the open place's list is mounted.
-  - Sessions (SessionList, here): the heading opens what the list shows (Active, Settled, Snoozed, Archived, Carry on), and its
-    ··· holds Group by, Sort by, Look, New group, Add a project and Import sessions. Under it, by folder (the default): Pinned and your
+  Forward. 252 wide until you drag its edge (SideRail.tsx), under its title (TabTitle.tsx), whose View (ViewMenu.tsx) holds how the list
+  is shown and whose ··· what can be done with it. Bots, Design and Security make their new thing with the title's +, Sessions with a
+  row under it. Every list has the same two columns: icons with their middle 16 from its edge, and words from 32. Only the open place's
+  list is mounted.
+  - Sessions (SessionList, here): New session, then, by folder (the default): Pinned and your
     groups, then each project with a session to show, its icon and name in its own colour, live ones first and then by when you last used
     them, and last what was brought in from other tools, folded (Imported.tsx). With no folders, by status, or in a put-away place, one flat list. A row is two lines under its folder, its title and what
     is happening or the computer it rests on, and three with no folder over it, its project first. Its sign stands right before its last
@@ -38,7 +38,7 @@ import type { Box } from "./menu-place";
 import { listArrows, MakerMark, rowWords, saysWhere, SideSign, useWindowFocused } from "./SideList";
 import { asleepNow, asksYou, markLabelOf, markStateOf, needsYou, prSaid, seenAsk, statusKind, waitsOnYou, worksNow, type StatusKind } from "./session-state";
 import { CardLive, FolderLabel, LineRow, ProjectTile, StepSquares, takeAnswered } from "./SideCards";
-import { agentsWorking, cardState, flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, heldOrder, hereIs, lastUsed, liveNow, listedProjects, plainOrder, rowAgo, rowLine, seedFromBefore, shownRows } from "./side-folders.ts";
+import { agentsWorking, cardState, flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, forksKept, heldOrder, hereIs, lastUsed, liveNow, listedProjects, nameOrder, plainOrder, rowAgo, rowLine, seedFromBefore, shownRows, withoutForks } from "./side-folders.ts";
 import { pairOf } from "./Crew";
 import { agentState, carryOnOn, GROUPS_ON, isOwnProject, isSwarm } from "@contracts";
 import { shortcutOf } from "./keymap";
@@ -55,6 +55,12 @@ import { projectTint } from "./project-tint";
 import { drawnAnew, nearRows, type NearRows } from "./near-rows.ts";
 import { NEW_NAME, PLACE_NAME, type RailPlace } from "./rail-rules.ts";
 import { Rail, type RailProps } from "./Rail";
+import { newTip, TabTitle, TitledList, TitleMenu, type Away, type Make } from "./TabTitle";
+import { PickRow, useRowLook, ViewMenu } from "./ViewMenu";
+import { shows, type RowLook } from "./view-settings.ts";
+import { botsMenu } from "./bots-menu";
+import { usePauseMenu } from "./bots/pause-all";
+import { RegenerateTitles, useUnclearTitles } from "./RegenerateTitles";
 import "./rail.css";
 import { toast } from "@liner/components/toast/toast";
 // Carry on's panel (CarryOn.tsx): nothing of it is mounted while Settings has it off.
@@ -63,6 +69,7 @@ import { IMPORTED, Imported, importedOpen } from "./Imported";
 import { askImport, useImports } from "./imported-store";
 // The Bots list, and the face of the bot that is on a session.
 import { BotList, GroupList } from "./bots/BotList";
+import type { BotSort } from "./bots/list-rules";
 import { AlwaysCard } from "./bots/AlwaysCard";
 import { AppsPill } from "./bots/apps/AppsPill";
 import { BotFace } from "./bots/Face";
@@ -101,13 +108,20 @@ const DESIGNS_TINT = projectTint("own");
 const PINNED = "@pinned";
 /** A place's name over its list ("‹ Settled 12") and in the list's menu. */
 const PUT_AWAY: Record<PutAway, string> = { snoozed: "Snoozed", settled: "Settled", archive: "Archived" };
-type Order = "activity" | "started";
-/** How the list is laid out: your projects as folders, no folders at all, or the three statuses. The words stand apart from the ids, which are what is kept. */
+type Order = "activity" | "started" | "name";
+/** How the list is laid out: your projects as folders, no folders at all, or the three statuses. The words View says them by stand apart from the ids, which are what is kept. */
 type GroupBy = "folder" | "none" | "status";
-const GROUP_WORD: Record<GroupBy, string> = { folder: "Folder", none: "No folders", status: "Status" };
+const ORDERS: readonly { id: Order; title: string }[] = [
+  { id: "activity", title: "Last active" },
+  { id: "started", title: "Date started" },
+  { id: "name", title: "Name" },
+];
+const GROUPS: readonly { id: GroupBy; title: string }[] = [
+  { id: "folder", title: "Folders" },
+  { id: "status", title: "Status" },
+  { id: "none", title: "None" },
+];
 const LOOK_WORD: Record<ProjectLook, string> = { folder: "Folder", letters: "Initials", none: "None" };
-/** What New wears in each place, 18 in the column the folders' icons stand in. */
-const NEW_ICON: Record<RailPlace, ReactNode> = { code: <N.newSession size={18} />, bots: <N.newBot size={18} />, design: <N.newDesign size={18} />, security: <N.shieldPlus size={18} /> };
 
 /** A choice kept in localStorage, for how you like the list. */
 function useStored<T extends string>(key: string, fallback: T, allowed: readonly T[]) {
@@ -207,23 +221,20 @@ export function Sidebar(p: Props) {
     formWas.current = floats;
   }, [floats]);
 
-  const listOf = (place: RailPlace, top: ReactNode) =>
+  // The place's own new thing: a row under the title in Sessions, and the title's + in the others.
+  const make: Make = { on: p.newOn === at, onClick: () => p.onNewThing(at) };
+  const listOf = (place: RailPlace) =>
     place === "code" ? (
-      <SessionList {...p.sessions} top={top} />
+      <SessionList {...p.sessions} make={make} />
     ) : place === "bots" ? (
-      <BotsPane current={p.currentBot} onBot={p.onBot} onFirst={() => p.onNewThing("bots")} firstOn={p.firstBotOn} currentGroup={p.currentGroup} onGroup={p.onGroup} top={top} seen={p.shown || p.pop !== null} />
+      <BotsPane current={p.currentBot} onBot={p.onBot} onFirst={make.onClick} firstOn={p.firstBotOn} currentGroup={p.currentGroup} onGroup={p.onGroup} make={make} bots={p.rail.bots} onNewGroup={p.rail.onNewGroup} seen={p.shown || p.pop !== null} />
     ) : (
       <nav className="lc-sb" aria-label={place === "design" ? "Designs" : "Security"}>
-        {top}
-        <div className="lc-sb-design">{place === "design" ? p.design : p.security}</div>
+        <TitledList key={place} place={place} make={make}>
+          <div className="lc-sb-design">{place === "design" ? p.design : p.security}</div>
+        </TitledList>
       </nav>
     );
-  const newRow = (
-    <button type="button" className="lc-new l-focus" data-hint="new" aria-current={p.newOn === at ? "page" : undefined} title={`${NEW_NAME[at]} (${os.keys(shortcutOf("new") ?? "mod+n")})`} onClick={() => p.onNewThing(at)}>
-      {NEW_ICON[at]}
-      <span>{NEW_NAME[at]}</span>
-    </button>
-  );
   return (
     <>
       {/* The window moves by the strip over the rail and the list, and its four buttons stand on the page's own line; hidden, they go into the page's top row. */}
@@ -253,7 +264,7 @@ export function Sidebar(p: Props) {
         inert={!p.shown && p.pop === null}
         {...(floats ? { role: "dialog", "aria-label": PLACE_NAME[at] } : {})}
       >
-        {listOf(at, newRow)}
+        {listOf(at)}
       </div>
     </>
   );
@@ -272,7 +283,7 @@ function useListPop(list: { current: HTMLDivElement | null }, pop: RailPlace | n
   useEffect(() => {
     if (!pop) return;
     const el = list.current;
-    (el?.querySelector<HTMLElement>(".lc-sb-stop[aria-current='page'], [aria-current='page'] .lc-sb-stop, [data-current] [tabindex='0']") ?? el?.querySelector<HTMLElement>(".lc-new"))?.focus({ preventScroll: true });
+    (el?.querySelector<HTMLElement>(".lc-sb-stop[aria-current='page'], [aria-current='page'] .lc-sb-stop, [data-current] [tabindex='0']") ?? el?.querySelector<HTMLElement>(".lc-new, .lc-lt-new"))?.focus({ preventScroll: true });
     const icon = () => document.querySelector<HTMLElement>(`.lc-rail-b[data-place="${pop}"]`);
     const down = (e: globalThis.PointerEvent) => {
       const t = e.target as Element;
@@ -295,21 +306,44 @@ function useListPop(list: { current: HTMLDivElement | null }, pop: RailPlace | n
   }, [pop]);
 }
 
-/** Your bots under New bot (`top`), your group chats while those are switched on, and at the foot, never scrolled away, the apps your bots can use. */
-function BotsPane({ current, onBot, onFirst, firstOn, currentGroup, onGroup, top, seen }: { /** The list is on screen, beside the rail or as a pop-up. */ seen: boolean; current: string | null; onBot: (id: string) => void; onFirst: () => void; firstOn: boolean; currentGroup: string | null; onGroup: (id: string) => void; top?: ReactNode }) {
+/**
+  Your bots under their title, your group chats while those are switched on, and at the foot, never scrolled away, the apps your bots
+  can use. The title's ··· is the menu of all your bots, the same as a right-click on their icon in the rail (bots-menu.tsx).
+*/
+function BotsPane({ current, onBot, onFirst, firstOn, currentGroup, onGroup, make, bots, onNewGroup, seen }: { /** The list is on screen, beside the rail or as a pop-up. */ seen: boolean; current: string | null; onBot: (id: string) => void; onFirst: () => void; firstOn: boolean; currentGroup: string | null; onGroup: (id: string) => void; make: Make; bots: number; onNewGroup?: () => void }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 30000);
     return () => window.clearInterval(t);
   }, []);
+  const [sort, setSort] = useStored<BotSort>("lc:sb-bots-order", "added", ["added", "wrote", "name"]);
+  const pause = usePauseMenu();
   const sc = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => void (sc.current && (sc.current.scrollTop = scrolled.get("bots") ?? 0)), []);
   return (
     <nav className="lc-sb" aria-label="Bots">
-      {top}
+      <TabTitle place="bots" make={make}>
+        <ViewMenu
+          place="bots"
+          label="View: how your bots are listed"
+          rows={() => (
+            <PickRow title="Sort" icon={<I.sort size={16} />} on={sort} options={BOT_ORDERS} onPick={setSort} />
+          )}
+        />
+        <TitleMenu label="Bots: what to do with all of them" tip="All your bots">
+          {(close) =>
+            botsMenu({ bots, pause, onNewGroup }).map((x) => (
+              <Fragment key={x.id}>
+                {x.parts && <Sep />}
+                <Row title={x.keys ? <span data-hint={x.keys} className="lc-hintable">{x.label}</span> : x.label} icon={x.icon} note={x.note} onPick={() => (close(), x.onPick())} />
+              </Fragment>
+            ))
+          }
+        </TitleMenu>
+      </TabTitle>
       <div ref={sc} className="lc-sb-scroll" data-bots onScroll={(e) => scrolled.set("bots", e.currentTarget.scrollTop)}>
         <div className="lc-sb-inner lc-sl-list">
-          <BotList current={current} onBot={onBot} onFirst={onFirst} firstOn={firstOn} now={now} />
+          <BotList current={current} onBot={onBot} onFirst={onFirst} firstOn={firstOn} now={now} sort={sort} />
           {GROUPS_ON && <GroupList current={currentGroup} onGroup={onGroup} />}
         </div>
       </div>
@@ -321,13 +355,20 @@ function BotsPane({ current, onBot, onFirst, firstOn, currentGroup, onGroup, top
   );
 }
 
+/** The orders of your bots. The first is the one they always had: as they were made, and in a folder of yours as you put them there. */
+const BOT_ORDERS: readonly { id: BotSort; title: string }[] = [
+  { id: "added", title: "Date added" },
+  { id: "wrote", title: "Last message" },
+  { id: "name", title: "Name" },
+];
+
 /** Projects whose sessions past the first few you asked to see, for as long as the window is open. */
 const wholeProjects = new Set<string>();
 /** How far each list was scrolled as it was left, so coming back to it finds it as it was. */
 const scrolled = new Map<string, number>();
 
-/** Your sessions, under New session (`top`). */
-function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject, onCarryOn, top }: SessionsProps & { top?: ReactNode }) {
+/** Your sessions, under their title and New session. */
+function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject, onCarryOn, make }: SessionsProps & { make: Make }) {
   // Liner Security's scans, fixes and questions about a finding are listed in its own sidebar (security/Side.tsx), not among Code's sessions.
   // A bot's own chat is in Bots, never under Sessions nor in a count of them (engine.ts keeps them apart already; this holds if one slips in).
   const everyThread = useEngine((s) => s.threads);
@@ -362,7 +403,7 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
   // choice (lc:sb-group), so a stored "status" isn't a view here: it reads as the folders, grouped by status.
   // Add-ons were a view of it once: kept from before, that reads as the folders.
   const [view, setView] = useStored<View>("lc:sb-list", "folder", ["folder", "snoozed", "settled", "archive"]);
-  const [order, setOrder] = useStored<Order>("lc:sb-order", "activity", ["activity", "started"]);
+  const [order, setOrder] = useStored<Order>("lc:sb-order", "activity", ["activity", "started", "name"]);
   // By folder (the default), with no folders, every open session in one list as they last moved, or by status, live ones first (the owner, 2026-11-29).
   const [groupBy, setGroupBy] = useStored<GroupBy>("lc:sb-group", "folder", ["folder", "none", "status"]);
   // A folder's mark before its name: the folder icon in the project's colour (the default), its initials on it, or nothing.
@@ -371,9 +412,14 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
   const setTiles = look.set;
   // Needs you first (on by default, as the list always sorted): in a folder or a group what needs you, then what works, then the
   // rest, and the folders with a live session first, each part in the time order picked; off, the time order alone. Grouped by
-  // status its headings are that order, and with no folders the list is the time order. Sort by's side list has it as a switch.
+  // status its headings are that order, and with no folders the list is the time order. View has it as a switch.
   const [needsFirst, setNeedsFirst] = useStored<"on" | "off">("lc:sb-bands", "on", ["on", "off"]);
   const first = needsFirst === "on";
+  // Forks stand under the session they came from; off, only those that are live, open or being used here do (side-folders.ts forksKept).
+  const [showForks, setShowForks] = useStored<"on" | "off">("lc:sb-forks", "on", ["on", "off"]);
+  const forksOn = showForks === "on";
+  // Compact or not, and what stands on a row (ViewMenu.tsx).
+  const rowLook = useRowLook("code");
   // A folder you never toggled is open while it holds a live session or the open session; a press flips it and that sticks, in
   // the folders you opened (lc:sb-open, kept from before) or those you folded (side-folders.ts folderShown).
   const [openFolders, setOpenFolders] = useIds("lc:sb-open");
@@ -431,8 +477,8 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
     return () => window.clearInterval(t);
   }, []);
 
-  // Latest activity first, or the newest session first.
-  const newest = (a: Thread, b: Thread) => (order === "started" ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt);
+  // Latest activity first, or the newest session first, or by name.
+  const newest = (a: Thread, b: Thread) => (order === "name" && nameOrder(a.title, b.title)) || (order === "started" ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt);
   const list = useMemo(() => threads.filter((t) => !t.archived).sort(newest), [threads, order]);
   const archivedList = useMemo(() => threads.filter((t) => t.archived).sort(newest), [threads, order]);
 
@@ -534,14 +580,20 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
     // Only a project with something to show (side-folders.ts listedProjects), all of them, live first then last used.
     const listed = new Set(listedProjects(own.map((p) => p.id), threads, { now, current, groups: new Set(groups.map((g) => g.id)) }));
     // Needs you first off: by when each was last used alone, live or not. Held where they stand while you point at the list.
-    const order = folderOrder(facts.filter((f) => listed.has(f.id)).map((f) => (first ? f : { ...f, live: false })));
-    return { shown: hold(order, (f) => f.id, "folders"), none: tree.section("") };
-  }, [projects, tree, current, threads, groups, now, first, held]);
+    const inOrder = folderOrder(facts.filter((f) => listed.has(f.id)).map((f) => (first ? f : { ...f, live: false })), order === "name");
+    return { shown: hold(inOrder, (f) => f.id, "folders"), none: tree.section("") };
+  }, [projects, tree, current, threads, groups, now, first, held, order]);
   // With no folders: one flat list of every open session, the pinned on top, then as they last moved (side-folders.ts plainOrder).
   // Grouped by status: live ones first, then the pinned, then the rest (flatOrder),
   // under the status headings (statusKind): Needs you, Working, then Done for the rest. Held while you point at the list, each
   // row under the heading it stood under.
-  const flat = useMemo(() => hold(groupBy === "none" ? plainOrder(list, now) : flatOrder(list, now), (t) => t.id, "rows"), [list, now, held, groupBy]);
+  /** A fork that is listed with Show forks off too: it is live, on screen, or being used here. */
+  const keepFork = (t: Thread) => t.id === current || t.id === beside || t.id === renaming || picked.has(t.id) || Boolean(t.pinned) || liveNow(t, now);
+  // What keepFork reads counts only while forks are off; the list of what this goes by stays one length, as React asks.
+  const flat = useMemo(() => {
+    const all = groupBy === "none" ? plainOrder(list, now) : flatOrder(list, now);
+    return hold(forksOn ? all : withoutForks(all, keepFork), (t) => t.id, "rows");
+  }, [list, now, held, groupBy, forksOn, forksOn || current, forksOn || beside, forksOn || renaming, forksOn || picked]);
   const bands = useMemo(() => {
     const kind = (t: Thread) => (held && shown.current.bands.get(t.id)) || statusKind(t, now);
     return BANDS.map((b) => ({ ...b, list: flat.filter((t) => kind(t) === b.kind) })).filter((b) => b.list.length > 0);
@@ -904,6 +956,7 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
         // Whose sidekick is among the agents counted, so the row takes it off: a team's count has its workers alone.
         pair={Boolean(sent.get(t.id) && !isSwarm(t) && pairOf(t, agents, providers))}
         current={t.id === current || t.id === beside}
+        look={rowLook}
         renaming={renaming === t.id}
         picked={picked.has(t.id)}
         picking={picked.size > 0}
@@ -927,11 +980,12 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
 
   /** A session with its forks under it, 16 further in, and theirs under them. */
   const branch = (t: Thread, depth = 0): ReactNode => {
-    const kids = tree.forks.get(t.id) ?? [];
-    const shut = shutForks.includes(t.id);
+    // With Show forks off, what still shows has no count to fold it by.
+    const kids = forksOn ? (tree.forks.get(t.id) ?? []) : forksKept(t.id, tree.forks, keepFork);
+    const shut = forksOn && shutForks.includes(t.id);
     return (
       <Fragment key={t.id}>
-        {row(t, place(t), false, kids.length ? { n: kids.length, open: !shut } : undefined)}
+        {row(t, place(t), false, kids.length && forksOn ? { n: kids.length, open: !shut } : undefined)}
         {kids.length > 0 && !shut && (
           <div className="lc-sb-kids" style={{ "--lc-sb-in": `${(depth + 1) * 16}px` } as CSSProperties}>
             {kids.map((k) => branch(k, depth + 1))}
@@ -953,7 +1007,7 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
     One folder (SideCards.tsx FolderLabel), with what it needs from here: open or folded (side-folders.ts folderShown, over
     lc:sb-open and lc:sb-folded), its one folded mark, and open, its sessions on the line. No date and no count on the label
     (the owner, 2026-11-29: "remove date"): the order already says which was used last. `all` is every session it lists,
-    forks too. Settled sessions are not under a folder: they are in the Settled place, from the Sessions menu (the owner,
+    forks too. Settled sessions are not under a folder: they are in the Settled place, from View's Filter (the owner,
     2026-12-15, taking away the folder's settled line).
   */
   const folderRow = (f: { id: string; name: string; tile?: (open: boolean) => ReactNode; tint?: string; /** Its rows past the first few: how many wait behind Show N more, or none while they all show. */ whole?: { more: number }; top: Thread[]; all: Thread[]; sum: ReturnType<typeof sums>; actions?: ReactNode; menu?: (e: React.MouseEvent<HTMLDivElement>) => void; empty?: ReactNode; drop?: ReturnType<typeof drop>; gone?: ReactNode }) => {
@@ -1111,7 +1165,7 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
           ? none(<I.settle size={16} />, "Nothing settled", "Settle a finished session from its row (D) to put it out of the way.")
           : view === "archive"
             ? none(<I.box size={16} />, "Nothing archived", "Archive a session from its right-click menu. It waits here until you bring it back.")
-            : // No session to show in any project, whether you have projects or not (a project with nothing to show has no folder): start one. The heading's menu still counts what was put away.
+            : // No session to show in any project, whether you have projects or not (a project with nothing to show has no folder): start one. View's Filter still counts what was put away.
               none(<I.compose size={16} />, "No sessions yet", "A session you start shows up here.");
   // Imported is folded until you open it, or while it holds the session on screen, as a folder is.
   const imports = useImports();
@@ -1131,7 +1185,7 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
     const row = sc.querySelector<HTMLElement>(`[data-row="${CSS.escape(current)}"]`);
     const fd = row?.closest<HTMLElement>(".lc-sb-fd") ?? [...sc.querySelectorAll<HTMLElement>(".lc-sb-fd")].find((x) => x.dataset.fd === getState().threads.find((t) => t.id === current)?.projectId);
     const at = row ?? fd;
-    if (!at || (at.offsetTop >= sc.scrollTop && at.offsetTop + 52 <= sc.scrollTop + sc.clientHeight)) return;
+    if (!at || (at.offsetTop >= sc.scrollTop && at.offsetTop + at.offsetHeight <= sc.scrollTop + sc.clientHeight)) return;
     // The first in the list shows the heading over it too.
     const top = fd && at.offsetTop - fd.offsetTop < sc.clientHeight / 2 ? fd.offsetTop : at.offsetTop;
     sc.scrollTop = top < 80 ? 0 : top - 24;
@@ -1143,16 +1197,89 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
   const carryOpen = useRef<(() => void) | null>(null);
   // A put-away place, shown in the folders' place with its back row over it.
   const away: PutAway | null = view === "folder" ? null : view;
-  const backToFolders = () => ((focusNext.current = ".lc-sb-vw"), setView("folder"));
+  const backToFolders = () => ((focusNext.current = ".lc-lt-view"), setView("folder"));
+  const awayTitle: Away | undefined = away ? { name: PUT_AWAY[away], count: away === "archive" ? undefined : putAwayAll[away], back: "Back to sessions", onBack: backToFolders } : undefined;
   const out = (
     <nav ref={nav} className="lc-sb" aria-label="Sessions">
-      {top}
       {/*
-        The heading scrolls with the list and New over it stays. "Sessions" switches what the list shows (Active, Settled,
-        Snoozed, Archived, Carry on), and the ··· at its end holds how it is laid out (Group by ›, Sort by ›, Look ›), New
-        group and Add a project. In a put-away place the heading is that place's back row, "‹ Settled 12". The list dissolves
-        where it runs on past an edge.
+        The title stands still over the list: View holds how it is shown (what is in it, its order, how it is grouped, what stands on a
+        row) and ··· what can be done with it. In a put-away place the title is that place's, "‹ Settled 12", and what has no
+        meaning in one flat list of it leaves View. The list dissolves where it runs on past an edge.
       */}
+      <TabTitle place="code" away={awayTitle}>
+        <ViewMenu
+          place="code"
+          label="View: what the list shows and how"
+          rows={() => (
+            <>
+              <PickRow title="Sort" icon={<I.sort size={16} />} on={order} options={ORDERS} onPick={setOrder} />
+              <PickRow
+                title="Filter"
+                icon={<I.filter size={16} />}
+                on={view}
+                options={[
+                  { id: "folder", title: "Active", count: list.length - putAwayAll.settled - putAwayAll.snoozed },
+                  { id: "settled", title: "Settled", count: putAwayAll.settled },
+                  { id: "snoozed", title: "Snoozed", count: putAwayAll.snoozed },
+                  { id: "archive", title: "Archived", count: putAwayAll.archive },
+                ]}
+                onPick={setView}
+              />
+              {!away && <PickRow title="Group" icon={<N.tiles size={16} />} on={groupBy} options={GROUPS} onPick={setGroupBy} />}
+            </>
+          )}
+          onRow={
+            <>
+              <Sep />
+              {/* What stands before a project's name: the folder icon in its colour, its initials on that colour, or nothing. */}
+              <PanelHead>Before a folder's name</PanelHead>
+              {(["folder", "letters", "none"] as const).map((l) => (
+                <Row key={l} title={LOOK_WORD[l]} on={tiles === l} onPick={() => setTiles(l)} />
+              ))}
+            </>
+          }
+          switches={
+            !away && (
+              <>
+                {/* On, what needs you leads in each folder. By status its headings do that, and a list with no folders is the order you picked, so it is there only by folder. */}
+                {groupBy === "folder" && <Row title="Needs you first" icon={<I.hand size={16} />} sw={first} onPick={() => setNeedsFirst(first ? "off" : "on")} />}
+                <Row title="Show forks" note="Off, only those that are live or open" icon={<I.fork size={16} />} sw={forksOn} onPick={() => setShowForks(forksOn ? "off" : "on")} />
+              </>
+            )
+          }
+          last={(close) => (
+            <TitlesRow close={close} />
+          )}
+        />
+        <TitleMenu label="Sessions: add, import and carry on" tip="Add, import and carry on">
+          {(close) => (
+            <>
+              {/* Your groups are folders: in a flat list nothing would show a new one. */}
+              {view === "folder" && groupBy === "folder" && <Row title="New group" icon={<I.plus size={16} />} onPick={() => (close(), setNaming({}))} />}
+              <Row title="Add a project" icon={<I.folderPlus size={16} />} onPick={() => (close(), addProject())} />
+              <Row title="Import sessions…" note="From your other agent tools" icon={<I.download size={16} />} onPick={() => (close(), askImport())} />
+              {carryOn && (
+                <Row
+                  title="Carry on"
+                  icon={<I.carry size={16} />}
+                  end={carryCount > 0 ? <Num value={carryCount} /> : undefined}
+                  opens="carry"
+                  onPick={() => {
+                    close();
+                    // Once the menu has gone and given the keyboard back, the panel opens and takes it.
+                    window.setTimeout(() => carryOpen.current?.());
+                  }}
+                />
+              )}
+            </>
+          )}
+        </TitleMenu>
+        <CarryOn projectId={recentProject} now={now} onOpen={onOpen} onCarryOn={onCarryOn} side={() => nav.current} onCount={setCarryCount} opener={carryOpen} />
+      </TabTitle>
+      <button type="button" className="lc-new l-focus" data-hint="new" aria-current={make.on ? "page" : undefined} title={newTip("code")} onClick={make.onClick}>
+        <N.newSession size={18} />
+        <span>{NEW_NAME.code}</span>
+      </button>
       <div
         ref={scroller}
         className="lc-sb-scroll"
@@ -1165,122 +1292,6 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
         onKeyDownCapture={(e) => (e.key === "Enter" || e.key === " ") && acted()}
       >
         <div className="lc-sb-inner lc-sl-list">
-      <div className="lc-sb-lrow" data-k="sessions">
-        {away ? (
-          <div className="lc-sb-lab lc-sb-back">
-            <button type="button" className="lc-ib lc-sb-backb l-focus" aria-label="Back to sessions" title="Back to sessions" onClick={backToFolders}>
-              <I.chevL size={16} />
-            </button>
-            <span>{PUT_AWAY[away]}</span>
-            {(away === "settled" || away === "snoozed") && <em>{away === "settled" ? byBucket.settled.length : byBucket.snoozed.length}</em>}
-          </div>
-        ) : (
-          <>
-            <Pop
-              // Its spoken name starts with the word it shows.
-              label="Sessions: switch between active, settled, snoozed and archived sessions"
-              menu
-              align="start"
-              triggerClass="lc-sb-vw"
-              triggerAttrs={{ title: "Switch session view or carry on" }}
-              trigger={
-                <>
-                  <span>Sessions</span>
-                  <I.chevD size={12} />
-                </>
-              }
-            >
-              {(close) => {
-                const pick = (v: PutAway) => () => (close(), (focusNext.current = ".lc-sb-backb"), setView(v));
-                return (
-                  <div className="lc-sb-menu lc-sl-menu">
-                    <Row title="Active sessions" on={view === "folder"} onPick={() => (close(), setView("folder"))} />
-                    {putAwayAll.settled > 0 && <Row title="Settled" end={putAwayAll.settled} onPick={pick("settled")} />}
-                    {putAwayAll.snoozed > 0 && <Row title="Snoozed" end={putAwayAll.snoozed} onPick={pick("snoozed")} />}
-                    <Row title="Archived" end={putAwayAll.archive || undefined} onPick={pick("archive")} />
-                    {carryOn && (
-                      <>
-                        <Sep />
-                        <Row
-                          title="Carry on"
-                          end={carryCount > 0 ? <Num value={carryCount} /> : undefined}
-                          opens="carry"
-                          onPick={() => {
-                            close();
-                            // Once the menu has gone and given the keyboard back, the panel opens and takes it.
-                            window.setTimeout(() => carryOpen.current?.());
-                          }}
-                        />
-                      </>
-                    )}
-                  </div>
-                );
-              }}
-            </Pop>
-            <span className="lc-grow" />
-            {/*
-              The list's ··· (the owner, 2026-12-15: "the 3 dot option session are too long"): a few rows, each choice opening
-              beside its row (ui.tsx SubMenu, as a row's Snooze until does), the one in use said at the row's end. A pick in a
-              side list applies at once and leaves the menus open, so several can be set in one visit; New group and Add a
-              project close them. The stored choices keep their keys (lc:sb-group, lc:sb-order, lc:sb-bands, lc:sb-tile).
-            */}
-            <Pop
-              label="List display and organization options"
-              menu
-              align="end"
-              triggerClass="lc-ib lc-sb-lopt"
-              triggerAttrs={{ title: "Group, sort, look, and add a project" }}
-              trigger={<N.more size={16} />}
-            >
-              {(close) => (
-                <div className="lc-sb-menu lc-sl-menu">
-                  <SubMenu title="Group by" value={GROUP_WORD[groupBy]} label="Group by">
-                    {() => (
-                      <div className="lc-sb-menu lc-sl-menu">
-                        {(["folder", "none", "status"] as const).map((g) => (
-                          <Row key={g} title={GROUP_WORD[g]} on={groupBy === g} onPick={() => setGroupBy(g)} />
-                        ))}
-                      </div>
-                    )}
-                  </SubMenu>
-                  <SubMenu title="Sort by" value={order === "activity" ? "Last activity" : "Date started"} label="Sort by">
-                    {() => (
-                      <div className="lc-sb-menu lc-sl-menu">
-                        <Row title="Last activity" on={order === "activity"} onPick={() => setOrder("activity")} />
-                        <Row title="Date started" on={order === "started"} onPick={() => setOrder("started")} />
-                        {/* On, what needs you leads in each folder. By status its headings do that, and a list with no folders is the time order, so it shows only by folder. */}
-                        {groupBy === "folder" && (
-                          <>
-                            <Sep />
-                            <Row title="Needs you first" sw={first} onPick={() => setNeedsFirst(first ? "off" : "on")} />
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </SubMenu>
-                  <SubMenu title="Look" value={LOOK_WORD[tiles]} label="Look: before a project's name">
-                    {() => (
-                      <div className="lc-sb-menu lc-sl-menu">
-                        {/* What stands before a project's name: the folder icon in its colour, its initials on that colour, or nothing. */}
-                        {(["folder", "letters", "none"] as const).map((l) => (
-                          <Row key={l} title={LOOK_WORD[l]} on={tiles === l} onPick={() => setTiles(l)} />
-                        ))}
-                      </div>
-                    )}
-                  </SubMenu>
-                  <Sep />
-                  {/* Your groups are folders: in a flat list nothing would show a new one. */}
-                  {groupBy === "folder" && <Row title="New group" icon={<I.plus size={16} />} onPick={() => (close(), setNaming({}))} />}
-                  <Row title="Add a project" icon={<I.folderPlus size={16} />} onPick={() => (close(), addProject())} />
-                  <Row title="Import sessions…" note="From your other agent tools" icon={<I.download size={16} />} onPick={() => (close(), askImport())} />
-                </div>
-              )}
-            </Pop>
-          </>
-        )}
-        <CarryOn projectId={recentProject} now={now} onOpen={onOpen} onCarryOn={onCarryOn} side={() => nav.current} onCount={setCarryCount} opener={carryOpen} />
-      </div>
-
       {naming && (
         <form
           className="lc-sb-newg"
@@ -1477,6 +1488,8 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
     (rowOf(done.threadId) ?? done.after.map(rowOf).find(Boolean) ?? side.querySelector<HTMLElement>(".lc-new"))?.focus();
   });
 
+  // How a row is drawn is part of it: rows of another height are other places to look near.
+  const drawnAs = `${rowLook.compact}|${rowLook.hid.join()}`;
   // The rows that wait on you, too: one's answers going as another's come leaves the list as tall as it was.
   const layout = `${drawn.join("\n")}\n?${threads.filter((t) => t.status === "waiting" || askFor.has(t.id)).map((t) => t.id).join()}`;
   /*
@@ -1502,7 +1515,7 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
     return void glider.current!.pass(inner, {
       pick: "[data-row], [data-imported], .lc-sb-fd-h, .lc-sb-bh, .lc-sb-more, .lc-sb-hint, .lc-sb-newg, .lc-sb-none",
       key: placeKey,
-      view,
+      view: `${view}|${drawnAs}`,
       scroller: scroller.current,
       // The edge being dragged: every name is cut again under the pointer, and nothing glides for that.
       still: still || Boolean(inner?.closest(".lc-app[data-sizing]")),
@@ -1521,7 +1534,7 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
     const bands = new Map<string, StatusKind>();
     for (const sec of inner.querySelectorAll<HTMLElement>("[data-band]")) for (const el of sec.querySelectorAll<HTMLElement>("[data-row]")) bands.set(el.dataset.row ?? "", sec.dataset.band as StatusKind);
     shown.current = { rows: rowsNow.current.map((el) => el.dataset.row ?? ""), folders: [...inner.querySelectorAll<HTMLElement>("[data-fd]")].map((el) => el.dataset.fd ?? ""), bands };
-  }, [layout, view]);
+  }, [layout, view, drawnAs]);
   useLayoutEffect(() => () => glider.current!.forget(), []);
   /** A folder opened or shut: what stands under it moves over for its rows, or up after them. The choice sticks (side-folders.ts flipFolder). */
   const foldProject = (id: string, shown: boolean) => {
@@ -1554,6 +1567,16 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
     },
   };
   return out;
+}
+
+/** Regenerate titles in View, with how many names say little at its end: asked for as the menu opens, not while the list only stands there. */
+function TitlesRow({ close }: { close: () => void }) {
+  const unclear = useUnclearTitles();
+  return (
+    <SubMenu title="Regenerate titles" icon={<I.refresh size={16} />} value={unclear ? String(unclear) : undefined} label="Regenerate titles">
+      {() => <RegenerateTitles close={close} />}
+    </SubMenu>
+  );
 }
 
 /** How long the list holds its order after you act on a row, so the row you pressed doesn't leave from under the pointer. */
@@ -1734,6 +1757,8 @@ type RowProps = {
   /** Its forks, and whether they show. */
   forks?: number;
   forksOpen?: boolean;
+  /** Compact or not, and what stands on a row. */
+  look: RowLook;
   /** Drawn anew where it went (near-rows.ts drawnAnew): it was in the list all along. */
   again: boolean;
   /** Which rows are near the view, told to each alone. */
@@ -1746,7 +1771,7 @@ function useNear(near: NearRows, id: string) {
   useLayoutEffect(() => near.on(id, redraw), [near, id]);
   return near.is(id);
 }
-const SessionRow = memo(function SessionRow({ t, shelf, where, whereId, ago, now, run, working, pair, current, renaming, picked, picking, described, menuOpen, looking, appAsk, forks, forksOpen, again, near, ctl }: RowProps) {
+const SessionRow = memo(function SessionRow({ t, shelf, where, whereId, ago, now, run, working, pair, current, renaming, picked, picking, described, menuOpen, looking, appAsk, forks, forksOpen, look, again, near, ctl }: RowProps) {
   // What asks can be answered under its words, which makes its row taller: it is whole wherever it is, so the rows under it never jump as it comes near.
   const far = !useNear(near, t.id) && !renaming && !menuOpen && !appAsk && t.status !== "waiting";
   // Pinned is where it's kept, not how it stands: one that waits on you shows it, as the Dock counts it.
@@ -1842,6 +1867,8 @@ const SessionRow = memo(function SessionRow({ t, shelf, where, whereId, ago, now
       </button>
     </>
   );
+  // Whether its words are drawn: a compact list has none but on a row that asks.
+  const worded = asksNow || (shows(look, "doing") && !look.compact);
   // What every shape does alike: the row ⌘1 to ⌘9 count (each session is on the screen once), a pick, the drag, the hover card and the right-click menu on its root.
   const root = {
     "data-row": t.id,
@@ -1870,7 +1897,8 @@ const SessionRow = memo(function SessionRow({ t, shelf, where, whereId, ago, now
     "aria-pressed": picking ? picked : undefined,
     "aria-describedby": described ? CARD_ID : undefined,
     // How it stands is on the card that comes with the pointer or the keyboard; until then a screen reader has it from the row.
-    "aria-description": !far && stands === line.text ? undefined : stands,
+    // A list that shows no words has them said here too.
+    "aria-description": !far && stands === line.text && worded ? undefined : stands,
     onFocus: (e) => byKeys() && ctl.current.pointAt(t.id, e.currentTarget.closest<HTMLElement>("[data-row]") ?? e.currentTarget),
     onBlur: () => ctl.current.leaveRow(),
     // ⇧ would select the text between the rows; the run is the selection here.
@@ -1911,8 +1939,10 @@ const SessionRow = memo(function SessionRow({ t, shelf, where, whereId, ago, now
       project={where === undefined ? undefined : { name: where, mark: tiles === "none" ? undefined : <ProjectTile id={whereId ?? (t.design ? "own" : undefined)} name={where} />, tint: !whereId && t.design ? DESIGNS_TINT : tintOf(whereId, where) }}
       icon={drawnIcon(t.icon) && <SessionIcon thread={t} />}
       title={title}
+      look={look}
       // With no folders the pinned lead whenever they moved, so each says it is one.
-      ago={where !== undefined && t.pinned ? <><I.pin size={12} />{ago}</> : ago}
+      pinned={where !== undefined && t.pinned}
+      ago={ago}
       words={line.text}
       tone={line.tone}
       state={resting ? undefined : sign}

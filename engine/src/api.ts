@@ -56,8 +56,8 @@ import { wake as wakeSecurity } from "./security-scan.ts";
 import { demoOnUse } from "./security-demo.ts";
 import { touched as touchedDesign } from "./design-start.ts";
 import { Search } from "./search.ts";
-import { distillSessionToMemory, factsOf, forget as forgetFact, readWorkspaceMemory, remember, searchSessions, titleForAgents, writeWorkspaceMemory } from "./memory.ts";
-import { talkOf, titleIn, titlePrompt } from "./session-title.ts";
+import { distillSessionToMemory, factsOf, forget as forgetFact, readWorkspaceMemory, remember, searchSessions, writeWorkspaceMemory } from "./memory.ts";
+import { Titles } from "./titles.ts";
 import { checkManifest } from "./addons.ts";
 import { refusal, type PanelEnv, type PanelMethod, type PanelWhere } from "./panels.ts";
 import type { Offers } from "./offers.ts";
@@ -300,7 +300,7 @@ const isInfo = (d: unknown): d is ProviderInfo => {
   to ask; and a tool gone since the list was saved then fails in its own words, as one gone mid-session does.
   defaultStart (thread.create) and limited() (usage.limits) read the look too.
 */
-const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "thread.retitle", "agent.commands", "usage.limits", "bots.create", "bots.hello", "bots.pickModel", "bots.answerProposal", "bots.importMake", "telegram.try"]);
+const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "thread.retitle", "titles.look", "titles.regenerate", "agent.commands", "usage.limits", "bots.create", "bots.hello", "bots.pickModel", "bots.answerProposal", "bots.importMake", "telegram.try"]);
 
 /** An output longer than this is sent cut when a session opens (loadedCopy). */
 export const LOAD_OUTPUT_MAX = 4096;
@@ -819,8 +819,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (writing.get(key) === ctl) writing.delete(key);
     }
   };
-  /** The names being written, one per session: asked again while one is out, the same answer serves both. */
-  const naming = new Map<string, Promise<RpcResult<"thread.retitle">>>();
+  const titles = new Titles({ store, runtime, cwd: (id) => cwdOf(id), hide: (text) => x.vault?.hide(text) ?? text });
   const aiBusy = new Map<string, number>();
   const aiToday = new Map<string, number>();
   const AI_DAILY = 300;
@@ -1157,6 +1156,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       id: tid,
       projectId,
       title: title ?? parent?.title ?? "New session",
+      // A fork has its parent's name, and whose it is.
+      ...(title === undefined && parent?.named ? { named: parent.named } : {}),
       agent: writer,
       // A pair's sidekick, as a model ref; a fork keeps its parent's, and a session started as Settings say gets theirs.
       ...(helper ? { sidekick: helper } : {}),
@@ -1755,6 +1756,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (clean.icon !== undefined) clean.icon = sessionIconOf(clean.icon);
       if ("fast" in clean) clean.fast = fastIn(clean.fast);
       if (clean.access !== undefined) clean.fullAgain = undefined;
+      // Typed by you, and yours from now on: Regenerate titles leaves it be (titles.ts).
+      if (typeof clean.title === "string" && clean.title !== t.title) clean.named = "you";
       // A pair begun or ended, by whoever asks: the level the lead had alone is kept, or comes back (contracts' throughPair). The
       // session's own level, not the one a single message is running at now.
       Object.assign(clean, throughPair({ ...t, effort: ownRun(t).effort }, clean as Partial<Thread>));
@@ -1803,36 +1806,12 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (quick && !runtime.resolve(saved).fast) runtime.fastOff(id);
       return saved;
     },
-    // A name from what was said in it, by the quick model (session-title.ts). A name you gave meanwhile is yours and stands.
-    "thread.retitle": ({ id }) => {
-      const out = naming.get(id);
-      if (out) return out;
-      const work = (async (): Promise<RpcResult<"thread.retitle">> => {
-        const t = store.thread(id);
-        // A sealed scan's words go to no tool but the one that holds them, and its page names every scan by what it looks at.
-        if (t.security) throw new Error("Liner Security names its own sessions.");
-        const talk = talkOf(store.timeline(id));
-        if (!talk) throw new Error("Nothing was said in this session yet, so there is nothing to name it by.");
-        const by = runtime.writerFor(t);
-        if (by.startsWith("demo:")) throw new Error("The Demo can't write a title. Rename it yourself, or sign in to a tool.");
-        const project = store.project(t.projectId);
-        // A worktree a clean-up took is gone while its session stays: a tool can't start in a folder that isn't there.
-        const cwd = existsSync(cwdOf(id)) ? cwdOf(id) : project.path;
-        const called = titleForAgents(store, t);
-        const prompt = titlePrompt({ now: called, project: project.name, talk });
-        const said = await runtime.quiet(id, by, cwd, x.vault?.hide(prompt) ?? prompt, new AbortController().signal, "title", 60_000);
-        const now = store.threads.find((y) => y.id === id);
-        if (!now || now.title !== t.title) return { title: now?.title ?? t.title, state: "yours" };
-        const title = titleIn(said);
-        // What it said instead is why: a plan at its limit, a sign-in that ran out.
-        if (!title) throw new Error(`${runtime.labelOf(by)} didn't give a title. ${said.trim().split("\n").at(-1)!.trim().slice(0, 200)}`.trim());
-        if (title === t.title || title === called) return { title: t.title, state: "kept" };
-        store.patchThread(id, { title });
-        return { title, state: "renamed" };
-      })().finally(() => naming.delete(id));
-      naming.set(id, work);
-      return work;
-    },
+    // Names from what was said in a session, by the quick model (titles.ts): one's, and many at once.
+    "thread.retitle": ({ id }) => titles.one(id),
+    "titles.look": () => titles.look(),
+    "titles.regenerate": ({ which }) => titles.regenerate(which),
+    "titles.stop": async () => (await titles.stop(), null),
+    "titles.undo": ({ id }) => titles.undo(id),
     "thread.items": ({ id }) => store.timeline(store.thread(id).id),
     // Opening a session sends each long output only as far as its row shows it shut; the row asks for the rest as it opens
     // (thread.output). What's saved stays whole, and so does every event of a turn under way.
@@ -3968,27 +3947,47 @@ function groupOf<K extends string>(rows: UsageRecord[], key: (r: UsageRecord) =>
   same way the last turn was (while writing, or over whole turns), so a tool that sends its words at the end isn't held against one that streams.
 */
 export function speedInsight(store: Store, threadId: string, now = Date.now()): SpeedInsight {
-  const rows = foldLate(store.usage(now - 30 * 86_400_000)).filter((r) => r.turn !== undefined && !r.late);
+  // Turns, and a sidekick's briefs: both are a model writing, and count toward its usual.
+  const rows = foldLate(store.usage(now - 30 * 86_400_000)).filter((r) => (r.turn !== undefined || r.during !== undefined) && !r.late);
   const week = rows.filter((r) => r.at >= now - 7 * 86_400_000);
-  const mine = rows.filter((r) => r.threadId === threadId);
-  const rec = mine.at(-1);
+  const ours = rows.filter((r) => r.threadId === threadId);
+  const mine = ours.filter((r) => r.turn !== undefined);
+  const flat = (s: ReturnType<typeof speedOver>) => s && { tps: s.tps, ...(s.whole ? { whole: true as const } : {}) };
+  /** What its model does in its other turns this week, timed the same way. */
+  const usualOf = (its: UsageRecord[], whole: boolean) => {
+    const alike = week.filter((r) => !its.includes(r) && r.provider === its[0].provider && r.model === its[0].model && speedOf(r) && Boolean(speedOf(r)?.whole) === whole);
+    return alike.length >= USUAL_MIN_TURNS ? speedOver(alike)?.tps : undefined;
+  };
+  // The turn the session's figure is of, so the figure and what is said of it are one turn's: one stopped before a word leaves the figure of
+  // the turn before, and is not the one to say facts of. A figure saved before it had its turn is known by itself.
+  const said = store.threads.find((t) => t.id === threadId)?.speed;
+  const rec = !said ? mine.at(-1) : mine.findLast((r) => (said.turn !== undefined ? r.turn === said.turn : Math.round(speedOf(r)?.tps ?? 0) === said.tps));
   let last: SpeedInsight["last"];
   let usual: number | undefined;
+  let sidekick: SpeedInsight["sidekick"];
   if (rec) {
     const fast = speedOf(rec);
     const took = rec.worked ?? rec.seconds;
-    last = { provider: rec.provider, model: rec.model, ...(fast ? { tps: fast.tps } : {}), ...(fast?.whole ? { whole: true as const } : {}), ...(rec.first !== undefined ? { first: rec.first } : {}), seconds: took, outputTokens: rec.outputTokens, ...(rec.outputTokens > 0 && took >= 1 ? { wholeTps: rec.outputTokens / took } : {}) };
-    const alike = week.filter((r) => r !== rec && r.provider === rec.provider && r.model === rec.model && speedOf(r) && Boolean(speedOf(r)?.whole) === Boolean(fast?.whole));
-    const u = alike.length >= USUAL_MIN_TURNS ? speedOver(alike) : undefined;
-    usual = u?.tps;
+    last = { turn: rec.turn!, provider: rec.provider, model: rec.model, ...flat(speedOver([rec])), ...(rec.first !== undefined ? { first: rec.first } : {}), seconds: took, outputTokens: rec.outputTokens, ...(rec.outputTokens > 0 && took >= 1 ? { wholeTps: rec.outputTokens / took } : {}) };
+    usual = usualOf([rec], Boolean(fast?.whole));
+    // Its last brief says who it is: one picked anew mid-turn is another model.
+    const all = ours.filter((r) => r.during === rec.turn && (r.outputTokens > 0 || r.wrote));
+    const its = all.filter((r) => r.provider === all.at(-1)!.provider && r.model === all.at(-1)!.model);
+    if (its.length) {
+      const [{ provider, model, first }] = its;
+      const s = speedOver(its);
+      const u = usualOf(its, Boolean(s?.whole));
+      const over = flat(speedOver(ours.filter((r) => r.during !== undefined && r.provider === provider && r.model === model)));
+      sidekick = { provider, model, ...flat(s), ...(first !== undefined ? { first } : {}), seconds: its.reduce((n, r) => n + r.seconds, 0), outputTokens: its.reduce((n, r) => n + r.outputTokens, 0), briefs: its.length, ...(u !== undefined ? { usual: u } : {}), ...(over ? { session: over } : {}) };
+    }
   }
-  const s = speedOver(mine);
+  const s = flat(speedOver(mine));
   const models = [...groupOf(week, (r) => `${r.provider}:${r.model}`).values()]
     .map((rs) => ({ rs, o: speedOver(rs) }))
     .filter((x) => x.o)
     .map(({ rs, o }) => ({ provider: rs[0].provider, model: rs[0].model, tps: o!.tps, ...(o!.whole ? { whole: true as const } : {}), turns: o!.turns }))
     .sort((a, b) => b.tps - a.tps);
-  return { ...(last ? { last } : {}), ...(usual !== undefined ? { usual } : {}), ...(s ? { session: { tps: s.tps, ...(s.whole ? { whole: true as const } : {}) } } : {}), models };
+  return { ...(last ? { last } : {}), ...(usual !== undefined ? { usual } : {}), ...(sidekick ? { sidekick } : {}), ...(s ? { session: s } : {}), models };
 }
 
 function summarize(store: Store, days: number, projectId?: string): UsageSummary {

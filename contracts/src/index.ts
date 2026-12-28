@@ -533,6 +533,8 @@ export type Thread = {
   id: string;
   projectId: string;
   title: string;
+  /** Who gave it its name, once anyone did: you, by typing one (kept for good, so Regenerate titles leaves it be), or a model, from what was said in it. Unset, its first message did. */
+  named?: "you" | "model";
   /** The icon and colour you gave it, for its row and its title (contracts/src/session-icon.ts). A fork starts without one. */
   icon?: SessionIconPick;
   /** The person sends here with no internet too (thread.sendAnyway): nothing of it waits, until the line is back or a turn fails for it. */
@@ -762,7 +764,7 @@ export type Thread = {
     How fast the model wrote, in tokens a second (speedOf): while a turn runs, from what its tool streams so far (`live`), and after it the
     last turn's. `whole`: counted over the whole turn, as its tool sends its words only at the end or wrote too little to time.
   */
-  speed?: { tps: number; live?: true; whole?: true };
+  speed?: { tps: number; live?: true; whole?: true; /** Its sidekick's own in that turn (a pair), `live` while it writes a brief: then it, not the lead, is the one writing. `tps` above is 0 while only it has written. `ref`: which model it was. */ sidekick?: { tps: number; live?: true; whole?: true; ref?: string }; /** The turn all of it is of: the one that runs, once something of it was timed, or the last with something to time. Unset on one saved before this was kept. */ turn?: number };
   /** A goal it keeps working toward across turns (/goal), until it says the goal is met. */
   goal?: { text: string; status: "active" | "met" | "stopped"; turns: number; max: number };
   /** The provider's own session id, for resume. */
@@ -2077,10 +2079,11 @@ export type Device = { udid: string; name: string; runtime: string; state: strin
   `turn`: the session's turn the record is for (a turn's own record). `late`: a count that came after that turn had ended and its record was written
   (OpenCode's for a stopped turn): more of the same turn, added to its record by what reads them, never a turn of its own. With no
   `turn`, what a compaction beside the chat used (Thread.compacting): counted, and no turn.
-  `first`: how long the first word of a session's own turn took, in ms. `writing` and `wrote`: the seconds it spent writing, from the
+  `during`: on a sidekick's record, the session's turn its brief was part of; it is no turn of its own, so it has no `turn`.
+  `first`: how long the first word of a session's own turn, or of a brief, took, in ms. `writing` and `wrote`: the seconds it spent writing, from the
   words its tool streamed with short gaps between them (WRITING_GAP_MS), and about how many tokens came in that time, for its speed (speedOf).
 */
-export type UsageRecord = { at: number; threadId: string; projectId: string; agent: string; provider: ProviderId; model: string; inputTokens: number; outputTokens: number; cacheReadTokens: number; costUsd: number; seconds: number; worked?: number; turn?: number; late?: true; first?: number; writing?: number; wrote?: number };
+export type UsageRecord = { at: number; threadId: string; projectId: string; agent: string; provider: ProviderId; model: string; inputTokens: number; outputTokens: number; cacheReadTokens: number; costUsd: number; seconds: number; worked?: number; turn?: number; late?: true; during?: number; first?: number; writing?: number; wrote?: number };
 
 /**
   A gap between two streamed words longer than this is the tool doing something else (running a step, waiting): it isn't writing time.
@@ -2109,6 +2112,8 @@ export function speedOver(rs: Pick<UsageRecord, "outputTokens" | "seconds" | "wo
   if (!whole.length) return undefined;
   return { tps: whole.reduce((n, r) => n + r.outputTokens, 0) / whole.reduce((n, r) => n + (r.worked ?? r.seconds), 0), whole: true, turns: whole.length };
 }
+/** The figure the line under the box says: the sidekick's while it is the one writing, or alone has written, else the lead's. */
+export const speedShown = (s: NonNullable<Thread["speed"]>): { tps: number; live?: true; whole?: true } => (s.sidekick && (s.sidekick.live || !s.tps) ? s.sidekick : s);
 /** Turns a model needs on record before its usual speed means anything. */
 export const USUAL_MIN_TURNS = 3;
 /** Faster or slower than usual by more than this share; in between is its usual. */
@@ -2118,16 +2123,31 @@ export function speedVerdict(tps: number, usual: number | undefined): "faster" |
   return tps > usual * (1 + USUAL_BAND) ? "faster" : tps < usual * (1 - USUAL_BAND) ? "slower" : "usual";
 }
 /**
-  What the speed's pop-up says (usage.speed): the session's last turn of its own and how fast it was, the model's usual on this Mac
+  What the speed's pop-up says (usage.speed): the turn the session's figure is of (Thread.speed; not a later one with nothing to time) and how fast it was, the model's usual on this Mac
   over the last 7 days (other turns than this one, `undefined` with fewer than USUAL_MIN_TURNS), this session's own, and every model you
-  used in those days side by side. A `whole` figure was counted over whole turns: its tool sends its words only at the end, or wrote too little to time.
+  used in those days side by side. `sidekick`: a pair's sidekick in that same turn, all its briefs together, with its own usual and its own
+  figure over the session. A `whole` figure was counted over whole turns: its tool sends its words only at the end, or wrote too little to time.
 */
 export type SpeedInsight = {
-  last?: { provider: ProviderId; model: string; tps?: number; whole?: true; first?: number; seconds: number; outputTokens: number; wholeTps?: number };
+  sidekick?: { provider: ProviderId; model: string; tps?: number; whole?: true; first?: number; seconds: number; outputTokens: number; briefs: number; usual?: number; session?: { tps: number; whole?: true } };
+  last?: { turn: number; provider: ProviderId; model: string; tps?: number; whole?: true; first?: number; seconds: number; outputTokens: number; wholeTps?: number };
   usual?: number;
   session?: { tps: number; whole?: true };
   models: { provider: ProviderId; model: string; tps: number; whole?: true; turns: number }[];
 };
+/** Which sessions Regenerate titles names: those whose name says little, or every one you haven't named yourself. */
+export type TitlesWhich = "unclear" | "all";
+/**
+  A run of Regenerate titles: `done` of `of` sessions looked at, `id` the one being named now, `renamed` how many have another name for it.
+  `failed`: it ended by itself after three in a row that no model could name, and `why` is what the last one said.
+*/
+export type TitlesRun = { which: TitlesWhich; state: "running" | "done" | "stopped" | "failed"; done: number; of: number; renamed: number; id?: string; why?: string };
+/**
+  What the card of Regenerate titles says (titles.look): how many sessions each choice would name, and the model that reads them (`by`; unset
+  when each is read by its own). `demo`: there are sessions to name, and only the Demo to read them. `run`: the one under way. `back`: how many
+  old names the last run took can still be put back, when it began, and whether Liner Code closed in the middle of it.
+*/
+export type TitlesLook = { unclear: number; all: number; by?: string; demo?: true; run?: TitlesRun; back?: { names: number; at: number; cut?: true } };
 /** What one model used on one day. */
 export type DayModelUse = { provider: ProviderId; model: string; costUsd: number; tokens: number };
 /** Who gave a model its turns: the record's `agent`, every agent of a team as "swarm", and the bot (`bot`, its id) when it was one's own work. */
@@ -2264,6 +2284,8 @@ export type EngineEvent =
   | { type: "launch"; root: string }
   /** Vault changed (contracts/src/vault.ts): the page asks for it again. Carries nothing. */
   | { type: "vault" }
+  /** Regenerate titles moved on: another session is being named, or the run ended. */
+  | { type: "titles"; run: TitlesRun }
   /** Something in the Library came, changed, was opened or went: the page and the sidebar's count read the list again. */
   | { type: "library" }
   | { type: "settled"; threadId: string; reason: string }
@@ -2430,6 +2452,12 @@ export type Rpc = {
   "thread.update": [{ /** Kept on this Mac while it sleeps; null lets it go again. */ staysHere?: true | null; id: string; title?: string; /** null takes it away. */ icon?: SessionIconPick | null; archived?: boolean; access?: Access; model?: string | null; effort?: Effort; /** The level to go back to when Fusion goes off (Thread.effortAlone). */ effortAlone?: Effort | null; /** The tool to turn Fast on for in this session (Thread.fast); null turns it off. */ fast?: string | null; agent?: string; sidekick?: string | null; swarm?: SwarmConfig | null; connectionsOff?: string[] | null; review?: boolean | null; pinned?: boolean; snoozedUntil?: number | null; done?: boolean; unread?: boolean; group?: string | null; wake?: { kind: "checks" | "reply"; pr: number } | null; /** null clears the session's own. */ tuning?: PairTuning | null; /** The level of the pair's sidekick alone (Thread.sidekickEffort); null puts it back to its tool's own. */ sidekickEffort?: Effort | null; /** Per-session spend cap override in USD (null clears it). */ spendLimit?: number | null; toolPreset?: "standard" | "lean" | null; sidekickContext?: "isolated" | "fork" | null }, Thread];
   /** A new name from what was said in the session, by the quick model. `kept`: the one it has already fits. `yours`: you renamed it meanwhile, and that stands. */
   "thread.retitle": [{ id: string }, { title: string; state: "renamed" | "kept" | "yours" }];
+  "titles.look": [{}, TitlesLook];
+  /** Names them one after another, the newest first, and answers as it starts: how it goes comes as "titles" events. One run at a time: asked again, the one under way. */
+  "titles.regenerate": [{ which: TitlesWhich }, TitlesRun];
+  "titles.stop": [{}, null];
+  /** Puts back the names the last run took, or with `id` the one thread.retitle took, but for a session renamed since. */
+  "titles.undo": [{ id?: string }, { undone: number }];
   "thread.items": [{ id: string }, Item[]];
   /**
     A thread's timeline, with the number of the last event sent when it was read: events for it with

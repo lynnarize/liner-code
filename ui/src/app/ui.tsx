@@ -230,7 +230,7 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
 }
 
 /** How wide a panel stands: as every pop-up does, or as the model picker or the folder menu (FolderMenu.tsx) does where it holds one. */
-const widthOf = (panel: HTMLElement) => (panel.querySelector(".lc-pk") ? PICK_W : panel.querySelector(".lc-fm") ? FOLDER_W : POP_W);
+const widthOf = (panel: HTMLElement) => (panel.querySelector(".lc-pk") ? PICK_W : panel.querySelector(".lc-fm, .lc-dial") ? FOLDER_W : POP_W);
 
 /** A press in the menu of a right-click in a field (ContextMenu `keep`): it is over whatever holds that field, and closes none of it. */
 const inKept = (n: Node | null) => n instanceof Element && Boolean(n.closest("[data-kept]"));

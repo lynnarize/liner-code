@@ -71,13 +71,15 @@ test("A row out of view keeps its place, its press, its drag and its name, and h
   // The row and its press are one part near or far, so the keyboard that brings a row near stays on it.
   assert.equal(row.split("className={cx(\"lc-sb-ln\"").length - 1, 1);
   assert.equal(row.split("lc-sb-ln-p lc-sb-stop").length - 1, 1);
-  assert.match(row, /\{far \? title : <span className="lc-sb-ln-t">\{title\}<\/span>\}/);
-  assert.match(row, /data-lines=\{project \? 3 : 2\}/, "a far row is as high as a near one");
+  assert.match(row, /\{far \? \(\s*title\s*\) : \(\s*<span className="lc-sb-ln-t">/);
+  assert.match(row, /data-lines=\{lines\} data-bare=\{bare \|\| undefined\}/, "a far row is as high as a near one");
+  // How many lines it has goes by the list's own choices, never by whether it is near.
+  assert.match(row, /const \{ lines, bare \} = rowLines\(look, \{ project: Boolean\(project\), asks: Boolean\(third\) \}\);/);
   const side = read("Sidebar.tsx");
   const session = side.slice(side.indexOf("const SessionRow = memo("), side.indexOf("\n});\n", side.indexOf("const SessionRow = memo(")));
   // What asks is taller, by its answers; what you rename or have a menu on is being used.
   assert.match(session, /const far = !useNear\(near, t\.id\) && !renaming && !menuOpen && !appAsk && t\.status !== "waiting";/);
-  assert.match(session, /"aria-description": !far && stands === line\.text \? undefined : stands,/);
+  assert.match(session, /"aria-description": !far && stands === line\.text && worded \? undefined : stands,/);
   // It hears before the paint, and its list looks again as it scrolls, changes, or is made another size.
   assert.match(side, /useLayoutEffect\(\(\) => near\.on\(id, redraw\), \[near, id\]\);/);
   assert.match(side, /const look = \(\) => \{\s*lookNear\(\);/);

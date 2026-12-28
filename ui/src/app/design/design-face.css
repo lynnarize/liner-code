@@ -551,9 +551,11 @@ html[data-motion="quick"] .ld-face {
   /* The canvas is the sheet, as a session is in Code: on the window's ground it ran into the sidebar and the two read as one. */
   background: var(--lc-paper);
 }
-/* In the light look the canvas sits a step under the paper (board Light), so white frames read on it. */
+/* In the light look the canvas sits a step under the paper (board Light), so white frames read on it. With the lists hidden its ground goes on
+   to the sheet's own edge under the rail's icons, painted beside it: the frames and all else on it end where the icons' room starts. */
 [data-theme="light"] .ld-cv {
   background: var(--lc-plate);
+  box-shadow: calc(-1 * var(--lc-in)) 0 0 var(--lc-plate);
 }
 /* The panel's column: 340 wide (520 made wide), a hairline down its left edge, as Code's panel beside the chat. */
 .ld-insp-col {
@@ -1210,23 +1212,11 @@ html[data-motion="quick"] .ld-face {
   color: var(--l-ink-2);
 }
 
-/* ---------- The Design face's top row clears the traffic lights ---------- */
-/*
-  As Code's top bar does (app.css: "With the sidebar away, the paper's top bar starts after the
-  traffic lights"): with the sidebar hidden, the Design face's row (Home, the canvas, the lean
-  page) starts just past the lights, its centre on theirs. In full screen the lights' x is 0, so
-  the row keeps its own 16px.
-*/
-/* At its start in step with the sidebar's column, as every top row (app.css); at its end with the panel, which in a narrow window lies over it. */
+/* ---------- The Design face's top row ---------- */
+/* At its start in step with the sidebar's column, as every top row (app.css, which also has it start after the window's lights and buttons
+   while the lists are hidden); at its end with the panel, which in a narrow window lies over it. */
 html body .lc-app .ld-face .ld-bar {
   transition:
     padding-left var(--lc-list-ms) var(--lc-ease-settle),
     padding-right var(--lc-side-shut) var(--lc-ease-settle);
-}
-/* The top row's traffic-light move from app.css, here for .ld-bar so Design's row clears the lights too. */
-html[data-native="mac"] .lc-app:not([data-sidebar]) .ld-bar {
-  --lc-up: clamp(0px, calc(var(--lc-gap) + var(--lc-head) / 2 - var(--lc-lights-y, 28px)), min(6px, var(--lc-lights-x, 70px)));
-  padding-top: calc(6px - var(--lc-up));
-  padding-bottom: calc(6px + var(--lc-up));
-  padding-left: max(20px, calc(var(--lc-lights-x, 70px) + 4px));
 }

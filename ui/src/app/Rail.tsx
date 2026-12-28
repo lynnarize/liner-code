@@ -1,8 +1,8 @@
 /*
   The rail at the window's left edge, always there: your sessions (Home), your bots, Liner Design and Liner Security, then an icon
-  for each add-on app that has a page of its own; at its foot the Library, Inbox, plan usage and you. 52 wide with 36 buttons,
+  for each add-on app that has a page of its own; at its foot the Library, Inbox, plan usage and you. 52 wide, 8 from the edge, with 36 buttons,
   the one whose list is open filled in. Pressing one of the first four changes the list beside the rail and leaves the page.
-  With the lists hidden (⌘\) it widens to the window's three lights and its icons grow, and a press opens that place's list as a
+  With the lists hidden (⌘\) it stays exactly as it is, on the page's sheet, which comes in under it, and a press opens that place's list as a
   pop-up over the page. Switched off in Settings › Bots, the Bots icon isn't there. Home and Bots wear a small blue
   dot while something finished there that you haven't opened; pointing at them opens nothing (the owner, 2026-12-23).
   Inbox wears one amber dot while anything needs you, a session or a bot; its name says how many. You are a circle with your

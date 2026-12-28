@@ -5,34 +5,30 @@
 */
 
 /* ---------- The window's own buttons ---------- */
-/* The strip the window is dragged by, over the rail and the list. */
+/* The strip the window is dragged by, over the rail and the list; hidden, over the rail, up to where the page's own top row starts. */
 .lc-side-drag {
   position: absolute;
   top: 0;
   left: 0;
-  width: var(--lc-left);
+  width: max(var(--lc-left), var(--lc-rail));
   height: calc(var(--lc-top-at) + var(--lc-top-row));
 }
 /*
-  Hide and Search beside the window's lights, Back and Forward at the list's end; hidden, the four stand together at the start of
-  the page's top row. One row of them that moves, never two sets. Their middle is the top row's, 31 from the window's top.
+  Hide and Search beside the window's lights, where they stay, and Back and Forward at the list's end; hidden, those two come beside
+  them, at the start of the page's top row. One row of them, never two sets. Their middle is the top row's, 31 from the window's top.
 */
 .lc-wb {
   position: absolute;
   z-index: 4;
   top: calc(var(--lc-top-at) + var(--lc-top-row) / 2 - 14px);
-  left: calc(var(--lc-rail-hid) + 10px);
+  left: var(--lc-wb-x);
   display: flex;
   align-items: center;
   width: var(--lc-wb-w);
   height: 28px;
-  transition:
-    left var(--lc-list-ms) var(--lc-ease-settle),
-    width var(--lc-list-ms) var(--lc-ease-settle);
+  transition: width var(--lc-list-ms) var(--lc-ease-settle);
 }
 .lc-app[data-sidebar] .lc-wb {
-  --lc-wb-x: max(12px, calc(var(--lc-lights-x, 0px) + 12px));
-  left: var(--lc-wb-x);
   width: calc(var(--lc-left) - var(--lc-wb-x) - 8px);
 }
 .lc-wb-gap {
@@ -58,7 +54,7 @@
 .lc-app:not([data-sidebar]) > .lc-wb-hole {
   position: absolute;
   top: calc(var(--lc-top-at) + var(--lc-top-row) / 2 - 14px);
-  left: calc(var(--lc-rail-hid) + 10px);
+  left: var(--lc-wb-x);
   display: block;
   width: var(--lc-wb-w);
   height: 28px;
@@ -66,25 +62,37 @@
   -webkit-app-region: no-drag;
 }
 
+/* The same for the rail's icons, which stand on the sheet then: a page's top row that reaches the first of them (a bot's settings) would take its press to move the window. */
+.lc-rail-hole {
+  display: none;
+}
+.lc-app:not([data-sidebar]) > .lc-rail-hole {
+  position: absolute;
+  top: calc(var(--lc-top-at) + var(--lc-top-row) + 2px);
+  bottom: 10px;
+  left: var(--lc-gap);
+  display: block;
+  width: calc(var(--lc-rail) - var(--lc-gap));
+  pointer-events: none;
+  -webkit-app-region: no-drag;
+}
+
 /* ---------- The rail ---------- */
+/*
+  It never moves and nothing in it changes size: with the lists hidden the page's sheet comes in under it (app.css --lc-left), and its
+  icons stand on the sheet with no ground, line or strip of their own, clear of all that is on the page (--lc-in).
+*/
 .lc-rail {
   position: absolute;
   z-index: 4;
   top: calc(var(--lc-top-at) + var(--lc-top-row) + 2px);
   bottom: 10px;
-  left: 0;
+  left: var(--lc-gap);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  width: var(--lc-rail);
-  transition:
-    width var(--lc-list-ms) var(--lc-ease-settle),
-    gap var(--lc-list-ms) var(--lc-ease-settle);
-}
-.lc-app:not([data-sidebar]) .lc-rail {
-  gap: 6px;
-  width: var(--lc-rail-hid);
+  width: calc(var(--lc-rail) - var(--lc-gap));
 }
 /* The places take what room there is and scroll in a very low window, so the foot never leaves it. */
 .lc-rail-top {
@@ -105,10 +113,7 @@
 .lc-rail-mi {
   display: contents;
 }
-/*
-  A place's button: 36 with a 19px icon, and hidden 52 with one of 27, the glyph's own line growing with it. They grow together,
-  on the page's edge's own clock and curve (app.css --lc-list-ms), so the rail and the page move as one thing.
-*/
+/* A place's button: 36 with a 19px icon, the lists shown or hidden. */
 .lc-rail-b {
   position: relative;
   display: grid;
@@ -118,42 +123,35 @@
   height: 36px;
   padding: 0;
   border: 0;
-  /* The board's 10 on a button of 36, between a row's corner and a card's: hidden it is 52 and takes the menus' 16. */
+  /* The board's 10 on a button of 36, between a row's corner and a card's. */
   border-radius: 10px;
   background: none;
   color: var(--l-ink-3);
   cursor: pointer;
   transition:
-    width var(--lc-list-ms) var(--lc-ease-settle),
-    height var(--lc-list-ms) var(--lc-ease-settle),
-    border-radius var(--lc-list-ms) var(--lc-ease-settle),
     background-color 140ms ease,
     color 140ms ease;
 }
 .lc-rail-b > svg {
   width: 19px;
   height: 19px;
-  transition:
-    width var(--lc-list-ms) var(--lc-ease-settle),
-    height var(--lc-list-ms) var(--lc-ease-settle);
-}
-.lc-app:not([data-sidebar]) .lc-rail-b {
-  width: 52px;
-  height: 52px;
-  border-radius: var(--lc-r-menu);
-}
-.lc-app:not([data-sidebar]) .lc-rail-b > svg {
-  width: 27px;
-  height: 27px;
 }
 .lc-rail-b:is([data-on], [data-open]) {
   background: color-mix(in oklab, var(--l-ink) var(--lc-plate-on-ground), var(--lc-ground));
   color: var(--l-ink);
 }
+/* On the sheet the plate is the ink's own share over whatever is under it there: the sheet, a bot's band, a picture. */
+.lc-app:not([data-sidebar]) .lc-rail-b:is([data-on], [data-open]) {
+  background: color-mix(in oklab, var(--l-ink) var(--lc-plate-on-sheet), transparent);
+}
 @media (hover: hover) {
   .lc-rail-b:not([data-on], [data-open]):hover {
     background: var(--l-wash);
     color: var(--l-ink-2);
+  }
+  /* The black canvas gives the tab fainter washes than its sheet (app.css), where this one was hard to see. */
+  html[data-canvas="black"][data-theme="dark"] .lc-app:not([data-sidebar]) .lc-rail-b:not([data-on], [data-open]):hover {
+    background: var(--l-wash-2);
   }
 }
 /* Needs you, in amber on Inbox; something new (the Library, a version of the app), smaller and in the accent. */
@@ -165,13 +163,27 @@
   height: 8px;
   border-radius: 50%;
   background: var(--lc-amber);
-  box-shadow: 0 0 0 2px var(--lc-ground);
   pointer-events: none;
-  /* It comes up in its place, once, so a thing that finishes or asks is noticed and then rests; and it stays on its icon's corner as the icon grows. */
+  /* It comes up in its place, once, so a thing that finishes or asks is noticed and then rests. */
   animation: lc-rail-dot var(--lc-menu-in) var(--lc-ease-out) backwards;
-  transition:
-    top var(--lc-list-ms) var(--lc-ease-settle),
-    right var(--lc-list-ms) var(--lc-ease-settle);
+}
+/* It parts from its icon by 2 of nothing, cut out of the icon, so it reads the same on the ground, on the sheet, on a bot's band and on the open place's plate. */
+.lc-rail-b:has(> .lc-rail-dot) > :first-child {
+  mask: radial-gradient(circle at var(--lc-dot-x, 20.5px) var(--lc-dot-y, -1.5px), transparent var(--lc-dot-r, 6px), #000 calc(var(--lc-dot-r, 6px) + 0.5px));
+}
+.lc-rail-b:has(> .lc-rail-dot[data-k="new"]) > :first-child {
+  --lc-dot-x: 19.5px;
+  --lc-dot-y: -0.5px;
+  --lc-dot-r: 5px;
+}
+.lc-rail-b[data-place]:has(> .lc-rail-dot) > :first-child {
+  --lc-dot-x: 17.5px;
+  --lc-dot-y: 1.5px;
+  --lc-dot-r: 6px;
+}
+.lc-rail-b:has(> .lc-rail-dot) > .lc-rail-mark {
+  --lc-dot-x: 22px;
+  --lc-dot-y: 2px;
 }
 .lc-rail-dot[data-k="new"] {
   top: 5px;
@@ -192,10 +204,6 @@
     opacity: 0;
     transform: scale(0.4);
   }
-}
-.lc-app:not([data-sidebar]) .lc-rail-dot {
-  top: 9px;
-  right: 9px;
 }
 /* An icon's name to its right, after a moment under the pointer and at once with the keyboard. Its spoken name is its own (aria-label), so this is drawing. Not on the one that is open, nor while a list is open as a pop-up. */
 .lc-rail-b[data-name]::before {
@@ -243,23 +251,14 @@
   background: oklch(0.88 0.05 60);
   color: oklch(0.42 0.08 55);
   font: 600 12px/1 var(--l-font-body);
-  transition:
-    width var(--lc-list-ms) var(--lc-ease-settle),
-    height var(--lc-list-ms) var(--lc-ease-settle),
-    font-size var(--lc-list-ms) var(--lc-ease-settle);
 }
-/* The letter of the name you gave: a tile, its corner growing with it. */
+/* The letter of the name you gave: a tile. */
 .lc-rail-mark[data-tile] {
   border-radius: 28%;
 }
 .lc-rail-mark > svg {
   width: 62%;
   height: 62%;
-}
-.lc-app:not([data-sidebar]) .lc-rail-b > .lc-rail-mark {
-  width: 34px;
-  height: 34px;
-  font-size: 16px;
 }
 /* ---------- New, on top of a list ---------- */
 /*
@@ -357,12 +356,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .lc-wb,
-  .lc-rail,
   .lc-rail-b,
-  .lc-rail-b > svg,
-  .lc-rail-mark,
-  .lc-rail-dot,
   .lc-list,
+  .lc-app .lc-paper,
   .lc-app :is(.lc-top, .ld-bar) {
     transition: none;
   }

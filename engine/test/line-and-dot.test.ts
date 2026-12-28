@@ -60,8 +60,8 @@ test("Everything but the sidebar is one sheet, inset 8 at the top, right and foo
   assert.ok(paper.some((b) => value(b, "border-radius") === "var(--lc-paper-r)"));
   assert.ok(paper.some((b) => value(b, "box-shadow") === "0 0 0 0.5px var(--lc-line2)"), "the sheet's edge is not one 0.5px ring");
   assert.ok(paper.every((b) => !/0 1px 2px|-?\d+px -?\d+px \d+px/.test(value(b, "box-shadow")?.replace("0 0 0 0.5px", "") ?? "")), "the sheet still casts a shadow");
-  // The Mac app says only how wide the hidden rail is there (the window's lights), nothing of the sheet.
-  for (const b of blocks(css, 'html[data-native="mac"] .lc-app')) assert.equal(b.replace(/--lc-rail-hid: [^;]+;/, "").trim(), "", "the Mac app gives the sheet a corner of its own again");
+  // The Mac app says only where the window's buttons start there (after its lights), nothing of the sheet.
+  for (const b of blocks(css, 'html[data-native="mac"] .lc-app')) assert.equal(b.replace(/--lc-wb-x: [^;]+;/, "").trim(), "", "the Mac app gives the sheet a corner of its own again");
 });
 
 test("The corner tokens are 8 for a row and a field, 12 for a card and 16 for the Settings sheet, a button with words is round, and the sheet and cards use them", () => {

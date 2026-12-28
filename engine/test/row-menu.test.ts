@@ -60,8 +60,8 @@ test("Regenerate title is offered once something was said, and only for a sessio
   const others = { imported: { source: "codex", at: 1 }, security: { kind: "scan" }, remote: { computerId: "c" }, lives: { name: "Box" }, guest: { from: "Mac" }, bot: "b", sideOf: "t" };
   for (const [k, v] of Object.entries(others)) assert.equal(retitleShows({ turns: 1, [k]: v } as never), false, `offered for one with ${k}`);
   const row = app("Retitle.tsx");
-  // Off while it is out, and Undo gives back the name it had.
+  // Off while it is out, and Undo gives back the name it had, and whose it was: sent as a rename it would count as one you typed.
   assert.match(row, /disabled=\{busy\}/);
-  assert.match(row, /label: "Undo", onClick: \(\) => void rpc\("thread\.update", \{ id: t\.id, title: t\.title \}\)/);
+  assert.match(row, /label: "Undo", onClick: \(\) => void rpc\("titles\.undo", \{ id: t\.id \}\)/);
   for (const f of ["Sidebar.tsx", "Session.tsx"]) assert.match(app(f), /<SessionName id=\{/, `${f} doesn't show that a name is being written`);
 });

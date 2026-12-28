@@ -62,7 +62,7 @@ test("The badges go on the rows ⌘1 to ⌘9 open, take the time's place, and ar
   const app = read("App.tsx");
   // The open list's rows, whichever place it is (the rail, 2026-12-22): a bot's and a group's have no data-row (rail.test.ts).
   assert.match(app, /const sidebarRows = \(\) => \[\.\.\.document\.querySelectorAll<HTMLElement>\("\.lc-list :is/);
-  assert.match(app, /watchJumpHints\(\{ mac: os\.macKeys, rows: sidebarRows, label: \(n\) => os\.keys\(`mod\+\$\{n\}`\), named: hintKeys, blocked: \(\) => hasOpenModal\(\) \|\| Boolean\(document\.activeElement\?\.closest\("\.xterm"\)\) \}\)/, "the badges aren't on ⌘1 to ⌘9's rows, or show over an overlay or a terminal");
+  assert.match(app, /watchJumpHints\(\{ mac: os\.macKeys, rows: sidebarRows, label: \(n\) => os\.keys\(`mod\+\$\{n\}`\), named: \(id\) => \(hasOpenModal\(\) && id !== "commands" && !LIST_KEYS\.includes\(id\) \? "" : hintKeys\(id\)\), blocked: \(\) => heldOverList\(\) \|\| Boolean\(document\.activeElement\?\.closest\("\.xterm"\)\) \}\)/, "the badges aren't on ⌘1 to ⌘9's rows, or show over an overlay or a terminal");
   const css = read("rail.css");
   assert.match(css, /\.lc-app \[data-jump\]::after,\s*\.lc-pop-panel \[data-jump\]::after \{\s*content: attr\(data-jump\);/, "nothing draws the badge");
   assert.match(css, /\.lc-app \.lc-sb-ln\[data-jump\] :is\(\.lc-sb-ln-at, \.lc-sb-ln-acts\),[^{]*\{\s*visibility: hidden;/, "the badge is drawn over the row's time or actions");

@@ -118,9 +118,9 @@ test("The arrow keys move in the Edit icon list as in the grid it is, on into th
   assert.match(menu, /e\.stopPropagation\(\);\s*all\[to\]\?\.focus\(\);/);
 });
 
-test("A row under a folder with no icon of its own has a small dot in the folder icon's column, and a row that names its project has none", () => {
+test("A row under a folder with no icon of its own has a small dot in the folder icon's column, and a row that names its project has none while its words say how it stands", () => {
   const row = read("SideCards.tsx");
-  assert.match(row, /\{\(icon \|\| !project\) && !far && <span className="lc-sb-ln-ic">\{icon \|\| state \|\| <i className="lc-sb-dot" aria-hidden \/>\}<\/span>\}/);
+  assert.match(row, /\{\(icon \|\| !project \|\| wordless\) && !far && <span className="lc-sb-ln-ic">\{icon \|\| state \|\| <i className="lc-sb-dot" aria-hidden \/>\}<\/span>\}/);
   // 6 across in the 16 the icons have, so its middle is the folder icon's.
   assert.match(read("session-icon.css"), /\.lc-sb-dot \{\s*display: block;\s*width: 6px;\s*height: 6px;\s*margin: 5px;\s*border-radius: 50%;/);
 });

@@ -75,6 +75,11 @@ const KEPT: [file: string, mark: string][] = [
   ["Agentic.tsx", 'role="radio" className="l-focus"'],
   // The one Copy button draws its icon and its tick at the size it is given, 16 unless said: an error's, in a card, asks for 14.
   ["ui.tsx", "lc-ib lc-copy l-focus"],
+  // The title of a list beside the rail: 18 in buttons of 30, beside words of 16 (the board Titles, 2026-12-28).
+  ["TabTitle.tsx", "lc-lt-back"],
+  ["TabTitle.tsx", "lc-lt-new"],
+  ["TabTitle.tsx", "lc-lt-more"],
+  ["ViewMenu.tsx", "lc-lt-view"],
 ];
 
 // An icon from the app's families (I, N, the Design rail's D) or one handed in as a component (`Icon`, `p.icon`).
@@ -167,7 +172,7 @@ function iconButtons() {
   return found;
 }
 
-test("Every icon-only button draws its icon at 16px, but for the few kept smaller on purpose and named here", () => {
+test("Every icon-only button draws its icon at 16px, but for the few of another size on purpose and named here", () => {
   const found = iconButtons();
   // The scan must see the app's icon buttons at all, or it would pass for the wrong reason.
   assert.ok(found.length > 120, `only ${found.length} icon buttons were found: the scan is broken`);
@@ -176,7 +181,7 @@ test("Every icon-only button draws its icon at 16px, but for the few kept smalle
   assert.deepEqual(small, [], "icon-only buttons whose icon isn't asked for at 16");
 });
 
-test("Each icon button kept smaller is still in the app, so the list of exceptions doesn't outlive them", () => {
+test("Each icon button of another size is still in the app, so the list of exceptions doesn't outlive them", () => {
   const found = iconButtons();
   const stale = KEPT.filter(([file, mark]) => !found.some((b) => b.file === file && b.open.includes(mark))).map(([file, mark]) => `${file} ${mark}`);
   assert.deepEqual(stale, []);

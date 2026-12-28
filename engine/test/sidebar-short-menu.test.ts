@@ -1,9 +1,9 @@
 /*
-  The Sessions list's ··· menu cut from fourteen rows to five, each choice opening beside its row (the owner, 2026-12-15: "the 3
-  dot option session are too long"), and no settled line under a folder any more ("just remove the settled. since it already
-  has in session 'v'"): a settled session shows only in the Settled place, which the Sessions menu opens. The choosing is read
-  from Sidebar.tsx, the side lists' keys and placing from menu-keys.ts and menu-place.ts, and which projects get a folder from
-  side-folders.ts, which plain Node runs. Run with `node --test engine/test/sidebar-short-menu.test.ts`.
+  The Sessions list's two menus. View has how the list is shown, each choice opening beside its row (the owner, 2026-12-15: "the 3
+  dot option session are too long"), and ··· what can be done with it, since 2026-12-28; before, a grey "Sessions" and a ··· shared
+  them. No settled line under a folder ("just remove the settled"): a settled session shows only in the Settled place, which View's
+  Filter opens. The choosing is read from Sidebar.tsx, the side lists' keys and placing from menu-keys.ts and menu-place.ts, and which
+  projects get a folder from side-folders.ts, which plain Node runs. Run with `node --test engine/test/sidebar-short-menu.test.ts`.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -22,67 +22,56 @@ const folders = read("side-folders.ts");
 const guide = read("app.css");
 const t = (id: string, more: Partial<Thread> = {}): Thread => ({ id, projectId: "p", title: id, agent: "forge", status: "done", access: "edits", turns: 1, usage: emptyUsage(), createdAt: 1, updatedAt: 1, ...more });
 const now = 1_000_000;
-// The list menu's own body, from its Pop to the end of that Pop.
-const at = side.indexOf('label="List display and organization options"');
-const menu = side.slice(at, side.indexOf("</Pop>", at));
-// The menu's own rows: what is left once the side lists' bodies are taken out.
-const top = menu.replace(/\{\(\) => \([\s\S]*?\n\s{20}\)\}/g, "");
-const sub = (title: string) => {
-  const from = menu.indexOf(`<SubMenu title="${title}"`);
-  assert.ok(from >= 0, `no ${title} row`);
-  return menu.slice(from, menu.indexOf("</SubMenu>", from));
+const part = (from: string, to: string) => {
+  const at = side.indexOf(from);
+  assert.ok(at >= 0, `no ${from}`);
+  return side.slice(at, side.indexOf(to, at));
 };
+const view = part('label="View: what the list shows and how"', "<TitleMenu ");
+const more = part('<TitleMenu label="Sessions: add, import and carry on"', "</TitleMenu>");
+const every = read("ViewMenu.tsx");
 
-test("The list's ··· menu is Group by, Sort by and Look opening beside them, then a rule, New group, Add a project and Import sessions…", () => {
-  const rows = [...top.matchAll(/<(SubMenu|Row) title="([^"]+)"|<(Sep) \/>/g)].map((m) => m[2] ?? m[3]);
-  assert.deepEqual(rows, ["Group by", "Sort by", "Look", "Sep", "New group", "Add a project", "Import sessions…"]);
-  // One purpose, one control: Add a project came back into the menu when the + beside it went (the rail, 2026-12-22).
+test("··· holds only what can be done: New group, Add a project, Import sessions… and Carry on, each closing the menu", () => {
+  assert.deepEqual([...more.matchAll(/<(?:SubMenu|Row|PickRow)\s+title="([^"]+)"/g)].map((m) => m[1]), ["New group", "Add a project", "Import sessions…", "Carry on"]);
+  // Your groups are folders: in a flat list or a put-away place nothing would show a new one.
+  assert.match(more, /\{view === "folder" && groupBy === "folder" && <Row title="New group" icon=\{<I\.plus size=\{16\} \/>\} onPick=\{\(\) => \(close\(\), setNaming\(\{\}\)\)\} \/>\}/);
+  assert.match(more, /<Row title="Add a project"[^\n]*onPick=\{\(\) => \(close\(\), addProject\(\)\)\} \/>/);
+  assert.match(more, /<Row title="Import sessions…"[^\n]*onPick=\{\(\) => \(close\(\), askImport\(\)\)\} \/>/);
   assert.doesNotMatch(side, /aria-label="Add a project"/);
-  // No head and no choice left at the top: every choice is in a side list.
-  assert.doesNotMatch(top, /<PanelHead>/);
-  // It is the app's one pop-up, with no width of its own (2026-12-25), and so are the lists beside it.
-  assert.doesNotMatch(menu, /width=/);
-  assert.match(menu, /<div className="lc-sb-menu lc-sl-menu">\s*<SubMenu title="Group by"/);
 });
 
-test("Group by, Sort by and Look each say the one in use at their row's end", () => {
-  assert.match(menu, /<SubMenu title="Group by" value=\{GROUP_WORD\[groupBy\]\} label="Group by">/);
-  assert.match(menu, /<SubMenu title="Sort by" value=\{order === "activity" \? "Last activity" : "Date started"\} label="Sort by">/);
-  assert.match(menu, /<SubMenu title="Look" value=\{LOOK_WORD\[tiles\]\} label="Look: before a project's name">/);
+test("View holds every choice the two old menus had: the order, what is listed, the groups, the mark before a folder's name and Needs you first", () => {
+  assert.deepEqual([...view.matchAll(/<(?:PickRow|Row)\s+title="([^"]+)"/g)].map((m) => m[1]), ["Sort", "Filter", "Group", "Needs you first", "Show forks"]);
+  const list = (name: string) => [...side.slice(side.indexOf(`const ${name}: readonly {`), side.indexOf("\n];", side.indexOf(`const ${name}: readonly {`))).matchAll(/\{ id: "(\w+)", title: "([^"]+)" \}/g)].map((m) => `${m[1]}=${m[2]}`);
+  assert.deepEqual(list("ORDERS"), ["activity=Last active", "started=Date started", "name=Name"]);
+  assert.deepEqual(list("GROUPS"), ["folder=Folders", "status=Status", "none=None"]);
+  assert.deepEqual([...view.matchAll(/\{ id: "(\w+)", title: "([^"]+)", count: /g)].map((m) => `${m[1]}=${m[2]}`), ["folder=Active", "settled=Settled", "snoozed=Snoozed", "archive=Archived"]);
+  // What Look did, under what stands on a row; the default first (sidebar-lines-live.test.ts has the words).
+  assert.match(view, /<PanelHead>Before a folder's name<\/PanelHead>\s*\{\(\["folder", "letters", "none"\] as const\)\.map\(/);
+  // Only by folder: by status its headings do that, and a list with no folders is the order picked.
+  assert.match(view, /\{groupBy === "folder" && <Row title="Needs you first" [^\n]*sw=\{first\} onPick=\{\(\) => setNeedsFirst\(first \? "off" : "on"\)\} \/>\}/);
+});
+
+test("Each choice says the one in use at its row's end, ticks it in the list beside it, and a pick leaves the menus open", () => {
+  const pick = every.slice(every.indexOf("export function PickRow<"), every.indexOf("\n}\n", every.indexOf("export function PickRow<")));
+  assert.match(pick, /<SubMenu title=\{title\} icon=\{icon\} value=\{options\.find\(\(o\) => o\.id === on\)\?\.title\} label=\{title\}>/);
+  assert.match(pick, /<div className="lc-sb-menu lc-sl-menu">[\s\S]*on=\{o\.id === on\} onPick=\{\(\) => onPick\(o\.id\)\}/);
+  assert.doesNotMatch(pick, /close/);
+  assert.doesNotMatch(view.slice(0, view.indexOf("last={")), /close\(/, "a pick in View closes it");
   // The value is drawn in the row's end, before its caret, as every side menu's row draws it.
   assert.match(ui, /<RowEnd end=\{value\}>\{leftward \? <I\.chevL size=\{12\} \/> : <I\.chevR size=\{12\} \/>\}<\/RowEnd>/);
-});
-
-test("Each side list holds the choices the old menu's group did, ticking the one in use, in the same pop as the menu", () => {
-  const group = sub("Group by");
-  assert.match(side, /const GROUP_WORD: Record<GroupBy, string> = \{ folder: "Folder", none: "No folders", status: "Status" \};/);
-  assert.match(group, /\(\["folder", "none", "status"\] as const\)\.map\(\(g\) => \(\s*<Row key=\{g\} title=\{GROUP_WORD\[g\]\} on=\{groupBy === g\} onPick=\{\(\) => setGroupBy\(g\)\} \/>/);
-  const sort = sub("Sort by");
-  // Needs you first under a rule after the time orders, and only while grouped by folder, as before.
-  assert.match(sort, /<Row title="Last activity" on=\{order === "activity"\} onPick=\{\(\) => setOrder\("activity"\)\} \/>\s*<Row title="Date started" on=\{order === "started"\} onPick=\{\(\) => setOrder\("started"\)\} \/>/);
-  assert.match(sort, /\{groupBy === "folder" && \(\s*<>\s*<Sep \/>\s*<Row title="Needs you first" sw=\{first\} onPick=\{\(\) => setNeedsFirst\(first \? "off" : "on"\)\} \/>/);
-  const look = sub("Look");
-  // The default first (sidebar-lines-live.test.ts has the words).
-  assert.match(look, /\(\["folder", "letters", "none"\] as const\)\.map\(/);
-  // No line runs down a folder since sidebar B, so the line's two choices left Look.
-  assert.doesNotMatch(look, /Line down each folder|State mark on the line|<Sep \/>/);
-  // Each side list is in the list menu's own wrapper, so its padding, corner and rows are the menu's.
-  for (const s of [group, sort, look]) assert.match(s, /\{\(\) => \(\s*<div className="lc-sb-menu lc-sl-menu">/);
-});
-
-test("A pick in a side list applies and leaves the menus open, while New group and Add a project close them", () => {
-  for (const s of ["Group by", "Sort by", "Look"]) assert.doesNotMatch(sub(s), /close\(\)/, `a pick in ${s} closes the menu`);
-  assert.match(top, /\{groupBy === "folder" && <Row title="New group" icon=\{<I\.plus size=\{16\} \/>\} onPick=\{\(\) => \(close\(\), setNaming\(\{\}\)\)\} \/>\}/);
-  assert.match(top, /<Row title="Add a project"[^\n]*onPick=\{\(\) => \(close\(\), addProject\(\)\)\} \/>/);
+  // The app's one pop-up, with no width of its own (2026-12-25).
+  assert.doesNotMatch(view + more + every, /\bwidth=/);
 });
 
 test("Every choice keeps its stored key and its values, so nobody's setting is lost, and the line's two keys are no longer read", () => {
-  assert.match(side, /useStored<Order>\("lc:sb-order", "activity", \["activity", "started"\]\)/);
+  assert.match(side, /useStored<Order>\("lc:sb-order", "activity", \["activity", "started", "name"\]\)/);
   assert.match(side, /useStored<GroupBy>\("lc:sb-group", "folder", \["folder", "none", "status"\]\)/);
   // The Project mark keeps its key and values; Folder is the default since sidebar B for who never chose, and a kept choice stands.
   assert.match(side, /const tiles = useProjectLook\(\);\s*const setTiles = look\.set;/); // its key, values and default: project-mark.test.ts
   assert.doesNotMatch(side, /"lc:sb-line"|"lc:sb-mark"/);
   assert.match(side, /useStored<"on" \| "off">\("lc:sb-bands", "on", \["on", "off"\]\)/);
+  assert.match(side, /useStored<"on" \| "off">\("lc:sb-forks", "on", \["on", "off"\]\)/);
 });
 
 test("A side list opens on a press, Enter, Space or the right arrow, goes back to its row on the left arrow or Escape, and opens on the menu's other side when the right has no room", () => {
@@ -119,10 +108,9 @@ test("A folder no longer lists its settled sessions: a project whose sessions ar
   assert.doesNotMatch(guide, /lc-sb-settled/);
 });
 
-test("The Sessions menu still offers Settled with its count, which opens the Settled place listing every settled session", () => {
-  assert.match(side, /\{putAwayAll\.settled > 0 && <Row title="Settled" end=\{putAwayAll\.settled\} onPick=\{pick\("settled"\)\} \/>\}/);
+test("View's Filter opens the Settled place, which lists every settled session", () => {
+  assert.match(view, /\{ id: "settled", title: "Settled", count: putAwayAll\.settled \}/);
+  assert.match(view, /onPick=\{setView\}/);
   assert.match(side, /settled: byBucket\.settled\.length/);
   assert.match(side, /\{view === "settled" && block\("Settled", byBucket\.settled, "settled"\)\}/);
-  // The rest of that menu is as it was.
-  for (const r of ['<Row title="Active sessions"', '<Row title="Snoozed"', '<Row title="Archived"', 'title="Carry on"']) assert.ok(side.includes(r), `the Sessions menu lost ${r}`);
 });

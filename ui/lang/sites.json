@@ -898,10 +898,10 @@
   ],
   "ui/src/app/Sidebar.tsx": [
    "07f9d2e carry 1",
+   "2569387 Folder 1",
    "4915eae l 1",
    "4915eae n 1",
    "5572075 name 1",
-   "57112cc Folder 1",
    "ac89d8b open 1",
    "b161efc S  {0} 1",
    "bac308c all 1",
@@ -909,7 +909,6 @@
    "c4a033d back 1",
    "c713293 none 1",
    "c937c87 own 1",
-   "f6c9480 Folder 1",
    "ff18995 band 1",
    "ff18995 fd 1",
    "ff18995 hint 1",
@@ -917,13 +916,13 @@
    "ff18995 name 1",
    "ff18995 none 1"
   ],
-  "ui/src/app/Speed.tsx": [
-   "2f33622 now 1"
-  ],
   "ui/src/app/Surfaces.tsx": [
    "8a1af5f null 1",
    "8aa8a71 branch 2",
    "c835acb all 2"
+  ],
+  "ui/src/app/TabTitle.tsx": [
+   "ee40a7d Sessions 1"
   ],
   "ui/src/app/TeamList.tsx": [
    "d94f182 paused 1"
@@ -1127,7 +1126,6 @@
    "b308b5a pages 1"
   ],
   "ui/src/app/design/Drawer.tsx": [
-   "5d1cf79 Folder 1",
    "7f93c16 designs 1",
    "801a029 all 1"
   ],
@@ -1542,8 +1540,7 @@
   ],
   "ui/src/app/security/Side.tsx": [
    "218b407 problems 1",
-   "6fff337 Project 1",
-   "fa7372d checks 1"
+   "826212e checks 1"
   ],
   "ui/src/app/security/StartScan.tsx": [
    "ab6bb33 go 1",

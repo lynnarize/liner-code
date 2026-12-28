@@ -18,13 +18,14 @@ const block = (css: string, selector: string) => {
 const side = read("Sidebar.tsx");
 const css = read("app.css");
 
-test("Search is an icon beside Hide by the lights, Back and Forward at the list's end, and the place's own new thing is a card under them", () => {
+test("Search is an icon beside Hide by the lights, Back and Forward at the list's end, and the place's own new thing is under them, a row in Sessions and the title's + elsewhere", () => {
   // One row of four since 2026-12-03, no Search field. Since the rail (2026-12-22) the same row stands in the page's top row while the list is hidden.
   const head = side.slice(side.indexOf('<div className="lc-wb"'), side.indexOf("</div>", side.indexOf('<div className="lc-wb"')));
   const at = (s: string) => head.indexOf(s);
   assert.ok(at('"Hide the sidebar"') > 0 && at('"Hide the sidebar"') < at('aria-label="Search"') && at('aria-label="Search"') < at('<span className="lc-wb-gap" data-drag />') && at('<span className="lc-wb-gap" data-drag />') < at('aria-label="Back"') && at('aria-label="Back"') < at('aria-label="Forward"'));
   assert.match(head, /aria-label="Search" title=\{`Search sessions, messages, files and commands [^\n]*onClick=\{p\.onSearch\}>\s*<N\.search size=\{16\} \/>/, "Search doesn't open the palette");
-  assert.match(side, /<button type="button" className="lc-new l-focus" data-hint="new" aria-current=\{p\.newOn === at \? "page" : undefined\} title=\{`\$\{NEW_NAME\[at\]\} /);
+  assert.match(side, /const make: Make = \{ on: p\.newOn === at, onClick: \(\) => p\.onNewThing\(at\) \};/);
+  assert.match(side, /<button type="button" className="lc-new l-focus" data-hint="new" aria-current=\{make\.on \? "page" : undefined\} title=\{newTip\("code"\)\} onClick=\{make\.onClick\}>/);
   assert.equal(/\.lc-sb-field\b|\.lc-sb-fs\b|\.lc-sb-fnew\b|\.lc-sb-tops\b|\.lc-sb-head\b/.test(css), false, "the old top rows' parts are still in the stylesheet");
 });
 
@@ -45,10 +46,10 @@ test("The open session's row is a flat tint of the ink in both looks, with no ri
   assert.doesNotMatch(css, /\[data-theme="dark"\] \.lc-sb-ln/, "the dark look still paints the open row its own colour");
 });
 
-test("Settled is in the Sessions menu alone, with no row at the list's foot; the Library's name in the rail says how many things are new", () => {
-  // Since 2026-12-03 Code's foot has no Settled row: the Sessions scope menu is where Settled opens.
+test("Settled is in View's Filter alone, with no row at the list's foot; the Library's name in the rail says how many things are new", () => {
+  // Since 2026-12-03 Code's foot has no Settled row.
   assert.doesNotMatch(side, /lc-sb-fset/, "Settled still has a row at the foot");
-  assert.match(side, /<Row title="Settled" end=\{putAwayAll\.settled\} onPick=\{pick\("settled"\)\} \/>/);
+  assert.match(side, /\{ id: "settled", title: "Settled", count: putAwayAll\.settled \}/);
   assert.match(read("Rail.tsx"), /name: libraryNew \? `Library, \$\{newWords\(libraryNew\)\}` : "Library"/);
 });
 
@@ -68,12 +69,13 @@ test("The traffic lights, the sidebar's top row and the sheet's top row share on
   assert.match(read("rail.css"), /\.lc-wb \{[^}]*top: calc\(var\(--lc-top-at\) \+ var\(--lc-top-row\) \/ 2 - 14px\);/);
 });
 
-test("With Carry on switched off in Settings the sidebar names it nowhere: the Sessions menu over the list has no Carry on", () => {
+test("With Carry on switched off in Settings the sidebar names it nowhere: the title's ··· has no Carry on", () => {
   assert.match(side, /import \{[^}]*\bcarryOnOn\b[^}]*\} from "@contracts";/);
   assert.match(side, /const carryOn = useEngine\(\(s\) => carryOnOn\(s\.settings\)\);/, "the sidebar doesn't read the switch");
   // The menu draws its row only while it is on: a count left from before the switch went off must not bring it back.
-  const menu = side.slice(side.indexOf('triggerClass="lc-sb-vw"'), side.indexOf("</Pop>", side.indexOf('triggerClass="lc-sb-vw"')));
-  assert.match(menu, /\{carryOn && \(\s*<>\s*<Sep \/>\s*<Row\s+title="Carry on"/, "the list's menu still offers Carry on while it is off");
+  const from = side.indexOf('<TitleMenu label="Sessions: add, import and carry on"');
+  const menu = side.slice(from, side.indexOf("</TitleMenu>", from));
+  assert.match(menu, /\{carryOn && \(\s*<Row\s+title="Carry on"/, "the list's menu still offers Carry on while it is off");
   assert.doesNotMatch(side, /"More: /, "More is still in the sidebar");
   assert.equal((side.match(/title="Carry on"/g) ?? []).length, 1, "Carry on is named somewhere else in the sidebar");
 });
@@ -87,14 +89,15 @@ test("A session's row shows no count of lines left not committed: its second lin
   assert.equal(css.includes(".lc-sl-lines"), false, "the count's styles are still in the stylesheet");
 });
 
-test("A put-away place's back row goes back to the folders, and grouping by status is a choice of its own, never a view", () => {
+test("A put-away place's title goes back to the folders, and grouping by status is a choice of its own, never a view", () => {
   // By status is how the first view groups (lc:sb-group), so "status" is not a view and one stored from the old list reads as the folders.
   assert.match(side, /useStored<View>\("lc:sb-list", "folder", \["folder", "snoozed", "settled", "archive"\]\)/);
   // Add-ons was a view too, until your apps became icons of the rail (2026-12-22): kept from before, it is no longer allowed and reads as the folders.
-  assert.match(side, /const backToFolders = \(\) => \(\(focusNext\.current = "\.lc-sb-vw"\), setView\("folder"\)\);/);
-  assert.match(side, /<button type="button" className="lc-ib lc-sb-backb l-focus" aria-label="Back to sessions" title="Back to sessions" onClick=\{backToFolders\}>\s*<I\.chevL size=\{16\} \/>/);
+  assert.match(side, /const backToFolders = \(\) => \(\(focusNext\.current = "\.lc-lt-view"\), setView\("folder"\)\);/);
+  assert.match(side, /back: "Back to sessions", onBack: backToFolders \}/);
+  assert.match(read("TabTitle.tsx"), /aria-label=\{away\.back\} title=\{away\.back\} onClick=\{away\.onBack\}>\s*<I\.chevL size=\{18\} \/>/);
   // "‹ Settled 12", "‹ Snoozed 2", "‹ Archive".
-  assert.match(side, /<span>\{PUT_AWAY\[away\]\}<\/span>/);
+  assert.match(side, /away \? \{ name: PUT_AWAY\[away\], count: away === "archive" \? undefined : putAwayAll\[away\],/);
 });
 
 test("A project's tile letters follow one rule wherever they are drawn: two words give their first letters, one word its first two, in any script", async () => {

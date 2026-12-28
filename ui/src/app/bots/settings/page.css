@@ -11,11 +11,14 @@
      under what stands over the sheet, which is stacked by itself (app.css .lc-paper). */
   position: absolute;
   inset: 0;
+  /* To the sheet's own left edge, under the rail's icons where they stand on it: its band goes all the way, and what is on it keeps clear. */
+  left: calc(-1 * var(--lc-in));
   z-index: 30;
   outline: none;
   background: var(--lc-paper);
   /* A page's own way in at Full (app.css); at Quick it is there at once (look.ts entering). */
   animation: lc-paper-in 420ms var(--l-ease-enter) backwards;
+  transition: left var(--lc-list-ms) var(--lc-ease-settle);
 }
 /* On its way out it fades as a dialog does at Full, and is gone at once at Quick, as pages are there. */
 .lc-bsp[data-closing] {
@@ -27,6 +30,11 @@ html[data-motion="quick"] .lc-bsp[data-closing] {
   visibility: hidden;
 }
 @media (prefers-reduced-motion: reduce) {
+  .lc-bsp,
+  .lc-bsp-bar,
+  .lc-bsp-scroll {
+    transition: none;
+  }
   .lc-bsp[data-closing] {
     visibility: hidden;
   }
@@ -44,7 +52,7 @@ html[data-motion="quick"] .lc-bsp[data-closing] {
   gap: 8px;
   height: var(--lc-bsp-bar);
   box-sizing: border-box;
-  padding: 0 12px 0 max(16px, var(--lc-bsp-in, 0px), calc((100% - 752px) / 2 + 14px));
+  padding: 0 12px 0 max(calc(var(--lc-in) + 16px), var(--lc-bsp-in, 0px), calc((100% + var(--lc-in) - 752px) / 2 + 14px));
   transition:
     padding-left var(--lc-list-ms) var(--lc-ease-settle),
     background-color 160ms ease,
@@ -53,7 +61,7 @@ html[data-motion="quick"] .lc-bsp[data-closing] {
 /* With the lists hidden the window's four buttons stand at the row's start, as over any page (app.css .lc-top), and in a bot's own window
    its lights do, on a sheet that starts 8 in. */
 .lc-app:not([data-sidebar]) .lc-bsp {
-  --lc-bsp-in: var(--lc-wb-in);
+  --lc-bsp-in: calc(var(--lc-in) + var(--lc-wb-in));
 }
 .lc-app.lc-solo .lc-bsp {
   --lc-bsp-in: calc(var(--lc-lights-x, 0px) + 4px);
@@ -151,7 +159,8 @@ html[data-motion="quick"] .lc-bsp[data-closing] {
 /* ---------- The column ---------- */
 .lc-bsp-scroll {
   position: relative;
-  padding: 0;
+  padding: 0 0 0 var(--lc-in);
+  transition: padding-left var(--lc-list-ms) var(--lc-ease-settle);
   scrollbar-gutter: stable both-edges;
   /* The band's height changes over what is read: the page stays where it was put (BotSettings.tsx). */
   overflow-anchor: none;

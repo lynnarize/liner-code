@@ -15,6 +15,7 @@ import { listArrows } from "./SideList";
 import { tileLetters } from "./letters";
 import { tintOf, useProjectLook } from "./ProjectMark";
 import { stepWords } from "./side-folders.ts";
+import { rowLines, shows, type RowLook } from "./view-settings.ts";
 import { answerHeld, useCardAsk, type CardSteps } from "./card-live";
 import { pressTooSoon } from "./ask-text";
 import { notYet } from "./fresh-press";
@@ -133,8 +134,12 @@ type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   sign?: ReactNode;
   /** Ends the last line: the logo of whose model works on it (SideList.tsx MakerMark). */
   by?: ReactNode;
-  /** Under the lines, only while it asks something that can be answered here (CardLive). */
+  /** Under the lines, only while it asks something that can be answered here (CardLive). Then its words show whatever the list is set to. */
   third?: ReactNode;
+  /** Compact or not, and what stands on a row (view-settings.ts); left out, all of it. */
+  look?: RowLook;
+  /** Before the time, and there without it: a pinned one in a list that has no Pinned folder. */
+  pinned?: boolean;
   current?: boolean;
   /** The ··· (or a row's one button), in the time's place while you point at the row or the keyboard is on it. */
   acts?: ReactNode;
@@ -145,16 +150,20 @@ type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   children?: ReactNode;
 };
 
+/** A list nobody changed: every part on, none of them compact. */
+const WHOLE: RowLook = { compact: false, hid: [] };
+
 /**
   A session's row, one shape whatever its state, so a session that starts or stops keeps its row and the keyboard on it. Under its
   folder it has two lines: its title and when it last moved, then its sign, its words and whose model it is, all starting where the
   folder's name does. With no folder over it (`project`) it has three, the project's own first, and all three start at the row's
   edge. The time, the row's button under the pointer and the shortcut while ⌘ is held (rail.css [data-jump]) take
-  turns at the end of the first line, so none of them moves the words. The answers under it sit outside the pick, so its buttons are
+  turns at the end of the first line, so none of them moves the words. In a list set to Compact it has one line (view-settings.ts
+  rowLines): its mark, its title, and at the end its project's icon where no folder says it, the logo and the time. The answers under it sit outside the pick, so its buttons are
   never inside another control; a press anywhere else on the row opens it as a press on its words does (the pick opens its own
   presses, and a button keeps its).
 */
-export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ project, icon, title, ago, words, tone, state, sign, by, third, current, acts, pick, far, children, className, ...rest }, ref) {
+export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ project, icon, title, ago, words, tone, state, sign, by, third, look = WHOLE, pinned, current, acts, pick, far, children, className, ...rest }, ref) {
   /*
     New words fade in where the old were, but on the open row, whose words the page says too. Set going from here as the words change
     and not by a rule on them: a rule plays again whenever the row stops being the open one, is moved in the list, or the list is opened.
@@ -166,11 +175,16 @@ export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ 
     said.current = words;
     if (!current && !prefersReducedMotion()) line.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: NEW_WORDS_MS, easing: "ease-out" });
   }, [words]);
+  const { lines, bare } = rowLines(look, { project: Boolean(project), asks: Boolean(third) });
+  // With no line of words its mark is in the column its folder's icon is in, and before the title where an icon you gave it is there.
+  const wordless = lines === 1 || bare;
   const before = sign || ((icon || project) && state);
+  const at = ago !== undefined && shows(look, "when") ? ago : undefined;
+  const logo = shows(look, "maker") ? by : undefined;
   return (
-    <div ref={ref} {...rest} className={cx("lc-sb-ln", className)} data-lines={project ? 3 : 2} data-current={current || undefined} onClick={(e: MouseEvent<HTMLDivElement>) => !(e.target as HTMLElement).closest("button, input, a, .lc-sb-ln-p") && pick?.onClick?.(e)}>
+    <div ref={ref} {...rest} className={cx("lc-sb-ln", className)} data-lines={lines} data-bare={bare || undefined} data-still={(at === undefined && !pinned) || undefined} data-current={current || undefined} onClick={(e: MouseEvent<HTMLDivElement>) => !(e.target as HTMLElement).closest("button, input, a, .lc-sb-ln-p") && pick?.onClick?.(e)}>
       <div {...pick} className={cx("lc-sb-ln-p lc-sb-stop", pick?.className)} onKeyDown={keysThen(pick)}>
-        {project && !far && (
+        {project && lines > 1 && !far && (
           <span className="lc-sb-ln-pj" data-tint={project.tint ? "" : undefined} style={project.tint ? ({ "--lc-tile": project.tint } as CSSProperties) : undefined}>
             {project.mark}
             <span className="lc-sb-ln-pn" title={project.name}>
@@ -178,16 +192,34 @@ export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ 
             </span>
           </span>
         )}
-        {(icon || !project) && !far && <span className="lc-sb-ln-ic">{icon || state || <i className="lc-sb-dot" aria-hidden />}</span>}
-        {far ? title : <span className="lc-sb-ln-t">{title}</span>}
-        {ago !== undefined && !far && <span className="lc-sb-ln-at">{ago}</span>}
-        {!far && (
+        {(icon || !project || wordless) && !far && <span className="lc-sb-ln-ic">{icon || state || <i className="lc-sb-dot" aria-hidden />}</span>}
+        {far ? (
+          title
+        ) : (
+          <span className="lc-sb-ln-t">
+            {wordless && icon && state && <span className="lc-sb-ln-sg">{state}</span>}
+            {title}
+          </span>
+        )}
+        {project?.mark && lines === 1 && !far && (
+          <span className="lc-sb-ln-in" role="img" aria-label={project.name} title={project.name}>
+            {project.mark}
+          </span>
+        )}
+        {wordless && !far && logo}
+        {(at !== undefined || pinned) && !far && (
+          <span className="lc-sb-ln-at">
+            {pinned && <I.pin size={12} />}
+            {at}
+          </span>
+        )}
+        {!wordless && !far && (
           <span className="lc-sb-ln-s">
             {before && <span className="lc-sb-ln-sg">{before}</span>}
             <span ref={line} className="lc-sb-ln-w" data-tone={tone}>
               {words}
             </span>
-            {by}
+            {logo}
           </span>
         )}
       </div>

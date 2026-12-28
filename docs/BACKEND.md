@@ -107,6 +107,14 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   battery (`maintenance.power`, from Electron's powerMonitor); tool update looks, the watch's pull request looks and pulls,
   and Security's Scan new PRs then wait as Settings.background says (Balanced: while locked; Battery saver: also on
   battery; Always: never). Headless, nothing ever waits.
+- **A session's name** (`titles.ts`, what the model is asked in `session-title.ts`). The first message gives it (`memory.ts titleFrom`);
+  `thread.retitle` has the quick model (`runtime.writerFor`) name one session from what was said, and `titles.regenerate` (`unclear` or
+  `all`) goes over many through the same code, one after another, the newest first. It says how it goes in `titles` events and ends at
+  `titles.stop` or after three failures in a row. `Thread.named` says whose a name is: `you` once you typed one, for good, so a run
+  never takes it; `model`; or unset, when it counts as Liner's only if it is what the first message gives. `titles.look` counts them,
+  reading each log only as far as its first message. A new name moves nothing in the list (`store.setTitle`). The old names are written to
+  `titles-run.json` before each session takes its new one, and `titles.undo` puts back those you haven't renamed since, after a restart
+  too; with an `id`, it undoes the last `thread.retitle` of that session.
 - **The Library** (`library.ts`, types in `contracts/src/library.ts`). What agents made that you can open, across projects:
   a page a chat showed, an .html file, a design, a document or a picture a turn added, and an app of a folder's
   `.claude/launch.json` once it has run. The list is kept in `library.json` (never a page's HTML, at most 2,000 things), from

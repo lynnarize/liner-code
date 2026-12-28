@@ -1147,6 +1147,16 @@ export class Store {
     this.emit({ type: "thread", thread: next });
     this.save();
   }
+  /** A session's name as a model wrote it, or as Undo puts it back. Nothing happened in the session, so it doesn't move in the sidebar (updatedAt). */
+  setTitle(id: string, title: string, named: Thread["named"]) {
+    const i = this.state.threads.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    const next = this.cleanThread({ ...this.state.threads[i], title, named });
+    if (!named) delete next.named;
+    this.state.threads[i] = next;
+    this.emit({ type: "thread", thread: next });
+    this.save();
+  }
   /**
     A compaction beside the chat began or ended (Thread.compacting), with what its end changes. The person sees a session at rest, so it
     doesn't move in the sidebar (updatedAt).
@@ -1258,6 +1268,45 @@ export class Store {
     // Rewrite the log once it holds many more lines than items.
     if (lines > list.length * 3 + 50) this.rewrite(threadId);
     return list;
+  }
+
+  /** A thread's first message, read from its log only as far as it is: for a look at every session, whose logs together can be gigabytes. */
+  firstMessage(threadId: string): Extract<Item, { kind: "user" }> | undefined {
+    const mine = (x: Item | undefined): x is Extract<Item, { kind: "user" }> => x?.kind === "user";
+    const cached = this.items.get(threadId);
+    if (cached) return cached.find(mine);
+    const file = this.logFile(threadId);
+    if (this.removed.has(threadId) || !existsSync(file)) return undefined;
+    const fd = openSync(file, "r");
+    try {
+      const piece = Buffer.alloc(1 << 16);
+      const said = (line: Buffer) => {
+        if (!line.includes('"kind":"user"')) return undefined;
+        try {
+          const item = JSON.parse(line.toString()) as Item;
+          return mine(item) ? item : undefined;
+        } catch {
+          // A torn line from a crash: skip it.
+          return undefined;
+        }
+      };
+      // The start of a line whose end is in a piece still to come.
+      let open: Buffer[] = [];
+      for (let n = readSync(fd, piece); n > 0; n = readSync(fd, piece)) {
+        const read = piece.subarray(0, n);
+        let from = 0;
+        for (let end = read.indexOf(10); end >= 0; end = read.indexOf(10, from)) {
+          const found = said(Buffer.concat([...open, read.subarray(from, end)]));
+          if (found) return found;
+          open = [];
+          from = end + 1;
+        }
+        open.push(Buffer.from(read.subarray(from)));
+      }
+      return said(Buffer.concat(open));
+    } finally {
+      closeSync(fd);
+    }
   }
 
   /** A thread's items of these kinds, read from its log without keeping the timeline in memory: for numbers and search across many sessions. */

@@ -98,7 +98,7 @@ test("Pointing at the rail opens nothing: no list floats over the page, and only
 
 test("A pop-up takes the keyboard: focus goes in, Escape gives it back to the icon, and a press outside closes it", () => {
   const pop = side.slice(side.indexOf("function useListPop("), side.indexOf("/** Your bots under the New bot card"));
-  assert.match(pop, /\?\? el\?\.querySelector<HTMLElement>\("\.lc-new"\)\)\?\.focus\(/);
+  assert.match(pop, /\?\? el\?\.querySelector<HTMLElement>\("\.lc-new, \.lc-lt-new"\)\)\?\.focus\(/);
   assert.match(pop, /e\.key !== "Escape" \|\| e\.defaultPrevented/);
   assert.match(pop, /icon\(\)\?\.focus\(/);
   assert.match(pop, /shut\.current\(null\)/);
@@ -160,8 +160,6 @@ test("The rail holds Home, Bots, Design and Security, then your apps, and at its
   assert.match(rail, /aria-label=\{o\.say \?\? o\.name\} aria-current=\{o\.on \? \(o\.page \? "page" : "true"\) : undefined\}/);
   assert.match(block(railCss, ".lc-rail-b"), /width: 36px;\s*height: 36px;/);
   assert.match(block(railCss, ".lc-rail-b > svg"), /width: 19px;\s*height: 19px;/);
-  assert.match(block(railCss, ".lc-app:not([data-sidebar]) .lc-rail-b"), /width: 52px;\s*height: 52px;/);
-  assert.match(block(railCss, ".lc-app:not([data-sidebar]) .lc-rail-b > svg"), /width: 27px;\s*height: 27px;/);
 });
 
 test("Inbox wears one amber dot while a session or a bot needs you, by the same count as its own Needs you tab, and says how many", () => {
@@ -276,16 +274,20 @@ test("The window's four buttons share the page's one line 31 from the top, stand
   // After the page in the document, since the last word on a spot decides whether it drags.
   assert.ok(app.indexOf('className="lc-wb-hole"') > app.indexOf("          </main>\n"));
   assert.match(railCss, /\.lc-app:not\(\[data-sidebar\]\) > \.lc-wb-hole \{[^}]*pointer-events: none;\s*-webkit-app-region: no-drag;/);
-  // As wide as the lights with their margins where there are lights (they end at 74), and only as its buttons need where there are none.
-  assert.match(block(css, ".lc-app"), /--lc-rail-hid: max\(68px, calc\(var\(--lc-lights-x, 0px\) \+ 18px\)\);/);
-  assert.equal(Math.max(68, 74 + 18), 92);
+  // They start after the window's lights (which end at 74), and over the icons' middle where there are none: Hide and Search stay there, the lists shown or hidden.
+  assert.match(block(css, ".lc-app"), /--lc-wb-x: max\(20px, calc\(var\(--lc-lights-x, 0px\) \+ 12px\)\);/);
+  assert.match(block(railCss, ".lc-wb"), /left: var\(--lc-wb-x\);/);
+  assert.doesNotMatch(block(railCss, ".lc-app[data-sidebar] .lc-wb"), /left:|--lc-wb-x:/, "Hide and Search move as the lists hide");
+  assert.match(block(railCss, ".lc-app:not([data-sidebar]) > .lc-wb-hole"), /left: var\(--lc-wb-x\);\s*display: block;\s*width: var\(--lc-wb-w\);/);
+  // The row's own words start 10 after the four, told from where what is on the sheet starts.
+  assert.match(block(css, ".lc-app"), /--lc-wb-in: calc\(var\(--lc-wb-x\) \+ var\(--lc-wb-w\) \+ 10px - var\(--lc-rail\)\);/);
 });
 
 test("Hiding the lists moves at Quick too, and with Reduce motion on it is there at once", () => {
   // Asked for on 2026-12-23; it had been at once at Quick for a day. How the parts keep together is in motion-left.test.ts.
   assert.match(css, /html\[data-motion="quick"\] \.lc-app \{\s*--lc-list-ms: 200ms;\s*\}\s*html\[data-motion="quick"\] \.lc-app\[data-sidebar\] \{\s*--lc-list-ms: 240ms;/);
   assert.doesNotMatch(css, /html\[data-motion="quick"\][^{]*\.lc-(?:list|rail|wb)[^{]*\{\s*transition: none;/, "Quick still cuts the lists' way short");
-  assert.match(railCss, /@media \(prefers-reduced-motion: reduce\) \{\s*\.lc-wb,\s*\.lc-rail,\s*\.lc-rail-b,/);
+  assert.match(railCss, /@media \(prefers-reduced-motion: reduce\) \{\s*\.lc-wb,\s*\.lc-rail-b,\s*\.lc-list,\s*\.lc-app \.lc-paper,/);
 });
 
 test("A width kept from before the rail becomes the list's own, once, and what is no width is dropped", () => {
@@ -310,7 +312,7 @@ test("While ⌘ is held New, Hide, Search and Settings wear their keys with the 
   assert.match(hints, /const keys = o\.named\(el\.dataset\.hint \?\? ""\);\s*if \(keys\) el\.dataset\.jump = keys;\s*return keys !== "";/);
   for (const id of ["new", "sidebar", "commands"]) assert.ok(side.includes(`data-hint="${id}"`), id);
   assert.match(rail, /"data-hint": "settings"/);
-  assert.match(app, /named: hintKeys,/);
+  assert.match(app, /named: \(id\) => \(hasOpenModal\(\) && id !== "commands" && !LIST_KEYS\.includes\(id\) \? "" : hintKeys\(id\)\),/);
   const { COMMANDS } = { COMMANDS: read("keymap.ts") };
   for (const id of ["new", "sidebar", "commands", "settings", "usage"]) assert.ok(COMMANDS.includes(`{ id: "${id}"`), `${id} is no command, so its hint says nothing`);
   // The key takes the time's place, and the row's words never move for it.

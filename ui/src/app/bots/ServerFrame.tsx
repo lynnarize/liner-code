@@ -195,6 +195,7 @@ export function ServerFrame() {
   }, [name]);
   useWindowKeys();
   useEdges();
+  useLights();
   // Once its own dialog closes, or the page changes, the chat has the room again.
   useEffect(() => setSettings(false), [show?.bot, JSON.stringify(show?.page)]);
   // What is opened here is there in its first frame at Quick, as in the window (App.tsx, look.ts), and so is a chat or a session that
@@ -266,6 +267,19 @@ function useWindowKeys() {
       window.removeEventListener("keyup", key);
       window.removeEventListener("pointerdown", press, true);
     };
+  }, []);
+}
+
+/** Where the window's lights end, kept as the window has it: hidden, the lists leave the lights and the window's buttons on this page's top row, which starts after them (app.css --lc-wb-in), and the shell tells only the window's own page. */
+function useLights() {
+  useLayoutEffect(() => {
+    const there = window.parent.document.documentElement;
+    const read = () => document.documentElement.style.setProperty("--lc-lights-x", there.style.getPropertyValue("--lc-lights-x") || "0px");
+    read();
+    // They go in full screen and come back after it.
+    const seen = new MutationObserver(read);
+    seen.observe(there, { attributes: true, attributeFilter: ["style"] });
+    return () => seen.disconnect();
   }, []);
 }
 

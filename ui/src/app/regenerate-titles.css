@@ -1,0 +1,37 @@
+/* Regenerate titles (RegenerateTitles.tsx): the choices are a menu's rows; the one button under them is as wide as they are, and soft. */
+.lc-rt-go {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px 4px;
+}
+.lc-rt-go > span {
+  flex: 1;
+  padding-left: 5px;
+  color: var(--l-ink-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lc-rt-go > .lc-btn {
+  height: 32px;
+  background: var(--l-wash-2);
+  box-shadow: none;
+}
+.lc-rt-go > .lc-btn:only-child {
+  flex: 1;
+}
+@media (hover: hover) {
+  .lc-rt-go > .lc-btn:hover:not(:disabled) {
+    background: var(--l-wash-3);
+  }
+}
+/* Never cut: that it counts as usage is at its end, so a long model's name takes it to a second line. */
+.lc-rt-by {
+  margin: 0;
+  padding: 2px 9px 6px;
+  color: var(--l-ink-3);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+  text-wrap: balance;
+}

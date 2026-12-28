@@ -21,6 +21,8 @@ import { LineRow, ProjectTile } from "./SideCards";
 import { rowAgo } from "./side-folders.ts";
 import { listArrows } from "./SideList";
 import { ContextMenu, Row } from "./ui";
+import { useRowLook } from "./ViewMenu";
+import { shows, type RowLook } from "./view-settings.ts";
 import "./folders.css";
 
 /** Its id among the folders you opened (lc:sb-open), under a name no project's id takes. */
@@ -57,6 +59,8 @@ type Props = {
 export function Imported({ now, current, open, onFold, onOpen, all, onAll }: Props) {
   const { sessions, coming } = useImports();
   const placeOf = usePlaces();
+  // They are drawn as the list they are in.
+  const look = useRowLook("code");
   const [menu, setMenu] = useState<{ x: number; y: number; under?: Box; row?: Box } | null>(null);
   const box = useRef<HTMLElement>(null);
   const head = useRef<HTMLButtonElement>(null);
@@ -134,7 +138,7 @@ export function Imported({ now, current, open, onFold, onOpen, all, onAll }: Pro
         // A right-click on one opens the same menu: it is no session of yours yet, with nothing of its own to pin or settle.
         <div className="lc-sb-rows" onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY }))}>
           {rows.map((x) => (
-            <ImportedRow key={x.key} x={x} place={placeOf(x.path)} ago={rowAgo(x.at, now)} current={x === lit} busy={busy === x.key} near={near.current!} take={take} />
+            <ImportedRow key={x.key} x={x} place={placeOf(x.path)} ago={rowAgo(x.at, now)} look={look} current={x === lit} busy={busy === x.key} near={near.current!} take={take} />
           ))}
           {sessions.length > FIRST && (
             <button type="button" className="lc-sb-more lc-sb-stop l-focus" onClick={() => onAll(!all)} onKeyDown={listArrows}>
@@ -156,7 +160,7 @@ export function Imported({ now, current, open, onFold, onOpen, all, onAll }: Pro
 }
 
 const ImportedRow = memo(
-  function ImportedRow({ x, place, ago, current, busy, near, take }: { x: ImportedSession; place: Place; ago: string; current: boolean; busy: boolean; near: NearRows; take: { current: (x: ImportedSession) => void } }) {
+  function ImportedRow({ x, place, ago, look, current, busy, near, take }: { x: ImportedSession; place: Place; ago: string; look: RowLook; current: boolean; busy: boolean; near: NearRows; take: { current: (x: ImportedSession) => void } }) {
     const [, redraw] = useReducer((n: number) => n + 1, 0);
     useLayoutEffect(() => near.on(x.key, redraw), [near, x.key]);
     const far = !near.is(x.key);
@@ -170,6 +174,7 @@ const ImportedRow = memo(
         aria-current={current ? "page" : undefined}
         aria-busy={busy || undefined}
         title={x.title}
+        look={look}
         ago={ago}
         sign={<ProjectTile id={place.id} name={place.name} />}
         words={busy ? "Opening" : place.name}
@@ -183,7 +188,8 @@ const ImportedRow = memo(
           role: "button",
           tabIndex: 0,
           className: "lc-sb-pick l-focus",
-          title: x.title,
+          // With no line of words its folder is in the tip.
+          title: shows(look, "doing") && !look.compact ? x.title : `${x.title}\n${place.name}`,
           onClick: () => take.current(x),
           onKeyDown: (e) => {
             if (e.key !== "Enter" && e.key !== " ") return;
@@ -194,7 +200,7 @@ const ImportedRow = memo(
       />
     );
   },
-  (a, b) => a.x === b.x && a.place.id === b.place.id && a.place.name === b.place.name && a.ago === b.ago && a.current === b.current && a.busy === b.busy,
+  (a, b) => a.x === b.x && a.place.id === b.place.id && a.place.name === b.place.name && a.ago === b.ago && a.look === b.look && a.current === b.current && a.busy === b.busy,
 );
 
 /** Over the message box of one opened from Imported and not carried on yet: whose it was, when it last moved, and what writing in it does. */

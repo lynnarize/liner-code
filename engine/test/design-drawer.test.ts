@@ -102,9 +102,11 @@ test("A design's facts: its frames or, for pictures only, its pictures, then how
 
 test("Recent shows as many designs as fit, eight at most, the open one always among them, then All N designs, which opens the Library at its list", () => {
   assert.match(drawer, /const MOST = 8;/);
+  // A row is as high as the list draws it, compact or not (tab-titles.test.ts).
+  assert.match(drawer, /const rowH = rowHeight\(look, !byFolder\);/);
   // A folder's label takes room too, and a folded one's designs take none.
   assert.match(drawer, /fit < Math\.min\(MOST, found\.length\)/);
-  assert.match(drawer, /left -= !byFolder \? FLAT_H : \(seen\.has\(folder\) \? 0 : FOLDER_H \+ \(seen\.size \? FOLDER_GAP : 0\)\) \+ \(shut\.includes\(folder\) \? 0 : ROW_H\);\s*if \(left < 0 && fit >= FEWEST\) break;/);
+  assert.match(drawer, /left -= !byFolder \? rowH : \(seen\.has\(folder\) \? 0 : FOLDER_H \+ \(seen\.size \? FOLDER_GAP : 0\)\) \+ \(shut\.includes\(folder\) \? 0 : rowH\);\s*if \(left < 0 && fit >= FEWEST\) break;/);
   assert.match(drawer, /if \(openOne && !rows\.includes\(openOne\)\) rows = \[\.\.\.rows\.slice\(0, fit - 1\), openOne\];/);
   assert.match(drawer, /<button type="button" className="lc-sb-more lc-sb-stop l-focus" onClick=\{\(\) => openLibrary\("list"\)\} onKeyDown=\{listArrows\}>/);
   // A settled design leaves Recent, unless it is open; the Library has a Settled filter while there are some.
@@ -112,12 +114,12 @@ test("Recent shows as many designs as fit, eight at most, the open one always am
   assert.match(lib, /\.\.\.\(settled \? \[\{ id: "settled" as const, label: "Settled", n: settled \}\] : \[\]\)/);
 });
 
-test("The list header is the shape of Code's Sessions: Recent with its menu, and ··· with the sort and a new design in a folder", () => {
-  const head = span(drawer, '<div className="lc-sb-lrow">', "{filtering && (");
-  assert.match(head, /triggerClass="lc-sb-vw"/);
-  assert.match(head, /<span>Recent<\/span>/);
-  for (const r of ["Recent designs", "Every design", "Filter designs", "Last changed", "Name", "On its own"]) assert.ok(head.includes(`title="${r}"`), `the header menus have no ${r}`);
-  assert.equal((head.match(/triggerClass="lc-ib lc-sb-lopt"/g) ?? []).length, 1, "the header has more than ··· at its end");
+test("Design's title has View with its order, its filter and its groups, and ··· with a new design in a folder and every design", () => {
+  const head = span(drawer, "<TitleEnds>", "</TitleEnds>");
+  assert.match(head, /<ViewMenu\s+place="design"/);
+  for (const r of ['title="Sort"', 'title="Filter"', 'title="Group"', 'title="Every design" note="In the Library"', 'title="On its own"']) assert.ok(head.includes(r), `the title's menus have no ${r}`);
+  for (const w of ["Last changed", "Name", "Folders", "None"]) assert.ok(drawer.includes(`title: "${w}" }`), `View has no ${w}`);
+  assert.equal((head.match(/<TitleMenu /g) ?? []).length, 1, "the title has more than one ···");
   assert.match(head, /<SubMenu title="New design in a folder"/, "··· has no way to start a design in a folder");
   assert.match(head, /newDesign\(\{ projectId: p\.id \}\)/, "··· can't make a design in a project");
 });

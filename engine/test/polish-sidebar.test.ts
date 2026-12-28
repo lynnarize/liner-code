@@ -114,11 +114,11 @@ test("While the pointer is on the list, or just after you act on a row, what is 
   for (const fn of ["const act = async", "const archive = async", "const moveTo = async"]) assert.match(side.slice(side.indexOf(fn), side.indexOf(fn) + 200), /acted\(\);/, `${fn} doesn't hold the list`);
   // Every order the list draws goes through the hold: a folder's rows, the folders, groups, Pinned and the status list.
   assert.match(side, /const here = hold\(/);
-  assert.match(side, /shown: hold\(order, \(f\) => f\.id, "folders"\)/);
-  assert.match(side, /const flat = useMemo\(\(\) => hold\(groupBy === "none" \? plainOrder\(list, now\) : flatOrder\(list, now\), \(t\) => t\.id, "rows"\)/);
+  assert.match(side, /shown: hold\(inOrder, \(f\) => f\.id, "folders"\)/);
+  assert.match(side, /const all = groupBy === "none" \? plainOrder\(list, now\) : flatOrder\(list, now\);\s*return hold\(forksOn \? all : withoutForks\(all, keepFork\), \(t\) => t\.id, "rows"\);/);
   assert.match(side, /const pinnedList = useMemo\(\(\) => hold\(/);
-  // Sort by's side list says the order it draws: Needs you first, a switch under the time order (the menus stay open).
-  assert.match(side, /<Row title="Needs you first" sw=\{first\} onPick=\{\(\) => setNeedsFirst\(first \? "off" : "on"\)\} \/>/);
+  // View says the order it draws: Needs you first, a switch of its own (the menu stays open).
+  assert.match(side, /<Row title="Needs you first" icon=\{<I\.hand size=\{16\} \/>\} sw=\{first\} onPick=\{\(\) => setNeedsFirst\(first \? "off" : "on"\)\} \/>/);
   assert.match(side, /const rank = \(t: Thread\) => \(!first \? 0 : needs\(t\) \? 0 : works\(t\) \? 1 : 2\);/);
 });
 
@@ -144,13 +144,14 @@ test("An ask is answered in the chat's words everywhere: Allow for a command as 
 
 /* ---------- SHELL-06: status headings ---------- */
 
-test("Grouped by status, the list draws its headings over their rows, Needs you, Working and Done, small and grey as the list's own heading, a step heavier, and with no counts", () => {
+test("Grouped by status, the list draws its headings over their rows, Needs you, Working and Done, small and grey, and with no counts", () => {
   assert.match(side, /\{ kind: "needs", name: "Needs you" \},\s*\{ kind: "working", name: "Working" \},\s*\{ kind: "done", name: "Done" \},/);
   assert.match(side, /const kind = \(t: Thread\) => \(held && shown\.current\.bands\.get\(t\.id\)\) \|\| statusKind\(t, now\);/);
   assert.match(side, /<h3 className="lc-sb-bh">\{b\.name\}<\/h3>/);
-  // A project's name is in its colour; a status is no project, so it is drawn as the heading over them all.
+  // A project's name is in its colour; a status is no project, so it is small and grey.
   const head = block(".lc-sb-bh");
-  for (const p of ["font-size", "color"]) assert.equal(value(head, p), value(block(".lc-sb-vw"), p), `a status's ${p} isn't the heading's`);
+  assert.equal(value(head, "font-size"), "var(--lc-t-ui)");
+  assert.equal(value(head, "color"), "var(--l-ink-3)");
   assert.equal(value(head, "font-weight"), "500");
   assert.equal(value(head, "padding"), "0 8px 0 var(--lc-sb-x)");
 });
@@ -180,8 +181,8 @@ test("The list's menus say what each row does, and a folder's menu starts a sess
   assert.match(proj, /<Row title="Settle the project"/);
   assert.match(proj, /projMenu\.id && projMenu\.id !== DESIGNS && <Row title="New session here"/);
   assert.doesNotMatch(proj, /Fold its sessions|Show its sessions/);
-  // The view menu's four are words alone, following one pattern (Active …, Archived).
-  for (const r of ["Active sessions", "Settled", "Snoozed", "Archived"]) assert.match(side, new RegExp(`<Row title="${r}" (?:on|end)=`));
+  // View's Filter has the four, each with how many it holds.
+  for (const r of ["Active", "Settled", "Snoozed", "Archived"]) assert.match(side, new RegExp(`\\{ id: "\\w+", title: "${r}", count: `));
   // The list's menus are the one pop-up: no sheet gives their rows, corner or inset a shape of their own.
   assert.doesNotMatch(css, /\.lc-sl-menu/);
   assert.match(side, /label="Snooze until">\s*\{\(\) => \(\s*\/\/[^\n]*\n\s*<div className="lc-sb-menu">/);
@@ -234,7 +235,7 @@ test("A session's name keeps 120 characters of its first message, and one saved 
 
 /* ---------- SHELL-38, 40; FACES-30, 31 ---------- */
 
-test("A list draws no rule, a row's menu hangs right-aligned under its ···, and Security's foot rows are drawn as its pages are", () => {
+test("A list draws no rule, a row's menu hangs right-aligned under its ···", () => {
   // The foot and its hairline went with the rail (2026-12-22): space alone parts what is in a list.
   assert.doesNotMatch(block(".lc-sb-places"), /border-bottom/);
   assert.doesNotMatch(block(".lc-sb"), /border-(?:top|bottom)|box-shadow/);
@@ -246,7 +247,4 @@ test("A list draws no rule, a row's menu hangs right-aligned under its ···, a
   const at = placeMenu({ at: { x: under.right, y: under.bottom }, under, row: { left: 60, top: 190, right: 296, bottom: 242 }, w, h: 300, vw: 1440, vh: 900 });
   assert.equal(at.left + w, under.right, "the menu isn't right-aligned to its ···");
   assert.ok(at.left >= 52 && at.left + w <= 304, "the menu runs past the list");
-  const frow = block(".lc-sb-frow");
-  assert.equal(value(frow, "font-size"), "var(--lc-t-ui)");
-  for (const p of ["gap", "padding", "height"]) assert.equal(value(frow, p), value(block(".lc-sb-place"), p), `a foot row's ${p} isn't a page's`);
 });

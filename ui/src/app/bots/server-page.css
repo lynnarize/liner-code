@@ -7,13 +7,24 @@
 .lc-srvp-f {
   position: absolute;
   inset: 0;
-  width: 100%;
+  /* All of the sheet, also what is under the rail's icons while they stand on it: the page inside keeps clear of them itself (app.css --lc-in). */
+  left: calc(-1 * var(--lc-in));
+  width: calc(100% + var(--lc-in));
   height: 100%;
   border: 0;
   border-radius: inherit;
   background: transparent;
   color-scheme: inherit;
   visibility: hidden;
+  /* On the clock of the sheet's own start, so its left edge stays the sheet's all the way. */
+  transition:
+    left var(--lc-list-ms) var(--lc-ease-settle),
+    width var(--lc-list-ms) var(--lc-ease-settle);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-srvp-f {
+    transition: none;
+  }
 }
 .lc-srvp[data-on] .lc-srvp-f {
   visibility: visible;
@@ -55,6 +66,8 @@ html[data-framed] .lc-framed > .lc-paper {
 /* Over the page's top row, where a press moves the window (the shell reads it from the window's page alone). It takes no press of the page's. */
 .lc-srvp-bar {
   position: absolute;
+  /* Where the frame said it, from the frame's own edge. */
+  margin-left: calc(-1 * var(--lc-in));
   pointer-events: none;
 }
 html[data-shell="electron"] .lc-srvp-bar {
@@ -75,6 +88,18 @@ html[data-shell="electron"] .lc-srvp-bar[data-hole] {
    part of the page again whenever anything was added to it, each word of any reply, with no server in sight. */
 .lc-app[data-srv-dim] > .lc-paper {
   z-index: 6;
+}
+/* With the lists hidden the rail's icons and the window's buttons stand on that page: over it still, and as faint as what is dimmed round them. */
+.lc-app[data-srv-dim]:not([data-sidebar]) :is(.lc-rail, .lc-wb) {
+  z-index: 7;
+  opacity: 0.5;
+  pointer-events: none;
+}
+/* The widest dialog reaches them in a window this narrow, and nothing stands over a dialog. */
+@media (max-width: 1300px) {
+  .lc-app[data-srv-dim]:not([data-sidebar]) :is(.lc-rail, .lc-wb) {
+    opacity: 0;
+  }
 }
 /* The server's name in the pill, beside the bot's: a quiet word after it, never pressed. */
 .lc-bc-at {

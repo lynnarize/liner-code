@@ -95,23 +95,24 @@ test("Everything that moves as the lists hide or show takes one time, one curve 
   const moves: [string, string, string[]][] = [
     [css, ".lc-app", ["grid-template-columns"]],
     [css, "html body .lc-app :is(.lc-top, .ld-bar)", ["padding-left"]],
-    [rail, ".lc-wb", ["left", "width"]],
-    [rail, ".lc-rail", ["width", "gap"]],
-    [rail, ".lc-rail-b", ["width", "height", "border-radius"]],
-    [rail, ".lc-rail-b > svg", ["width", "height"]],
-    [rail, ".lc-rail-mark", ["width", "height", "font-size"]],
-    [rail, ".lc-rail-dot", ["top", "right"]],
+    [rail, ".lc-wb", ["width"]],
+    // How far in what is on the sheet starts: the sheet, each half of a page split in two, a bot's settings and the frame of a server's page.
+    [css, ".lc-paper", ["padding-left"]],
+    [bare("halves.css"), ".lc-app .lc-beside:first-child", ["padding-left"]],
+    [bare("bots/settings/page.css"), ".lc-bsp", ["left"]],
+    [bare("bots/settings/page.css"), ".lc-bsp-bar", ["padding-left"]],
+    [bare("bots/settings/page.css"), ".lc-bsp-scroll", ["padding-left"]],
+    [bare("bots/server-page.css"), ".lc-srvp-f", ["left", "width"]],
   ];
   for (const [sheet, sel, props] of moves) {
     const said = rules(sheet, sel).map((b) => value(b, "transition")).find((x) => x?.includes("--lc-")) ?? "";
     for (const p of props) assert.ok(said.split(/,(?![^(]*\))/).some((x) => x.trim() === `${p} var(--lc-list-ms) var(--lc-ease-settle)`), `${sel} moves its ${p} on a clock of its own: ${said}`);
   }
-  assert.doesNotMatch(rail, /--d:|--lc-rail-e/, "the icons still grow one after the other");
   assert.doesNotMatch(rail, /transition-(?:duration|delay): var\(--lc-side/);
 });
 
 test("Pressed just after a page opened, the page's top row still travels with its edge at Quick", () => {
-  assert.match(src("look.ts"), /const HINTS = "[^"]*\.lc-app\[data-lists\] :is\(\.lc-top, \.ld-bar\)";/);
+  assert.match(src("look.ts"), /const HINTS = "[^"]*\.lc-app\[data-lists\] :is\(\.lc-paper, \.lc-beside, \.lc-top, \.ld-bar, \.lc-bsp, \.lc-bsp-bar, \.lc-bsp-scroll, \.lc-srvp-f\)";/);
   assert.match(app, /if \(listsWere\.current === sidebar\) return;\s*listsWere\.current = sidebar;\s*if \(side\.current\?\.parentElement\) listsMove\(side\.current\.parentElement\);/);
 });
 
@@ -127,22 +128,23 @@ test("A chat that gets wider or narrower with the page has its words laid out on
   const g = globalThis as Record<string, unknown>;
   const kept = { window: g.window, matchMedia: g.matchMedia, getComputedStyle: g.getComputedStyle };
   let reduce = false;
-  Object.assign(g, { window: g, matchMedia: () => ({ matches: reduce }), getComputedStyle: () => ({ paddingRight: "8px" }) });
+  Object.assign(g, { window: g, matchMedia: () => ({ matches: reduce }), getComputedStyle: (el: { pad?: number }) => ({ paddingRight: "8px", paddingLeft: `${el.pad ?? 0}px` }) });
   t.after(() => Object.assign(g, kept));
-  const run = (panel: number) => {
-    const paper = part();
+  // `pad`: how far the page's own start has come on its way to the rail's icons, which the measure must not take for where it ends.
+  const run = (panel: number, pad = 0) => {
+    const paper = part({ pad });
     // The chat is what the page leaves beside the panel, 36 of it padding, and never past 720.
-    const width = () => Math.min(720, (paper.style.width ? parseFloat(paper.style.width) : 968) - panel - 36);
+    const width = () => Math.min(720, (paper.style.width ? parseFloat(paper.style.width) - pad : 960) - panel - 36);
     const chat = part();
     Object.defineProperty(chat, "offsetWidth", { get: width });
     Object.assign(paper, { querySelectorAll: () => [chat] });
-    const hole = part({ className: "lc-wb-hole", offsetWidth: 122, offsetLeft: 78 });
-    const shell = part({ clientWidth: 1280, querySelector: (s: string) => (s.endsWith(".lc-paper") ? paper : s.endsWith(".lc-wb-hole") ? hole : null), querySelectorAll: () => (chat.dataset.words === undefined ? [] : [chat]) });
+    const rail = part({ offsetWidth: 52, offsetLeft: 8 });
+    const shell = part({ clientWidth: 1280, querySelector: (s: string) => (s.endsWith(".lc-paper") ? paper : s.endsWith(".lc-rail") ? rail : null), querySelectorAll: () => (chat.dataset.words === undefined ? [] : [chat]) });
     listsMove(shell);
     return { paper, chat, shell };
   };
   const narrow = run(500);
-  assert.equal(narrow.chat.style["--lc-words"], "668px", "1280 less the rail's 68, the gap's 8, the panel and its padding");
+  assert.equal(narrow.chat.style["--lc-words"], "676px", "1280 less the rail's 60, the gap's 8, the panel and its padding");
   assert.equal(narrow.chat.dataset.words, "");
   assert.equal(narrow.paper.style.width, undefined, "the page is left at the width it was measured at");
   assert.equal(narrow.shell.dataset.lists, "");
@@ -152,6 +154,8 @@ test("A chat that gets wider or narrower with the page has its words laid out on
   assert.equal(narrow.shell.dataset.lists, undefined);
   const wide = run(0);
   assert.equal(wide.chat.dataset.words, undefined, "a chat in the middle of a wide page only moves");
+  t.mock.timers.tick(400);
+  assert.equal(run(500, 30).chat.style["--lc-words"], "676px", "pressed again half way, it measured the page's start where it was just then");
   t.mock.timers.tick(400);
   reduce = true;
   assert.equal(run(500).shell.dataset.lists, undefined);
@@ -167,7 +171,7 @@ test("A list opened from its icon grows out of it and goes back at both Motion s
   assert.match(reduce, /\.l-root\.l-scope \.lc-app \.lc-list\[data-as="pop"\] \{\s*transition:\s*opacity var\(--lc-reduced\) linear,\s*visibility 0s !important;/);
   assert.match(side, /if \(formWas\.current && !floats && list\.current\) comesAsColumn\(list\.current\);/);
   // And ⌘\ is heard while one is open: it counts as a dialog, which holds every other key.
-  assert.match(app, /name === "sidebar" \? anyModal\(butPages\(document\.querySelectorAll\(MODAL\)\)\.filter\(\(el\) => !el\.matches\("\.lc-list"\)\)\) : hasOpenModal\(\)/);
+  assert.match(app, /LIST_KEYS\.includes\(name\) \? heldOverList\(\) : hasOpenModal\(\)/);
 });
 
 test("Dragging the list's edge starts from the list's own width, not the rail's and the list's together, so the edge is under the pointer", () => {
@@ -181,7 +185,7 @@ test("Dragging the list's edge starts from the list's own width, not the rail's 
 test("Folders' labels, status headings and Show N more glide with the rows, and a row's answers coming or going moves what is under it", () => {
   const follow = side.slice(side.indexOf("follow.current = () => {"), side.indexOf("const foldProject = "));
   assert.match(follow, /pick: "\[data-row\], \[data-imported\], \.lc-sb-fd-h, \.lc-sb-bh, \.lc-sb-more,/);
-  assert.match(follow, /key: placeKey,\s*view,\s*scroller: scroller\.current,/);
+  assert.match(follow, /key: placeKey,\s*view: `\$\{view\}\|\$\{drawnAs\}`,\s*scroller: scroller\.current,/);
   // Its height is watched too: the answers aren't in what the list says it draws.
   assert.match(side, /const ro = new ResizeObserver\(\(\) => \(follow\.current\(\), look\(\)\)\);/);
   // The order a hold keeps is the rows' alone.

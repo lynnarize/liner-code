@@ -16,9 +16,9 @@ const store = (seed: Record<string, string> = {}) => {
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), m };
 };
 
-test("The list goes from 224 to 420 and starts at 252, 304 with the rail, the stylesheet's own default", () => {
-  // The list stands beside a rail of 52 since 2026-12-22, and the width is the list's; it was the whole sidebar's, 256.
-  assert.equal(SIDE_DEFAULT + RAIL_W, 304);
+test("The list goes from 224 to 420 and starts at 252, 312 with the rail, the stylesheet's own default", () => {
+  // The list stands beside a rail of 52, with the window's gap of 8 before it, and the width is the list's; it was the whole sidebar's, 256.
+  assert.equal(SIDE_DEFAULT + RAIL_W, 312);
   assert.ok(css.includes(`--lc-rail: ${RAIL_W}px`));
   assert.equal(SIDE_MIN, 224);
   assert.equal(SIDE_MAX, 420);
@@ -29,11 +29,11 @@ test("The list goes from 224 to 420 and starts at 252, 304 with the rail, the st
 });
 
 test("A narrow window keeps the chat its 640 beside the rail and the list, down to the list's least", () => {
-  // The rail takes 52 of the window (2026-12-22), so a small window gives the list its least rather than its default.
+  // The rail takes 60 of the window, so a small window gives the list its least rather than its default.
   assert.equal(sideMax(1000), 1000 - CHAT_KEEPS - RAIL_W);
   assert.equal(sideMax(800), SIDE_MIN, "a small window took the list under its least");
   assert.equal(sideMax(880), SIDE_MIN);
-  assert.equal(sideClamp(400, 1000), 308);
+  assert.equal(sideClamp(400, 1000), 300);
   // The stylesheet holds a kept width the same way, so a width kept from a wide screen gives way in a small window.
   assert.ok(css.includes(`--lc-side-now: min(var(--lc-side), max(${SIDE_MIN}px, 100vw - ${CHAT_KEEPS + RAIL_W}px))`), "the drawn width is not held to the window as sideMax holds it");
   assert.match(css, /\.lc-app\[data-sidebar\] \{\s*--lc-left: calc\(var\(--lc-rail\) \+ var\(--lc-side-now\)\);/, "the page doesn't start at the held width");

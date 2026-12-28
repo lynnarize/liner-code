@@ -29,8 +29,9 @@ test("The Standard mode's guide names the composer's current choice and Settings
   for (const mode of BUILTIN_MODES) for (const d of mode.details) assert.doesNotMatch(d.p, /Solo, Plan or Auto/, `${mode.name}'s "${d.h}" names the composer's old choice`);
   // The switch is Appearance's, and says what it brings to Home, naming no menu.
   assert.match(app("settings/Appearance.tsx"), /<SettingSwitch title="Import offer on Home" note="Sessions from your other tools\."/);
-  // The menu is called Sessions, and Carry on is a row in it.
-  assert.match(app("Sidebar.tsx"), /<span>Sessions<\/span>/);
+  // The list is called Sessions, and Carry on is a row of its title's ···.
+  assert.match(app("TabTitle.tsx"), /const TITLE: Record<RailPlace, string> = \{ code: "Sessions",/);
+  assert.match(app("Sidebar.tsx"), /<TitleMenu label="Sessions: add, import and carry on"/);
 });
 
 test("Changes on the full canvas leaves j, k, Esc and ⌘F to Settings while it is open over it", () => {

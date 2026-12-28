@@ -349,7 +349,7 @@ export const N = {
   forward: n(set.Forward),
   plus: n(set.Add),
   search: n(set.Search),
-  /** Cards laid out as tiles (Liner Design's Library, as cards). */
+  /** Cards laid out as tiles (Liner Design's Library, as cards), and Group in a list's View menu. */
   tiles: n(set.Tiles),
   /** The Library, and Liner Design's own of every design you have: a stack of cards. */
   library: n(set.Library),

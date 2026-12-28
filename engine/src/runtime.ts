@@ -2621,7 +2621,7 @@ export class Runtime {
     // A "Use <fast model>" left behind (the engine stopped during that message) is put back before anything else goes.
     if (!this.onceLive.has(threadId)) this.putBackOnce(threadId);
     const t = store.thread(threadId);
-    // The prompt check's "Use <fast model>" and the picker's "Only for the next message": this one message on another model of
+    // The prompt check's "Use <fast model>": this one message on another model of
     // the session's own tool, or at another effort, then back to what it had. The same tool keeps its session (retool moves it, the next turn sets the model in place), so the
     // conversation goes on; one you changed meanwhile is yours and stays. The way back is kept on the thread (onceFrom)
     // before the switch, so an engine that stops mid-turn puts it back when it starts again (the constructor).

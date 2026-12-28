@@ -10,7 +10,7 @@ import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Thread } from "../../contracts/src/index.ts";
 import { emptyUsage, throughPair } from "../../contracts/src/index.ts";
-import { ownRuns, pickOnce, shownRuns, type Runs } from "../../ui/src/app/once.ts";
+import { ownRuns, type Runs } from "../../ui/src/app/once.ts";
 import { createApi } from "../src/api.ts";
 import { Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
@@ -38,16 +38,7 @@ test("A model picked to compare over Fusion ends the pair, and the lead goes on 
   assert.equal(after(alone("ultracode"), ON, { sidekick: undefined }).effort, "ultracode");
 });
 
-test("Fusion turned on while a pick is for one message keeps the session's own level, never that message's", () => {
-  const own = alone("high");
-  const once = { ref: "claude:opus", effort: "low" };
-  assert.equal(shownRuns(own, once).effort, "low", "the card shows the message's level, which is what was saved as the lead's");
-  const sent = pickOnce(once, ON);
-  assert.equal(sent.once, null, "the pair is the session's, so the pick for one message is over");
-  const pair = after(own, sent.rest!);
-  assert.equal(pair.effortAlone, "high");
-  assert.equal(after(pair, OFF).effort, "high");
-  // And while such a message is running, what the session goes back to counts, not what it runs now.
+test("Fusion turned on while one message runs at another level keeps the session's own level, never that message's", () => {
   assert.equal(after(ownRuns({ agent: "@claude:opus", model: "claude:opus", effort: "low" }, { once: "claude:opus", effort: "high", onceEffort: "low" }), ON).effortAlone, "high");
 });
 
@@ -106,13 +97,11 @@ test("The engine does the same for whoever ends or begins a pair, and what the w
 
 test("Every change the composer sends goes out through the one rule, and no place of the card decides a level of its own as a pair begins or ends", () => {
   const composer = readFileSync(new URL("../../ui/src/app/Composer.tsx", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-  // From what the session runs (`own`), never what the card shows for one message (`settings`).
-  assert.match(composer, /const out = \(patch: Partial<RunSettings>\) => change\(throughPair\(own, patch\)\);/);
-  assert.match(composer, /const onSettings = \(patch: Partial<RunSettings>\) => \{\s*if \(!once\) return out\(patch\);[\s\S]*?if \(p\.rest\) out\(p\.rest\);\s*\};/);
-  // The only changes past it are the switch for one message's, which never touch who helps.
+  // From what the session runs by itself, never what one message runs on.
+  assert.match(composer, /const settings = ownRuns\(runsNow, thread\?\.onceFrom, /);
+  assert.match(composer, /const onSettings = \(patch: Partial<RunSettings>\) => change\(throughPair\(settings, patch\)\);/);
   const past = [...composer.matchAll(/\bchange\(([^\n]*)/g)].map((m) => m[1]).filter((x) => !x.startsWith("throughPair("));
-  assert.equal(past.length, 2);
-  for (const x of past) assert.doesNotMatch(x, /sidekick/);
+  assert.deepEqual(past, []);
   assert.match(composer, /onSettings\(\{ sidekick: undefined, tuning: undefined \}\);/, "Fusion's switch decides a level as it goes off");
   assert.doesNotMatch(composer, /effortAlone:/, "a place of the card keeps the lead's level by itself");
 });

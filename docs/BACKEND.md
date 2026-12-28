@@ -364,7 +364,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
 - **A copy made from another session's work** (a plan's row that starts from another row's) is made with `thread.create` `asIs`: no
   setup command, setup hook or changed submodule list runs there, then or as the copy is put back (`Thread.worktree.asIs`), and the
   session is told (`BotTask.asIs`).
-- **One message on its own** (`thread.send`). `once` (a model ref, or `{ model, effort }`) runs that message on another model or
+- **One message on its own** (`thread.send`). `once` (a model ref, or `{ model, effort }`; the app sends it for the prompt check's fast model) runs that message on another model or
   effort of the session's own tool; `Thread.onceFrom` keeps the way back, put back as the turn ends however it ends and as the
   engine starts; a fork or a side chat made meanwhile takes the session's own (`ownRun`). When that turn failed, or was cut by a quit
   or a crash, `Thread.onceTried` has Try again, or its going on after the restart (`carryCut`), use the same model once more. Sent behind a turn it waits with its `QueuedMessage.once` and goes alone. `about`, to a bot's chat, says which

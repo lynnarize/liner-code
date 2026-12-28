@@ -1,5 +1,5 @@
 /*
-  One message on its own: "Only for the next message" in the model picker (thread.send `once`, Thread.onceFrom), and @ with a bot's
+  One message on its own: the prompt check's fast model (thread.send `once`, Thread.onceFrom), and @ with a bot's
   name, whose message goes to that bot's chat with a word on where it was written (thread.send `about`). Run with
   `node --test engine/test/one-message.test.ts`.
 */

@@ -4517,13 +4517,8 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   color: var(--l-ink-3);
 }
 .lc-seg-b > svg:last-child,
-.lc-who-eff,
-.lc-who-once {
+.lc-who-eff {
   color: var(--l-ink-3);
-}
-/* The pick is for one message: said after how hard, and there still when the row gives way. */
-.lc-who-once {
-  font-weight: 400;
 }
 /* Who works: its tool's mark (or an agent's glyph, or Fusion's two strokes) bare, in ink; how hard follows its name in grey. */
 .lc-seg-b.lc-who > :is(.lc-mark, svg:first-child) {

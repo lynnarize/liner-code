@@ -72,15 +72,13 @@ test("Older versions stand at the card's foot for a short list, and as the last 
   assert.equal(olderInList(true, 3), true, "a tool with sources lost a row's room to it");
 });
 
-test("The sidekick Fusion gives a session is never the model the session itself runs, also while another is picked for one message", () => {
-  // On Haiku, with Opus picked for one message: the tool's own pair is Opus and Haiku.
+test("The sidekick Fusion gives a session is never the model the session itself runs", () => {
+  // On Haiku, where the tool's own pair is Opus and Haiku.
   assert.equal(sideFor("claude:haiku", "claude:haiku", ["claude:haiku", "codex:luna"]), "codex:luna");
   assert.equal(sideFor("claude:opus", "claude:haiku", ["codex:luna"]), "claude:haiku");
   assert.equal(sideFor("claude:haiku", undefined, ["claude:haiku"]), undefined, "a pair of one model");
   const composer = readFileSync(new URL("../../ui/src/app/Composer.tsx", import.meta.url), "utf8");
-  assert.match(composer, /const leads = once\?\.runs \?\? runs;/);
-  assert.match(composer, /return sideFor\(leads, /, "the sidekick is chosen against the model picked for one message");
-  assert.match(composer, /runs: ownModel, flip: flipOnce/);
+  assert.match(composer, /return sideFor\(runs, /, "the sidekick is chosen against another model than the one the session runs");
 });
 
 test("The sources' chip counts what the whole list holds, and names the one source it is narrowed to", () => {

@@ -148,7 +148,6 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - Right-click a folder of bots to move it up or down.
 - Your menu has Help, which opens the questions and answers on GitHub in your browser, and Quit Liner, which asks first while work is going.
 - With Border around faces on, a bot's profile shows its face at full size inside the border.
-- "Only for the next message" in the model picker: pick a stronger or a faster model for one message, and the session goes back to its own after it, also when that turn fails or Liner Code restarts. A turn that goes on after a restart goes on with the model you picked for it. It works within the tool the session runs on.
 - The model picker is roomier: bigger rows and tool icons, the model's tool right beside its name, one line on what each effort level does, and no empty space under a short list. The message box shows the tool in its own colour.
 - In a session the permissions (Auto, Manual and the rest) are on the line under the message box, after its speed, so the box holds only what you write, the model and Send.
 - The model card is one size whatever it shows, and wider than the menus so names have room. Each maker's logo is in its own colour, which fills the Effort track too; a dot marks every level, and pointing at one names it. Your tools stand down its side, and the picked model's effort and switches are under the list. Fusion's pair takes the list's place in the same card, and so does picking who helps.

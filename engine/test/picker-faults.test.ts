@@ -166,7 +166,6 @@ test("The card's fixed parts leave the list Starred and five whole rows for Open
   // A model with nothing to set has no part, and no line, of its own there.
   const picker = body(code("Models.tsx"), "export function ModelPicker(");
   assert.match(picker, /const under1 = side === "foot" && plain && !extra && shownHere && says && level;/);
-  assert.match(code("Composer.tsx"), /detEnd=\{once\?\.offered && way !== "demo" \? <OnceSwitch/);
 });
 test("Effort is one row with the level it runs at at its end, whose levels they are and what this one does in its tooltip", () => {
   const part = body(code("Models.tsx"), "export function EffortPart(");
@@ -319,7 +318,7 @@ test("Fast is a switch only where the model's tool lists it, billed extra is sai
 
 test("With Fusion on the sidekick's row is grey, says Sidekick at its end and does not pick, and a key's pick of it is refused with the toast", () => {
   const composer = code("Composer.tsx");
-  assert.match(body(composer, "function WhoPanel("), /refuse=\{own && settings\.sidekick \? \(ref\) => \(ref === settings\.sidekick \? "Sidekick" : undefined\) : once\?\.on \? \(ref\) => \(splitModel\(ref\)\.provider !== once\.tool \? OTHER_TOOL : undefined\) : undefined\}/, "the sidekick's row isn't refused while Fusion is on");
+  assert.match(body(composer, "function WhoPanel("), /refuse=\{own && settings\.sidekick \? \(ref\) => \(ref === settings\.sidekick \? "Sidekick" : undefined\) : undefined\}/, "the sidekick's row isn't refused while Fusion is on");
   const row = body(code("Models.tsx"), "export function ModelRow(");
   assert.match(row, /data-off=\{refused \|\| off \? true : undefined\}/);
   assert.match(row, /aria-disabled=\{refused \|\| off \? true : undefined\}/, "the refused row doesn't say it is unavailable");
@@ -531,9 +530,8 @@ test("A list that shows something else starts at its top, so a short list after 
   const picker = body(code("Models.tsx"), "export function ModelPicker(");
   assert.match(picker, /useLayoutEffect\(\(\) => \{\s*if \(scroll\.current\) scroll\.current\.scrollTop = 0;\s*\}, \[shownList\]\);/, "another list keeps the last one's scroll");
   assert.match(picker, /const shownList = listShown\(\{ tool: toolId, view, finding: Boolean\(query\.trim\(\)\), source, inList: inList\?\.title, pair: form \}\);/);
-  // A row given the keyboard back in it (Older versions, at a long list's end) is brought into sight, and so is the pick when a row comes under the list.
+  // A row given the keyboard back in it (Older versions, at a long list's end) is brought into sight.
   assert.match(picker, /if \(to && scroll\.current\?\.contains\(to\)\) to\.scrollIntoView\(\{ block: "nearest" \}\);/);
-  assert.match(picker, /if \(extraRow\) pickedRow\(\)\?\.scrollIntoView\(\{ block: "nearest" \}\);/);
   // No scrollbar is drawn, so the last row fades while there is more below it.
   assert.match(picker, /data-more=\{more \|\| undefined\} onScroll=\{measure\}/);
   assert.match(value(blocks(sheet("models.css"), ".lc-pk-scroll[data-more]")[0] ?? "", "mask-image") ?? "", /^linear-gradient/);

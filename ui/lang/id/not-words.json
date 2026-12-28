@@ -1412,7 +1412,6 @@
   "ui/src/app/design/Skills.tsx: /brand/i": "A skill's own name and words, from its file.",
   "ui/src/app/design/Skills.tsx: /\\bbrand/i": "A skill's own name and words, from its file.",
   "ui/src/app/Composer.tsx: /^\\/steer\\s+([\\s\\S]+)$/i": "What was typed or sent, looked at for a command or a key.",
-  "ui/src/app/once.ts: /^\\/(?:goal|reviewer|compact)\\b/": "What was typed or sent, looked at for a command or a key.",
   "contracts/src/vault.ts: -----BEGIN ": "What was typed or sent, looked at for a command or a key.",
   "contracts/src/vault.ts: /-----BEGIN (?:[A-Z0-9]{1,20} ){0,4}PRIVATE KEY(?: BLOCK)?-----/y": "What was typed or sent, looked at for a command or a key.",
   "contracts/src/vault.ts: -----END ": "What was typed or sent, looked at for a command or a key.",

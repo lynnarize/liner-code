@@ -16,7 +16,6 @@ import { getState, rpc, useEngine } from "./engine";
 import { BLACK_WHITE, inkOn, paintOf } from "./brands";
 import { I, ModelMark, type MarkKind } from "./icons";
 import { allModels, effortsFor, everyModel, isGoModel, makerName, markOf, modelLabel, pairReady, shortName, sourceMarkOf, toolMarkOf, type ModelChoice } from "./model";
-import { OTHER_TOOL } from "./once";
 import { ADD_TOOL_PLACE, clickHow, effortIn, knobAt, pickedStop, leaveCallerList, listShown, effortShown, effortTrack, fastLine, fastSaid, fastTip, fillOf, footOf, LEVEL_SAID, levelName, mergeOffers, noLevels, olderInList, pairTall, PICKER, pickCloses, pickSends, pressPicks, releaseStop, sliderNow, sourceChip, sourceWriter, stopAt, stopKey, switchExtra, toggleStars, toolList, ultracodeOf, type EffortShown, type Offered, type PickHow } from "./picker";
 import { BackRow, ModelName, ModelTag, Pop, saidWhole, Sep } from "./ui";
 import { freshen } from "./arrive";
@@ -299,8 +298,8 @@ export function ModelSearch({ query, keysFrom, value, also = [], only, hint, ref
   );
 }
 
-/** Why a grey row isn't picked: it has a part in the pair already ("Opus 5.5 is the lead"), or it runs in another tool while the pick is for one message (once.ts). */
-const refusedSaid = (label: string, word: string) => (word === OTHER_TOOL ? `${label} runs in another tool, and this pick is only for the next message` : `${label} is the ${word.toLowerCase()}`);
+/** Why a grey row isn't picked: it has a part in the pair already ("Opus 5.5 is the lead"). */
+const refusedSaid = (label: string, word: string) => `${label} is the ${word.toLowerCase()}`;
 
 /**
   A model's row with its star beside it, over the row's end while it is pointed at or the keyboard is in it, so a list at rest is only
@@ -420,7 +419,7 @@ export type EffortHook = { label?: string; /** What a screen reader hears it as,
   it on or off does. The switch is there only for a model whose tool lists a fast way of running it (ModelInfo.fast). `held`: why it can't be
   changed just now, in words.
 */
-export type FastHook = { on: (ref: string) => boolean; flip: (ref: string, on: boolean) => void; held?: string };
+export type FastHook = { on: (ref: string) => boolean; flip: (ref: string, on: boolean) => void };
 /**
   A list of a caller's in the list's place (how the pair works): its title on the way back, what it holds, and its way back (the arrow, Escape).
 */
@@ -627,7 +626,7 @@ function ModelUnder({ row, effort, fast, onSources, onSay }: { row: Offered<Mode
         </div>
       )}
       {effort && <EffortPart list={list} fallback={every.fallback} value={effort.of(m.ref)} held={effort.held?.(m.ref) ?? true} label={effort.label} say={effort.say} tool={toolLabel} of={m.ref} pair={effort.pair} brief={Boolean(quick)} onPick={(id) => effort.pick(m.ref, id)} />}
-      {quick && <SwitchRow data-kind="fast" icon={<I.fast size={16} />} title="Fast" note={fastLine(quick)} on={on} disabled={Boolean(fast!.held)} tip={fast!.held ?? fastTip(quick, toolLabel)} onFlip={(next) => (next && quick.cost === "extra" && !told?.includes(m.providerId) ? onSay() : fast!.flip(m.ref, next))} />}
+      {quick && <SwitchRow data-kind="fast" icon={<I.fast size={16} />} title="Fast" note={fastLine(quick)} on={on} tip={fastTip(quick, toolLabel)} onFlip={(next) => (next && quick.cost === "extra" && !told?.includes(m.providerId) ? onSay() : fast!.flip(m.ref, next))} />}
     </>
   );
 }
@@ -687,8 +686,6 @@ type Props = {
   back?: { title: string; onBack: () => void };
   /** The card's last row, under Older versions: the caller's switch (Fusion's). */
   footEnd?: ReactNode;
-  /** A row under the picked model's effort (the message box's "Just this once"). */
-  detEnd?: ReactNode;
   /** A row the place won't pick, and the word at its end (the sidekick's, while Fusion is on). */
   refuse?: (ref: string) => string | undefined;
   /** The model the place says runs, when it isn't `value` (a session run by one of your agents, or moved by a usage limit): its level and switches show (picker.ts footOf). */
@@ -714,7 +711,7 @@ type Props = {
   pickSends. Keys: Up and Down walk the rows, Left goes to the rail, Right to what goes with the pick (Left or Escape there comes back
   to the row it left), Enter picks, a letter goes to Find, Escape steps back out of a list opened in place.
 */
-export function ModelPicker({ value, also = [], onPick, only, height, tall, autoFocus, foot, first, places = [], open, railExtras = [], startTool, hint, note, side = false, effort, fast, onSource, details, inList, back, footEnd, detEnd, refuse, runs, head, under, hide, endOf, onClose, box }: Props) {
+export function ModelPicker({ value, also = [], onPick, only, height, tall, autoFocus, foot, first, places = [], open, railExtras = [], startTool, hint, note, side = false, effort, fast, onSource, details, inList, back, footEnd, refuse, runs, head, under, hide, endOf, onClose, box }: Props) {
   const providers = useTools();
   const from = useContext(PickFrom);
   const showDemo = useEngine((s) => s.settings.showDemo === true);
@@ -875,11 +872,6 @@ export function ModelPicker({ value, also = [], onPick, only, height, tall, auto
     const px = pairTall(card.offsetHeight - el.offsetHeight + rows.offsetHeight, form ? undefined : tall.px);
     if (px !== tall.px) tall.set(px);
   });
-  // A row that comes under the list (Just this once, as a pick makes it mean something) never hides the model just picked.
-  const extraRow = Boolean(detEnd);
-  useLayoutEffect(() => {
-    if (extraRow) pickedRow()?.scrollIntoView({ block: "nearest" });
-  }, [extraRow]);
   // What stands in the list's place, when it isn't a tool's models (which fade in by themselves, .lc-pk-fade): a list opened there or left fades in, its head with it.
   const pageWas = useRef(page);
   useLayoutEffect(() => {
@@ -1063,14 +1055,13 @@ export function ModelPicker({ value, also = [], onPick, only, height, tall, auto
           {body}
         </div>
         {note && plain && <div className="lc-pk-note">{note}</div>}
-        {(under1 || (detEnd && plain && !paired)) && (
+        {under1 && (
           <div ref={det} className="lc-pk-det" role="group" aria-label={shownRow ? nameOf(shownRow.pick) : undefined}>
             {/* What it holds fades in afresh when the pick turns to another model. */}
             <div key={shownRow?.key ?? ""} className="lc-pk-fade">
               <Sep />
               {under1}
             </div>
-            {detEnd}
           </div>
         )}
         {((olderFoot && olderRow) || (footEnd && (plain || form) && !over)) && (

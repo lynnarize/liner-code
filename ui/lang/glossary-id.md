@@ -180,7 +180,6 @@ stacks and no word-for-word English: say it as a person would. Names of products
 | Moved to / Moved back from / on its way / coming back | Pindah ke / Kembali dari / dalam perjalanan / sedang kembali |
 | Changes beside yours, kept beside (not in the folder) | Disimpan terpisah |
 | Allowed here / Ask again for all | Diizinkan di sini / Tanyakan lagi semuanya |
-| Just this once (the switch) | Kali ini saja |
 | Runs from (which service a model comes through) / Runs on, runs there (a computer) | Lewat / Berjalan di, berjalan di sana |
 | A copy each (a worktree, in Settings) / your folder | Salinan masing-masing / folder kamu |
 | Mode: Built-in / Custom | Dari Liner / Buatan kamu (elsewhere Bawaan / Kustom) |

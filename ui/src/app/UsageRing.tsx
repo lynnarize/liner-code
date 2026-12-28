@@ -13,13 +13,14 @@ import { rpc, useEngine } from "./engine";
 import { I, ModelMark } from "./icons";
 import { locale, tr } from "./lang.ts";
 import { clock, markOf, money } from "./model";
-import { MenuFoot, Pop, PopFact, PopTitle, Row, Sep } from "./ui";
+import { MenuFoot, Pop, PopFact, PopTitle, Row, Sep, SubMenu } from "./ui";
 import { hhmm, whenText } from "./when.ts";
 import { botsAtLine } from "./usage-words";
 import { footRing, limitLevel, usedNow } from "./worklists-logic";
 import "./usage-ring.css";
 
-export function RailUsage() {
+/** The busiest plan window as it stands now, for the pie here and the row in your menu; nothing while no tool reports a limit. */
+export function useRing() {
   const limits = useEngine((s) => s.limits);
   // A window's reset passing empties it: the ring looks again now and then, not on every render.
   const [now, setNow] = useState(Date.now);
@@ -28,10 +29,19 @@ export function RailUsage() {
     return () => window.clearInterval(t);
   }, []);
   const ring = footRing(limits, now);
-  if (!ring) return null;
+  return ring && { ...ring, limits, now };
+}
+export type Ring = NonNullable<ReturnType<typeof useRing>>;
+
+/** `shown`: the lists stand beside the rail. As they hide it goes into your circle, and its pop-up shuts with it. */
+export function RailUsage({ ring, shown }: { ring: Ring; shown: boolean }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!shown) setOpen(false);
+  }, [shown]);
   return (
-    <Pop label={`Plan usage. ${ring.tip}`} side="right" triggerClass="lc-rail-b lc-uring" triggerAttrs={{ "data-name": ring.tip, "data-level": limitLevel(ring.pct) }} trigger={<UsagePie pct={ring.pct} />}>
-      {(close) => <UsagePop limits={limits} now={now} close={close} />}
+    <Pop label={`Plan usage. ${ring.tip}`} side="right" open={open} onOpenChange={setOpen} triggerClass="lc-rail-b lc-uring" triggerAttrs={{ "data-name": ring.tip, "data-level": limitLevel(ring.pct) }} trigger={<UsagePie pct={ring.pct} />}>
+      {(close) => <UsagePop limits={ring.limits} now={ring.now} close={close} />}
     </Pop>
   );
 }
@@ -42,17 +52,26 @@ export const usageNow = (limits: ToolLimits[]) => {
   return ring ? `${ring.pct}%` : undefined;
 };
 
+/** The same as a row of your menu while the lists are hidden: the share used at its end, and beside it what the pie opens. */
+export function UsageRow({ ring, close }: { ring: Ring; close: () => void }) {
+  return (
+    <SubMenu title="Plan usage" label="Plan usage" note={ring.tip} value={`${ring.pct}%`} icon={<span className="lc-uring lc-uring-row" data-level={limitLevel(ring.pct)}><UsagePie pct={ring.pct} size={16} /></span>}>
+      {() => <UsagePop limits={ring.limits} now={ring.now} close={close} />}
+    </SubMenu>
+  );
+}
+
 /**
   The pie, drawn as its neighbours are, on a grid of 256: their circle at their line (radius 104, 20 thick, which is 6.5 and 1.25 of the icons' 16), and inside it a
-  slice as large as the share used, from 12 o'clock clockwise. Its size is the rail's (rail.css), as every icon's there.
+  slice as large as the share used, from 12 o'clock clockwise. In the rail its size is the rail's (rail.css), as every icon's there.
 */
-export function UsagePie({ pct }: { pct: number }) {
+export function UsagePie({ pct, size = 20 }: { pct: number; size?: number }) {
   const r = 64;
   const share = Math.max(0, Math.min(100, pct)) / 100;
   const turn = share * 2 * Math.PI;
   const slice = `M 128 128 V ${128 - r} A ${r} ${r} 0 ${share > 0.5 ? 1 : 0} 1 ${+(128 + r * Math.sin(turn)).toFixed(2)} ${+(128 - r * Math.cos(turn)).toFixed(2)} Z`;
   return (
-    <svg width={20} height={20} viewBox="0 0 256 256" fill="currentColor" aria-hidden className="lc-uring-mark">
+    <svg width={size} height={size} viewBox="0 0 256 256" fill="currentColor" aria-hidden className="lc-uring-mark">
       <circle cx="128" cy="128" r="104" fill="none" stroke="currentColor" strokeWidth="20" />
       {share >= 1 ? <circle className="lc-uring-arc" cx="128" cy="128" r={r} /> : share > 0 && <path className="lc-uring-arc" d={slice} />}
     </svg>
@@ -106,7 +125,7 @@ function UsagePop({ limits, now, close }: { limits: ToolLimits[]; now: number; c
       <PopFact name="This month" note={budget > 0 ? `of ${money(budget)}` : undefined} value={spend ? money(spend.month) : "…"} />
       {bots && <MenuFoot>{bots}</MenuFoot>}
       <Sep />
-      <Row title="Usage and cost" icon={<I.usage size={16} />} chevron onPick={() => (close(), window.dispatchEvent(new CustomEvent("lc:usage")))} />
+      <Row title={<span data-hint="usage" className="lc-hintable">Usage and cost</span>} icon={<I.usage size={16} />} chevron onPick={() => (close(), window.dispatchEvent(new CustomEvent("lc:usage")))} />
     </>
   );
 }

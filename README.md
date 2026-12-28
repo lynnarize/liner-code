@@ -242,7 +242,9 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   Usage or in Settings › General (OpenCode Go limits), and to ask whether it still takes the Go key your
   other computers get (that one, or the one you pasted): while the page of one of them is open in
   Settings, which has the switch for Go, and, once Go is on for any of them, while one is picked on
-  Home or a session of one is open, and as a session starts there; at most every five minutes. Besides its own releases from GitHub and the tools'
+  Home or a session of one is open, and as a session starts there; at most every five minutes. Besides its own releases from GitHub (with
+  what the latest one brings: two small files on that release, words and a picture, and the earlier releases
+  when you go back to them in What's new; with Liner Code's updates on Never, none of that by itself or from What's new) and the tools'
   versions on npm, it fetches the Agent Client Protocol registry when you look for agents to add;
   adding one from it downloads the archive its entry names, or runs `npx -y` or `uvx` on its
   package each time it starts. An add-on from a GitHub address is shallow-cloned from github.com,
@@ -794,6 +796,7 @@ engine/                    the local backend (Node, TypeScript run directly, one
   src/routines.ts          routines (switched off for now: ROUTINES_ON in contracts): triggers, AI steps, the code gate, actions, test runs
   src/watch.ts             auto-settle, snooze until checks finish or someone replies, running checks kept current
   src/updates.ts           Liner Code's releases on GitHub (download, check, stage) and the agent tools' own updaters
+  src/release-notes.ts     what a release brings: its two files checked, or its text made into a line and points, and where they are kept
   src/surfaces.ts          files, the terminal (a Python pty bridge), gh pull requests, ports, the iOS Simulator
   src/proxy.ts             the Browser surface's proxy: console, element picking, offline
   src/designs.ts           designs: versions, the file each lives in, watching it, keeping .liner/ out of git
@@ -886,7 +889,8 @@ docs/BACKEND.md            what the backend needs, now and later
 | Secrets and logins you keep in Vault, the tokens of your Telegram bots and what opens your Composio account | `~/.liner-code/vault/vault.json`, sealed with a key of its own that sits in `keys.json` beside the API keys (run from source: in a file next to it, readable only by you) |
 | The window's frame and material | `~/Library/Application Support/Liner Code/shell.json` |
 | Engine log | `~/Library/Logs/Liner Code/engine.log`, and `engine.previous.log` from the launch before (a test home's own: `$LINER_HOME/logs`) |
-| A downloaded update, waiting to go in | `~/.liner-code/updates/` |
+| A downloaded update, waiting to go in, and which release's notes you have read | `~/.liner-code/updates/` |
+| What the last few releases brought: their words and pictures, for What's new with no connection | `~/.liner-code/updates/notes/` |
 | Apps let in through Liner MCP: their levels, last call, and only the hashes of their keys and sign-ins | `~/.liner-code/mcp-apps.json`, readable only by you |
 | Where a terminal agent finds the engine, and its key and level (only while apps are let in) | `~/.liner-code/outside.json`, readable only by you |
 | What Liner Security found in each project, and what Scan new pull requests has seen: each pull request's head commit and the day's count | `~/.liner-code/security/`, `~/.liner-code/security/watch.json` |
@@ -909,8 +913,8 @@ docs/BACKEND.md            what the backend needs, now and later
 
 ## Updates
 
-Liner Code keeps itself and the agent tools current; both show on Home's corner and in
-Settings › Maintenance, each set to Automatic, Ask me, or Never. Liner Code itself starts on
+Liner Code keeps itself and the agent tools current; both show in one button beside your circle at
+the window's foot, and in Settings › Maintenance, each set to Automatic, Ask me, or Never. Liner Code itself starts on
 Automatic. The tools are yours, so they start on Ask me.
 
 - **Liner Code** looks at the latest release of its GitHub repository (a draft or a release marked
@@ -931,6 +935,16 @@ Automatic. The tools are yours, so they start on Ask me.
   answers an unsigned request with 401, 403 or 404 (a private repository, or running out of
   unsigned requests), it asks again once with the GitHub CLI's sign-in (`gh auth token`), sent
   to api.github.com only.
+- **What's new** stands on a card over the foot of the list while a new version is out, and once
+  after an update went in, until you open it or put it away. A release may carry two files for it,
+  `whats-new.json` (one line and up to four points) and `whats-new.png` (its picture, 2 MB at most).
+  The look above reads them from that same release and checks them: plain words of a set length, no
+  HTML or link, a whole PNG. They are kept in `~/.liner-code/updates/notes`, so they are there with no
+  connection. A release without them has its notes made from its text on GitHub. Earlier releases are
+  asked for only when you press ‹ in What's new: one page of the releases list, once a run, and the
+  files of the one you open. So is this version's own release when you open What's new and it isn't
+  here yet. With updates on Never, What's new asks GitHub for nothing and shows what is already here;
+  Look again in Settings › About still looks, as you press it.
 - **The agent tools** (Claude Code, Codex, OpenCode, Hermes, Grok Build) are compared with where
   each is published (npm; Hermes asks itself). When you press Update (or by themselves, set to
   Automatically), they're updated with their own updaters (`claude update`, `codex update`,
@@ -943,7 +957,11 @@ GitHub origin (`npm run mac` writes it into the app, so build after adding it). 
 ```bash
 npm run release -- 0.2.0             # sets the version, builds, zips, writes the .sha256
 npm run release -- 0.2.0 --publish   # …and creates the release v0.2.0 with gh
+LINER_WHATS_NEW=notes/0.2.0 npm run release -- 0.2.0 --publish   # …with whats-new.json and whats-new.png from that folder
 ```
+
+The top of `scripts/release.sh` says how those two are made. It checks them with the app's own code
+before anything is built, and without them it says so and goes on.
 
 ## Agents and models
 

@@ -13,7 +13,7 @@ import { stopIgnored } from "./stop-guard";
 import { clockSaid, clockWords, runFor } from "./stop-clock";
 import { CONFIRM_LAPSE, confirmPress } from "./confirm";
 import { keepField, layerAt } from "./keep-field.ts";
-import { FOLDER_W, headsFor, panelLeft, panelSide, PICK_W, placeMenu, POP_W, sideMenuLeft, sideMenuTop, TOP_ROW, type Box } from "./menu-place";
+import { FOLDER_W, headsFor, panelLeft, panelSide, PICK_W, placeMenu, POP_W, sideMenuLeft, sideMenuTop, TOP_ROW, UPDATES_W, type Box } from "./menu-place";
 import { backFromSide, FIRST_FOCUS, inText, movesRows } from "./menu-keys";
 import { cardAfter, EXIT_SLACK, MOTION, originCss, originOf, rowsAfter, stageAfter, type CardStage, type Stage } from "./motion";
 import { RollingNumber } from "@liner/components/rolling-number/rolling-number";
@@ -229,8 +229,8 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
   return at;
 }
 
-/** How wide a panel stands: as every pop-up does, or as the model picker or the folder menu (FolderMenu.tsx) does where it holds one. */
-const widthOf = (panel: HTMLElement) => (panel.querySelector(".lc-pk") ? PICK_W : panel.querySelector(".lc-fm, .lc-dial") ? FOLDER_W : POP_W);
+/** How wide a panel stands: as every pop-up does, or as the model picker, the folder menu (FolderMenu.tsx) or the list of updates (Updates.tsx) does where it holds one. */
+const widthOf = (panel: HTMLElement) => (panel.querySelector(".lc-pk") ? PICK_W : panel.querySelector(".lc-fm, .lc-dial") ? FOLDER_W : panel.querySelector(".lc-up") ? UPDATES_W : POP_W);
 
 /** A press in the menu of a right-click in a field (ContextMenu `keep`): it is over whatever holds that field, and closes none of it. */
 const inKept = (n: Node | null) => n instanceof Element && Boolean(n.closest("[data-kept]"));

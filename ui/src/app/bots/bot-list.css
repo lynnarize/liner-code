@@ -264,14 +264,6 @@
   display: contents;
 }
 
-/* ---------- Under the list, never scrolled away: the apps your bots can use (apps/AppsPill.tsx) ---------- */
-.lc-bl-foot {
-  flex: none;
-  padding: 8px 0 10px;
-}
-.lc-bl-foot:empty {
-  display: none;
-}
 /* The bots follow New at once; what comes first in the list keeps its own space over it. */
 .lc-sb-scroll[data-bots] {
   margin-top: calc(var(--lc-ring) * -1);

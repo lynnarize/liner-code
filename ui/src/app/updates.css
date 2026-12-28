@@ -1,32 +1,244 @@
 /*
-  Updates: a notice stack in Home's bottom-left corner, and the Updates place in Settings
-  (prefix lc-up-).
+  Updates: the button beside your circle (UpdateButton.tsx), the list it opens (Updates.tsx), and their places in Settings
+  (prefix lc-up).
 */
-/* Home itself holds the corner. */
+/* Home itself holds its corner (bots/always.css). */
 .lc-home {
   position: relative;
 }
-.lc-up-home {
-  position: absolute;
-  bottom: 16px;
-  left: 18px;
-  z-index: 2;
-  width: min(300px, calc(100% - 36px));
+
+/* ---------- The button ---------- */
+/* A pill as high as your circle's mark is wide with its room, on the circle's own line. */
+.lc-up-pop {
+  flex: none;
+  animation: lc-fade 160ms var(--lc-ease-out) backwards;
 }
-@media (max-width: 820px), (max-height: 620px) {
-  .lc-up-home {
-    position: static;
-    margin: 12px auto 0;
+.lc-pick.lc-up-b {
+  gap: 7px;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 13px 0 10px;
+  border-radius: var(--lc-r-pill);
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  color: var(--l-ink);
+  white-space: nowrap;
+  transition: background 140ms ease;
+}
+.lc-up-b > em {
+  margin-left: -1px;
+  font-style: normal;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-3);
+}
+@media (hover: hover) {
+  .lc-pick.lc-up-b:hover {
+    background: color-mix(in oklab, var(--l-ink) 4%, var(--lc-card));
   }
 }
-/* The cards behind take the front one's box, so every card has one shape: two lines of body
-   (the whole story is in Settings) and one action under them. */
-.lc-up-home .l-notes__body {
-  display: -webkit-box;
-  min-height: calc(2 * 1.45em);
+.lc-pick.lc-up-b[aria-expanded="true"] {
+  background: color-mix(in oklab, var(--l-ink) 6%, var(--lc-card));
+}
+.lc-pick.lc-up-b[data-is="ready"] {
+  background: var(--lc-act);
+  box-shadow: none;
+  color: var(--lc-act-ink);
+}
+@media (hover: hover) {
+  .lc-pick.lc-up-b[data-is="ready"]:hover {
+    filter: brightness(1.08);
+  }
+}
+.lc-up-bad {
+  color: var(--l-danger-text);
+}
+.lc-up-b[data-is="ready"] > .lc-up-bad {
+  color: inherit;
+}
+.lc-up-in {
+  color: var(--l-ok-text);
+}
+/* In Bots it shares its line with the apps they use, whose button takes what is left, as high as this one. Its logos go before its words are
+   cut: each goes to a line of its own under the first, out of sight, when it no longer fits whole. */
+.lc-sb-foot-ln > .lc-apps-foot {
+  flex: 1;
+  min-width: 0;
+}
+.lc-up-pop + .lc-apps-foot {
+  container-type: inline-size;
+}
+/* The list it opens says which of how many; here that would leave the apps no room for a word. */
+.lc-up-pop:has(+ .lc-apps-foot) > .lc-up-b:is([data-is="going"], [data-is="waits"]) > em {
+  display: none;
+}
+.lc-apps-short {
+  display: none;
+}
+@container (max-width: 104px) {
+  .lc-apps-pill[data-is="none"] > .lc-apps-pw {
+    display: none;
+  }
+  .lc-apps-pill[data-is="none"] > .lc-apps-short {
+    display: block;
+  }
+}
+/* "Hubungkan aplikasi" is longer. */
+@container (max-width: 140px) {
+  :lang(id) .lc-apps-pill[data-is="none"] > .lc-apps-pw {
+    display: none;
+  }
+  :lang(id) .lc-apps-pill[data-is="none"] > .lc-apps-short {
+    display: block;
+  }
+}
+.lc-up-pop + .lc-apps-foot > .lc-pick.lc-apps-pill {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 0 8px;
+  height: 32px;
+  padding: 0 10px;
   overflow: hidden;
+  font-size: var(--lc-t-ui);
+}
+.lc-up-pop + .lc-apps-foot .lc-apps-ls {
+  display: contents;
+}
+.lc-up-pop + .lc-apps-foot :is(.lc-apps-pw, .lc-apps-n, .lc-app-logo) {
+  height: 32px !important;
+  line-height: 32px;
+}
+
+/* ---------- The list ---------- */
+.lc-up {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.lc-up-link {
+  padding: 0;
+  border: 0;
+  border-radius: var(--lc-r-tick);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+  text-decoration: underline;
+  text-decoration-color: var(--lc-line2);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .lc-up-link:hover {
+    color: var(--l-ink);
+  }
+}
+/* The mark, the name over its line, and what to press; what there is more to say goes under the three, from the name's edge to the button's. */
+.lc-up-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 6px 6px 6px 9px;
+}
+/* A tool's logo in its own colour where it has one, as the model picker shows it. */
+.lc-up-mark {
+  display: grid;
+  place-items: center;
+  color: var(--l-ink);
+}
+.lc-up-mark > .lc-mark {
+  fill: var(--lc-tint, currentColor);
+}
+.lc-up-t {
+  display: grid;
+  min-width: 0;
+}
+.lc-up-t > b {
+  overflow: hidden;
+  font-size: var(--lc-t-ui);
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--l-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-up-t > small {
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-up-row[data-is="failed"] .lc-up-t > small {
+  color: var(--l-danger-text);
+}
+/* Why it failed or what to do by hand: up to three lines here, whole in its tooltip. */
+.lc-up-note {
+  display: -webkit-box;
+  grid-column: 2 / -1;
+  margin: 0;
+  padding: 1px 4px 0 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--lc-t-meta);
+  line-height: 16px;
+  color: var(--l-ink-3);
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
+}
+/* Quiet beside the wide one: a wash and no edge. */
+.lc-btn.lc-up-act {
+  height: 26px;
+  background: var(--l-wash-2);
+  box-shadow: none;
+}
+@media (hover: hover) {
+  .lc-btn.lc-up-act:hover {
+    background: var(--l-wash-3);
+  }
+}
+.lc-up-end {
+  margin-right: 8px;
+}
+.lc-up-foot {
+  display: grid;
+  gap: 8px;
+  padding: 8px 4px 5px;
+}
+.lc-up-foot > p {
+  margin: 0;
+  padding: 0 5px;
+  font-size: var(--lc-t-meta);
+  line-height: 16px;
+  color: var(--l-ink-3);
+  text-align: center;
+  text-wrap: balance;
+}
+.lc-up-wide {
+  width: 100%;
+}
+/* It only says how far they are. */
+.lc-btn.lc-up-wide[aria-disabled] {
+  background: var(--l-wash-2);
+  color: var(--l-ink-3);
+  cursor: default;
+  filter: none;
+  transform: none;
+}
+.lc-up-quiet {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+}
+.lc-up-quiet > .lc-up-link {
+  font-size: var(--lc-t-meta);
 }
 
 /* ---------- Settings › Updates ---------- */
@@ -52,18 +264,6 @@
   background: var(--l-accent);
   transform-origin: 0 50%;
   transition: transform 300ms var(--l-spring-smooth);
-}
-.lc-up-notes {
-  max-height: 220px;
-  overflow: auto;
-}
-.lc-up-notes > .lc-md {
-  color: var(--l-ink-2);
-  font-size: 13px;
-  line-height: 1.5;
-}
-.lc-up-notes > .lc-md :is(h1, h2, h3, h4) {
-  font-size: 13px;
 }
 .lc-up-err {
   color: var(--l-danger-text);

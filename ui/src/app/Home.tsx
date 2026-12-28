@@ -28,7 +28,6 @@ import { ChipFace, PageHead } from "./system";
 import { type ComputerPick, FolderMenu, PickFoot, PickList, PickRow, useFolders } from "./FolderMenu";
 import { firstFolder, isNoProject, matching } from "./folder-list.ts";
 import { ModeIcon, ModeRows } from "./Modes";
-import { HomeUpdates } from "./Updates";
 import { Sea } from "./Sea";
 import { HomeImport } from "./ImportCard";
 import * as os from "./os";
@@ -417,7 +416,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
           ask, 2026-12-23: the row over the box was too long, and this title said only New). */}
       <PageHead plain title={kindPick} lead={!sidebar && <ShowSidebar onShow={onSidebar} />} />
       {ask}
-      <AlwaysCard at="home" instead={<HomeUpdates sidebar={sidebar} />} />
+      <AlwaysCard at="home" />
     </div>
   );
 }

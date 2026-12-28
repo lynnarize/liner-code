@@ -5,12 +5,13 @@
 import { useState, type ReactNode } from "react";
 import type { AppUpdate, ToolUpdate, UpdateMode } from "@contracts";
 import { updateModes } from "@contracts";
-import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
 import { bridge, isNative } from "../bridge";
 import { useEngine } from "../engine";
 import { ModelMark } from "../icons";
 import { markOf, plural, since } from "../model";
+import { openNotes } from "../NotesCard";
 import * as os from "../os";
+import { notesOn } from "../patch-notes.ts";
 import { Badge, LookAgain } from "../ui";
 import { appHasNews, sizeOf, updates } from "../Updates";
 import { ActionRow, FactRow, Mono, OpenRow, Row, Section, SettingChoice, SmallButton } from "./parts";
@@ -44,13 +45,7 @@ export function VersionSection() {
   return (
     <Section title="Version" anchor="version">
       <AppRow a={a} looked={u.checkedAt} off={updateModes(s).app === "off"} />
-      {appHasNews(a) && a.notes && (
-        <Row below title={`What's new in ${a.latest}`}>
-          <div className="lc-up-notes">
-            <StreamedMarkdown className="lc-md" text={a.notes.replace(/^\s*#+\s*(what'?s new|changes|changelog|release notes)\b.*\n+/i, "")} animate={false} />
-          </div>
-        </Row>
-      )}
+      <ActionRow title={`What's new in ${notesOn(a)}`} note="What it brings, in a few words." words="patch notes changelog changes release" action="Open" onAct={() => openNotes()} />
       {a.repo ? (
         <ActionRow title="Releases" note="Every version, on GitHub." words={`github.com/${a.repo} release releases`} action="Open" onAct={() => bridge.openExternal(`https://github.com/${a.repo}/releases`)} />
       ) : (
@@ -116,8 +111,8 @@ function AppRow({ a, looked, off }: { a: AppUpdate; looked?: number; off: boolea
 /* ---------- Maintenance: how they update ---------- */
 
 const HINTS: Record<"app" | "tools", Record<UpdateMode, string>> = {
-  app: { auto: "Goes in when you quit or restart", notify: "Says so on Home", off: "Look again still looks" },
-  tools: { auto: "Once no session uses the tool", notify: "Says so on Home", off: "Look again still looks" },
+  app: { auto: "Goes in when you quit or restart", notify: "Says so beside your circle", off: "Look again still looks" },
+  tools: { auto: "Once no session uses the tool", notify: "Says so beside your circle", off: "Look again still looks" },
 };
 const modesOf = (of: "app" | "tools") => [
   { value: "auto" as const, label: "Automatic", hint: HINTS[of].auto },

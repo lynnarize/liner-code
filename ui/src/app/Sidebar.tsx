@@ -80,6 +80,8 @@ import { andList } from "./list-words";
 import { EditIconMenu, SessionIcon } from "./SessionIcon";
 import { drawnIcon } from "./session-icon.ts";
 import { splitSession } from "./split";
+import { NotesCard } from "./NotesCard";
+import { UpdateButton } from "./UpdateButton";
 
 type SessionsProps = {
   current: string | null;
@@ -227,7 +229,7 @@ export function Sidebar(p: Props) {
     place === "code" ? (
       <SessionList {...p.sessions} make={make} />
     ) : place === "bots" ? (
-      <BotsPane current={p.currentBot} onBot={p.onBot} onFirst={make.onClick} firstOn={p.firstBotOn} currentGroup={p.currentGroup} onGroup={p.onGroup} make={make} bots={p.rail.bots} onNewGroup={p.rail.onNewGroup} seen={p.shown || p.pop !== null} />
+      <BotsPane current={p.currentBot} onBot={p.onBot} onFirst={make.onClick} firstOn={p.firstBotOn} currentGroup={p.currentGroup} onGroup={p.onGroup} make={make} bots={p.rail.bots} onNewGroup={p.rail.onNewGroup} />
     ) : (
       <nav className="lc-sb" aria-label={place === "design" ? "Designs" : "Security"}>
         <TitledList key={place} place={place} make={make}>
@@ -265,6 +267,7 @@ export function Sidebar(p: Props) {
         {...(floats ? { role: "dialog", "aria-label": PLACE_NAME[at] } : {})}
       >
         {listOf(at)}
+        <SideFoot bots={at === "bots"} column={!floats} shown={p.shown} seen={p.shown || p.pop !== null} />
       </div>
     </>
   );
@@ -307,10 +310,33 @@ function useListPop(list: { current: HTMLDivElement | null }, pop: RailPlace | n
 }
 
 /**
-  Your bots under their title, your group chats while those are switched on, and at the foot, never scrolled away, the apps your bots
-  can use. The title's ··· is the menu of all your bots, the same as a right-click on their icon in the rail (bots-menu.tsx).
+  What stands under every list, never scrolled away: the notes of a release you haven't read (NotesCard.tsx) over one line, which starts with
+  Update, right after your circle (UpdateButton.tsx), and in Bots has the apps they can use, with the card about Always on over it. It is one
+  part for all four lists, so going from one to another changes nothing of it but that. A list opened as a pop-up has no circle beside it:
+  updates are in your menu then (Rail.tsx), and Bots' own two stay. `column`: the list stands beside the rail, or fades out from there; `shown`: it stays.
 */
-function BotsPane({ current, onBot, onFirst, firstOn, currentGroup, onGroup, make, bots, onNewGroup, seen }: { /** The list is on screen, beside the rail or as a pop-up. */ seen: boolean; current: string | null; onBot: (id: string) => void; onFirst: () => void; firstOn: boolean; currentGroup: string | null; onGroup: (id: string) => void; make: Make; bots: number; onNewGroup?: () => void }) {
+function SideFoot({ bots, column, shown, seen }: { bots: boolean; column: boolean; shown: boolean; /** The list is on screen, beside the rail or as a pop-up. */ seen: boolean }) {
+  return (
+    <div className="lc-sb-foot">
+      {bots && <AlwaysCard at="list" shown={seen} />}
+      {column && (
+        <div className="lc-sb-notes">
+          <NotesCard />
+        </div>
+      )}
+      <div className="lc-sb-foot-ln">
+        {column && <UpdateButton shown={shown} />}
+        {bots && <AppsPill />}
+      </div>
+    </div>
+  );
+}
+
+/**
+  Your bots under their title, and your group chats while those are switched on. The title's ··· is the menu of all your bots, the same as
+  a right-click on their icon in the rail (bots-menu.tsx).
+*/
+function BotsPane({ current, onBot, onFirst, firstOn, currentGroup, onGroup, make, bots, onNewGroup }: { current: string | null; onBot: (id: string) => void; onFirst: () => void; firstOn: boolean; currentGroup: string | null; onGroup: (id: string) => void; make: Make; bots: number; onNewGroup?: () => void }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 30000);
@@ -346,10 +372,6 @@ function BotsPane({ current, onBot, onFirst, firstOn, currentGroup, onGroup, mak
           <BotList current={current} onBot={onBot} onFirst={onFirst} firstOn={firstOn} now={now} sort={sort} />
           {GROUPS_ON && <GroupList current={currentGroup} onGroup={onGroup} />}
         </div>
-      </div>
-      <div className="lc-bl-foot">
-        <AlwaysCard at="list" shown={seen} />
-        <AppsPill />
       </div>
     </nav>
   );

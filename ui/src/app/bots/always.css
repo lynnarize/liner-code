@@ -252,7 +252,7 @@
   gap: 6px;
   margin-top: 4px;
 }
-/* In Home's corner, where its other notices stand (updates.css .lc-up-home). */
+/* In Home's corner, which nothing else stands in. */
 .lc-home > .lc-alw {
   position: absolute;
   bottom: 16px;
@@ -266,9 +266,6 @@
     position: static;
     margin: 12px auto 0;
   }
-}
-.lc-bl-foot > .lc-alw {
-  margin: 0 0 8px;
 }
 
 /* ---------- Where bots live (BotPlaces.tsx): a card for each computer ---------- */

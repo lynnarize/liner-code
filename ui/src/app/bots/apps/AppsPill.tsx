@@ -46,6 +46,8 @@ export function AppsPill() {
           <>
             {p.state === "waits" && <span className="lc-tg-spin lc-apps-spin" aria-hidden />}
             <span className="lc-apps-pw">{p.words}</span>
+            {/* Beside Update there may be no room for all of that (updates.css): one word then, never half of one. */}
+            {p.state === "none" && <span className="lc-apps-pw lc-apps-short">Apps</span>}
             {p.logos.length > 0 && (
               <span className="lc-apps-ls" aria-hidden>
                 {p.logos.map((a) => (

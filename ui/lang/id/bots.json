@@ -147,6 +147,9 @@
  "@ui/src/app/team-list.ts": {
   "Read {0}": "Sudah membaca {0}"
  },
+ "@ui/src/app/update-notices.ts": {
+  "{0} to {1}": "{0} ke {1}"
+ },
  "A bot": "Sebuah bot",
  "A bot asks every time, for a stronger model, or never.": "Bot bertanya setiap kali, untuk model yang lebih kuat, atau tidak pernah.",
  "A bot file": "File bot",

@@ -107,6 +107,16 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   battery (`maintenance.power`, from Electron's powerMonitor); tool update looks, the watch's pull request looks and pulls,
   and Security's Scan new PRs then wait as Settings.background says (Balanced: while locked; Battery saver: also on
   battery; Always: never). Headless, nothing ever waits.
+- **What a release brings** (`release-notes.ts`, held by `updates.ts`). `updates.check` reads the latest release's `whats-new.json` and
+  `whats-new.png` beside the look, or makes the notes from its Markdown (`notesFromText`: the first sentence with bold in it, then four
+  bullets under Added, else Changed), and keeps them in `<home>/updates/notes/<version>.json` and `.png`, the newest five, with a print of
+  what they were made from so the same release is read once. `Updates.unread` is the one there is still to tell of: a newer version that is
+  out and not put away, unless `updateApp` is `off`, else this version after it took an older one's place (`state.json` keeps `ran`, the
+  version that ran last, and `arrived`). `updates.notes` `{version?, step?: "older"}` → `NotesView` (the notes, the versions beside them, or
+  `missing`: `off`, `offline`, `none`), `updates.picture` `{version}` → `{mime, data}` or null, `updates.notesSeen` `{version}` as they are
+  opened or put away. The list of releases is one page, asked for at the first `older` and held for the run. `scripts/release.sh` checks the
+  two files with `folderProblems`, the same code. The card is `ui/src/app/NotesCard.tsx`, the dialog `PatchNotes.tsx`, what its button does
+  `patch-notes.ts`.
 - **A session's name** (`titles.ts`, what the model is asked in `session-title.ts`). The first message gives it (`memory.ts titleFrom`);
   `thread.retitle` has the quick model (`runtime.writerFor`) name one session from what was said, and `titles.regenerate` (`unclear` or
   `all`) goes over many through the same code, one after another, the newest first. It says how it goes in `titles` events and ends at

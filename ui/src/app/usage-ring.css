@@ -9,6 +9,11 @@
   fill: var(--l-danger);
 }
 
+/* In your menu it is a row's icon, and stands as those do. */
+.lc-uring-row {
+  display: grid;
+}
+
 /*
   Its pop-up (UsagePop) is every pop-up's shape: a title, a group for each tool, the two spend facts and the row to the page, a line
   between them (ui.tsx PopTitle, PopFact, Sep). What is its own is a tool's head and its windows: one line 26 high each, a tool's

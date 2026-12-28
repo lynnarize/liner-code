@@ -29,6 +29,8 @@ const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }
   no longer counts it as icon-only.
 */
 const KEPT: [file: string, mark: string][] = [
+  // The × of the card of what a release brings, in a circle of 22 on its picture, as the owner's board of 2026-12-29 draws it.
+  ["NotesCard.tsx", 'className="lc-nc-x l-focus"'],
   // The import's round close buttons and the × on a row of the folder menu, at the sizes the owner's boards of 2026-12-28 draw them.
   ["ImportCard.tsx", 'className="lc-im-x l-focus"'],
   ["FolderMenu.tsx", 'className="lc-fm-x l-focus"'],

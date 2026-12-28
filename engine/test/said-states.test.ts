@@ -94,10 +94,9 @@ test("the by-hand manifest form says a manifest is an object when the JSON is nu
   assert.ok(check < parse.indexOf("m.id"), "the id is read before the manifest is known to be an object");
 });
 
-test("Home's notices keep a dismissal in every tool state, through toolShown", () => {
-  const updates = app("Updates.tsx");
-  assert.ok(/import \{ toolShown \} from "\.\/update-notices"/.test(updates), "noticesOf does not read the pure rule");
-  assert.ok(/u\.tools\.filter\(\(t\) => toolShown\(t, u\.dismissed\)\)/.test(updates), "the filter does not honour a dismissal in every state");
+test("The list of updates keeps a dismissal in every tool state, through toolShown", () => {
+  const updates = app("update-notices.ts");
+  assert.ok(/u\.tools\.filter\(\(t\) => toolShown\(t, u\.dismissed\) && /.test(updates), "the filter does not honour a dismissal in every state");
   assert.ok(!/t\.state === "available" && u\.dismissed\[t\.id\] === t\.latest/.test(updates), "the old available-only filter is still there");
 });
 test("the by-hand manifest form names a JSON fault in whole words, with where it is, never a phrase cut off mid-way", async () => {

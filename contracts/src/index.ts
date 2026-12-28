@@ -1913,6 +1913,37 @@ export type ToolUpdate = {
   step?: string;
 };
 
+/**
+  The icons a release's notes may name (whats-new.json), by their names in the app's own set (docs/brand/icons/svg). A copy reads the notes
+  of releases newer than itself, so one added here is known only from the next version on: until then those notes come from the release's text.
+*/
+export const NOTE_ICONS = ["add-on", "agents", "app-window", "archive", "bell", "book", "bot", "branch", "browser", "build", "calendar", "camera", "changes", "chat", "clock", "cloud", "code", "compass", "design", "download", "edit", "effort", "fast-forward", "files", "folder", "idea", "inbox", "key", "keyboard", "laptop", "layers", "library", "lightning", "link", "list", "lock", "memory", "notes", "open-link", "package", "phone", "play", "plug", "processor", "pull-request", "question", "refresh", "reviewer", "search", "server", "settings", "shapes", "share", "shield-check", "sidebar", "sliders", "sparkle", "split-view", "star", "team", "terminal", "timeline", "undo", "upload", "usage", "vault", "verified", "wand", "windows", "workflow", "wrench"] as const;
+export type NoteIcon = (typeof NOTE_ICONS)[number];
+
+/** What a release brings, in a few words (engine/src/release-notes.ts): its own files' where it carries them, else made from its text, which names no icons. */
+export type ReleaseNotes = {
+  version: string;
+  /** The release's day and its page. */
+  at?: number;
+  url?: string;
+  /** One sentence for the card. Empty for a release whose text says nothing. */
+  line: string;
+  /** Four at most. `words` can be empty where the title says it all. */
+  points: { icon?: NoteIcon; title: string; words: string }[];
+  /** It has a picture, asked for apart (updates.picture). */
+  picture?: true;
+};
+
+/** One release's notes, and what is on either side of it. */
+export type NotesView = {
+  notes?: ReleaseNotes;
+  /** The version before it; true while no list of releases was read, so whether there is one is found out on the press. */
+  older?: string | true;
+  newer?: string;
+  /** Why what was asked for isn't here: updates are off, so nothing is asked; nothing answered; or there is no such release. `notes`, if any, are then the ones to stay on. */
+  missing?: "off" | "offline" | "none";
+};
+
 export type Updates = {
   checkedAt?: number;
   checking: boolean;
@@ -1920,6 +1951,8 @@ export type Updates = {
   tools: ToolUpdate[];
   /** What you put away, by "app" or tool id: the version, so a newer one shows again. */
   dismissed: Record<string, string>;
+  /** Notes neither read nor put away: of a Liner Code that is out, or of this one after it updated. Kept by the engine, so every window and the next start agree. */
+  unread?: { version: string; line: string; picture?: true };
 };
 
 /** "mod+shift+b" for "surface.browser"; `when` narrows where it works ("session", "composer && !review"). */
@@ -2983,6 +3016,15 @@ export type Rpc = {
   /** Cancels a queued tool update (all queued tools without `id`) before it starts running. */
   /** Puts an update's notice away until a newer version comes out. */
   "updates.dismiss": [{ key: "app" | BuiltinProvider }, Updates];
+  /**
+    A release's notes: of `version`, else of the Liner Code that is out, else of this one. `step: "older"` answers with the release before
+    `version`. Kept ones are read from disk; else the release feed is asked, and never while updates are off.
+  */
+  "updates.notes": [{ version?: string; step?: "older" }, NotesView];
+  /** A release's picture, once its notes were read; null without one. */
+  "updates.picture": [{ version: string }, { mime: "image/png"; data: string } | null];
+  /** The notes of this version were opened, or their card put away: neither it nor an earlier one is shown by itself again. */
+  "updates.notesSeen": [{ version: string }, Updates];
   /** Runs one tier of Check my tools on one tool, or on every tool without `tool`; answers with the rows it changed. */
   "tools.check": [{ tool?: ProviderId; tier: CheckTier }, ToolCheckRow[]];
   /** Every tool's row as last checked in this run of the engine (results are kept in memory only). */

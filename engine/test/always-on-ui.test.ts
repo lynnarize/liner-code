@@ -326,8 +326,8 @@ test("One quiet card at most: what went by itself first, then a computer the per
   assert.equal(cardWords(next, { here: MAC, kept: false }).line, "It can live on main, with its chats and the keys it uses.");
   assert.equal(cardWords({ ...next, bots: [named("nova"), { ...named("tele"), telegram: {} as Bot["telegram"] }] }, { here: MAC, kept: true }).line, "They can live on main, with their chats, their customers on Telegram and the keys they use, which are kept there.");
   const card = ui("bots/AlwaysCard.tsx");
-  assert.match(card, /if \(!card \|\| \(at === "home" && listUp\)\) return instead \?\? null;/, "in one place at a time");
-  assert.match(ui("Home.tsx"), /<AlwaysCard at="home" instead=\{<HomeUpdates sidebar=\{sidebar\} \/>\} \/>/);
+  assert.match(card, /if \(!card \|\| \(at === "home" && listUp\)\) return null;/, "in one place at a time");
+  assert.match(ui("Home.tsx"), /<AlwaysCard at="home" \/>/);
   assert.doesNotMatch(ui("bots/BotChat.tsx"), /AlwaysCard/, "never over a chat");
   // Bring them back is of the ones it names, and changes nothing for the others.
   assert.match(card, /for \(const b of card\.bots\) takeAlwaysOn\(await rpcMac\("alwaysOn\.off", \{ botId: b\.id \}\)\);\s*await rpcMac\("alwaysOn\.seen"/);

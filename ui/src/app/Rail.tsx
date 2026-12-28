@@ -2,17 +2,19 @@
   The rail at the window's left edge, always there: your sessions (Home), your bots, Liner Design and Liner Security, then an icon
   for each add-on app that has a page of its own; at its foot the Library, Inbox, plan usage and you. 52 wide, 8 from the edge, with 36 buttons,
   the one whose list is open filled in. Pressing one of the first four changes the list beside the rail and leaves the page.
-  With the lists hidden (⌘\) it stays exactly as it is, on the page's sheet, which comes in under it, and a press opens that place's list as a
-  pop-up over the page. Switched off in Settings › Bots, the Bots icon isn't there. Home and Bots wear a small blue
+  With the lists hidden (⌘\) its places stay exactly as they are, on the page's sheet, which comes in under them, and a press opens that place's
+  list as a pop-up over the page. Switched off in Settings › Bots, the Bots icon isn't there. Home and Bots wear a small blue
   dot while something finished there that you haven't opened; pointing at them opens nothing (the owner, 2026-12-23).
   Inbox wears one amber dot while anything needs you, a session or a bot; its name says how many. You are a circle with your
-  initial, or a tile with the letter of the name you gave in Settings, and its menu holds a new version of the app, which puts a small
-  dot on it until it goes in or you put it away, then Settings, usage, your agent tools and Add-ons; last in it Help, with what's new
-  and the keys, and Quit where the app can be quit.
+  initial, or a tile with the letter of the name you gave in Settings, and its menu holds Settings, usage, your agent tools and
+  Add-ons; last in it Help, with what's new and the keys, and Quit where the app can be quit.
+  With the lists hidden the three over your circle go into it, one after another, and come out again as the lists show (the owner,
+  2026-12-29): the circle then wears one dot for all of them, and its menu starts with them, and before them with updates, whose
+  button stands at the lists' foot otherwise (UpdateButton.tsx).
   Styles: rail.css (class prefix lc-rail-b, lc-rail).
 */
-import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { botsShown, ROUTINES_ON, updateModes } from "@contracts";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { botsShown, ROUTINES_ON } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { appIcon } from "./Addon";
 import { bridge } from "./bridge";
@@ -20,14 +22,15 @@ import { botsMenu } from "./bots-menu";
 import { usePauseMenu } from "./bots/pause-all";
 import { rpc, useEngine } from "./engine";
 import { I, N } from "./icons";
-import { plural } from "./model";
 import { shortcutOf } from "./keymap";
+import { openNotes, useNotesFor } from "./NotesCard";
 import * as os from "./os";
 import { initialOf } from "./person-name.ts";
-import { helpPage, inboxWords, PLACE_NAME, placeSays, railPlaces, type RailPlace } from "./rail-rules.ts";
+import { circleDot, circleSays, helpPage, inboxWords, PLACE_NAME, placeSays, railPlaces, type RailPlace } from "./rail-rules.ts";
 import { ContextMenu, Pop, Row, Sep, SubMenu } from "./ui";
-import { appNotice, updates } from "./Updates";
-import { RailUsage, usageNow } from "./UsageRing";
+import { ALL_IN } from "./update-notices";
+import { UpdateList, updateIcon, useUpdates } from "./Updates";
+import { RailUsage, UsageRow, usageNow, useRing, type Ring } from "./UsageRing";
 import { freshCount, newWords } from "./library-ui";
 import { useInboxDot, useInboxWatch } from "./worklists-store";
 
@@ -70,7 +73,7 @@ const PLACE_ICON: Record<RailPlace, [ReactNode, ReactNode]> = {
 /** ↑ and ↓ walk the rail's icons, Home and End go to its first and last; Tab goes through them all as it does any button. */
 const walk = (e: KeyboardEvent<HTMLElement>) => {
   if (e.metaKey || e.ctrlKey || e.altKey || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
-  const all = [...e.currentTarget.querySelectorAll<HTMLElement>(".lc-rail-b")];
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>(".lc-rail-b:not([inert] *)")];
   const at = all.indexOf(document.activeElement as HTMLElement);
   if (at < 0) return;
   e.preventDefault();
@@ -97,6 +100,18 @@ export function Rail(p: RailProps) {
     return { x: Math.round(r.right + 6), y: Math.round(r.top) };
   };
   const inbox = inboxWords(p.needs, news);
+  const ring = useRing();
+  const nav = useRef<HTMLElement>(null);
+  // Hidden with the keyboard on one of the three: it goes on at the circle they went into.
+  useLayoutEffect(() => {
+    if (!p.shown && document.activeElement?.closest(".lc-rail-j")) nav.current?.querySelector<HTMLElement>(".lc-rail-me")?.focus({ preventScroll: true });
+  }, [p.shown]);
+  /** One that goes into your circle while the lists are hidden. `n`: how many stand between it and the circle, which is how far it goes and when it starts (rail.css). */
+  const joins = (n: number, what: ReactNode) => (
+    <span className="lc-rail-j" style={{ "--lc-n": n } as CSSProperties} inert={!p.shown}>
+      {what}
+    </span>
+  );
 
   /** One icon: its name to its right after a moment. */
   const icon = (o: { key: string; name: string; say?: string; on: boolean; icon: ReactNode; lit?: ReactNode; dot?: "warn" | "new"; page?: boolean; onClick: () => void; extra?: React.ButtonHTMLAttributes<HTMLButtonElement> }) => (
@@ -107,7 +122,7 @@ export function Rail(p: RailProps) {
   );
 
   return (
-    <nav className="lc-rail" aria-label="Places" onKeyDown={walk}>
+    <nav ref={nav} className="lc-rail" aria-label="Places" onKeyDown={walk}>
       <div className="lc-rail-top">
         {railPlaces(showBots).map((k) =>
           icon({
@@ -145,10 +160,10 @@ export function Rail(p: RailProps) {
         })}
       </div>
       {ROUTINES_ON && icon({ key: "routines", name: "Routines", say: `Routines${handed ? `, ${handed} waiting` : routines.length ? `, ${routines.filter((r) => r.on).length} on` : ""}`, on: p.routinesOn, page: true, icon: <N.routines />, dot: handed ? "warn" : undefined, onClick: p.onRoutines })}
-      {icon({ key: "library", name: libraryNew ? `Library, ${newWords(libraryNew)}` : "Library", on: p.libraryOn, page: true, icon: <N.shelf />, lit: <N.shelfOn />, dot: libraryNew ? "new" : undefined, onClick: p.onLibrary })}
-      {icon({ key: "inbox", name: inbox, on: p.inboxOn, page: true, icon: <N.inbox />, lit: <N.inboxOn />, dot: p.needs > 0 || news ? "warn" : undefined, onClick: p.onInbox })}
-      <RailUsage />
-      <You {...p} />
+      {joins(ring ? 2 : 1, icon({ key: "library", name: libraryNew ? `Library, ${newWords(libraryNew)}` : "Library", on: p.libraryOn, page: true, icon: <N.shelf />, lit: <N.shelfOn />, dot: libraryNew ? "new" : undefined, onClick: p.onLibrary }))}
+      {joins(ring ? 1 : 0, icon({ key: "inbox", name: inbox, on: p.inboxOn, page: true, icon: <N.inbox />, lit: <N.inboxOn />, dot: p.needs > 0 || news ? "warn" : undefined, onClick: p.onInbox }))}
+      {ring && joins(0, <RailUsage ring={ring} shown={p.shown} />)}
+      <You {...p} news={news} fresh={libraryNew} ring={ring} />
 
       <ContextMenu at={botsAt} label="All your bots" onClose={() => setBotsAt(null)}>
         {(close) =>
@@ -164,70 +179,104 @@ export function Rail(p: RailProps) {
   );
 }
 
+type YouProps = Pick<RailProps, "shown" | "needs" | "onLibrary" | "libraryOn" | "onInbox" | "inboxOn" | "onSettings" | "onAddons" | "onUsage"> & {
+  /** Inbox has other news than what needs you; how many things in the Library are new; the busiest plan window. */
+  news: boolean;
+  fresh: number;
+  ring: Ring | null;
+};
+
 /** You: a tile with the letter of your name (Settings › General), or without one a circle with the initial of the name your computer gives, and the menu of what is yours rather than a session's. */
-function You(p: Pick<RailProps, "onSettings" | "onAddons" | "onUsage">) {
+function You(p: YouProps) {
   const given = useEngine((s) => s.settings.name);
   const name = given || (window.__LINER__?.user?.trim() ?? "");
-  const update = useEngine((s) => s.updates);
-  const on = useEngine((s) => updateModes(s.settings).app) !== "off";
-  // A new Liner Code, ready or on its way in: a dot on the circle and a row in its menu, until it goes in or you put it away (until a newer one).
-  const fresh = on && update.dismissed.app !== update.app.latest && (update.app.state === "ready" || update.app.state === "downloading") ? appNotice(update.app) : null;
+  const { face } = useUpdates();
+  const notes = useNotesFor();
+  const [open, setOpen] = useState(false);
+  // What the menu holds changes as the lists hide or show, so an open one shuts.
+  useEffect(() => setOpen(false), [p.shown]);
   const tap = useDemoTaps();
+  const inside = { needs: p.needs, news: p.news, fresh: p.fresh, update: face, notes: notes?.version };
+  const dot = circleDot(inside);
+  // The page it was opened from here for: with the lists shown that page has its own icon to light.
+  const here = !p.shown && (p.libraryOn || p.inboxOn);
+  // The dot stays drawn, unseen, while there is nothing or the lists show, so it fades both ways; its colour is the last it had.
+  const was = useRef(dot);
+  if (dot) was.current = dot;
   return (
     <span className="lc-rail-you" onClick={tap}>
       <Pop
-        label={`${name || "You"}: Settings, usage and more${fresh ? `. ${fresh.title}` : ""}`}
+        label={p.shown ? `${name || "You"}: Settings, usage and more` : circleSays(name || "You", inside)}
         menu
         side="right"
+        open={open}
+        onOpenChange={setOpen}
         triggerClass="lc-rail-b lc-rail-me"
-        triggerAttrs={{ "data-name": name || "You", "data-hint": "settings" }}
+        triggerAttrs={{ "data-name": name || "You", "data-hint": "settings", "data-on": here || undefined, "aria-current": here ? "page" : undefined }}
         trigger={
           <>
             <b className="lc-rail-mark" data-tile={given ? "" : undefined} aria-hidden>
               {name ? initialOf(name) : <N.you />}
             </b>
-            {fresh && <i className="lc-rail-dot" data-k="new" aria-hidden />}
+            <i className="lc-rail-dot" data-k={was.current ?? "new"} data-off={p.shown || !dot || undefined} aria-hidden />
           </>
         }
       >
-        {(close) => <YouMenu {...p} fresh={fresh} close={close} />}
+        {(close) => <YouMenu {...p} close={close} />}
       </Pop>
     </span>
   );
 }
 
-/** What is yours, in groups: a new version of the app while there is one, Settings, what you use, then help and the way out. Your name is on the circle it opens from. */
-function YouMenu({ fresh, close, onSettings, onAddons, onUsage }: Pick<RailProps, "onSettings" | "onAddons" | "onUsage"> & { fresh: ReturnType<typeof appNotice>; close: () => void }) {
+/** What is yours, in groups: with the lists hidden what went into the circle, and before it updates; then Settings, your tools, then help and the way out. Your name is on the circle it opens from. */
+function YouMenu({ shown, needs, news, fresh, ring, close, onLibrary, onInbox, onSettings, onAddons, onUsage }: YouProps & { close: () => void }) {
   const providers = useEngine((s) => s.providers);
   const limits = useEngine((s) => s.limits);
-  const update = useEngine((s) => s.updates.app);
-  const working = useEngine((s) => s.threads.filter((t) => !t.archived && t.status === "running").length);
+  const repo = useEngine((s) => s.updates.app.repo);
+  const { face } = useUpdates();
+  const notes = useNotesFor();
   // The agent tools ready to work, an account each, not the Demo nor an API endpoint, which is no tool you sign in to.
   const ready = providers.filter((x) => x.available && x.adapter && x.signedIn !== false && x.id !== "demo" && !x.endpoint).length;
   const pick = (fn: () => void) => () => (close(), fn());
   const settings = (page: string) => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: page }));
-  const isReady = update.state === "ready";
+  // Its list may be open as the last of them goes in, so the row stays for as long as the menu does.
+  const last = useRef(face);
+  if (face) last.current = face;
+  const update = shown ? null : last.current && (face ?? ALL_IN);
+  const usage = <Row title={<span data-hint="usage" className="lc-hintable">Usage and cost</span>} icon={<I.usage size={16} />} end={usageNow(limits)} onPick={pick(onUsage)} />;
   return (
     <>
-      {fresh && (
+      {!shown && (
         <>
-          {/* A restart stops what works now, so that is said under the row, not in its tooltip alone. */}
-          <Row title={isReady ? (fresh.action?.label ?? fresh.title) : fresh.title} end={isReady ? update.latest : undefined} note={working && isReady ? `${plural(working, "session")} ${working === 1 ? "is" : "are"} working` : fresh.body} tip={fresh.body} keepNote={isReady && working > 0} icon={<I.download size={16} />} disabled={!fresh.action} onPick={pick(() => fresh.action?.onClick?.())} />
-          <Row title="Not now" note="Until a newer version" icon={<I.close size={16} />} onPick={pick(() => updates.dismiss("app"))} />
+          {update && (
+            <SubMenu title={update.word} icon={updateIcon(update)} label="Updates" value={update.count}>
+              {() => <UpdateList close={close} menu />}
+            </SubMenu>
+          )}
+          {notes && <Row title={`New in ${notes.version}`} icon={<I.sparkle size={16} />} onPick={pick(() => openNotes(notes.version))} />}
+          {(update || notes) && <Sep />}
+          <Row title="Library" icon={<N.shelf size={16} />} end={newWords(fresh) || undefined} onPick={pick(onLibrary)} />
+          <Row title="Inbox" icon={<N.inbox size={16} />} end={needs > 0 || news ? <span className="lc-rail-needs">{needs > 0 ? `${needs} ${needs === 1 ? "needs" : "need"} you` : "Needs you"}</span> : undefined} onPick={pick(onInbox)} />
+          {/* No tool reports a limit: the way to the page is a row of its own then, as it is with the lists shown. */}
+          {ring ? <UsageRow ring={ring} close={close} /> : usage}
           <Sep />
         </>
       )}
       <Row title="Settings" icon={<I.settings size={16} />} end={hintKeys("settings") || undefined} onPick={pick(onSettings)} />
-      <Sep />
-      <Row title={<span data-hint="usage" className="lc-hintable">Usage and cost</span>} icon={<I.usage size={16} />} end={usageNow(limits)} onPick={pick(onUsage)} />
+      {shown && (
+        <>
+          <Sep />
+          {usage}
+        </>
+      )}
       <Row title="Agent tools" icon={<I.tool size={16} />} end={ready ? `${ready} ready` : "None ready"} onPick={pick(() => settings("tools"))} />
       <Row title="Add-ons" icon={<I.puzzle size={16} />} onPick={pick(onAddons)} />
       <Sep />
       <SubMenu title="Help" icon={<I.help size={16} />} label="Help">
         {() => (
           <>
-            <Row title="Questions and answers" note={update.repo ? "On GitHub" : "linercode.dev"} icon={<I.comment size={16} />} onPick={pick(() => bridge.openExternal(helpPage(update.repo)))} />
-            <Row title="What's new" icon={<I.sparkle size={16} />} onPick={pick(() => settings("updates"))} />
+            <Row title="Questions and answers" note={repo ? "On GitHub" : "linercode.dev"} icon={<I.comment size={16} />} onPick={pick(() => bridge.openExternal(helpPage(repo)))} />
+            <Row title="What's new" icon={<I.sparkle size={16} />} onPick={pick(() => openNotes())} />
             <Row title="Keyboard shortcuts" icon={<I.keyboard size={16} />} onPick={pick(() => settings("keyboard"))} />
           </>
         )}

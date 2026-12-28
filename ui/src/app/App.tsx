@@ -7,6 +7,7 @@ import type { AgentProfile, BotGroup, PanelPlace, RoutineRun, SessionMode, Threa
 import { botsShown, CREATE_ADDON_ASK, GROUPS_ON, isOwnProject, mainBot, ROUTINES_ON } from "@contracts";
 import { Search, sessionRow, type SearchItem } from "./Search";
 import { ImportAsk } from "./ImportCard";
+import { PatchNotes } from "./PatchNotes";
 import { askImport } from "./imported-store";
 import { sessionFor } from "./search-rules.ts";
 import { Toaster, toast } from "@liner/components/toast/toast";
@@ -1634,6 +1635,8 @@ export function App() {
       )}
       {/* The card that brings in other tools' sessions, asked for from the list's menus or ⌘K. */}
       <ImportAsk />
+      {/* What a release brings, asked for from its card over the list's foot and from What's new. */}
+      <PatchNotes />
       {deleting && <DeleteSession thread={deleting} onClose={deleteAsked} onGone={() => leave(deleting.id)} />}
       {botDialog && !(noBots && !botDialog.edit) && (
         <Boundary label="New bot" quiet place="float" onClose={() => setBotDialog(null)}>

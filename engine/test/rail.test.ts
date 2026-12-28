@@ -152,7 +152,7 @@ test("A finished session you have opened shows no tick: ⌘K draws no sign for i
 
 test("The rail holds Home, Bots, Design and Security, then your apps, and at its foot the Library, Inbox, plan usage and you", () => {
   assert.match(read("rail-rules.ts"), /export const RAIL_PLACES: readonly RailPlace\[\] = \["code", "bots", "design", "security"\];/);
-  const order = ["railPlaces(showBots).map", "apps.map(", 'key: "routines"', 'key: "library"', 'key: "inbox"', "<RailUsage />", "<You "].map((x) => rail.indexOf(x));
+  const order = ["railPlaces(showBots).map", "apps.map(", 'key: "routines"', 'key: "library"', 'key: "inbox"', "<RailUsage ", "<You "].map((x) => rail.indexOf(x));
   assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), order.join());
   assert.match(rail, /a\.panel\?\.place === "page" && a\.enabled && !a\.removed/);
   assert.match(rail, /\{ROUTINES_ON && icon\(/, "Routines shows while it is switched off");
@@ -250,7 +250,7 @@ test("With bots switched off Search and the New session page offer none, and Pau
 test("Your menu ends with Help, which holds the questions beside this copy's releases, What's new and the keyboard shortcuts, and Quit, only where the page can quit the app and by the quit that asks first", () => {
   assert.equal(helpPage("someone/liner-code"), "https://github.com/someone/liner-code/discussions");
   assert.equal(helpPage(undefined), "https://linercode.dev");
-  const at = ['<Row title="Settings"', '<SubMenu title="Help"', 'title="Questions and answers"', `title="What's new"`, 'title="Keyboard shortcuts"', "</SubMenu>", 'title="Quit Liner"'].map((x) => rail.indexOf(x));
+  const at = ['<Row title="Settings"', '<SubMenu title="Help"', 'title="Questions and answers"', `title="What's new"`, 'title="Keyboard shortcuts"', "</SubMenu>", 'title="Quit Liner"'].map((x) => rail.indexOf(x, rail.indexOf('<SubMenu title="Help"') * Number(x === "</SubMenu>")));
   assert.ok(at.every((x, i) => x > 0 && (!i || x > at[i - 1])), String(at));
   // What can't be used yet is no row of the menu you open every day (2026-12-25).
   assert.doesNotMatch(rail, /Liner plan/);
@@ -412,9 +412,9 @@ test("Border around faces is off until you turn it on, stands behind the same fa
   assert.match(read("settings/Appearance.tsx"), /<SwitchRow title="Border around faces" [^\n]*checked=\{look\.facesBox\}/);
 });
 
-test("A new version of the app is a small dot on your circle and a row in its menu, until it goes in or you put it away", () => {
-  assert.match(rail, /update\.dismissed\.app !== update\.app\.latest && \(update\.app\.state === "ready" \|\| update\.app\.state === "downloading"\) \? appNotice\(update\.app\) : null/);
-  assert.match(rail, /onPick=\{pick\(\(\) => updates\.dismiss\("app"\)\)\}/);
+test("With the lists shown your circle says nothing of updates, which have a button beside it, and its menu is what is yours alone", () => {
+  assert.match(rail, /data-off=\{p\.shown \|\| !dot \|\| undefined\}/);
+  assert.doesNotMatch(rail, /appNotice|updates\.dismiss/, "the menu still has rows of its own for an update");
   for (const row of ["Agent tools", "Add-ons", "What's new"]) assert.ok(rail.includes(`title="${row}"`), row);
 });
 

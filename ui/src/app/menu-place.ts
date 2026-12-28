@@ -26,6 +26,8 @@ export const PICK_W = 320;
   board, 2026-12-28): a half circle at a menu's width has no room for the figure in it and the scale round it.
 */
 export const FOLDER_W = 300;
+/** The list of updates (its board, 2026-12-29): a row has a name, two versions and a button. The same from its button and beside your menu. */
+export const UPDATES_W = 312;
 
 export type Box = { left: number; top: number; right: number; bottom: number };
 export type MenuPlace = { top: number; left: number; side: "top" | "bottom"; max?: number };

@@ -154,7 +154,7 @@ test("plan usage in the rail is a bare pie, its fill the only figure, and presse
   assert.doesNotMatch(ring.slice(ring.indexOf("export function RailUsage"), ring.indexOf("/** The busiest window's share")), /\{ring\.pct\}%/, "a percentage beside the pie");
   // It is one of the rail's icons since 2026-12-22, still the busiest window of every tool, and its pop-up opens beside the rail.
   assert.match(ring, /<Pop label=\{`Plan usage\. \$\{ring\.tip\}`\} side="right" [^>]*trigger=\{<UsagePie pct=\{ring\.pct\} \/>\}>/, "pressed, it opens the limits pop-up, its share said in words on its name");
-  assert.match(ring, /<PopTitle>Plan usage<\/PopTitle>[\s\S]*?<Row title="Usage and cost"[^\n]*chevron/, "the way to the whole page is named for it, under the windows");
+  assert.match(ring, /<PopTitle>Plan usage<\/PopTitle>[\s\S]*?<Row title=\{<span data-hint="usage" className="lc-hintable">Usage and cost<\/span>\}[^\n]*chevron/, "the way to the whole page is named for it, under the windows");
   assert.match(ring, /close\(\), window\.dispatchEvent\(new CustomEvent\("lc:usage"\)\)/);
   // A foot only where bots have moved to their backup, which is news.
   assert.equal(ring.match(/<MenuFoot>/g)?.length, 1);

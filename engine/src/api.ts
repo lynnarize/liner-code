@@ -658,7 +658,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   // Liner Code's releases and the tools' own updaters; a tool that was updated is found again.
   // Before a turn in Fast, where a sign-in may have changed: after the look that may be under way, which may have asked before it did.
   runtime.lookAgain = () => (detecting ?? Promise.resolve([])).then(() => detect(), () => detect());
-  const updates = new Updater(store, env, runtime, () => void detect());
+  const updates = new Updater(store, env, runtime, () => void detect(), { away: Boolean(x.server) });
   const keyList = () => [...runtime.keys.keys()];
   // Settings › Source control & issues, and the Pull requests and Issues lists (one Worklists, shared with Liner's MCP server).
   const scm = new SourceControl({ env, keys: runtime.keys });
@@ -2743,6 +2743,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       } else if (patch.customModels) publish();
       // Turned on: it looks now rather than in six hours.
       if (patch.updateApp === "auto" || patch.updateTools === "auto") void updates.auto();
+      if (patch.updateApp !== undefined) updates.modeChanged();
       return settings;
     },
 
@@ -2751,6 +2752,9 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "updates.refused": () => updates.refused(),
     "updates.tool": ({ id }) => updates.updateTool(id),
     "updates.dismiss": ({ key }) => updates.dismiss(key),
+    "updates.notes": (q) => updates.notes(q),
+    "updates.picture": ({ version }) => updates.picture(version),
+    "updates.notesSeen": ({ version }) => updates.notesSeen(version),
 
     "fs.files": ({ projectId, threadId, query, limit, folders }) => findFiles(threadId ? cwdOf(threadId) : store.project(projectId).path, query, limit, folders === true),
     "fs.tree": ({ projectId, threadId }) => tree(threadId ? cwdOf(threadId) : store.project(projectId).path),

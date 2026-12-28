@@ -121,9 +121,10 @@ test("A bots' folder is drawn as a project's: its icon and name in a colour of i
 });
 
 test("The apps your bots can use stand at the foot of the Bots list, outside what scrolls, and leave no gap when there is nothing to show", () => {
-  const pane = side.slice(side.indexOf("function BotsPane("), side.indexOf("\n}\n", side.indexOf("function BotsPane(")));
-  assert.match(pane, /<\/div>\s*<\/div>\s*<div className="lc-bl-foot">\s*<AlwaysCard at="list" shown=\{seen\} \/>\s*<AppsPill \/>\s*<\/div>\s*<\/nav>/);
-  assert.match(botCss, /\.lc-bl-foot:empty \{\s*display: none;/);
+  // The foot is one part for every list since 2026-12-29, after the list and never in what scrolls: Update starts its line, and in Bots the apps share it.
+  const foot = side.slice(side.indexOf("function SideFoot("), side.indexOf("\n}\n", side.indexOf("function SideFoot(")));
+  assert.match(foot, /<div className="lc-sb-foot">\s*\{bots && <AlwaysCard at="list" shown=\{seen\} \/>\}[\s\S]*\{bots && <AppsPill \/>\}\s*<\/div>\s*<\/div>/);
+  assert.match(rail, /\.lc-sb-notes:empty,\s*\.lc-sb-foot-ln:empty \{\s*display: none;/);
 });
 
 test("No pop-up of the lists or the rail gives itself a width", () => {

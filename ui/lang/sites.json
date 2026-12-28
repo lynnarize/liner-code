@@ -102,11 +102,6 @@
    "e944fca opusModel?.label 1\tModelInfo.label",
    "f1bd3d8 a.moved 2"
   ],
-  "ui/src/app/Updates.tsx": [
-   "18f31d5 t.error 1\tToolUpdate.error",
-   "bfb8a94 a.error 1",
-   "e16a028 a.error 1"
-  ],
   "ui/src/app/Usage.tsx": [
    "1557080 t.label 1\tToolLimits.label",
    "1557080 t.label 2\tToolLimits.label",
@@ -330,6 +325,11 @@
    "1a01e05 m.label 1\tModelInfo.label",
    "a5daa1f m.label 1\tModelInfo.label"
   ],
+  "ui/src/app/patch-notes.ts": [
+   "11c2c81 a.error 1",
+   "4485047 a.error 2",
+   "453b7ab a.error 1"
+  ],
   "ui/src/app/place.ts": [
    "666350d link.error 1",
    "bc8f19d link.error 1",
@@ -489,6 +489,11 @@
   "ui/src/app/team-list.ts": [
    "c7eca02 g.text 1"
   ],
+  "ui/src/app/update-notices.ts": [
+   "6e3cada a.error 2",
+   "7b338eb a.error 1",
+   "7eaf38d t.error 1\tToolUpdate.error"
+  ],
   "ui/src/app/usage-page.ts": [
    "9cc9e00 w.label 1",
    "c85ed30 top.tool.label 1\tToolLimits.label"
@@ -563,9 +568,6 @@
    "ecd4195 q.question 1\tQuestion.question",
    "f8e06c2 a.reason 1",
    "f8e06c2 said.find((a) => a.reason)?.reason 1"
-  ],
-  "ui/src/app/Updates.tsx": [
-   "2d6ba55 t.step 1"
   ],
   "ui/src/app/VaultAsk.tsx": [
    "51c5610 it.reason 1",
@@ -719,6 +721,9 @@
    "8bb82e5 p.text 1\tSwarmPost.text",
    "8bb82e5 p.text 2\tSwarmPost.text",
    "fb829d3 m.now 1\tSwarmMember.now"
+  ],
+  "ui/src/app/update-notices.ts": [
+   "4c401eb t.step 1"
   ],
   "ui/src/app/worklists-parts.tsx": [
    "e72593b f.explain?.lead 1\tFindingExplain.lead",
@@ -950,11 +955,6 @@
    "dd02b37 reaches 1",
    "dd02b37 starts 1",
    "e33e53c all 1"
-  ],
-  "ui/src/app/Updates.tsx": [
-   "bfcb737 {0} GB 1",
-   "bfcb737 {0} KB 2",
-   "bfcb737 {0} MB 1"
   ],
   "ui/src/app/Usage.tsx": [
    "e3eee5a b 1"
@@ -1699,6 +1699,11 @@
    "c59fd75 {0}d {1}h 1",
    "c59fd75 {0}h {1}m 1",
    "c59fd75 {0}m 1"
+  ],
+  "ui/src/app/update-notices.ts": [
+   "bfcb737 {0} GB 1",
+   "bfcb737 {0} KB 2",
+   "bfcb737 {0} MB 1"
   ],
   "ui/src/app/usage-words.ts": [
    "ef274a5 bots 1"

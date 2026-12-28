@@ -93,7 +93,7 @@ export const agents = {
   id: 'agents',
   tag: 'Liner Code',
   head: 'Agents that work as a team.',
-  sub: 'Several agents in one session, and only you land their work.',
+  sub: 'Several agents in one session, and you commit what they bring together.',
   more: { href: '/features/', label: 'Every feature' },
   cards: [
     card('mist',
@@ -103,8 +103,7 @@ export const agents = {
       { name: 'c-fusion', title: 'A lead and a sidekick', text: 'A lead plans, a quicker model works, then the lead reads the diff.', alt: 'The lead handing a brief to its sidekick' },
       { name: 'fusion', title: 'A lead and a sidekick', text: 'A lead plans, a quicker model works, then the lead reads the diff.', alt: 'A session where the lead hands one brief to its sidekick, then reads the diff it sent back' }),
     card('sky',
-      { name: 'c-wall', title: 'Every live session at once', text: 'Answer, allow or settle any session from its tile on the Wall.', alt: 'A tile on the Wall waiting for a yes to run a command' },
-      { name: 'wall', title: 'Every live session at once', text: 'Answer, allow or settle any session from its tile on the Wall.', alt: 'The Wall: sessions as tiles, one waiting for a yes to run npm test' }),
+      { name: 'f-ask', title: 'Asks where you type', text: 'A command waits over the message box, and Inbox gathers what every session waits for.', alt: 'An ask over the message box, waiting for a yes to run npm test' }),
   ],
 };
 

@@ -7,7 +7,7 @@ export type Row = { b: string; span: string; code?: string; href?: string };
 
 export const features = {
   title: 'Features',
-  description: `Everything in Liner Code ${site.version}: Liner Design, Liner Security, Teamwork and Swarm, Fusion, the Wall and the Reviewer, then plans, asks and a diff for every turn, the right panel, access levels and the tools it runs.`,
+  description: `Everything in Liner Code ${site.version}: Liner Design, Liner Security, bots, Teamwork and Swarm, Fusion, the Library and the Reviewer, then plans, asks and a diff for every turn, the right panel, access levels and the tools it runs.`,
   tag: 'Features',
   dim: 'Everything in it.',
   head: 'What only Liner has, first.',
@@ -25,9 +25,10 @@ export const features = {
     rows: [
       { b: 'Liner Design', span: 'The same session as a canvas of real HTML and CSS frames, with free checks and a Build into your code.', code: '⌥⌘E', href: '/#design' },
       { b: 'Liner Security', span: 'Your own agent reads your code for holes at Read only, with a second look and a fix per finding.', code: 'Security', href: '/#security' },
-      { b: 'Teamwork and Swarm', span: 'A team of agents in one session on any tool, each writer in its own worktree, and only you land their work.', code: 'New', href: '/#agents' },
+      { b: 'Teamwork and Swarm', span: 'A team of agents in one session on any tool, each writer in its own worktree, and you commit what they bring together.', code: 'Code', href: '/#agents' },
       { b: 'Fusion', span: 'A lead plans, hands bounded work to a quicker sidekick, then reads the files it really changed.', code: 'Code' },
-      { b: 'The Wall', span: 'Every live session as a tile you can answer, allow, steer or settle.', code: '⌘⇧O' },
+      { b: 'Bots', span: 'Helpers with a job, a memory and a chat of their own, that work in a copy of your project until you land it.', code: 'New' },
+      { b: 'The Library', span: 'The apps, pages, designs, documents and pictures your agents made, each with a preview.', code: '⌘⇧O' },
       { b: 'The Reviewer', span: 'A model from another maker reads each change against five fixed criteria and sends what it blocks back to the lead.', code: 'Code' },
       { b: 'Models side by side', span: 'One ask to several models, each in its own worktree from the same commit, and you keep one.', code: 'Compare' },
       { b: 'Workshop', span: "Ask for what Liner doesn't have, and an agent builds it as an add-on that goes in on your yes.", code: 'Add-ons', href: '/workshop/' },
@@ -64,7 +65,7 @@ export const features = {
       { b: 'Design', span: "The session's frames, small and redrawn as they change, one press from Liner Design.", code: '⌘⇧E' },
       { b: 'Pull request', span: 'Open one through your own gh sign-in and follow its checks and reviews from the session.', code: '⌘⇧P' },
       { b: 'Device', span: 'The iOS Simulator beside the session, with its log at the foot.', code: '⌘⇧M' },
-      { b: 'Session', span: "A card pinned at the chat's top right with context, cost, the branch and who works.", code: '⌘⇧I' },
+      { b: 'On this session', span: "One list at the chat's right with its files, changes, pull request, Terminal, Browser and who works." },
       { b: 'Agents', span: "Every agent and subagent on every tool as a tree with its trail, and a team's board and worktrees.", code: '⌘⇧A' },
       { b: 'Side chat', span: 'Ask about the session from a fork of it, without stopping it or adding to it.', code: '⌘⇧C' },
     ] as Row[],

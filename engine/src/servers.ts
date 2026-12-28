@@ -1889,12 +1889,15 @@ export class Servers {
     // What a server gives its bots is one set, whole each time (server.setModels). One with a key this Mac didn't give it has another Mac's bots.
     if (s?.id) {
       const has = (raw as { models?: unknown } | null)?.models;
-      this.shared.set(s.id, (Array.isArray(has) ? (has as { id?: unknown; kind?: unknown }[]) : []).some((x) => x && x.kind !== "signin" && (x.id === GO_KEY ? !may?.opencodeGo : !may?.endpoints.includes(String(x.id)))));
+      const ours = this.gaveTo.get(s.id);
+      this.shared.set(s.id, (Array.isArray(has) ? (has as { id?: unknown; kind?: unknown }[]) : []).some((x) => x && x.kind !== "signin" && !ours?.has(String(x.id)) && (x.id === GO_KEY ? !may?.opencodeGo : !may?.endpoints.includes(String(x.id)))));
     }
     return cleanFacts(raw, s ? may?.endpoints : []);
   }
   /** Whether a server had keys of another Mac's when it was last asked: given this one's too, each would take the other's away at every look. */
   private shared = new Map<string, boolean>();
+  /** The ids of what this Mac gave each server, until that server has taken a set without it: one just switched off here is still there until the server has heard of it, and is no other Mac's. */
+  private gaveTo = new Map<string, Set<string>>();
 
   /** servers.mayUse: what the bots on a server may use, switched on its page: its own switches, or those of the computer for sessions on the same machine. */
   mayUse(p: { id?: unknown; endpoints?: unknown; opencodeGo?: unknown; keepKeys?: unknown; bot?: unknown }): null | Promise<null> {
@@ -2058,9 +2061,13 @@ export class Servers {
     const there = s.facts.models;
     const lacks = models.endpoints.some((e) => !there.some((t) => t.id === e.id)) || (models.opencodeGo && !there.some((t) => t.id === GO_KEY)) || there.some((t) => t.why === "no-key" && models.keys[t.id === GO_KEY ? GO_KEY : `endpoint.${t.id}`]);
     if (l.gave === print && !lacks && !again) return;
+    const ids = [...models.endpoints.map((e) => e.id), ...(models.opencodeGo ? [GO_KEY] : [])];
+    this.gaveTo.set(id, new Set([...(this.gaveTo.get(id) ?? []), ...ids]));
+    let took = true;
     try {
       await this.viaLink(l, "server.setModels", models);
     } catch (e) {
+      took = false;
       // No answer: again as it answers. A refusal isn't sent again and again, and its words aren't written down: they come from what holds the keys.
       if (e instanceof Lost) return;
       this.log(`${s.name}: it didn't take what its bots may use.`);
@@ -2068,6 +2075,7 @@ export class Servers {
     l.gave = print;
     const facts = this.factsFrom(s, await this.viaLink(l, "server.facts", {}, Math.min(this.waits.rpcMs, 15_000)));
     if (!facts || !this.find(id)) return;
+    if (took) this.gaveTo.set(id, new Set(ids));
     s.facts = facts;
     s.factsAt = this.now();
     this.save();

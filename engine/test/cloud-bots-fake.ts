@@ -4,7 +4,8 @@
   says it in server.facts as the real one does (ServerFacts.models), and everything else goes on to the stand-in behind it. Files in its home
   say how it behaves: `old`, an engine from before any of this; `why.json`, why each tool can't run now, by its id; `says.json`, the models
   it claims instead; `heals`, what couldn't run there can once it is given the same again; `drops`, it takes what it is given and has none
-  of it a moment later. What it was given is only in its memory, as with keys that aren't kept, so one started again lacks it.
+  of it a moment later; `holds`, it takes nothing new until that file is gone. What it was given is only in its memory, as with keys that
+  aren't kept, so one started again lacks it.
 */
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -54,6 +55,7 @@ export async function runWithModels(dir: string) {
       const body = Buffer.concat(chunks);
       const { method, params } = (req.url === "/rpc" ? JSON.parse(body.toString("utf8") || "{}") : {}) as { method?: string; params?: ServerModels };
       if (method === "server.setModels" && req.headers["x-liner-token"] === token && !old()) {
+        while (existsSync(join(home, "holds"))) await new Promise((ok) => setTimeout(ok, 20));
         if (given && existsSync(join(home, "heals"))) rmSync(join(home, "why.json"), { force: true });
         given = params;
         appendFileSync(join(home, "given.jsonl"), `${JSON.stringify(params)}\n`);

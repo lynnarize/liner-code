@@ -5,7 +5,7 @@
 */
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BotServer, Endpoint, ServerMayUse, ServerModels, ServerRun } from "../../contracts/src/index.ts";
 import { Servers } from "../src/servers.ts";
@@ -19,6 +19,7 @@ const BOTS = [
   { id: "b2", name: "Bo", agent: "@opencode.api-tide:tide-1" },
   { id: "b3", name: "Cy", agent: "@claude:sonnet" },
   { id: "b4", name: "Di", agent: "@opencode.api-tide:tide-1" },
+  { id: "b5", name: "Ed", agent: "@opencode.api-tide:tide-1" },
 ];
 
 async function rig(t: TestContext) {
@@ -53,6 +54,14 @@ async function rig(t: TestContext) {
     id, given, goes, computer,
     get s() { return s; },
     server: () => s.list().servers[0],
+    /** What the server says it has, whoever gave it. */
+    elses: (models: unknown[]) => writeFileSync(join(f.liner, "says.json"), JSON.stringify(models)),
+    /** The server takes no other keys than it has until what this gives is called, as one that is slow to answer. */
+    holds: () => {
+      const file = join(f.liner, "holds");
+      writeFileSync(file, "");
+      return () => rmSync(file, { force: true });
+    },
     /** This Mac's list as an earlier Liner Code left it, read as the engine starts. */
     before: async (change: (x: BotServer) => void) => {
       s.stop();
@@ -135,4 +144,24 @@ test("On a computer for sessions too, one whose person doesn't have keys kept is
   r.s.given();
   await r.goes("b4");
   assert.deepEqual([r.computer.now.endpoints, r.computer.now.keepKeys], [["api-fire", "api-tide"], false]);
+});
+
+test("A key of this Mac's that was just switched off isn't taken for another Mac's while the server still has to hear of it, so a bot that needs it goes", { timeout: 120_000 }, async (t) => {
+  const r = await rig(t);
+  await r.goes("b1");
+  await r.goes("b2");
+  const hears = r.holds();
+  r.s.mayUse({ id: r.id, endpoints: ["api-fire"] });
+  const got = await r.s.bySelf({ botId: "b4", serverId: r.id, dir: "to" }, (plan) => plan.why).finally(hears);
+  assert.ok("move" in got, "no" in got ? got.no : undefined);
+  const m = await until(() => r.s.moves().find((x) => x.id === got.move.id && ["done", "failed", "stuck"].includes(x.step)), 30_000, "the move to end");
+  assert.equal(m.step, "done", m.error);
+  assert.deepEqual(r.server().mayUse!.endpoints, ["api-fire", "api-tide"]);
+  // One that this Mac never gave is another's as before.
+  await until(() => r.given().at(-1)?.endpoints.length === 2, 5000, "the server to be told");
+  r.s.mayUse({ id: r.id, endpoints: ["api-fire"] });
+  await until(() => r.given().at(-1)?.endpoints.length === 1, 5000, "the server to be told");
+  await r.s.facts({ id: r.id });
+  r.elses([{ id: "api-fire", kind: "endpoint", label: "Fireworks", models: [] }, { id: "api-else", kind: "endpoint", label: "Elsewhere", models: [] }]);
+  await assert.rejects(r.goes("b5"), /Another Mac's bots on harbor/);
 });

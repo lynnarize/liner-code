@@ -18,7 +18,7 @@
 */
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { hostname } from "node:os";
 import { shortTmpdir } from "./temp.ts";
@@ -263,8 +263,11 @@ export class Owner {
       return { bots: {}, adopted: {} };
     }
   }
+  /** Whole at once: a test reads it while the stand-in, a process of its own, writes it, and half a file would read as a server with no bots. */
   write(s: OwnerState) {
-    writeFileSync(this.file, JSON.stringify(s));
+    const half = `${this.file}.${process.pid}`;
+    writeFileSync(half, JSON.stringify(s));
+    renameSync(half, this.file);
   }
   /** The next call of `method` here throws, as a refusal in so many words. */
   failNext(method: string) {

@@ -3,7 +3,7 @@
   and from where a request may come, and that nothing of the engine's own can be reached.
   Run with `node --test engine/test/phone-door.test.ts`.
 */
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -317,13 +317,17 @@ test("What is too long, too slow or too much is let go of, and the door stays op
   await r.stop();
 });
 
-/** Connections opened and left with `first` sent on each, as somebody would who wants the door for themselves. */
-async function hold(port: number, n: number, first: string) {
+/**
+  Connections opened and left with `first` sent on each, as somebody would who wants the door for themselves. Let go of as the test ends too,
+  however it ends: hundreds left open take this computer's network memory from every test after it.
+*/
+async function hold(t: TestContext, port: number, n: number, first: string | ((i: number) => string)) {
   const all: Socket[] = [];
+  t.after(() => all.forEach((s) => s.destroy()));
   for (let i = 0; i < n; i++) {
     const s = connect(port, "127.0.0.1");
     s.on("error", () => {});
-    s.on("connect", () => s.write(first));
+    s.on("connect", () => s.write(typeof first === "string" ? first : first(i)));
     s.pause();
     all.push(s);
     if (i % 100 === 99) await tick(10);
@@ -334,15 +338,17 @@ async function hold(port: number, n: number, first: string) {
 const slowPair = `POST /p/pair HTTP/1.1\r\nhost: ${HOST}\r\norigin: ${ORIGIN}\r\ncontent-type: application/json\r\ncontent-length: 1000\r\n\r\n{`;
 const room = (r: Awaited<ReturnType<typeof phoneRig>>) => (r.door as unknown as { room: { strangers: Set<unknown> }; pairs: Set<unknown> });
 
-test("Nobody can hold the door shut: with hundreds of connections kept by strangers, an added phone is answered and hears on", { timeout: 60_000 }, async () => {
+test("Nobody can hold the door shut: with hundreds of connections kept by strangers, an added phone is answered and hears on", { timeout: 60_000 }, async (t) => {
   const page = pageFolder();
-  writeFileSync(join(page, "assets", "big-1.js"), "x".repeat(700_000));
+  writeFileSync(join(page, "assets", "big-1.js"), "x".repeat(6_000_000));
   const r = await phoneRig({ page });
   const cookie = await r.pair();
   const h = await r.hear(cookie, (await r.state(cookie)).seq);
   r.door.code();
-  for (const [what, first] of [["half a body", slowPair], ["an answer nobody reads", `GET /p/assets/big-1.js HTTP/1.1\r\nhost: ${HOST}\r\n\r\n`], ["nothing more after one request", `GET /x HTTP/1.1\r\nhost: ${HOST}\r\n\r\n`], ["half of the headers", "GET /p/ HTTP/1.1\r\nhost: "], ["nothing at all", ""]] as const) {
-    const end = await hold(r.port, 600, first);
+  // More than the network takes by itself, so it stays half said. The rest of it lies in this computer's network memory, which hundreds of those would use up: a few, and then the others.
+  const unread = (i: number) => `GET /${i < 12 ? "p/assets/big-1.js" : "x"} HTTP/1.1\r\nhost: ${HOST}\r\n\r\n`;
+  for (const [what, first] of [["half a body", slowPair], ["an answer nobody reads", unread], ["nothing more after one request", `GET /x HTTP/1.1\r\nhost: ${HOST}\r\n\r\n`], ["half of the headers", "GET /p/ HTTP/1.1\r\nhost: "], ["nothing at all", ""]] as const) {
+    const end = await hold(t, r.port, 600, first);
     const got = await Promise.race([r.hit("GET", "/p/state", { cookie }).then((x) => x.status), tick(2000).then(() => "nothing")]);
     assert.equal(got, 200, what);
     assert.ok(room(r).room.strangers.size <= 128, `${what}: ${room(r).room.strangers.size}`);
@@ -355,11 +361,11 @@ test("Nobody can hold the door shut: with hundreds of connections kept by strang
   await r.stop();
 });
 
-test("In the middle of such a flood the person can still add a phone with the right code", { timeout: 30_000 }, async () => {
+test("In the middle of such a flood the person can still add a phone with the right code", { timeout: 30_000 }, async (t) => {
   const r = await phoneRig();
   await r.door.open({ hosts: [HOST] });
   const { code } = r.door.code();
-  const end = await hold(r.port, 300, slowPair);
+  const end = await hold(t, r.port, 300, slowPair);
   const got = await Promise.race([r.hit("POST", "/p/pair", { body: pairing(code) }).then((x) => x.status), tick(2000).then(() => "nothing")]);
   assert.equal(got, 200);
   end();
@@ -379,12 +385,12 @@ test("With no picture to be right about, a code is turned away before anything o
   await r.stop();
 });
 
-test("One phone has only so many requests open at once, and they are nobody else's trouble", async () => {
+test("One phone has only so many requests open at once, and they are nobody else's trouble", async (t) => {
   const r = await phoneRig();
   const one = await r.pair();
   const two = await r.pair("iPad");
   const slow = `POST /p/do HTTP/1.1\r\nhost: ${HOST}\r\norigin: ${ORIGIN}\r\ncookie: ${one}\r\ncontent-type: application/json\r\ncontent-length: 1000\r\n\r\n{`;
-  const end = await hold(r.port, 40, slow);
+  const end = await hold(t, r.port, 40, slow);
   assert.equal((await r.hit("GET", "/p/state", { cookie: one })).status, 429);
   assert.equal((await r.hit("GET", "/p/state", { cookie: two })).status, 200);
   end();

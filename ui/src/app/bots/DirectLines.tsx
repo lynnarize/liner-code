@@ -16,6 +16,7 @@ import { openTalk, useTalk } from "./Chain";
 import { BotFace, helperMark } from "./Face";
 import { joinNames } from "./groups";
 import { FoldsAway } from "./leaving";
+import { Newest } from "./Opening";
 import { chainOthers, goingPlan, heldNote, sentState, talking, waitingFor } from "./plan-words";
 import { botById } from "./words";
 import "./team.css";
@@ -44,8 +45,11 @@ export function BotLine({ it, botId }: { it: Line; /** The bot whose chat this i
   const to = useEngine((s) => botById(s.bots, it.bots?.[0]));
   const held = useEngine((s) => Boolean(ask?.origin && s.botTalks.find((t) => t.botId === ask.origin)?.heldBy));
   const talk = useTalk(botId);
+  // The one line with no words of its own: the last in the chat that stands in for its page there (always-words.ts withArrival).
   if (it.what === "note")
-    return (
+    return it.text === undefined ? (
+      <Newest />
+    ) : (
       <p className="lc-tm-line" data-tone={it.tone}>
         {it.text}
       </p>

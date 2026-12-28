@@ -31,8 +31,10 @@ import type { Reacted, ReplyTo } from "./reactions.ts";
 import type { AppItem, AppsEvent, AppsRpc, AppsStatus } from "./apps.ts";
 import type { CustomerItem, TelegramRpc } from "./telegram.ts";
 import type { AwayView, BotRoutine, BotWait, RoutineDraft, WakeRun, WakeWhen } from "./wakes.ts";
-import type { BotLives, BotServer, MoveBundle, MovePlan, MoveProject, MoveState, ServerBot, ServerFacts, ServerLink, ServerMayUse, ServerModels, ServerRun, ServerTool } from "./servers.ts";
+import type { BotLives, BotServer, MoveAlong, MoveBundle, MoveCarry, MovePlan, MoveProject, MoveState, MoveTakes, MoveTook, ServerBot, ServerFacts, ServerLink, ServerMayUse, ServerModels, ServerRun, ServerTool } from "./servers.ts";
 import type { InstaboxEvent, InstaboxRpc } from "./instabox.ts";
+import type { AlwaysOnEvent, AlwaysOnRpc } from "./always-on.ts";
+import type { PhoneRpc, PhonesRpc } from "./phone.ts";
 import type { Trip, TripAnswer, TripBack, TripCan, TripChat, TripGo, TripGuest, TripHeld, TripNote, TripPack, TripPlan, TripStray, TripRules, TripThread } from "./trips.ts";
 import type { IconBrief, IconDrawing, IconLocation, IconSet, IconSource, IconSummary } from "./icon-sets.ts";
 export * from "./icon-sets.ts";
@@ -1556,6 +1558,8 @@ export type Language = "en" | "id";
 export const LANGUAGES: { id: Language; name: string }[] = [{ id: "en", name: "English" }, { id: "id", name: "Bahasa Indonesia" }];
 export const languageOf = (x: unknown): Language => (x === "id" ? "id" : "en");
 export type Settings = {
+  /** Whether bots go to a computer that stays on by themselves (contracts/src/always-on.ts), and which: `serverId` is the person's pick. Unset: they do, to the first that suits. */
+  alwaysOn?: { auto?: false; serverId?: string };
   /** What you are called, for your tile in the rail and at the foot of Settings. Kept on this computer: no agent, bot, count, computer or server is given it. Unset: no name. */
   name?: string;
   /** The language of the app's words; unset is English. A bot is told it too, and writes to the person in it. */
@@ -2287,6 +2291,7 @@ export type EngineEvent =
   | { type: "server.run"; run: ServerRun }
   /** The Instabox account, the computers made there and the run that makes one (instabox.ts). Not on a server. */
   | InstaboxEvent
+  | AlwaysOnEvent
   /** A move between the Mac and a server, saved before each step. */
   | { type: "server.move"; move: MoveState }
   /** A session's trip to a server or back moved on, saved before each step. */
@@ -3159,7 +3164,7 @@ export type Rpc = {
   */
   "servers.hosts": [Record<string, never>, SshHost[]];
   "servers.list": [Record<string, never>, { servers: BotServer[]; links: Record<string, ServerLink> }];
-  "servers.add": [{ target: string; fetchNode?: boolean }, { runId: string }];
+  "servers.add": [{ target: string; fetchNode?: boolean; /** The pop-up said that their bots go to live there by themselves, with their chats and keys, and they left that on (BotServer.told). */ told?: true }, { runId: string }];
   "servers.run": [{ runId: string }, ServerRun];
   "servers.cancel": [{ runId: string }, null];
   /** Sends this Liner Code's server package and switches over once no bot turn runs there (server.restartWhenIdle). */
@@ -3202,15 +3207,21 @@ export type Rpc = {
   /** Takes a bundle, the bots arriving (frozen until move.live); the same moveId again is one adopt. Refused for a bot that is live here already, or one here with an epoch as high. */
   "move.adopt": [{ moveId: string; bundle: MoveBundle; projects: Record<string, string>; from: { id: string; name: string } }, { adopted: string[] }];
   /** The other side has them: the frozen records here are marked gone. */
-  "move.gone": [{ moveId: string }, null];
+  "move.gone": [{ moveId: string; /** What the target took beside the bundle: it goes from here, at once or, with `hold`, once the bots are awake there. */ took?: MoveTook; hold?: true }, null];
+  /** What this engine would take beside a bundle (MoveAlong), asked before anything moves. An older engine has no such call, and all of it stays. */
+  "move.takes": [MoveAlong, MoveTakes];
+  /** What goes beside the bundle of bots frozen for a move, some of it at a time (`after`: the last one's `next`); null when nothing is held here for it. Only from one engine to another (server.ts): it holds a token and customers' words. */
+  "move.carry": [{ moveId: string; give: MoveTakes; after?: string }, MoveCarry | null];
+  /** Takes it in for bots that arrive under a move. Given the same move again it changes nothing. Answers what it has, once it has all of it. Only from one engine to another. */
+  "move.take": [{ moveId: string; carry: MoveCarry }, MoveTook];
   /** Whether this engine holds live the bots of a move (adopted and not moved on), or holds them frozen. */
   /** The move's last step, on the target once the source marked them gone: the arriving bots wake. The same moveId again does nothing. */
-  "move.live": [{ moveId: string }, null];
+  "move.live": [{ moveId: string; /** What the Mac calls this computer, for the line in the bot's chat. Unset: its own name. */ name?: string }, null];
   "move.holds": [{ moveId: string }, { holds: boolean; state?: BotLives["state"] }];
   /** Unfreezes bots this engine froze for a move that never reached the other side. Refused once they are gone. */
   "move.keep": [{ moveId: string }, null];
   /** Freezes the bots adopted in a move that was taken back without this engine (servers.takeBack). */
-  "move.disown": [{ moveId: string; to: { id: string; name: string }; /** Those bots as they live on the other computer now: any copy here with no higher number is held too, whichever move it is from. */ bots?: { id: string; epoch: number }[] }, null];
+  "move.disown": [{ moveId: string; to: { id: string; name: string }; /** Those bots as they live on the other computer now: any copy here with no higher number is held too, whichever move it is from. */ bots?: { id: string; epoch: number }[]; /** Those of them whose Telegram the other computer has: its token goes from here. */ telegram?: string[] }, null];
   /** The target of a move whose source still runs the bots lets go of the copies arriving under it: they never woke. */
   "move.letGo": [{ moveId: string }, null];
   /** Freezes a bot that runs here with an ownership number no higher than `epoch`, which the other computer holds awake: a copy that came back from a backup. Answers whether it is frozen (or not here) now. */
@@ -3259,7 +3270,7 @@ export type Rpc = {
   "server.setKey": [{ tool: ServerTool["id"]; key: string | null }, null];
   /** What the person's Mac lets the bots here use of its API endpoints and Go, whole each time (ServerModels). Only the Mac's own tunnel calls it. */
   "server.setModels": [ServerModels, null];
-} & BotKitRpc & TelegramRpc & AppsRpc & InstaboxRpc;
+} & BotKitRpc & TelegramRpc & AppsRpc & InstaboxRpc & AlwaysOnRpc & PhonesRpc & PhoneRpc;
 export type RpcMethod = keyof Rpc;
 export type RpcParams<M extends RpcMethod> = Rpc[M][0];
 export type RpcResult<M extends RpcMethod> = Rpc[M][1];
@@ -3333,6 +3344,8 @@ export * from "./apps.ts";
 export * from "./bot-roles.ts";
 export * from "./servers.ts";
 export * from "./instabox.ts";
+export * from "./always-on.ts";
+export * from "./phone.ts";
 export * from "./trips.ts";
 export * from "./vault.ts";
 export * from "./restore.ts";

@@ -130,8 +130,8 @@
    "62b4d3b box.why 1"
   ],
   "ui/src/app/bots/BotPlaces.tsx": [
-   "890bb7b s.fact 1",
-   "f40307a links[s.id]?.error 1"
+   "4f3367a links[s.id]?.error 1",
+   "890bb7b s.fact 1"
   ],
   "ui/src/app/bots/BotRoutines.tsx": [
    "53a55dd paused.why 1\tBotRoutine.stopped.why",
@@ -154,7 +154,7 @@
    "32da2f3 level.label 1"
   ],
   "ui/src/app/bots/MoveCard.tsx": [
-   "aa02dfe m.error 1"
+   "f2c5892 m.error 1"
   ],
   "ui/src/app/bots/NewRoutine.tsx": [
    "1e47c78 run.note 1\tWakeRun.note"
@@ -170,14 +170,18 @@
    "fbcefc6 it.title 1"
   ],
   "ui/src/app/bots/ServerPage.tsx": [
-   "1e25072 box.why 1",
-   "2d5e514 link.error 1"
+   "2d5e514 link.error 1",
+   "6745019 box.why 1",
+   "b69037c asleep.why 1"
   ],
   "ui/src/app/bots/ThinksWith.tsx": [
    "0ba24b4 r.label 1\tBackupChoice.label",
    "0ba24b4 r.note 1\tBackupChoice.note",
    "10cd06e r.label 1\tBackupChoice.label",
    "10cd06e r.note 1\tBackupChoice.note"
+  ],
+  "ui/src/app/bots/always-words.ts": [
+   "f1ec8d3 box.why 1"
   ],
   "ui/src/app/bots/apps/AppCards.tsx": [
    "8c3d1c2 f.label 1",
@@ -971,13 +975,16 @@
   "ui/src/app/bots/NewRoutine.tsx": [
    "2c8fc8a keep 2"
   ],
+  "ui/src/app/bots/always-words.ts": [
+   "dfeabc1 a 1"
+  ],
   "ui/src/app/bots/apps/app-words.ts": [
    "5d82ecb Delete 1",
    "8496ede {0}s 1"
   ],
   "ui/src/app/bots/bot-window.ts": [
    "25438b2 general 1",
-   "354a844 places 1",
+   "62ea638 places 1",
    "a5573b0 usage 1"
   ],
   "ui/src/app/bots/export-skill.ts": [
@@ -1783,6 +1790,12 @@
   "ui/src/liner/pro/workflow-builder/layout.ts": [
    "68247fb end 1",
    "c3c29f5 end 1"
+  ],
+  "ui/src/phone/start.ts": [
+   "19b890f id 1"
+  ],
+  "ui/src/phone/words.ts": [
+   "7ce598c Delete 1"
   ]
  },
  "left": {

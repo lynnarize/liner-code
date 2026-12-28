@@ -18,6 +18,21 @@
 .lc-srvp[data-on] .lc-srvp-f {
   visibility: visible;
 }
+/* Where a server's page rests, loaded and out of sight, as large as the sheet it goes back to (server-frames.ts). */
+.lc-srvp-rest {
+  position: fixed;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: 940px;
+  height: 780px;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+.lc-srvp-slot {
+  display: contents;
+}
 /* The frame's own page: the window's app with no lists and no ground of its own. */
 html[data-framed],
 html[data-framed] body {
@@ -83,6 +98,17 @@ html[data-shell="electron"] .lc-srvp-bar[data-hole] {
 }
 .lc-bc-pill:has(.lc-bc-at) {
   max-width: 340px;
+}
+/* Right after a move, over the page that isn't up yet: the chat as this Mac has it. */
+.lc-srvp-came {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lc-srvp-came > * {
+  flex: 1;
+  min-height: 0;
 }
 /* While the server hasn't answered: the chat's top row, and a plain sentence in the middle of the page. */
 .lc-srvp-wait {

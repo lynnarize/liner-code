@@ -1,7 +1,8 @@
 /*
   A bot that uses the person's apps moving to a server and back (engine/src/bot-move.ts, apps-composio/service.ts): which apps it may
   use goes along by name, the account and what its cards would run don't, and what the other computer says lets no bot into an app
-  here. Two engines in one test process, driven step by step as the Mac's servers.ts drives them.
+  here. With an account opened by a key, and a server that has none, the key, the apps and the cards that wait go along as well, in calls of
+  their own. Two engines in one test process, driven step by step as the Mac's servers.ts drives them.
 */
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -9,6 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { Bot, MoveBundle, MovePlan } from "../../contracts/src/index.ts";
 import { fakeKey, rig, type Rig, tick, until } from "./apps-rig.ts";
+import { begin, move as moveWhole, planned } from "./move-along-rig.ts";
 
 const MAIL = { recipient_email: "ana@example.com", subject: "Friday", body: "Lunch at noon?" };
 let moves = 0;
@@ -137,6 +139,227 @@ test("A bot moves only once what it sends has ended, and a move that is undone l
     assert.equal(mac.co.ran.length, 1);
     assert.ok(readdirSync(join(mac.home, "bots", b.id)).includes("apps.json"));
   } finally {
+    await mac.end();
+  }
+});
+
+/** What a file of this computer's own holds, or "" where there is none. */
+const read = (r: Rig, ...file: string[]) => ((f) => (existsSync(f) ? readFileSync(f, "utf8") : ""))(join(r.home, ...file));
+
+test("A bot takes its apps to a server that has no account, with the key, their rules and the card that waits, and the key goes again with the last such bot", async () => {
+  const mac = await rig();
+  const srv = await rig({ server: true, composio: mac.co });
+  try {
+    const [b, other, plain] = [await mac.make("Keel"), await mac.make("Gull"), await mac.make("Tern")];
+    await mac.withApps({ gmail: [b, other], notion: [b], slack: [other] });
+    await mac.call("apps.set", { slug: "notion", changes: "does" });
+    await mac.use(b, "GMAIL_SEND_EMAIL", MAIL);
+    const card = mac.asks(b)[0];
+    assert.deepEqual(mac.apps.packApps([b.id, plain.id], "same").apps.map((a) => [a.slug, a.bots]), [["gmail", [b.id]], ["notion", [b.id]]], "each app says which of those that move may use it, and none that stays");
+    const first = await begin(mac, srv, b.id);
+    assert.deepEqual([first.plan.stays, first.plan.gives, first.give], [undefined, ["Composio"], { telegram: [], apps: "new" }], "said before the press, as every key that goes");
+    assert.ok(!JSON.stringify(first.bundle).includes(fakeKey()), "the Mac keeps the bundle in a file");
+    await first.adopt();
+    assert.equal(srv.asks(b)[0].state, "closed", "until its apps are there");
+    await first.rest();
+    const status = await srv.status();
+    assert.deepEqual([status.account, status.how], ["on", "key"]);
+    assert.deepEqual(status.apps.map((a) => [a.slug, a.changes, a.bots]), [["gmail", "asks", [b.id]], ["notion", "does", [b.id]]], "its own apps alone, for it alone");
+    assert.ok(read(srv, "composio-keys.json").includes(fakeKey()));
+    assert.equal(srv.bot(b.id).appsHad, undefined);
+    // The card goes on where it was, and runs once, there.
+    assert.deepEqual([srv.asks(b)[0].id, srv.asks(b)[0].state, srv.asks(b)[0].fields], [card.id, "asking", card.fields]);
+    assert.equal(srv.bot(b.id).appAsk?.app, "Gmail");
+    await srv.press(b, card.id);
+    await until(() => srv.asks(b)[0].state === "done", "it is sent");
+    assert.equal(mac.co.ran.length, 1);
+    await assert.rejects(mac.press(b, card.id), /harbor/);
+    assert.equal((await srv.use(b, "GMAIL_FETCH_EMAILS", {})).bad, false);
+    assert.equal((await mac.use(other, "GMAIL_FETCH_EMAILS", {})).bad, false, "the Mac's own bots go on with the same account");
+
+    // The next one finds the same account there; the stricter of two rules holds for both.
+    await srv.call("apps.set", { slug: "gmail", changes: "never" });
+    const second = await begin(mac, srv, other.id);
+    assert.deepEqual([second.plan.stays, second.plan.gives, second.give], [undefined, undefined, { telegram: [], apps: "same" }]);
+    await second.adopt();
+    await second.rest();
+    assert.deepEqual((await srv.status()).apps.map((a) => [a.slug, a.changes, a.bots]), [["gmail", "never", [b.id, other.id]], ["notion", "does", [b.id]], ["slack", "asks", [other.id]]]);
+    // One that uses none takes nothing.
+    assert.deepEqual([(await planned(mac, srv, plain.id)).plan.stays, (await planned(mac, srv, plain.id)).along], [undefined, undefined]);
+
+    // Home again: the key stays there while a bot there uses it, and goes with the last.
+    await moveWhole(srv, mac, b.id);
+    assert.equal((await srv.status()).account, "on");
+    await moveWhole(srv, mac, other.id);
+    assert.deepEqual([(await srv.status()).account, (await srv.status()).apps, read(srv, "composio-keys.json")], ["none", [], ""]);
+    assert.deepEqual((await mac.status()).apps.map((a) => [a.slug, a.changes, a.bots]), [["gmail", "asks", [b.id, other.id]], ["notion", "does", [b.id]], ["slack", "asks", [other.id]]], "as the person left it here");
+  } finally {
+    await srv.end();
+    await mac.end();
+  }
+});
+
+test("Apps stay behind with a sign-in, which works on one computer at a time, and with another account there, and the plan says which it is", async () => {
+  const mac = await rig();
+  const srv = await rig({ server: true, composio: mac.co });
+  try {
+    const b = await mac.make();
+    await mac.signedIn();
+    mac.co.connected.add("gmail");
+    await mac.call("apps.connect", { slug: "gmail", botId: b.id });
+    const signed = await planned(mac, srv, b.id);
+    assert.deepEqual([signed.plan.can, signed.plan.stays, signed.plan.gives, signed.along], [true, { apps: ["Gmail"] }, undefined, undefined]);
+    assert.match(signed.plan.staysWhy!, /Gmail opens through your Composio sign-in, which works on one computer at a time\. With a Composio key instead/);
+    await moveWhole(mac, srv, b.id);
+    assert.equal((await srv.status()).account, "none");
+    assert.equal(read(srv, "composio-keys.json"), "");
+    await moveWhole(srv, mac, b.id);
+    // A key, and a server whose person pasted another one there.
+    await mac.call("apps.key", { key: fakeKey() });
+    await mac.call("apps.connect", { slug: "gmail", botId: b.id });
+    srv.apps.account["save"]({ how: "key", key: `${fakeKey()}-another` });
+    const apart = await planned(mac, srv, b.id);
+    assert.deepEqual([apart.plan.stays, apart.along], [{ apps: ["Gmail"] }, undefined]);
+    assert.equal(apart.plan.staysWhy, "harbor has another Composio account already, so its apps can't go along.");
+    // Put in while the bot was on its way: refused, and nothing of the one there is touched.
+    await assert.rejects(async () => srv.apps.takeApps({ key: fakeKey(), apps: [], cards: [] }, [b.id]), /another Composio account here already/);
+    assert.ok(read(srv, "composio-keys.json").includes("-another"));
+  } finally {
+    await srv.end();
+    await mac.end();
+  }
+});
+
+test("A key the person pasted on the server themselves stays there when its bots leave", async () => {
+  const mac = await rig();
+  const srv = await rig({ server: true, composio: mac.co });
+  try {
+    const b = await mac.make();
+    await mac.withApps({ gmail: [b] });
+    await srv.call("apps.key", { key: fakeKey() });
+    const m = await begin(mac, srv, b.id);
+    assert.deepEqual([m.plan.gives, m.give?.apps], [undefined, "same"]);
+    await m.adopt();
+    await m.rest();
+    assert.deepEqual((await srv.status()).apps.map((a) => a.bots), [[b.id]]);
+    await moveWhole(srv, mac, b.id);
+    assert.equal((await srv.status()).account, "on");
+  } finally {
+    await srv.end();
+    await mac.end();
+  }
+});
+
+test("Back on the Mac a bot is out of an app the person took it out of on the server, and what the server says lets it into nothing", async () => {
+  const mac = await rig();
+  const srv = await rig({ server: true, composio: mac.co });
+  try {
+    const [b, other] = [await mac.make("Keel"), await mac.make("Gull")];
+    await mac.withApps({ gmail: [b], notion: [b, other], slack: [other] });
+    await moveWhole(mac, srv, b.id);
+    await srv.call("apps.set", { slug: "gmail", bots: [] });
+    mac.co.connected.add("slack");
+    await srv.call("apps.connect", { slug: "slack", botId: b.id });
+    await srv.use(b, "GMAIL_SEND_EMAIL", MAIL);
+    await moveWhole(srv, mac, b.id);
+    assert.deepEqual((await mac.status()).apps.map((a) => [a.slug, a.bots]), [["gmail", []], ["notion", [b.id, other.id]], ["slack", [other.id]]]);
+    assert.deepEqual(mac.bot(b.id).appsHad, [{ slug: "slack", name: "Slack" }], "it may ask for that one here");
+  } finally {
+    await srv.end();
+    await mac.end();
+  }
+});
+
+test("A move that ends undone or taken back leaves the bot's card open on the Mac, and no key on the server", async () => {
+  const mac = await rig();
+  const srv = await rig({ server: true, composio: mac.co });
+  try {
+    const b = await mac.make();
+    await mac.withApps({ gmail: [b] });
+    await mac.use(b, "GMAIL_SEND_EMAIL", MAIL);
+    const undone = await begin(mac, srv, b.id);
+    await undone.adopt();
+    await undone.hand();
+    await srv.call("move.letGo", { moveId: undone.id });
+    await mac.call("move.keep", { moveId: undone.id });
+    assert.deepEqual([(await srv.status()).account, read(srv, "composio-keys.json"), mac.asks(b)[0].state], ["none", "", "asking"]);
+    const back = await begin(mac, srv, b.id);
+    await back.adopt();
+    await back.hand();
+    await back.gone();
+    await mac.bots.move.reclaim({ moveId: back.id, bundle: back.bundle, projects: {}, from: { id: "srv_1", name: "harbor" } });
+    await srv.call("move.disown", { moveId: back.id, to: { id: "mac", name: "this Mac" }, bots: [{ id: b.id, epoch: mac.bot(b.id).epoch }], telegram: [] });
+    assert.deepEqual([(await srv.status()).account, read(srv, "composio-keys.json")], ["none", ""]);
+    await mac.press(b, mac.asks(b)[0].id);
+    await until(() => mac.asks(b)[0].state === "done", "it is sent from here");
+    assert.equal(mac.co.ran.length, 1);
+  } finally {
+    await srv.end();
+    await mac.end();
+  }
+});
+
+test("A bot whose card was pressed a moment ago doesn't move before the press is through, or it would run once here and wait there to be pressed again", async () => {
+  const mac = await rig();
+  try {
+    const b = await mac.make();
+    await mac.withApps({ gmail: [b] });
+    await mac.use(b, "GMAIL_SEND_EMAIL", MAIL);
+    let go = () => {};
+    const looked = new Promise<void>((ok) => (go = ok));
+    const mayRun = mac.apps["mayRun"].bind(mac.apps);
+    mac.apps["mayRun"] = async (...x) => (await looked, mayRun(...x));
+    const press = mac.press(b, mac.asks(b)[0].id);
+    const plan = await mac.call<MovePlan>("move.plan", { botId: b.id });
+    assert.deepEqual([plan.can, plan.passes], [false, true]);
+    assert.match(plan.why!, /on its way/);
+    go();
+    await press;
+    await until(() => mac.asks(b)[0].state === "done", "it is sent");
+    assert.equal((await mac.call<MovePlan>("move.plan", { botId: b.id })).can, true);
+  } finally {
+    await mac.end();
+  }
+});
+
+test("The key a bot brought goes from the server with the last one there that uses an app, however that one ends: deleted, shut out of it, or the app taken out. One pasted there stays", async () => {
+  for (const how of ["deleted", "shut out", "taken out"] as const)
+    for (const pasted of [false, true]) {
+      const mac = await rig();
+      const srv = await rig({ server: true, composio: mac.co });
+      try {
+        const [b, c] = [await mac.make(), await mac.make("Quill")];
+        await mac.withApps({ gmail: [b, c] });
+        if (pasted) await srv.call("apps.key", { key: fakeKey() });
+        for (const x of [b, c]) await moveWhole(mac, srv, x.id);
+        const key = () => read(srv, "composio-keys.json").includes(fakeKey());
+        assert.deepEqual([key(), (await srv.status()).account], [true, "on"]);
+        const ends = (id: string, left: string[]) => (how === "deleted" ? srv.call("bots.remove", { id }) : how === "shut out" ? srv.call("apps.set", { slug: "gmail", bots: left }) : left.length ? srv.call("bots.remove", { id }) : srv.call("apps.disconnect", { slug: "gmail" }));
+        await ends(b.id, [c.id]);
+        assert.equal(key(), true, `${how}: another there still uses it`);
+        await ends(c.id, []);
+        assert.deepEqual([key(), (await srv.status()).account], pasted ? [true, "on"] : [false, "none"], `${how}, ${pasted ? "pasted there" : "brought"}`);
+      } finally {
+        await srv.end();
+        await mac.end();
+      }
+    }
+});
+
+test("A server that stops before it lets go of the key its last bot left does so as it starts", async () => {
+  const mac = await rig();
+  const srv = await rig({ server: true, composio: mac.co });
+  try {
+    const b = await mac.make();
+    await mac.withApps({ gmail: [b] });
+    await moveWhole(mac, srv, b.id);
+    srv.apps.left = () => {};
+    await moveWhole(srv, mac, b.id);
+    assert.ok(read(srv, "composio-keys.json").includes(fakeKey()));
+    await srv.again();
+    assert.deepEqual([read(srv, "composio-keys.json"), (await srv.status()).account, (await srv.status()).apps], ["", "none", []]);
+  } finally {
+    await srv.end();
     await mac.end();
   }
 });

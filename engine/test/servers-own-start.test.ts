@@ -35,7 +35,7 @@ test("Without systemd the server engine starts in a session of its own, outlives
   let pid = 0;
   t.after(() => {
     if (pid && alive(pid)) process.kill(pid, "SIGKILL");
-    rmSync(home, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
   // The shell ssh runs, in a process group of its own, as sshd gives it.
   const sh = spawn("/bin/sh", ["-c", serverStartScript({ zone: "UTC", ownNode: false })], { env: { HOME: home, PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin` }, detached: true, stdio: ["ignore", "pipe", "pipe"] });

@@ -95,8 +95,8 @@ test("Each page keeps the events and the chat of its own engine under an id both
   const streams = (p: Page) => p.calls.filter((c) => /\/events(\?|$)/.test(c.url)).map((c) => c.url);
   assert.deepEqual(streams(win), [`${BASE}/events`]);
   assert.deepEqual(streams(frame), [`${BASE}/remote/srv_1/events?opened=1`], "a server's page says once that the person opened it");
-  // What a server's page asks this Mac's engine for by itself is the list of servers, their moves and how its Instabox computers stand (one that sleeps can't say so itself), and no more.
-  assert.deepEqual([...new Set(frame.calls.filter((c) => c.url === `${BASE}/rpc`).map((c) => c.method))].sort(), ["instabox.state", "servers.list", "servers.moves"]);
+  // What a server's page asks this Mac's engine for by itself is the list of servers, their moves, how its Instabox computers stand (one that sleeps can't say so itself) and how its bots stand with the computer that keeps them on, with what was written to one on its way, and no more.
+  assert.deepEqual([...new Set(frame.calls.filter((c) => c.url === `${BASE}/rpc`).map((c) => c.method))].sort(), ["alwaysOn.state", "instabox.state", "servers.list", "servers.moves"]);
   assert.ok(!win.calls.some((c) => c.url.includes("/remote/")), "the window asks no server's engine for anything");
 });
 
@@ -108,7 +108,7 @@ test("The window is this Mac's whatever its address or an old choice says, and o
   assert.equal((await page("?at=srv_1", true, says)).engine.getState().place, "srv_1");
 });
 
-test("From a server's page only servers.*, instabox.*, Land here and whether there is internet are asked of this Mac's engine, and only New bot names another place at a call", () => {
+test("From a server's page only servers.*, instabox.*, alwaysOn.*, phones.*, Land here and whether there is internet are asked of this Mac's engine, and only New bot and a message to a bot on its way name another place at a call", () => {
   const mac = new Set<string>();
   const named: string[] = [];
   const walk = (dir: URL) => {
@@ -124,10 +124,10 @@ test("From a server's page only servers.*, instabox.*, Land here and whether the
   };
   walk(new URL("../../ui/src/app/", import.meta.url));
   // `method` is MoveCard's own choice of retryMove, keepHere and takeBack, and Instabox.tsx's of the calls that change one of its computers.
-  assert.deepEqual([...mac].filter((m) => m !== "method" && !/^"(servers\.\w+|instabox\.\w+|net\.online)"$/.test(m)), []);
+  assert.deepEqual([...mac].filter((m) => m !== "method" && !/^"(servers\.\w+|instabox\.\w+|alwaysOn\.\w+|phones\.\w+|net\.online)"$/.test(m)), []);
   assert.match(ui("bots/MoveCard.tsx"), /const act = \(method: "servers\.retryMove" \| "servers\.keepHere" \| "servers\.takeBack"\)/);
   // language.ts tells each server the language its bots write to you in.
-  assert.deepEqual(named.sort(), ["NewBot.tsx", "ServerTools.tsx", "language.ts"]);
+  assert.deepEqual(named.sort(), ["Moving.tsx", "NewBot.tsx", "ServerTools.tsx", "language.ts"]);
 });
 
 test("The two pages hear only each other, on the app's own origin, and only the few messages there are", () => {
@@ -279,5 +279,7 @@ test("Read that chat shows the chat from before the move, also for a bot its ser
   assert.equal(serverShows({ shown: true, gone: false, reading: false }), "frame");
   assert.equal(serverShows({ shown: false, gone: false, reading: false }), "waits");
   const page = ui("bots/ServerPage.tsx");
-  assert.match(page, /const what = serverShows\(\{ shown, gone: at\.gone, reading \}\);\n  if \(what === "before"\) return before;/);
+  assert.match(page, /const what = serverShows\(\{ shown, gone: at\.gone, reading \}\);[\s\S]*?\{what === "before" && \(\s*<div className="lc-srvp-came">\s*<Suspense fallback=\{null\}>\{before\}<\/Suspense>/);
+  // A wait further out would put the page away while the chat's code comes, and its frame with it.
+  assert.doesNotMatch(page, /if \(what === "before"\) return/);
 });

@@ -184,14 +184,14 @@ export type InstaboxRpc = {
   "instabox.signIn": [Record<string, never>, { url: string }];
   "instabox.signInCancel": [Record<string, never>, null];
   /** Makes one and sets it up. It costs the person money, so only their own press may call this, once for each. */
-  "instabox.make": [{ name: string; size: InstaboxSize; staysOn: boolean }, InstaboxRun];
+  "instabox.make": [{ name: string; size: InstaboxSize; staysOn: boolean; /** As in "servers.add": kept once the computer is up. So in the two below. */ told?: true }, InstaboxRun];
   /**
     Takes one of InstaboxState.others into the list and sets it up as one made here is: woken by this press, Liner Code put on it, linked.
     Nothing is made, so a full plan is no hindrance, and nothing that was on it, nor how it pauses, is changed.
   */
-  "instabox.use": [{ id: string }, InstaboxRun];
+  "instabox.use": [{ id: string; told?: true }, InstaboxRun];
   /** Goes on with one a failed or stopped run left, or links one again (InstaboxBox.apart). `take`: also where it runs another computer's sessions, which end there. */
-  "instabox.finish": [{ id: string; take?: true }, InstaboxRun];
+  "instabox.finish": [{ id: string; take?: true; told?: true }, InstaboxRun];
   /** Stops the run under way. The computer, where one was made, stays in the list. */
   "instabox.stop": [Record<string, never>, null];
   "instabox.putAway": [Record<string, never>, null];

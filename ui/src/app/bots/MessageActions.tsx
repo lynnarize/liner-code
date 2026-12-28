@@ -343,12 +343,18 @@ export function Quoted({ reply }: { reply: ReplyTo }) {
 }
 
 /** Over the box while the next message answers one: which, and a way to let go of it (Esc in the empty box does the same). */
-export function ReplyLine({ it, name, onDrop }: { it: Said; name: string; onDrop: () => void }) {
+export function ReplyLine({ it, name, alone, onDrop }: { it: Said; name: string; /** What is written can't go as a reply now, and why. */ alone?: string; onDrop: () => void }) {
   return (
     <div className="lc-replying" role="status">
       <I.reply size={14} />
-      <span className="lc-replying-w">Replying to {whoSaid(it, name)}</span>
-      <span className="lc-replying-t">{firstWordsOf(it)}</span>
+      {alone ? (
+        <span className="lc-replying-t">{alone}</span>
+      ) : (
+        <>
+          <span className="lc-replying-w">Replying to {whoSaid(it, name)}</span>
+          <span className="lc-replying-t">{firstWordsOf(it)}</span>
+        </>
+      )}
       <button type="button" className="lc-ib l-focus" aria-label="Don't reply to it" title="Don't reply to it (Esc)" onClick={onDrop}>
         <I.close size={16} />
       </button>

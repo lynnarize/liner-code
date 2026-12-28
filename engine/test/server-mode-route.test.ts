@@ -7,13 +7,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { request } from "node:http";
 import { mkdtempSync, realpathSync, statSync } from "node:fs";
-import { tmpdir } from "./temp.ts";
+import { shortTmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { startServer } from "../src/server.ts";
 import { serverSocket, serverToken } from "../src/server-mode.ts";
 import { Store } from "../src/store.ts";
 
-const temp = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), `lc-route-${name}-`)));
+const temp = (name: string) => realpathSync(mkdtempSync(join(shortTmpdir(), `lc-route-${name}-`)));
 
 /** One request, over TCP or a socket; its status and body. */
 function send(o: { port?: number; socket?: string; path: string; host: string; token?: string; body?: unknown }) {

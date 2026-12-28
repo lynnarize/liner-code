@@ -4,14 +4,14 @@
   here: it wakes, or it is deleted. The engine does nothing until each one has its pick (engine/src/servers.ts forgetAnyway).
   The same is asked for a computer that was deleted at Instabox (`box`, from its page and its card): there nothing runs any more.
 */
-import { useState } from "react";
-import type { BotServer, InstaboxBox } from "@contracts";
+import { useEffect, useState } from "react";
+import type { BotServer, InstaboxBox, Phone } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpcMac, useEngine } from "../engine";
 import { Choice } from "../settings/LinerMcp";
 import { Dialog } from "../system";
 import { BotFace } from "./Face";
-import { forgetAnywayWords, forgetGoneWords, moveGoes } from "./server-words";
+import { forgetAnywayWords, forgetGoneWords, moveGoes, phonesLeftWords } from "./server-words";
 import { liveBots } from "./words";
 import "./server-page.css";
 
@@ -31,6 +31,15 @@ export function ForgetServer({ server, box, onClose }: { server: BotServer; box?
   const made = (server.bots ?? []).filter((b) => !all.some((x) => x.id === b.id)).map((b) => b.name);
   const [picks, setPicks] = useState<Record<string, Pick>>({});
   const [busy, setBusy] = useState(false);
+  // Phones added there still get in, as it can't be told now. At Instabox their address goes at once.
+  const [phones, setPhones] = useState<Phone[]>([]);
+  useEffect(() => {
+    if (box) return;
+    let on = true;
+    void rpcMac("phones.state", { serverId: server.id }).then((s) => on && setPhones(s.phones), () => {});
+    return () => void (on = false);
+  }, [server.id]);
+  const left = phonesLeftWords(phones);
   const pickOf = (id: string): Pick => picks[id] ?? "here";
   const forget = () => {
     setBusy(true);
@@ -42,6 +51,7 @@ export function ForgetServer({ server, box, onClose }: { server: BotServer; box?
   };
   return (
     <Dialog onClose={onClose} title={box ? `Forget ${box.name}?` : `Forget ${server.name} anyway?`} description={box ? forgetGoneWords(box.name, all.length, made) : forgetAnywayWords(server.name, all.length, made)} width={460} cancel="Keep it" primary={{ label: box ? "Forget it" : "Forget it anyway", onClick: forget, danger: true, disabled: busy }}>
+      {left && <p className="lc-mv-l">{left}</p>}
       {all.length > 0 && (
         <ul className="lc-fgt">
           {all.length > 1 && (

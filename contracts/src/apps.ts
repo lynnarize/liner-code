@@ -61,6 +61,9 @@ export type AppAskItem = {
   /** Why, in the bot's words. */
   why?: string;
   fields: AppField[];
+  /** It is posted for everybody to read, known by the engine's own list of tools (apps-composio/public.ts), so no field names who gets it. `media`: the pictures or videos that go with it, each by its whole name. */
+  public?: true;
+  media?: string[];
   state: "asking" | "running" | "done" | "failed" | "declined" | "unknown" | "closed";
   /** What went wrong, or why it was closed, in words. */
   note?: string;

@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "./temp.ts";
+import { shortTmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Bot, ServerBot, ServerFacts } from "../../contracts/src/index.ts";
 import { createApi } from "../src/api.ts";
@@ -152,7 +152,7 @@ test("A bot deleted on its server leaves this Mac's list on the person's press, 
 test("The bots made on a server keep their rows while it can't be reached, and it isn't forgotten while it answers with any", async (t) => {
   const f = fakeServerSsh();
   const pkg = standInPackage(f.root, "0.4.0");
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "lc-srv-there-")));
+  const home = realpathSync(mkdtempSync(join(shortTmpdir(), "lc-srv-there-")));
   const make = () => new Servers({ home, env: f.env, move: new Owner(join(home, "mac.json"), "mac") as never, emit: () => {}, zone: "UTC", package: async () => pkg, retryMs: { first: 50, max: 200 }, waits: { upMs: 20_000, pollMs: 100 } });
   const s = make();
   t.after(() => (s.stop(), f.cleanup()));

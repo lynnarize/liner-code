@@ -58,6 +58,30 @@ test("A session at work goes on on the server while this Mac sleeps, and is back
   assert.ok(r.link.calls.slice(calls).every((c) => c === "trip.done" || c === "trip.held"));
 });
 
+test("A session that ended its one step while the server couldn't take it gets its ready copy by itself once that server can, also after the copy was lost on the way", { timeout: 60_000 }, async (t) => {
+  const r = await rig(t, { on: true });
+  r.f.work = work;
+  const { trips } = r.mac;
+  const refresh = trips.refresh.bind(trips);
+  let looks = 0;
+  trips.refresh = (id) => refresh(id).finally(() => void looks++);
+  // As a server says of itself just after it started: its tools aren't found yet. The Mac hears more with its next ping.
+  const there = r.list[0].facts!;
+  r.list[0].facts = { ...there, tools: there.tools.map((x) => ({ ...x, installed: false })) };
+  const id = await r.session();
+  await between(r, id);
+  await until(() => looks === 1, "the first look", 1500);
+  assert.equal(r.link.calls.includes("trip.can"), false);
+  r.list[0].facts = there;
+  r.link.lose.set("trip.put", "before");
+  await until(() => looks === 3, "the copy, and again once it was lost", 1500);
+  assert.equal(r.link.calls.filter((c) => c === "trip.put").length, 2);
+  // It has its copy now, so it isn't looked at again until a step ends.
+  await tick(1300);
+  assert.equal(looks, 3);
+  assert.deepEqual(await r.mac.call("trips.sleep", {}), { went: 1 });
+});
+
 test("A session in the middle of a command stays, its command runs once and to its end, and the chat says what it waited in", { timeout: 60_000 }, async (t) => {
   const r = await rig(t, { on: true });
   let over!: () => void;

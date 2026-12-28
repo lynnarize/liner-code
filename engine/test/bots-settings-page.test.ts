@@ -58,7 +58,7 @@ test("Escape on the window's lists goes back a step in the settings of a bot on 
   menu = true;
   assert.deepEqual([stepBotSettings(frame), depth], [false, 1], "a menu open in the frame has its own Escape");
   assert.match(ui("bots/BotSettings.tsx"), /const back = \(e: Event\) => heldOver\(document\) \|\| \(e\.preventDefault\(\), latest\.current\(\)\);[\s\S]{0,120}window\.addEventListener\(BACK, back\);/, "words that aren't saved are asked about on the way, as inside");
-  assert.match(ui("bots/ServerPage.tsx"), /escapeBeside\(e, document\) && stepBotSettings\(frame\.current\.contentWindow\) && \(e\.preventDefault\(\), e\.stopPropagation\(\)\);[\s\S]{0,120}document\.addEventListener\("keydown", back\);/);
+  assert.match(ui("bots/ServerPage.tsx"), /const w = page\(\);\s*if \(w && escapeBeside\(e, document\) && stepBotSettings\(w\)\) \(e\.preventDefault\(\), e\.stopPropagation\(\)\);[\s\S]{0,120}document\.addEventListener\("keydown", back\);/);
 });
 
 test("As a bot's settings close, the keyboard goes back to what opened them only from inside them or from nowhere: on a row you pressed it stays there", () => {
@@ -91,7 +91,7 @@ test("A bot's settings in a server's page keep to their frame, and what is press
   // Their own top row moves the window, in the place of the chat's under it.
   assert.match(ui("bots/ServerFrame.tsx"), /page \? page\.querySelectorAll<HTMLElement>\("\.lc-bsp-bar"\)/);
   // Asked in the frame's own window for as long as its page is there: nothing tells this one when they are up.
-  assert.match(ui("bots/ServerPage.tsx"), /if \(!at\.ready\) return;\s*const leaves = \(e: Event\) => frame\.current\?\.contentWindow && !leaveBotSettings\(frame\.current\.contentWindow\) && e\.preventDefault\(\);[\s\S]{0,500}window\.addEventListener\(LEAVE, leaves\);/);
+  assert.match(ui("bots/ServerPage.tsx"), /if \(!at\.ready\) return;\s*const leaves = \(e: Event\) => \{\s*const w = page\(\);\s*if \(w && !leaveBotSettings\(w\)\) e\.preventDefault\(\);\s*\};[\s\S]{0,500}window\.addEventListener\(LEAVE, leaves\);/);
 });
 
 test("The top row of a bot's settings moves the window and starts clear of what stands over it: the window's buttons with the lists hidden, its lights in a bot's own window", () => {

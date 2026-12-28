@@ -137,7 +137,6 @@
    "Scout",
    "SiliconFlow",
    "Slack",
-   "bloub",
    "Sonnet 4.6",
    "Sonnet 5",
    "Sonnet 5.5",
@@ -153,6 +152,7 @@
    "VL ({0})",
    "Vault",
    "Windows",
+   "bloub",
    "contracts/src/model-names.ts\nAI",
    "contracts/src/model-names.ts\nERNIE",
    "contracts/src/model-names.ts\nGLM",
@@ -672,6 +672,7 @@
    "A push from this computer is still coming in. Send the next once it's answered.",
    "A subagent can only be started while your turn is running.",
    "Ack with a POST.",
+   "Android",
    "Any other can be asked for by name.",
    "Ask with a GET.",
    "At most {0} events in one push.",
@@ -806,6 +807,7 @@
    "This work only reads: no plan is approved to change files. Carry on reading, and say in your report what should change.",
    "Tracked, they go wherever the repository goes: every clone, every fork, every copy on a laptop",
    "Unauthorized",
+   "Unknown method move.takes",
    "Water",
    "Weekly digest",
    "What it does each time.",
@@ -892,6 +894,7 @@
    "week.tsx",
    "what says what you do each time, in up to 4,000 characters.",
    "when",
+   "words",
    "xAI (Grok)",
    "xhigh",
    "{0}\n\n{1} I pointed at: {2}",
@@ -1222,7 +1225,9 @@
    "ui/src/app/Sidebar.tsx\nown",
    "ui/src/app/TeamLoad.tsx\nCPU",
    "ui/src/app/TeamLoad.tsx\nRAM",
-   "ui/src/app/bridge.ts\nwords"
+   "ui/src/app/bots/always-words.ts\na",
+   "ui/src/app/bridge.ts\nwords",
+   "ui/src/phone/start.ts\nid"
   ],
   "asked: code, a name or an address, or words": [
    "GitLab"

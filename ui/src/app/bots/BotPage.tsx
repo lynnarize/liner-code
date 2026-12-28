@@ -21,7 +21,7 @@ import { botState, jobLine, liveBots } from "./words";
 import { profileParts, SESSIONS_SHOWN, whoLine, type ProfilePart } from "./page-words";
 import { RoutinesCard } from "./BotRoutines";
 import { ComputerCard } from "./Places";
-import { lockedLine } from "./server-words";
+import { LockedNote } from "./Opening";
 import { SessionModels } from "./SessionModels";
 import { ThinksWith } from "./ThinksWith";
 import { useStops } from "./stops";
@@ -33,6 +33,8 @@ import { TelegramMark } from "./telegram/TelegramMark";
 const open = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id } }));
 
 type Tab = "customers" | "work" | "library";
+/** How far the profile is scrolled before its face comes up to the two buttons on top (bot-page.css .lc-pf-bar). */
+const BAR_AT = 6;
 const TAB_NAME: Record<Tab, string> = { customers: "Customers", work: "Work", library: "Library" };
 
 export function BotPage({ bot, chat, onClose, sheet, onSettings, customer, onCustomer, onShow }: { bot: Bot; chat: Thread; onClose: () => void; /** Drawn over the chat (a narrow window): it takes the focus as it opens, and Esc closes it. */ sheet?: boolean; /** Opens the bot's settings over the chat. */ onSettings: () => void; /** The customer whose chat shows on the Customers tab, asked for there or by a card of the chat. */ customer: string | null; onCustomer: (id: string | null) => void; /** Leads to the card a customer waits on, in the chat. */ onShow: (customer: string) => void }) {
@@ -50,6 +52,7 @@ export function BotPage({ bot, chat, onClose, sheet, onSettings, customer, onCus
   const tabs: readonly Tab[] = bot.telegram && !bot.lives ? ["customers", "work", "library"] : ["work", "library"];
   const [picked, setTab] = useState<Tab | null>(null);
   const tab = picked && tabs.includes(picked) ? picked : tabs[0];
+  const [under, setUnder] = useState(false);
   // A card's Open the chat shows it, whichever tab was open.
   useEffect(() => {
     if (customer) setTab("customers");
@@ -62,6 +65,8 @@ export function BotPage({ bot, chat, onClose, sheet, onSettings, customer, onCus
       // Esc closes the sheet unless something inside (a picker, the job editor, a dialog) took it first.
       onKeyDown={(e) => sheet && e.key === "Escape" && !e.defaultPrevented && (e.stopPropagation(), onClose())}
     >
+      {/* What scrolls goes under the two buttons on their own ground, never through them. */}
+      <div className="lc-pf-bar" data-under={under || undefined} aria-hidden />
       {/* The × of its settings stands right over this one: the second click of a double one there isn't meant for it. */}
       <button ref={shut} type="button" className="lc-ib l-focus lc-pf-x" aria-label="Close" title="Close" onClick={(e) => e.detail < 2 && onClose()}>
         <I.close size={16} />
@@ -69,7 +74,7 @@ export function BotPage({ bot, chat, onClose, sheet, onSettings, customer, onCus
       <button type="button" className="lc-ib l-focus lc-pf-gear" aria-label={`${bot.name}'s settings`} title="Settings" onClick={onSettings}>
         <I.settings size={16} />
       </button>
-      <div className="lc-pf-scroll">
+      <div className="lc-pf-scroll" onScroll={(e) => setUnder(e.currentTarget.scrollTop > BAR_AT)}>
         <div className="lc-pf-who">
           <BotFace face={bot.face} who={bot.id} state={botState(bot, chat, tasks, threads, allPaused, plans, stops)} size={64} />
           <h2>{bot.name}</h2>
@@ -264,12 +269,7 @@ function WorkTab({ bot }: { bot: Bot }) {
       )}
       {/* One that lives on another computer is changed there: here its routines and models are only read, as its settings are (BotSettings.tsx). */}
       <fieldset className="lc-pf-locked" disabled={Boolean(bot.lives)} aria-label="Routines and models">
-        {bot.lives && (
-          <p className="lc-bs-note" role="note">
-            <I.server size={14} />
-            <span>{lockedLine(bot.name, bot.lives)}</span>
-          </p>
-        )}
+        <LockedNote bot={bot} />
         {/* Its own card and its own words (BotRoutines.tsx), in the profile's look (bot-page.css). Left out while Suggested offers the first one. */}
         {(routines || !suggests) && <RoutinesCard bot={bot} />}
         <Part name="Sessions it starts">

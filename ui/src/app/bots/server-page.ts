@@ -14,7 +14,19 @@ import { computerAsked, toolAsked } from "../settings/places.ts";
 export type Show = { bot: string; page?: { kind: "session"; id: string; /** A surface of its panel to bring up. */ tab?: string } | { kind: "usage" } };
 
 /** The window to the page. `sidebar`: the list shows beside it; hidden, the window's own buttons stand over the start of the page's top row. */
-export type ToPage = { liner: "show"; show: Show; sidebar: boolean; /** The person's own shortcuts, which are this Mac's settings (Settings.keybindings). */ keys: unknown[] } | { liner: "pressed" };
+export type ToPage = { liner: "show"; show: Show; sidebar: boolean; /** The person's own shortcuts, which are this Mac's settings (Settings.keybindings). */ keys: unknown[] } | { liner: "pressed" } | /** The page goes out of sight and stays loaded (server-frames.ts): it shows no bot until it is asked for one again. */ { liner: "rest" };
+/**
+  What was being written in the window's own copy of a chat is the page's now: its box reads the draft again, which both keep in one place.
+  An event the window sets off in the page and no message, since a message comes a moment later, and a letter typed in it would be lost.
+*/
+export const TAKE_DRAFT = "lc:take-draft";
+/** The same for the keyboard: the chat's box there takes it as its page comes to be seen, and not before, when it would take the letters typed here. */
+export const TAKE_KEYS = "lc:take-keys";
+/**
+  How the window tells the page: an event it sets off there, with a ToPage in it, and no message either. What it says is so when the call is
+  over, so the box of the bot you just opened is there before the first letter after the press.
+*/
+export const TO_PAGE = "lc:to-page";
 /** The page to the window. */
 export type ToWindow =
   /** Its code is in, and it waits for what to show. */
@@ -29,6 +41,10 @@ export type ToWindow =
   | { liner: "settings"; place: string }
   /** The Move pop-up for this bot, back to this Mac. */
   | { liner: "move"; bot: string }
+  /** Always on was switched off for this bot: it comes back to this Mac, and stays. */
+  | { liner: "off"; bot: string }
+  /** And on again before it left: it stays there. */
+  | { liner: "on"; bot: string }
   /** A bot of another computer's (""  is this Mac): the window opens it. */
   | { liner: "go"; place: string; bot: string }
   /** A dialog stands over the page: the window dims the rest with it. */
@@ -78,7 +94,9 @@ export function readToWindow(v: unknown): ToWindow | undefined {
     case "settings":
       return typeof m.place === "string" && macPlace(m.place) ? { liner: "settings", place: m.place } : undefined;
     case "move":
-      return id(m.bot) ? { liner: "move", bot: m.bot } : undefined;
+    case "off":
+    case "on":
+      return id(m.bot) ? { liner: m.liner, bot: m.bot } : undefined;
     case "go":
       return id(m.bot) && (m.place === "" || id(m.place)) ? { liner: "go", place: m.place, bot: m.bot } : undefined;
     case "over":
@@ -98,7 +116,7 @@ export function readToWindow(v: unknown): ToWindow | undefined {
 export function readToPage(v: unknown): ToPage | undefined {
   const m = v as Record<string, unknown> | null;
   if (!m || typeof m !== "object") return undefined;
-  if (m.liner === "pressed") return { liner: "pressed" };
+  if (m.liner === "pressed" || m.liner === "rest") return { liner: m.liner };
   const show = m.liner === "show" ? readShow(m.show) : undefined;
   return show && { liner: "show", show, sidebar: m.sidebar === true, keys: Array.isArray(m.keys) ? m.keys : [] };
 }

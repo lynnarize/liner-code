@@ -6,7 +6,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { isAwake, whenAsleep } from "./session-state";
 import { NO_APPS, WAKE_RUNS_MAX } from "@contracts";
-import type { AddonInfo, AgentProfile, AppsStatus, Bot, BotAsk, BotFolder, BotGroup, BotHold, BotPlan, BotRoutine, BotServer, BotsPause, BotTalk, BotTask, BotWait, Computer, EngineEvent, InstaboxState, Item, LibraryItem, MoveState, Project, ProviderInfo, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, ServerBot, ServerLink, ServerRun, Settings, SidebarGroup, SwarmSnapshot, Thread, Trip, TripStray, ToolLimits, Updates, WakeRun } from "@contracts";
+import type { AddonInfo, AgentProfile, AlwaysOn, AppsStatus, Bot, BotAsk, BotFolder, BotGroup, BotHold, BotPlan, BotRoutine, BotServer, BotsPause, BotTalk, BotTask, BotWait, Computer, EngineEvent, InstaboxState, Item, LibraryItem, MoveState, Project, ProviderInfo, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, ServerBot, ServerLink, ServerRun, Settings, SidebarGroup, SwarmSnapshot, Thread, Trip, TripStray, ToolLimits, Updates, WakeRun } from "@contracts";
 import { PLACE, placeBase } from "./place.ts";
 import { WAYS } from "./key-gate.ts";
 import { projectSaid } from "./no-project.ts";
@@ -106,6 +106,8 @@ export type EngineState = {
   */
   servers: BotServer[];
   serverLinks: Record<string, ServerLink>;
+  /** The list of servers was read once: before that, one that isn't in it may only not have come yet. */
+  serversRead?: true;
   serverRuns: Record<string, ServerRun>;
   moves: MoveState[];
   /** Sessions on their way to a server, there, or back (contracts/src/trips.ts), and whether they go by themselves as this Mac sleeps. */
@@ -117,6 +119,8 @@ export type EngineState = {
   macAnswers?: boolean;
   /** Your Instabox account and the computers made there (contracts/src/instabox.ts), as the Mac's engine keeps them; unset until it said, or on an engine without it. */
   instabox?: InstaboxState;
+  /** Which computer keeps your bots on, how each bot stands with it, and what you wrote to one on its way (contracts/src/always-on.ts), as the Mac's engine keeps it; unset until it said, or on an engine without it. */
+  alwaysOn?: AlwaysOn;
   /** The bots living on each server and what each is doing (servers.bots), for the rows of the bots that moved there. */
   serverBots: Record<string, ServerBot[]>;
 };
@@ -378,6 +382,7 @@ function apply(e: Numbered) {
       // This Mac's servers and moves, from its own engine; a server's page reads them on its own clock (watchMac).
       if (!PLACE) readServers();
       if (!PLACE) readInstabox();
+      if (!PLACE) readAlwaysOn();
       return;
     }
     case "project":
@@ -510,10 +515,13 @@ function apply(e: Numbered) {
       return;
     case "servers":
       serversAt++;
-      return set({ servers: e.servers, serverLinks: e.links });
+      return set({ servers: e.servers, serverLinks: e.links, serversRead: true });
     case "instabox":
       instaboxAt++;
       return set({ instabox: e.state });
+    case "alwaysOn":
+      alwaysOnAt++;
+      return set({ alwaysOn: e.state });
     case "server.run":
       return set({ serverRuns: { ...state.serverRuns, [e.run.id]: e.run } });
     case "server.move":
@@ -573,7 +581,7 @@ let movesAt = 0;
 export function readServers(watching = Boolean(PLACE)) {
   const asked = serversAt;
   void rpcMac("servers.list", {}).then(
-    (r) => asked === serversAt && set({ servers: r.servers, serverLinks: r.links, ...(watching ? { macAnswers: true } : {}) }),
+    (r) => asked === serversAt && set({ servers: r.servers, serverLinks: r.links, serversRead: true, ...(watching ? { macAnswers: true } : {}) }),
     (e: unknown) => watching && set({ macAnswers: !(e instanceof EngineAway) }),
   );
   const movesAsked = movesAt;
@@ -593,12 +601,30 @@ export function readInstabox(fresh?: true) {
 }
 /** What a call to it answered with, taken at once: the event with the same may come a moment later. */
 export const takeInstabox = (r: InstaboxState) => (instaboxAt++, set({ instabox: r }), r);
-/** The Mac's events don't reach a server's page: its servers, links and moves are read every few seconds. */
+let alwaysOnAt = 0;
+/** Reads how your bots stand with the computer that keeps them on, from the Mac's own engine. */
+export function readAlwaysOn() {
+  const asked = alwaysOnAt;
+  void rpcMac("alwaysOn.state", {}).then(
+    (r) => asked === alwaysOnAt && set({ alwaysOn: r }),
+    () => {},
+  );
+}
+/** What a call to it answered with, taken at once, as takeInstabox does. */
+export const takeAlwaysOn = (r: AlwaysOn) => (alwaysOnAt++, set({ alwaysOn: r }), r);
+/** The Mac's events don't reach a server's page: its servers, links and moves are read every few seconds, and how its bots stand with it. */
 const WATCH_MAC_MS = 4000;
-function watchMac() {
-  const read = () => (readServers(true), readInstabox());
-  read();
-  window.setInterval(read, WATCH_MAC_MS);
+let macWatched = true;
+/** Off while the page is only kept loaded (bots/server-frames.ts): nothing of it is on screen, and it is all read again as it comes back. */
+export function watchMac(on: boolean) {
+  if (!PLACE || on === macWatched) return;
+  macWatched = on;
+  if (on) readMac();
+}
+const readMac = () => (readServers(true), readInstabox(), readAlwaysOn());
+function startMac() {
+  if (macWatched) readMac();
+  window.setInterval(() => macWatched && readMac(), WATCH_MAC_MS);
 }
 
 /** Reads the bots living on a server and what each is doing, for the Bots list (bots/server-bots.ts). */
@@ -692,7 +718,7 @@ export function startEngine() {
   if (started) return;
   started = true;
   void connect();
-  if (PLACE) watchMac();
+  if (PLACE) startMac();
 }
 
 export class RpcError extends Error {

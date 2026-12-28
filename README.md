@@ -219,7 +219,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   calls to the engine on this Mac with a key made for that run, never the voucher, and the engine
   sends them on to linercode.dev with the voucher; its limits are read from there with it too.
 - **Nothing in between.** Model traffic goes from each tool to its own provider and is billed to
-  your account. Apart from a voucher's model, Liner Code has no server in between and never sends your work anywhere by itself, except a project's list of packages to the package registry for Liner Security's free checks (below), what a bot you connected to Telegram (next) or let use your apps (after it) sends there, what a computer you made at Instabox (after them) needs, and, where you started the app with `LINER_TRIPS=1`, a project's sessions to a server of your own once you said yes to it (Sessions that go on on your server, below). What goes out because you pressed or set it up (a push, a comment, a picture, another computer) is below too. Once a day
+  your account. Apart from a voucher's model, Liner Code has no server in between and never sends your work anywhere by itself, except a project's list of packages to the package registry for Liner Security's free checks (below), what a bot you connected to Telegram (next) or let use your apps (after it) sends there, what a computer you made at Instabox (after them) needs, your bots, once you were told that they go to live on a computer of yours (Always on, below), and, where you started the app with `LINER_TRIPS=1`, a project's sessions to a server of your own once you said yes to it (Sessions that go on on your server, below). What goes out because you pressed or set it up (a push, a comment, a picture, another computer) is below too. Once a day
   it sends an anonymous count to linercode.dev: a random install id, the app's version, your OS and
   chip, the day, and how many tokens your agents read and wrote. Never prompts, files, folders,
   projects, models, tools, sessions or errors. Like any request it reaches the site's host
@@ -271,8 +271,8 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   work goes by itself and comes back as it wakes; for that, a project you said yes to has a copy kept up to date on the server while its sessions work,
   before the Mac sleeps. Settings › Computers and devices has the switch for it, and whether to ask first.
 - **Customers on Telegram, once you connect a bot to it.** You make a Telegram bot with @BotFather and give your bot
-  here its token, which is sealed in Vault and goes to api.telegram.org and nowhere else, in every call Liner Code makes
-  there. While that bot is connected and Liner Code runs, it asks Telegram for new messages all the time (one call held
+  here its token, which is sealed in Vault and goes to api.telegram.org, in every call Liner Code makes
+  there, and else only to a server of yours that the bot goes to live on. While that bot is connected and Liner Code runs, it asks Telegram for new messages all the time (one call held
   open, nothing listens on your Mac). Telegram keeps what customers write for one day: after more than that without
   Liner Code, your bot's chat says so once. It reads what is written to the Telegram bot and, if you added that bot to your own
   Telegram account, the chats you let it see there: only your account's, and only from people who write to you. What people
@@ -282,14 +282,19 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   your bot runs on, with your answers and the files you marked for customers, one customer at a time, to write a reply. Telegram gets the replies you send,
   those it sends by itself once you let it, and, with Ask me on my phone too, each reply that waits, in your own chat
   with the Telegram bot. What a customer sends a separate bot that isn't words (a photo, a voice message) is forwarded there
-  too, by Telegram itself: Liner Code never downloads it. A bot you move to your server leaves its token and its customers' chats here, and goes on with them when it comes back. Disconnect takes
+  too, by Telegram itself: Liner Code never downloads it. A bot that goes to live on your server takes its customers along over the
+  SSH connection that moves it: the token, their chats, the replies that wait for you and its settings, kept there in files only your account
+  reads. Once it is awake there the token is deleted here, so one computer at a time reads its messages. This Mac keeps the customers'
+  chats as they were when the bot left, as it keeps the bot's own, and the newer ones take their place when it comes back; your server
+  keeps none of them then. Those you deleted there go here too as the bot comes home. A server whose Liner Code is too old for this
+  leaves all of it here, and the app says so before the move. Disconnect takes
   the token out, and if you say so the customers' chats too, with every card that shows their words. With the chats kept, the
   number of your Telegram account and of the bot's place in it stay beside them, so that the same bot connected again finds them.
 - **Your apps, once you connect Composio.** A bot can use Gmail, a calendar, documents and other apps through your own
   account at Composio, a service that holds your sign-ins to them. You sign in there on its own page, which the app shows in its
   window, or paste its key: what
-  opens the account is sealed in Vault (on your server, in a file only your account reads) and goes to composio.dev and
-  nowhere else. Liner Code registers itself there when you press Sign in, and not before. Then what a bot looks for, what it
+  opens the account is sealed in Vault (on your server, in a file only your account reads) and goes to composio.dev and,
+  if it is a key, to a server of yours that a bot goes to live on, and nowhere else. Liner Code registers itself there when you press Sign in, and not before. Then what a bot looks for, what it
   reads in an app and what it sends there passes through Composio, and what it read goes on to the model your bot runs on.
   Reading happens at once. What adds or changes something asks you first; you can let a bot do everyday changes in an app by
   itself, like a label, a task or a row. What sends, shares or deletes always asks, on a card with all it would send. With no app connected, or none your bots may use,
@@ -299,7 +304,10 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   whether you have finished. Those pages are the web's, as in any browser: they and what they load see your internet address, and what you type in them goes
   to them alone. Liner Code doesn't see it, reads only the name of the site you are at, and deletes the cookies and all else they kept when the page closes.
   An app that signs in through Google opens in your browser, as Google signs nobody in elsewhere; Open in your browser does the same for any other. What waits on a card, and what an app answered it, are kept beside your bot's memory, in a file only
-  your account reads. A bot you move to your server takes the names of its apps along and leaves the account here. Sign out
+  your account reads. If you connected Composio with a key, a bot that uses your apps takes that key along to a server that has no
+  Composio account of its own, with the apps it may use, their rules and the cards that wait for you; the key is taken off that server when
+  the last bot there that uses your apps leaves, is deleted there, or may use none any more. If you signed in instead, the account stays on this Mac and the bot takes only the
+  names of its apps, as a sign-in works on one computer at a time. Sign out
   forgets the account on this Mac; your apps stay connected at Composio, where its own page takes them out.
 - **Your computers at Instabox, once you connect it.** Instabox is a service that rents Linux computers by the hour, on your own account
   there and on its bill; Liner Code buys nothing and changes no plan. You paste a key you made there, which is tried
@@ -310,7 +318,9 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   your sessions and bots there go over SSH through Instabox's gateway, with an SSH key of Liner Code's own (yours in `~/.ssh` is never read
   or used) and a certificate Instabox signs for an hour at most. While you have one, Instabox is asked every minute or so whether it is awake,
   and, as you open its settings here, what your plan allows, what the month cost and which computers you have there. A computer that sleeps is woken only by what you press or
-  write, and by a bot's routine that is due there while this Mac is awake; nothing else Liner Code does wakes one or keeps one awake. What a bot's chat there
+  write, by a bot's routine that is due there while this Mac is awake, by a bot that goes there or comes back by itself (on a paid plan only,
+  a few times a day at most for one bot, and never one you let sleep), and by a bot's move that stopped halfway, on any plan and also one you
+  let sleep, so that the bot isn't left asleep on both computers; nothing else Liner Code does wakes one or keeps one awake. What a bot's chat there
   last showed is kept on this Mac, in a folder only your account reads, so you can read it while it sleeps. Instabox holds the computer, and so
   what your agents and bots keep on it: your project's files there, their chats, and the sign-ins you make there. Forget leaves it in your
   account, where it goes on being billed, and takes the keys you gave it off it if it is awake (one that sleeps keeps them, and Liner Code
@@ -512,17 +522,18 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   you attached to the message it couldn't finish, and the chat says so. It goes back when the plan resets. It never gets more access than before, and never
   switches because a sign-in was lost: that still asks you. Pause all bots (⌥⌘P) stops every bot until you
   resume, also after a restart, and asks your servers' bots to pause too; one it can't reach is named.
-- **Bots can live on your own server, over your own SSH.** Where bots live › Add a server (or
+- **Bots can live on your own server, over your own SSH.** Where bots live › Add a computer › Use my own server (or
   Settings › Computers and devices › Add a computer, for bots or for both) runs your own `ssh` to a `Host` in your `~/.ssh/config`, as Add a computer does (never a password, never a
   host key accepted for you). It sends this Liner Code's server package there, installs it with npm
   there (which fetches its packages from registry.npmjs.org), and starts the same engine as a service
   of your user, listening on 127.0.0.1 and on a socket in a folder only your account there can open.
-  No port is opened on the server and no address of this Mac is given out: this Mac reaches that socket
+  For this no port is opened on the server and no address of this Mac is given out: this Mac reaches that socket
   through `ssh -N -L`, socket to socket, and the window sees the server through this Mac's engine. The
   server's token stays in a file only you can read, there and here. Moving a bot there sends all of the
   bot over that ssh: its name, face, job and settings, its chats, its memory with its history, its
   skills, the files you gave it and the answers it keeps for customers, the names of its apps, its plans, its routines, the last 30 days of its wakes, what it
-  asked other bots and was asked, its ended work (as history) and its hidden home's record, and nothing else; a check
+  asked other bots and was asked, its ended work (as history) and its hidden home's record, and nothing else but its customers on
+  Telegram and a Composio key, as their points above say; a check
   routine arrives switched off until you turn it on on the other side; the server clones the projects it works in from their remotes (what's pushed; changes
   not pushed stay here). On the server its tools are the ones installed there, signed in there by you,
   and call their own makers on that server's plan; Liner Code never copies a sign-in from this Mac.
@@ -530,7 +541,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   `ssh`. An API key you type for a server goes to that server alone, over the same tunnel, and stays there
   in a file only you can read. Its bots can use your API endpoints and OpenCode Go too, each only once you
   switch it on for that server (or for the computer, where your sessions run on it as well), or press Move for a bot
-  that thinks with one, or make one there, where the pop-up names the keys that go along; one whose models run on this Mac itself (localhost) never goes. This Mac then sends that endpoint and its key
+  that thinks with one, or make one there, where the pop-up names the keys that go along, or let your bots go there by themselves (Always on, next); one whose models run on this Mac itself (localhost) never goes. This Mac then sends that endpoint and its key
   through the tunnel, again when you change one, and takes them back when you switch them off or forget the server
   while it answers. There they are held by the engine, not by the bots or their tools, which call your endpoints and
   opencode.ai through it; with “keep keys” on they also stay in a file only your account there can read, so the bots
@@ -546,6 +557,32 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   The server pushes only when you press Land there: the work's own branch to the project's remote,
   never forced and never its default branch, which needs push rights there (`gh auth login`, or a
   deploy key). Land here then fetches that branch into your folder on this Mac.
+- **Always on: your bots go to live on a computer that stays on, once you were told that they do.** That is a server you reach over
+  SSH, or a computer at Instabox on a paid plan. You are told as you add one, where “My bots go to live there” can be left off, or, for a
+  computer you had before, where you press Keep on (a bot's settings, Where bots live, the one card that asks) or pick it under Bots live on
+  in Settings; without that no bot goes by itself. The words name what leaves this Mac: their chats, their customers on Telegram and the
+  keys they use. Then they move there as the point above says, one at a time and each at a quiet moment, and go on there with this Mac
+  off. The keys they think with are kept on that computer, in a file only your account there can read, so they go on after it
+  restarts; Keep keys there, on that computer's page, takes that back, and a no of yours stays a no. A bot that would lose something
+  there stays on this Mac, says why, and goes once that is mended: a model or a project that can't be used there, a tool that isn't signed
+  in, an app it uses that can't go along, an add-on it used in the last 30 days. One you switch off or bring back stays here, and Settings › Bots turns their
+  going by themselves off for all. What you write to a bot while it moves is kept on this Mac, in a file only you can read, until the bot is
+  there, and is sent once; where the answer was lost it shows as not sent, and only your press sends it again. A move cut off halfway
+  goes on once that computer answers, or is undone once it says that it doesn't have the bot, which then wakes on this Mac again. Liner Code
+  never changes your plan at Instabox, nor sets a computer there to stay on by itself.
+- **Your bots on your phone, if you add one.** Point its camera at the picture in Where bots live, which works once, for ten minutes: it
+  opens a page in the phone's browser that the computer your bots live on answers itself. No server of ours is in between, and the
+  page loads nothing from anywhere else. The phone gets your bots' names, faces and chats from there, with what looks like a key masked.
+  From it you can read, write, stop a bot and answer what it asks, where the whole of the question can be shown. You can't change a bot, open
+  a session or a file, see a key or allow something for always. At Instabox the way in is a private https address that Liner Code asks Instabox
+  for, and only its link opens it; Instabox passes the traffic on, so it can see it, as it can see that computer. On your own server it is
+  your Tailscale (Funnel), which passes the traffic on without being able to read it, under a name that is public, or an https address you
+  forward there yourself. Before the picture is shown this Mac asks that address whether it leads to that computer. The names and faces of your
+  other bots, your name for that computer and the app's language are sent there too, so the phone can say which bots stay on this Mac. The
+  phone keeps the cookie it was added with, that it was added, the language and, until you close the tab, what you typed and haven't sent; it
+  keeps no chat. Take a phone away here and it is out at once or, where that computer doesn't answer, as soon as it does; at Instabox your
+  other phones need a new picture then. If you forget a server while it is away, phones you added can still get in there until you add it
+  here again, so turn it off if one of them is lost: a computer that comes to the list is asked once which phones it lets in, and lets go of them all.
 - **Everything else is on this Mac**: sessions, snapshots and settings in `~/.liner-code` (see
   Where things live).
 
@@ -753,6 +790,8 @@ engine/                    the local backend (Node, TypeScript run directly, one
   src/own-git.ts           what the app's own git leaves out of a repository: its hooks, its pager, and its filters until you trust it
   src/store.ts             state.json plus an append-only log per thread
   src/bots.ts, bot-*.ts    bots: their chats, their work, memory, skills, routines and plans; servers.ts and server-mode.ts for a server of yours
+  src/always-on.ts         bots that go to a computer that stays on by themselves; bot-move.ts and move-along.ts are the move
+  src/phones.ts, phone/    bots on the person's phone: this Mac's half, and the door on the computer the bots live on
   src/telegram/            a bot's customers on Telegram
   src/apps-composio/       your apps for bots, through your own Composio account
   src/vault*.ts            your secrets and logins, sealed, and what keeps them out of chats and logs
@@ -768,6 +807,7 @@ ui/                        the app (React 19 + Vite), built from Liner UI
   src/app/                 Setup, Sidebar, Home, Session, Timeline cards, Composer, Panel and its surfaces
                            (Review, Files, Terminal, Browser, Design, Pr, Device; Routines and RoutineBuilder, off for now),
                            Compare, Usage, Settings, Agentic (your pair and the Reviewer), and the bots in bots/
+  src/phone/               the page a phone opens, a build of its own (phone.html, dist-phone)
   lang/                    the app's words in Indonesian, laid over the English as it is built (npm run words)
 desktop/                   the Electron shell
   src/main.ts              the window, the bridge the page calls, menus with your keys, notifications, the Dock badge
@@ -805,7 +845,7 @@ docs/BACKEND.md            what the backend needs, now and later
 | On Antigravity CLI: the settings your own sessions run agy on, with a copy of your list of MCP servers and of the settings that say who answers the model (`customModelsConfig` and `sandboxProxy` among them), so any key you wrote in those is there too. Removed when agy ends; after a crash, when Liner Code next starts (the conversations stay in agy's own folder) | `~/.liner-code/agy/own/`, readable only by you |
 | On Antigravity CLI: the folders a bot's chat and its work run agy on, with agy's own record of those conversations | `~/.liner-code/bots/<id>/agy/`, readable only by you |
 | A bot's skills, and the files you gave it, with when each was last read | `~/.liner-code/bots/<id>/skills.json`, `~/.liner-code/bots/<id>/files/`, `~/.liner-code/bots/<id>/files-read.json` |
-| A bot's customers on Telegram: each one's messages, and how the bot is connected | `~/.liner-code/bots/<id>/telegram/`, readable only by you |
+| A bot's customers on Telegram: each one's messages, and how the bot is connected; of a bot that lives on a server of yours, as they were when it left | `~/.liner-code/bots/<id>/telegram/`, readable only by you |
 | What a bot may tell its customers: the answers you kept, and which of its files are for them | `~/.liner-code/bots/<id>/answers.json`, `~/.liner-code/bots/<id>/files-customers.json` |
 | What a bot would send in your apps and waits for you, and what came back until the bot heard it | `~/.liner-code/bots/<id>/apps.json`, readable only by you |
 | The keys and scripts a bot's waits are woken with | `~/.liner-code/wakes/`, readable only by you |
@@ -837,10 +877,13 @@ docs/BACKEND.md            what the backend needs, now and later
 | What Liner Security found in each project, and what Scan new pull requests has seen: each pull request's head commit and the day's count | `~/.liner-code/security/`, `~/.liner-code/security/watch.json` |
 | Computers you paired, with only the hashes of their keys, and an empty folder for each | `~/.liner-code/computers.json`, readable only by you; `~/.liner-code/computers/` |
 | Your servers and the moves of bots to them; the servers' tokens, and what is on its way there | `~/.liner-code/servers.json`; `~/.liner-code/servers/`, readable only by you |
+| Always on: the computer your bots go to, which of them stay or wait and why, and what you wrote to a bot while it moves, with its files, until it was sent | `~/.liner-code/always-on.json`, `~/.liner-code/always-on/`, readable only by you |
+| Your phones, by the computer they come in to: its addresses for them, Instabox's token for its own, and the phones as last heard; which computers were asked about phones, and addresses at Instabox still to be taken away | `~/.liner-code/servers/<id>.phone.json`, `~/.liner-code/servers/phones.json`, readable only by you |
+| On the computer a phone comes in to: who may (each phone's name and only a hash of its cookie), the addresses it answers to, the names and faces of your other bots, and which messages came from a phone in the last 24 hours | `~/.liner-server/phone/`, readable only by your account there |
 | Your computers at Instabox: the list of them and what was last read of each, and the key and certificates Liner Code reaches them with (your Instabox key itself is in the keychain) | `~/.liner-code/instabox/`, readable only by you |
 | With `LINER_TRIPS=1`: sessions on their way back from a server of yours, until they are in, and under `kept/` what couldn't go into a project's folder, until you delete it; which are away is in `state.json`, with a print of this Mac's hardware id | `~/.liner-code/trips/`, readable only by you |
 | With it, on a server of yours: sessions that go on there, their copies and what goes back, for seven days after, and longer what is nowhere else | `~/.liner-server/trips/`, readable only by your account there; the code in `~/Liner Projects` |
-| On a server of yours: what its engine keeps as here, with its token, the socket it is reached by, and the keys you gave it (tools, a Telegram bot, Composio) | `~/.liner-server/token`, `~/.liner-server/run/`, `~/.liner-server/server-keys.json`, `~/.liner-server/telegram-keys.json`, `~/.liner-server/composio-keys.json`, readable only by your account there |
+| On a server of yours: what its engine keeps as here, with its token, the socket it is reached by, and the keys you gave it or a bot brought along (tools, a Telegram bot, Composio) | `~/.liner-server/token`, `~/.liner-server/run/`, `~/.liner-server/server-keys.json`, `~/.liner-server/telegram-keys.json`, `~/.liner-server/composio-keys.json`, readable only by your account there |
 | On a server whose bots may use your API endpoints or OpenCode Go: which ones, and their keys where you had them kept there; OpenCode, with what it keeps of their chats, for them | `~/.liner-server/server-models/`, `~/.liner-server/runners/`, readable only by your account there |
 | A Linear key, a Bitbucket app password, Ping an app's secret | with the API keys, in `keys.json` |
 | What it can make again: the tools, models and agents it last found, this week's failures, the last clean-up, servers it put to sleep, the port of Liner MCP | `~/.liner-code/tools.json`, `~/.liner-code/models.json`, `~/.liner-code/acp-registry.json`, `~/.liner-code/failures.json`, `~/.liner-code/maintenance.json`, `~/.liner-code/servers-asleep.json`, `~/.liner-code/mcp-port.json` |

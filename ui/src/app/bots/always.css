@@ -1,0 +1,378 @@
+/* Always on (contracts/src/always-on.ts): the switch's row, the pop-up over it, the line while a bot moves, what waits to be sent, the one
+   quiet card, and the cards of Where bots live. Plain cards with the app's own ring; nothing here is amber but a thing that is missing. */
+
+/* The pop-up's main button is ink with paper words, as in the bots' other pop-ups: the action red is for Send. */
+.lc-keepon {
+  --lc-act: var(--l-ink);
+  --lc-act-ink: var(--lc-paper);
+}
+.lc-ka {
+  display: grid;
+  gap: 12px;
+  font-size: var(--lc-t-ui);
+  line-height: 20px;
+  color: var(--l-ink-2);
+}
+.lc-ka p {
+  margin: 0;
+}
+.lc-ka p > b {
+  font-weight: 600;
+  color: var(--l-ink);
+}
+.lc-ka p[data-tone="warn"] {
+  color: var(--l-warn-text);
+}
+
+.lc-ka p.lc-ka-small {
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-ink-3);
+}
+
+/* ---------- A way to a computer, or which bots go: a row in a ring of its own ---------- */
+.lc-ka-ways {
+  display: grid;
+  gap: 8px;
+}
+.lc-ka-way {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  box-sizing: border-box;
+  padding: 8px 14px 8px 12px;
+  border: 0;
+  border-radius: var(--lc-r-menu);
+  background: none;
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+  font: inherit;
+  color: var(--l-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.lc-ka-way > svg:last-child {
+  flex: none;
+  color: var(--l-ink-3);
+}
+@media (hover: hover) {
+  .lc-ka-way:hover {
+    background: var(--l-wash);
+  }
+}
+.lc-ka-way[data-on] {
+  box-shadow: inset 0 0 0 1.5px var(--l-ink);
+}
+.lc-ka-way:has(:focus-visible) {
+  outline: 2px solid var(--l-accent);
+  outline-offset: 2px;
+}
+.lc-ka-way > .lc-ka-ck {
+  color: var(--l-ink);
+}
+.lc-ka-way:not([data-on]) > .lc-ka-ck {
+  visibility: hidden;
+}
+/* Three faces and how many more, so both rows' words begin at one place. */
+.lc-ka-fs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  width: 86px;
+}
+.lc-ka-fs > small {
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-ka-ic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--l-wash-2);
+  color: var(--l-ink);
+}
+.lc-ka-tw {
+  flex: 1;
+  min-width: 0;
+}
+.lc-ka-tw > b {
+  display: block;
+  font-weight: 500;
+  line-height: 19px;
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+.lc-ka-tw > small {
+  display: block;
+  margin-top: 1px;
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-ink-3);
+}
+.lc-ka-tw > small[data-tone="warn"] {
+  color: var(--l-warn-text);
+}
+/* The one thing it needs first. */
+.lc-ka-need {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--lc-r-menu);
+  background: var(--l-wash);
+}
+.lc-ka-need > .lc-btn {
+  flex: none;
+}
+
+/* ---------- The switch's row (Places.tsx ComputerCard) ---------- */
+.lc-pf-on {
+  min-height: 60px;
+  padding-block: 10px;
+}
+.lc-pf-on .lc-pf-t {
+  font-weight: 500;
+}
+.lc-pf-on .lc-pf-s {
+  overflow: visible;
+  white-space: normal;
+}
+.lc-pf-on .lc-pop > .lc-ib {
+  width: 26px;
+  height: 26px;
+}
+.lc-on-sign {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: var(--l-ink);
+  cursor: pointer;
+}
+
+/* ---------- While it moves ---------- */
+.lc-mvl {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin: 0 0 10px;
+  font-size: var(--lc-t-ui);
+  line-height: 18px;
+  color: var(--l-ink-2);
+}
+.lc-mvl > svg,
+.lc-mvl > i {
+  flex: none;
+}
+/* What you wrote meanwhile: your bubble, resting, with how it stands under it. */
+.lc-hld {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  margin-top: 8px;
+}
+.lc-hld > .lc-bc-yb {
+  margin: 0;
+  opacity: 0.6;
+}
+.lc-hld > span {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px 10px;
+  max-width: var(--lc-bk-wide, 80%);
+  padding-right: 4px;
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-ink-3);
+}
+.lc-hld-b {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: var(--l-ink-2);
+  cursor: pointer;
+}
+.lc-hld-b:hover {
+  color: var(--l-ink);
+}
+
+/* ---------- The cloud after its name (ServerChip.tsx) ---------- */
+.lc-bc-on {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--l-ink-3);
+}
+
+/* ---------- The one quiet card (AlwaysCard.tsx) ---------- */
+.lc-alw {
+  --lc-act: var(--l-ink);
+  --lc-act-ink: var(--lc-paper);
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+}
+.lc-alw-f {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.lc-alw > b {
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--l-ink);
+  overflow-wrap: anywhere;
+}
+.lc-alw > p {
+  margin: 0;
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+}
+.lc-alw-a {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+/* In Home's corner, where its other notices stand (updates.css .lc-up-home). */
+.lc-home > .lc-alw {
+  position: absolute;
+  bottom: 16px;
+  left: 18px;
+  z-index: 2;
+  width: min(300px, calc(100% - 36px));
+  box-sizing: border-box;
+}
+@media (max-width: 820px), (max-height: 620px) {
+  .lc-home > .lc-alw {
+    position: static;
+    margin: 12px auto 0;
+  }
+}
+.lc-bl-foot > .lc-alw {
+  margin: 0 0 8px;
+}
+
+/* ---------- Where bots live (BotPlaces.tsx): a card for each computer ---------- */
+.lc-pl-dlg .lc-env-body {
+  gap: 12px;
+}
+.lc-pl-home {
+  overflow: hidden;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+}
+.lc-pl-hr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+.lc-pl-hr > .lc-btn,
+.lc-pl-hr > .lc-pop {
+  flex: none;
+}
+/* A row under the first: its icon in the middle of where the round stands, so the words begin at one place. */
+.lc-pl-hr[data-row] {
+  min-height: 56px;
+  background: linear-gradient(var(--lc-hair) 0 0) center top / 100% 0.5px no-repeat;
+}
+.lc-pl-hr > .lc-pl-ri {
+  flex: none;
+  box-sizing: content-box;
+  width: 18px;
+  padding: 0 11px;
+  color: var(--l-ink-3);
+}
+button.lc-pl-hr {
+  cursor: pointer;
+}
+button.lc-pl-hr > svg:last-child {
+  flex: none;
+  color: var(--l-ink-3);
+}
+@media (hover: hover) {
+  button.lc-pl-hr:hover {
+    background-color: var(--l-wash);
+  }
+}
+.lc-pl-res {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 26px;
+  margin: 0;
+  padding: 2px 14px 16px 66px;
+  list-style: none;
+}
+.lc-pl-res li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.lc-pl-res li > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-pl-say {
+  padding: 0 14px 12px 66px;
+}
+/* As a computer is added: that bots go there by themselves, with its tick. */
+.lc-gothere .l-check__label {
+  font-size: var(--lc-t-ui);
+}
+
+/* ---------- The last line of the chat that stands in for its page there, once it has more to say (Opening.tsx) ---------- */
+.lc-opn {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  max-width: 420px;
+  margin: 14px auto 6px;
+  font-size: var(--lc-t-ui);
+  line-height: 20px;
+  text-align: center;
+  color: var(--l-ink-2);
+}
+.lc-opn > b {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-opn > p {
+  margin: 0;
+}
+.lc-opn > span {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}

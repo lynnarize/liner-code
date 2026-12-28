@@ -12,6 +12,7 @@ installed and signed in, they can go to ChatGPT through Codex instead (see AI pi
 Liner Security's free checks send the names and versions of a project's dependencies (its lockfile) to the
 package registry, through `npm audit` or pnpm, yarn or bun audit.
 A bot you connect to Telegram talks to api.telegram.org, and one you let use your apps to composio.dev (see below).
+Your bots go to live on a computer of yours that stays on by themselves, once you were told that they do (Always on, below).
 If you add a Linear key, Linear's issues come from api.linear.app with it. If you set up Ping an app,
 one line goes to your webhook when a session needs you. Apps outside Liner Code reach it only once you
 let them in, and from the internet only through a way in you pick (see Liner MCP below).
@@ -64,6 +65,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
                                         POST /promo/v1/chat/completions  a voucher's model, from OpenCode with a key of this run's, sent on to linercode.dev with the voucher (promo.ts)
                                         127.0.0.1:7318   Liner MCP's own listener, while apps are let in: /mcp and OAuth, and /computers/v1 for computers that report here
                                         127.0.0.1:<n>    one proxy per dev-server port, for the Browser surface
+                                        127.0.0.1:7328   on a server alone, while a phone is added there: the phone's door, /p/ and nothing else (phone/door.ts)
 ```
 
 - **One contract.** `contracts/src/index.ts` types every item, event and method. The engine and
@@ -516,7 +518,9 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   the Start code; `<home>/bots/<id>/telegram/link.json` has the offset, the owner's id and the account's connection. After six days with
   nothing new it asks without the offset, as Telegram counts from a random number after a week. `Bot.telegram.needs`
   says what is left to do, and `telegram.look` asks Telegram again. The store's own `bot` event starts and ends a line, so a bot that is
-  deleted, frozen for a move, paused or kept again needs no call of its own.
+  deleted, frozen for a move, paused or kept again needs no call of its own. All of it goes along as the bot moves (Moves, below): `packChats` and
+  `packLine` give it, `takeChats` and `takeLine` take it in, `letGo` ends what is left behind, and `link.json` has `left` while the Mac's chats
+  are the older copy.
   A customer's message goes into their file (`customers.ts`, `chats/<a|b><their id>.json`, the newest 300 lines), and 4 seconds after
   their last one (20 at most) one reply is written for all that waits (`Writer.draft`, two at once a bot, its tokens on `Bot.wakeWeek`).
   It becomes one ask, `ask` in that file, shown as a `customerask` item: the file is saved first and the card put from it. An ask knows
@@ -569,7 +573,8 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   `Bot.appAsk` says what the newest open card asks, for its row and Inbox. A wake's turn that leaves a card is `posted`, whatever
   `wake_quiet` said. `apps.connect` gives the page (the window shows it inside, `desktop/src/signin-page.ts`, or opens it in the browser: the engine knows no difference), then waits for five minutes by itself, asking again every 3 to 10
   seconds with what only looks (`COMPOSIO_MANAGE_CONNECTIONS` makes a new page each time it is asked), and tells by the event. A sign-in
-  that is being renewed as the engine goes down is waited for (`Account.stop`). A move sends the names along (`Bot.appsHad`) and closes the cards.
+  that is being renewed as the engine goes down is waited for (`Account.stop`). A move sends the names along (`Bot.appsHad`), and with an account opened by a key the apps as well (`along`, `packApps`,
+  `takeApps`): to a server with no account the key goes with them, marked `given` until `left` forgets it with the last bot that uses an app there: as it leaves, is deleted, or has its last app taken from it. Otherwise the cards close.
   `LINER_COMPOSIO_URL=http://127.0.0.1:<port>/mcp` points the engine at `engine/test/composio-fake.ts`, a stand-in that runs by hand too.
 - **No internet** (`offline.ts`, `again.ts`, `tool-address.ts`). The app tells the engine whether this computer has a line
   (`net.online`, from `navigator.onLine`): as it changes, each half minute while there is none, and as the engine comes back.
@@ -635,7 +640,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   `server-mode.ts`), home `LINER_HOME` or `~/.liner-server`, token in `<home>/token` (0600, made once, never argv, env or
   stdin), listening on 127.0.0.1 and on `<home>/run/engine.sock` (folder 0700, socket 0600, a stale one removed) with the
   same handler (`server.ts` `socket`; Host only `127.0.0.1`/`localhost`, which the Mac's engine names); its stdin closing
-  doesn't stop it; the usage ping, the update check, Liner MCP's listener and the Funnel are off; `Snapshot.server` is
+  doesn't stop it; the usage ping, the update check, Liner MCP's listener and its Funnel are off; `Snapshot.server` is
   `{ name: hostname, zone }`. SIGTERM (and `server.restartWhenIdle`) stops new turns and wakes (`Runtime.draining`,
   `Bots.draining`), waits for the turns going (`SERVER_DRAIN_MS`, 25 minutes; `LINER_DRAIN_MS` for a test), then quits. What
   waits in a queue stays there, marked `offline`, and the next engine sends it (`main.ts` tells it that there is a line).
@@ -647,7 +652,8 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   `server.setModels` (`ServerModels`, whole each time: the API endpoints and Go its bots may use, with their keys). `server-models.ts` keeps
   that: endpoints go into the server's settings as they are, their calls by the key relay (`endpoint.ts` `relayEndpoints`), Go by an
   OpenCode of its own (`headless/go.ts`, `runners.ts`, with XDG folders under `<home>/runners` for that program alone); `ServerFacts.models` says what
-  runs and why the rest can't, unset on an older engine. `keepKeys` puts the keys in `<home>/server-models/given.json` (0600). On a server
+  runs and why the rest can't, unset on an older engine. `keepKeys` puts the keys in `<home>/server-models/given.json` (0600); a move of Always on that brings a key turns it
+  on (`mayKeep`), unless `servers.mayUse` ever said otherwise there (`BotServer.keepChosen`). On a server
   `settings.save` leaves `endpoints` alone and `keys.set` refuses theirs. The Mac's half is in `servers.ts`: `servers.mayUse` changes the
   switches (`BotServer.mayUse`, or the `Computer` at the same SSH target, `settleMay`), and `give` sends them when they differ from what that
   connection gave last or the server says it lacks a key; it wakes nothing and waits for no one. `MovePlan.gives` names the keys a bot's
@@ -681,7 +687,8 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
     those of another workspace, a Mac or Windows, a GitHub job's, ones on their way out, and one a run of ours asked for (its mark). `instabox.use` looks at one, refuses with why (a rest, a lock, an error) before anything changes, else puts it in the
     list (`yours`) and goes on as `instabox.finish` does. It makes nothing, so a full plan is no hindrance, and leaves its size and idle time alone: `spec` says what it really has, `size` only where that is one of `INSTABOX_SIZES`, never for one with a GPU. Forget puts it back among the others.
   - One Liner headless there serves one Mac. So a run on a computer that was there before asks first whom it is paired with (`SshEnv.pairing`), and stops as `taken`, with nothing changed, where that is another computer:
-    `instabox.finish` with `take` pairs it with this one. The kept line of any SSH computer looks at the same before it touches the socket there (`prepareFor`), so two Macs never turn each other's key away. One that is another's by now, or knows this
+    `instabox.finish` with `take` pairs it with this one. The kept line of any SSH computer looks at the same before it touches the socket there (`prepareFor`), so two Macs never turn each other's key away. A run that pairs there says so first (`pairing-now` in Liner's folder there, three minutes at most): until
+    the new pairing is written the old one still stands, and the line of the Mac that had it would take the socket's place. One that is another's by now, or knows this
     Mac no more, is `apart` until it is finished again, which pairs it as the computer it was (`Computers.pairCode` with `as`): its id, its sessions here and its settings stay.
   - Forget takes the headless, its pairing and the keys it was given off one that is awake (`SshEnv.letGo`) before its way goes. One that sleeps isn't woken for that but by the press that says so (`wake`): it is kept in `left` by the id
     it was paired as, so it is known as this Mac's own when it is added again, and shown with the names of the keys on it. The server engine there stays, as on a server of the person's own.
@@ -693,6 +700,8 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
     a move. `due` wakes it 75 seconds before `ServerFacts.nextWake`, once for each time, by `POST …/wake`, which Instabox refuses for one the
     person paused; a check isn't counted in `nextWake`, or it would never sleep. Woken without its engine or headless running (it started
     afresh), they are started again (`Servers.revive`, `SshEnv.revive`), and the engine is asked until it answers (`Servers.untilUp`), as it listens a while after it was started.
+    For Always on `home` says how one stands and why it may not be woken, `rouse` wakes it for a bot with nobody's press (a paid plan only, never one the person let sleep) and `wakeFor` for
+    their words or press. `seeThrough` wakes one for a move that stopped halfway (`Servers.halfway`), on any plan: five tries, each later after the one before, one more as the Mac wakes, none while Instabox itself makes it rest.
     A line that broke while something worked (the internet was away) is made once more at the first look that Instabox answers with a computer that runs, and kept
     only for work that is heard over it.
   - An answer is of the account it was asked of: `client.ts` weighs each against the account connected as it comes (`who`), and refuses it (`account_switched`) where another is by then, so nothing of one is read as the other's word.
@@ -714,8 +723,8 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
 - **Moves** (`bot-move.ts`, every engine's half; the Mac drives them in `servers.ts`, `servers.*` with `server.move`
   events). `move.plan` (the bot, each live group it is in and those groups' bots, 6 at most; the projects, each with its
   `origin`; refused while anything of them turns, works, asks or is due, or all bots are paused; with `parts`, each bot whole for
-  Import bots › Another computer of yours, taken field by field by `cleanParts`; `stays`, what is left behind by name: its Telegram,
-  apps and add-ons; for a move to a server `servers.planMove` also refuses a bot whose tool isn't there, and `signIn` names one that
+  Import bots › Another computer of yours, taken field by field by `cleanParts`; `stays`, what is in no bundle, by name: its Telegram,
+  apps and add-ons, with `used` for the add-ons really called in the last 30 days (`addon-use.ts`, read from the ends of the bots' logs); `passes`, that what keeps them now ends by itself; for a move to a server `servers.planMove` also refuses a bot whose tool isn't there, and `signIn` names one that
   is and isn't signed in), `move.prepare` (find each project by its remote,
   else clone it into `~/Liner Projects` with no hooks; one only ticked for a bot, `ticked`, is looked for and never cloned or a
   reason not to move, and `Bot.folders` keeps the ids the other side doesn't know for the way back), `move.out` (freeze the bots, `Bot.lives` leaving, saved first; the
@@ -731,14 +740,17 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   wake, check, carry-on or group work, and every change to it is refused with where it lives. Take it back anyway
   (`servers.takeBack`) works for a move from a server that can't be reached and for a move to one stuck at adopt, confirm or
   live (at live with a warning): the Mac's `BotMove.reclaim` makes its copy live with an epoch above both copies, the move is
-  `forced`, and that server owes a `move.disown` (kept in `servers.json`): until it has heard it, the Mac asks it nothing
+  `forced`, and that server owes a `move.disown` (kept in `servers.json`; `telegram` names those whose token it is to drop): until it has heard it, the Mac asks it nothing
   else (`rpcVia`, the facts ping) and the proxy answers 503. `servers.bots` leaves out a bot the Mac holds live, and
   asks the server to freeze one whose epoch isn't higher (`ServerBot.epoch`; `BotServer.twice` until it has, and for one with a
   higher epoch, which is only said). Every action on a move takes its claim (`servers.ts`), so two at once can't both settle it;
-  `MoveState.unanswered` tells a stuck one that got no answer (which goes on by itself once the server answers again, five times at
-  most, and never one the person pressed Keep it here on, `MoveState.keepAsked`) from one that was refused, and `MoveState.keeping` one whose
-  source was told to keep the bots and hasn't answered, which Try again and a restart finish. `move.letGo` drops the copies that
-  arrived under a move that is undone. `servers.forget` with `anyway` lets go of a server that can't be reached, once `bots` says for
+  `MoveState.unanswered` tells a stuck one that got no answer from one that was refused, and `MoveState.keeping` one whose source was told
+  to keep the bots and hasn't answered, which Try again, a restart and the server's next answer finish. What becomes of a stuck one as its server answers, with nobody's
+  press, is `settles`: one with no answer goes on, five times at most, at its last step always. After that it is undone (`undo`), and so is one the
+  person pressed Keep it here on while nobody could be asked (`keepAsked`) and one that was refused in words, whoever began it, with that refusal as its `error`.
+  Undone means kept where it was (`undoing` marks it as the engine's doing), only once the target said that it doesn't have the bots (`move.holds`), and on a server
+  a copy that only arrived goes first (`move.letGo`); a copy that arrived on the Mac leaves it to the person. At the last step a server that has nothing of them at all has the Mac's copies
+  wake (`wakeAgain`). Right before the freeze the plan is asked again (`asPlanned`), and what the bots use has to be as it was planned (`usesOf`, which `move.out` holds it to as well). `servers.forget` with `anyway` lets go of a server that can't be reached, once `bots` says for
   each bot tied to it whether its copy here wakes (`here`) or goes (`delete`); `servers.settle` picks which of two copies stays;
   `servers.wakeHere` wakes the copy here of a bot its server doesn't have any more. `servers.add` of a server this Mac has the key of
   changes that entry's address. `move.adopt` vets the bundle first (`bot-move.ts` vet): ids new here or the
@@ -748,6 +760,29 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   Moves to one computer go one after another in the order they were started (`Servers.lines`), so two never clone the same
   project; one that sticks lets the next go on. A bot whose name another bot here has is refused in `servers.planMove`,
   before anything freezes. `ImportComputer.tsx` brings bots here by these moves alone.
+  What a bot uses that is in no bundle goes beside it (`move-along.ts`): its Telegram, and its apps where a key opens the account. The plan says what could (`along`),
+  `move.takes` asks the target what it takes of it (`MoveState.along`), and what it doesn't is left in `stays` with `staysWhy`; an engine without the call is too old, and all of it stays. Between `adopt` and `gone`
+  `move.carry` gives it, the customers' chats some at a time, and `move.take` takes it in, the same again for the same move id. Both are answered only from engine to engine
+  (`server.ts` `BETWEEN`). `move.gone {took, hold}` has the source let go: a server of all of it at once, the Mac of the Telegram token and the apps' cards once the bots are awake there (`handed`); what a stop
+  left undone `tidy` finishes at the next start. A refusal in words undoes the move. As a bot wakes, its chat gets one line that says where it lives now (`move.live {name}`).
+- **Always on** (`always-on.ts`, types in `contracts/src/always-on.ts`; only on the Mac's own engine). Keeps the person's bots on a computer that stays on, by the moves above asked for with `Servers.bySelf`:
+  that wakes no server and takes none without `BotServer.told`, and `against` has the last word on the plan, asked again right before the freeze. The home (`where`) is the person's pick (`Settings.alwaysOn.serverId`), else the
+  one bots went to by themselves before, else the first that suits, one with bots before the others: a server of their own, or one at Instabox on a paid plan. `AlwaysOn.lacks` says what is missing (`none`, `plan`, `told`, `off`).
+  Each bot is `on`, `moving`, `waits` (`wait`: `quiet`, `away`, `signin`, `lose`, `cant`, with one sentence why) or `here`. One goes only where it loses nothing: its Telegram, apps, skills and files go
+  along, it used no add-on in the last 30 days (none ever goes along), its tool is signed in there, no check of its is on, nothing it waits for runs here, and no customer waits for a computer that sleeps. Bots go one at a time, never beside another move, and not before their chat was still for 30 seconds. It looks again as something that bears on it is
+  told (`HEARD`); by time alone once a minute for a quiet moment or a computer that doesn't answer, and once an hour for the rest. A move that failed is tried again after 1, 5, 15 and 60 minutes, then hourly, and a computer
+  at Instabox is woken for one bot at most four times a day (`WAKES_DAY`), judged meanwhile by what it last said (`Servers.glance`). By hand wins (`Servers.byHand`): one kept, brought back or switched off has `Bot.staysHere`, which no bundle carries.
+  Calls: `alwaysOn.state`, `plan` (what a press would take, waking nothing), `on` (for one or all; it counts as told, and for one of several on a computer nobody was told of the others then don't go by themselves), `off`, `set` (`auto`, `serverId`), `seen` (the card of what went is put away), `hold` (a message to a bot on its way) and
+  `held` (take one out, or send one that failed). Event: `alwaysOn`, the whole state. `settings.save` leaves `Settings.alwaysOn` out. State: `<home>/always-on.json`, and in `<home>/always-on/` the files that go with held messages, each 0600.
+  A held message is on the disk before it is answered and marked `going` before it leaves: one whose answer was lost, or that a stop caught, is `failed` and goes again only on a press. 20 wait for a bot at most. `servers.add`, `instabox.make`, `use` and `finish` take `told`, kept once the
+  computer is up.
+- **The person's phone** (`contracts/src/phone.ts`). The Mac's half is `phones.ts`, with `phones.state`, `add` (opens the way in where it isn't yet, and answers the picture's link with a new code), `remove` and `close`. The
+  door is `phone/door.ts` on the server's engine, set up over its socket with `phone.state`, `open` (the public hosts it answers to), `code`, `remove`, `close`, `others` (names and faces of the bots elsewhere, the computer's name and the app's language) and
+  `tailscale` (`tunnel.ts` with a path, a name and ports of its own). It listens on 7328 or the next free port, only while a phone is added or being added. Its paths, none of which takes the app's token: `GET /p/`, `/p/assets/*`, `/p/state`, `/p/chat`, `/p/events` (NDJSON, numbered, so
+  a phone that was away gets what it missed or is told to read again), `/p/here/*` (the Mac's look, `look.ts`), `POST /p/pair` and `/p/do`. `items.ts` makes a chat's items for it, by kinds named there, so a new kind stays off the phone until it is let through;
+  `feed.ts` has the list and the news, `deeds.ts` what it may do, `sent.ts` the messages by the phone's own id for 24 hours, so none goes twice. A way in is asked whether it leads to that very door before its picture shows. What a computer that doesn't answer
+  couldn't be told is owed to it (`owes`), and one new to the list is asked once who comes in there and lets go of them (`meet`). Files: `phone/door.json` and `phone/sent.json` in the server's home, `servers/<id>.phone.json` and `servers/phones.json` in the Mac's, each 0600.
+  The page is `ui/phone.html` and `ui/src/phone`, which `npm run build` makes into `ui/dist-phone` after the app's. It goes to a server in its package at the same place (`servers.ts` `stagePhonePage`; `server:pack` refuses one without it), and `phone/page.ts` answers it from memory.
 - **Group chats are switched off** (`GROUPS_ON` in `contracts/src/index.ts`; the engine reads it once, as `Bots.groupsOn`, which a
   test may set). Every `botGroups.*` answers that they're off (`GROUPS_OFF`, `groups-off.ts`), and so does a message to a group's
   chat or a seat; no bot has a `group_` tool (MCP server env `LINER_BOT=off` in a group's chat or a seat: none at all); nothing of
@@ -1030,6 +1065,8 @@ Say `git: "pressed"` only where the person pressed commit, push, pull or land, a
 - **Liner MCP's listener** is a second door on 127.0.0.1, open only while apps are let in. It serves `/mcp` and OAuth and
   nothing of the app (`/rpc`, `/events`, `/surface`, `/outside` and the UI are 404 there), answers only its own address or
   the tunnel's public host, and lets a call in only with an app's key or a sign-in you allowed, at that app's level.
+- **The phone's door** is on a server alone (The person's phone, above), and may stand open to the internet: only its own few paths, only for a cookie
+  that a code from the Mac was changed for. What holds it is in `SECURITY_MODEL.md`.
 - ACP agents read and write files **inside the project**, and read what they were handed (attachments, a long output
   saved for them), links followed; other paths are refused. At Auto they may also read a temporary folder or a place
   outside that holds no key (one file anywhere, a folder outside home) and write in a temporary folder (`acp.ts`
@@ -1059,3 +1096,6 @@ Say `git: "pressed"` only where the person pressed commit, push, pull or land, a
 | Crash reports | opt-in only | Sentry, or nothing |
 
 None of these should ever proxy model traffic: calls go from the Mac to the provider, on your account.
+
+Bots that live on a computer of yours need none of it for the phone: that computer answers the phone's browser itself (The person's phone, above).
+What the first row is for is an app on the phone, notifications there, and the sessions and bots on the Mac.

@@ -51,7 +51,7 @@ const TAU = Math.PI * 2;
 export const HOME_WORDS = ".lc-ask-h, .lc-home-compose, .lc-noproj";
 
 /** Whether a move landed on the paper, not on something to use: the sea and the dots stir only there. */
-export const onWater = (target: EventTarget | null) => target instanceof Element && !target.closest("button, a, input, textarea, select, [role='button'], [role='menu'], [role='dialog'], .lc-home-compose, .lc-sea-hello, .lc-bh, .lc-up-home, .lc-noproj");
+export const onWater = (target: EventTarget | null) => target instanceof Element && !target.closest("button, a, input, textarea, select, [role='button'], [role='menu'], [role='dialog'], .lc-home-compose, .lc-sea-hello, .lc-bh, .lc-up-home, .lc-alw, .lc-noproj");
 
 /* ---------- Painting the scenes ---------- */
 

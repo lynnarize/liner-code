@@ -867,6 +867,25 @@ label.lc-bk-own:is(:hover, :focus-within) {
 .lc-pf-gear {
   left: 10px;
 }
+/* The ground those two stand on once the profile is scrolled: what passes under them is covered, as under the settings' own top row. */
+.lc-pf-bar {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  left: 0.5px;
+  height: 46px;
+  pointer-events: none;
+}
+.lc-pf-bar[data-under] {
+  background: var(--lc-paper);
+  box-shadow: 0 0.5px 0 var(--lc-line2);
+}
+@container lc-session (max-width: 760px) {
+  .lc-pf-bar[data-under] {
+    background: var(--lc-float);
+  }
+}
 .lc-pf-scroll {
   flex: 1;
   min-height: 0;

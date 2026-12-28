@@ -10,6 +10,7 @@ import { GAPS, gapsIn, numberWords, sayer, timeWords, type KeptGaps } from "../.
 import { filesIn, idOf } from "../../ui/lang/collect.ts";
 import { ID_DIR, readDictionary, ROOT, shelve } from "../../ui/lang/dictionary.ts";
 import { engineWords, type Can } from "../../ui/lang/gaps.ts";
+import { firstSentence } from "../src/always-on.ts";
 import { lookedFor } from "../src/providers/types.ts";
 import { wordsIn } from "../src/say.ts";
 
@@ -159,6 +160,20 @@ test("No name, title, file or sentence of a person's, an agent's or a program's 
   }
 });
 
+test("Why a bot stays is said in the language on the switch of Always on, which has only the first sentence of a refusal.", () => {
+  const tr = sayer(real);
+  for (const [why, id] of [
+    ["Nia used Linear in the last 30 days, which is an add-on of this Mac alone. Switch it off in the bot's settings to go without.", "Nia memakai Linear dalam 30 hari terakhir, dan add-on itu hanya ada di Mac ini."],
+    ["One of them used Linear and Notion in the last 30 days, which are add-ons of this Mac alone. Switch them off in the bot's settings to go without.", "Salah satunya memakai Linear dan Notion dalam 30 hari terakhir, dan add-on itu hanya ada di Mac ini."],
+    ["Liner Code on harbor is too old to take its Telegram along. Update it in Where bots live first.", "Liner Code di harbor masih versi lama, jadi Telegramnya belum bisa ikut."],
+    ["You have a bot called Nia on harbor already. Rename one of them first, then move.", "Kamu sudah punya bot bernama Nia di harbor."],
+    ["“app” has no remote the server can clone. Push it first.", "“app” tidak punya remote yang bisa di-clone oleh server."],
+    ["Instabox can't be reached now. Look at your internet connection, then try again.", "Instabox tidak bisa dihubungi sekarang."],
+    ["Nia can't go to harbor now.", "Nia tidak bisa pindah ke harbor sekarang."],
+    ["Nia uses Linear, which would stay on this Mac.", "Nia memakai Linear, yang akan tertinggal di Mac ini."],
+  ]) assert.equal(tr(firstSentence(why)), id);
+});
+
 test("A step that looks for the very word its title falls back on keeps it, and says the rest in the language.", () => {
   assert.deepEqual([lookedFor("tides", "files"), lookedFor("", "files"), lookedFor("files", "files")], ["tides", "files", "“files”"]);
   const tw = sayer(real, true);
@@ -169,7 +184,7 @@ test("Only what a person reads outside the window, and the job a ready-made role
   const calls = filesIn("engine/src").filter((f) => /import \{[^}]*\bsay(?:In)?\b[^}]*\} from "(?:\.\.?\/)+say\.ts"/.test(readFileSync(f, "utf8"))).map((f) => f.slice(ROOT.length + 1).split("\\").join("/"));
   // The pages a browser shows, and what the owner reads on their phone. In bot-main.ts a role's job and name alone: New bot saves the job in the language too.
   assert.deepEqual([...readFileSync(join(ROOT, "engine/src/bot-main.ts"), "utf8").matchAll(/\bsay\(([\w.]+)/g)].map((m) => m[1]), ["role.job", "r.name"]);
-  assert.deepEqual(calls.filter((f) => !f.startsWith("engine/src/telegram/")), ["engine/src/apps-composio/account.ts", "engine/src/bot-main.ts", "engine/src/instabox/oauth.ts", "engine/src/mcp-oauth.ts", "engine/src/proxy.ts"]);
+  assert.deepEqual(calls.filter((f) => !f.startsWith("engine/src/telegram/")), ["engine/src/apps-composio/account.ts", "engine/src/bot-main.ts", "engine/src/instabox/oauth.ts", "engine/src/mcp-oauth.ts", "engine/src/phone/deeds.ts", "engine/src/phone/door.ts", "engine/src/phone/feed.ts", "engine/src/phone/items.ts", "engine/src/proxy.ts"]);
 });
 
 test("A gap of a sentence that two files have can hold what either puts there, and a sentence with an “@” in it is known in its field.", () => {

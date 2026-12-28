@@ -71,6 +71,9 @@ import type { ServerApis } from "./server-models.ts";
 import { GO_KEY } from "../../contracts/src/computers.ts";
 import { contextPartsOf, forMeter, instructionFiles } from "./context-parts.ts";
 import type { Instabox } from "./instabox/boxes.ts";
+import type { AlwaysOnKeeper } from "./always-on.ts";
+import type { Phones } from "./phones.ts";
+import type { PhoneListener } from "./phone/door.ts";
 import { startOn, type SshEnv } from "./ssh-env.ts";
 import { machineLoadNow } from "./machine.ts";
 import { landHere } from "./land-here.ts";
@@ -361,7 +364,7 @@ const LOOK_WAIT_MS = 5_000;
 /** A server's own engine (server-mode.ts), by what the api asks of it. */
 export type ServerModeApi = { name: string; zone: string; facts(): ServerFacts; /** A tool was installed or signed in there since this was last asked. */ changed(): boolean; botsNow(): ServerBot[]; restartWhenIdle(): { busy: number }; setKey(p: RpcParams<"server.setKey">): null; /** The API endpoints and Go its bots may use (server-models.ts). */ apis?: Pick<ServerApis, "set" | "look" | "listed"> };
 
-type Extras = { routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi; /** Sessions that go on on a server: the Mac's half (trips.ts), and a server's (trip-guest.ts). */ trips?: Trips; guests?: TripGuests; /** The person's computers at Instabox (instabox/): only the Mac's own engine has them. */ instabox?: Instabox };
+type Extras = { alwaysOn?: AlwaysOnKeeper; phones?: Phones; phoneDoor?: PhoneListener; routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi; /** Sessions that go on on a server: the Mac's half (trips.ts), and a server's (trip-guest.ts). */ trips?: Trips; guests?: TripGuests; /** The person's computers at Instabox (instabox/): only the Mac's own engine has them. */ instabox?: Instabox };
 
 export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv, x: Extras) {
   syncProviders(store.settings, runtime.keys, runtime.promo, runtime.stuckKeys);
@@ -1173,6 +1176,18 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   const boxesOf = () => {
     if (!x.instabox) throw new Error("Instabox isn't available here.");
     return x.instabox;
+  };
+  const alwaysOnOf = () => {
+    if (!x.alwaysOn) throw new Error("Always on isn't available here.");
+    return x.alwaysOn;
+  };
+  const phonesOf = () => {
+    if (!x.phones) throw new Error("Phones aren't available here.");
+    return x.phones;
+  };
+  const doorOf = () => {
+    if (!x.phoneDoor) throw new Error("No phone comes in on this computer.");
+    return x.phoneDoor;
   };
   const vaultOf = () => {
     if (!x.vault) throw new Error("Vault isn't available here.");
@@ -2595,6 +2610,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       pairSettings(patch as Record<string, unknown>);
       // Picked for a model as thread.compactAt offers it, and no other way: a size its tool can't take would be told to it all the same.
       delete patch.compactAt;
+      // Always on's own (alwaysOn.on, off and set): which computers there are, and what the person was told, is asked there.
+      delete patch.alwaysOn;
       // How much each model holds and which effort levels it takes is the engine's to know: it read them, where the page only has the ids that were picked.
       if (patch.endpoints) patch.endpoints = patch.endpoints.map((e) => withFacts(e, (store.settings.endpoints ?? []).find((x) => x.id === e.id)));
       if (patch.accounts) patch.accounts = patch.accounts.map((a) => ({ ...a, id: accountId(a.id) }));
@@ -3096,9 +3113,9 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (typeof on !== "boolean") throw new Error("Pause all bots is on or off.");
       // Bots on your servers are paused there too, those that moved and those made there, which this engine has no record of: every
       // server that listed a bot, and any that answers, as one may have been made there since. A server that doesn't answer is named,
-      // never passed over; one out of reach that never had a bot isn't.
+      // never passed over; one out of reach that never had a bot isn't. A bot on its way there or back counts: it may be awake there next.
       const list = x.servers?.list({}) as RpcResult<"servers.list"> | undefined;
-      const there = new Map(store.bots.flatMap((b) => (!b.retired && b.lives?.state === "gone" && b.lives.on !== "mac" ? [[b.lives.on, b.lives.name] as const] : [])));
+      const there = new Map(store.bots.flatMap((b) => (!b.retired && b.lives && b.lives.on !== "mac" ? [[b.lives.on, b.lives.name] as const] : [])));
       for (const s of list?.servers ?? []) if (s.bots?.length || list!.links[s.id]?.state === "connected") there.set(s.id, s.name);
       // Whoever heard the pause hears the end of it, whatever its bots are by now.
       if (!on) for (const s of bots.pause.told) if (list?.servers.some((y) => y.id === s.id)) there.set(s.id, s.name);
@@ -3190,6 +3207,28 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "instabox.terminal": (p) => boxesOf().terminal(p),
     "instabox.forget": (p) => boxesOf().forget(p),
     "instabox.delete": (p) => boxesOf().delete(p),
+
+    // Bots that stay on with this Mac off (always-on.ts), and the person's phones (phones.ts): only the person's presses, on the Mac.
+    "alwaysOn.state": () => alwaysOnOf().state(),
+    "alwaysOn.plan": (p) => alwaysOnOf().plan(p),
+    "alwaysOn.on": (p) => alwaysOnOf().on(p),
+    "alwaysOn.off": (p) => alwaysOnOf().off(p),
+    "alwaysOn.set": (p) => alwaysOnOf().set(p),
+    "alwaysOn.seen": () => alwaysOnOf().seen(),
+    "alwaysOn.hold": (p) => alwaysOnOf().hold(p),
+    "alwaysOn.held": (p) => alwaysOnOf().held(p),
+    "phones.state": (p) => phonesOf().state(p),
+    "phones.add": (p) => phonesOf().add(p),
+    "phones.remove": (p) => phonesOf().remove(p),
+    "phones.close": (p) => phonesOf().close(p),
+    // The computer a phone comes in to (phone/door.ts), asked by the Mac through its tunnel.
+    "phone.state": () => doorOf().state(),
+    "phone.open": (p) => doorOf().open(p),
+    "phone.code": () => doorOf().code(),
+    "phone.remove": (p) => doorOf().remove(p),
+    "phone.close": () => doorOf().close(),
+    "phone.others": (p) => doorOf().others(p),
+    "phone.tailscale": (p) => doorOf().tailscale(p),
     // A server's folder isn't the person's: Land here is the Mac's, into its own folder of the repository.
     "servers.landHere": (p) => {
       if (x.server ?? x.bots?.server) throw new Error("Land here brings work into your own folder, so it is the Mac's to do.");
@@ -3227,6 +3266,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "move.freeze": (p) => botsOf().move.freeze(p),
     "move.letGo": (p) => botsOf().move.letGo(p),
     "move.taken": (p) => botsOf().move.taken(p),
+    // What goes beside a bundle (move-along.ts): the two that hold a token and customers' words are answered only from one engine to another (server.ts).
+    "move.takes": (p) => botsOf().move.takes(p),
+    "move.carry": (p) => botsOf().move.carry(p),
+    "move.take": (p) => botsOf().move.take(p),
     // A tool the person installed or signed in there since the last look is looked at again now, by whoever asks: its card, or the
     // minute's ping with no window open. Nothing else on a server would, and the bots would go on being told it isn't there. Answered
     // in a few seconds whatever the tools do, as the caller stops waiting after ten.

@@ -42,6 +42,9 @@ import { HOME_HELD, ROUTINES_ON, SERVER_HOME, tripsSwitch } from "../../contract
 import { NO_BROWSER, ServerMode, serverSocket, serverToken } from "./server-mode.ts";
 import { ServerApis } from "./server-models.ts";
 import { serverPackage, Servers } from "./servers.ts";
+import { AlwaysOnKeeper } from "./always-on.ts";
+import { Phones } from "./phones.ts";
+import { PhoneListener } from "./phone/door.ts";
 import { Instabox } from "./instabox/boxes.ts";
 import { Trips } from "./trips.ts";
 import { TripGuests } from "./trip-guest.ts";
@@ -313,6 +316,12 @@ const boxes: Instabox | undefined = servers
     })
   : undefined;
 if (boxes) extras.instabox = boxes;
+// Bots that stay on with this Mac off (always-on.ts), and the phones they are reached from: the Mac's half (phones.ts), and on a server the door itself (phone/door.ts).
+const alwaysOn = servers ? new AlwaysOnKeeper({ store, servers, bots, boxes: () => boxes, log: (line) => console.error(line) }) : undefined;
+const phones = servers ? new Phones({ store, servers, boxes: () => boxes, log: (line) => console.error(line) }) : undefined;
+const phoneDoor = serverMode ? new PhoneListener({ store, bots, call: (method, params) => api.call(method, params), computer: serverMode.name, env, standing: () => serverMode.botsNow(), draining: () => runtime.draining, hide: vault.hide, log: (line) => console.error(line) }) : undefined;
+if (servers && phones) servers.shuts = (id) => phones.close({ serverId: id });
+Object.assign(extras, { ...(alwaysOn ? { alwaysOn } : {}), ...(phones ? { phones } : {}), ...(phoneDoor ? { phoneDoor } : {}) });
 // Sessions that go on on a server and come back: this Mac's half (trips.ts), and on a server the guests it runs (trip-guest.ts).
 const trips = servers ? new Trips({ store, runtime, servers, env, vault, on: tripsSwitch(process.env), settingUp: (id) => Boolean(runtime.settingUp?.(id)) }) : undefined;
 if (servers && trips) {
@@ -396,6 +405,7 @@ void Promise.all([api.ready, swept]).then(() => {
   offers.resume(runtime.continueAfterRestart());
   // On a server, those of the person's Mac that waited or were cut too (trip-guest.ts).
   guests?.start();
+  void phoneDoor?.start();
   // Then the bots: work cut off is briefed or ended, what came back is given, the lines move (bots.ts start).
   bots.start();
   // No window tells a server's engine that there is internet (net.online goes to the Mac's own), so what waited in a queue as the
@@ -415,6 +425,8 @@ void Promise.all([api.ready, swept]).then(() => {
   servers?.start();
   boxes?.start();
   trips?.start();
+  alwaysOn?.start();
+  phones?.start();
 });
 
 process.stdout.write(`LINER_READY ${JSON.stringify({ port: server.port, home: store.home })}\n`);
@@ -433,7 +445,7 @@ const quit = () => {
   // Each on its own, so one that fails (the last save, on a full disk) doesn't leave the rest undone
   // and the engine running with nothing to stop it: its signal has been sent, and its stdin has closed.
   const waits: Promise<void>[] = [];
-  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => boxes?.stop(), () => environments.stop(), () => trips?.stop(), () => guests?.stop(), () => servers?.stop(), () => awake.stop(), () => ahead.stop(), () => routines.stop(), () => bots.wakes.stop(), () => waits.push(bots.telegram.stop()), () => waits.push(bots.apps.stop()), () => vault.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => apis?.stop(), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
+  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => boxes?.stop(), () => environments.stop(), () => alwaysOn?.stop(), () => phones?.stop(), () => trips?.stop(), () => guests?.stop(), () => phoneDoor && waits.push(phoneDoor.stop()), () => servers?.stop(), () => awake.stop(), () => ahead.stop(), () => routines.stop(), () => bots.wakes.stop(), () => waits.push(bots.telegram.stop()), () => waits.push(bots.apps.stop()), () => vault.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => apis?.stop(), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
   for (const step of steps) {
     try {
       step();

@@ -12,6 +12,9 @@ import { INSTABOX_HOME, INSTABOX_KEY, INSTABOX_KEYS, INSTABOX_SIZES, INSTABOX_ST
 import { toast } from "@liner/components/toast/toast";
 import { ServerTools, useServerSaid } from "../bots/ServerTools";
 import { ForgetServer } from "../bots/ForgetServer";
+import { saysGo } from "../bots/always-words";
+import { GoThere } from "../bots/GoThere";
+import { liveBots } from "../bots/words";
 import { askMove, type MoveAsk } from "../bots/MoveBot";
 import { BotFace } from "../bots/Face";
 import { useSheetGrow } from "../bots/leaving";
@@ -47,12 +50,13 @@ function opensOn(): Mode {
 }
 
 /** `onOwn` opens Add over SSH in its place; `onOpenBox` the page of a computer, by its id here. */
-export function InstaboxDialog({ onClose, onOwn, onOpenBox }: { onClose: () => void; onOwn: () => void; onOpenBox: (id: string) => void }) {
+export function InstaboxDialog({ onClose, onOwn, onOpenBox, stays }: { onClose: () => void; onOwn: () => void; onOpenBox: (id: string) => void; /** It was asked for as a computer that never sleeps, for bots: a new one starts so where the plan has it, with what that costs in the foot. */ stays?: boolean }) {
   const [mode, setMode] = useState<Mode>(opensOn);
   const at = useRef(mode);
   at.current = mode;
   const state = useEngine((s) => s.instabox);
-  const [form, setForm] = useState({ name: "", ...firstForm(state?.account ?? { sizes: [] }) });
+  const starts = (a: Pick<InstaboxAccount, "sizes" | "staysOn"> = { sizes: [], staysOn: false }) => (stays ? withStays(firstForm(a), true, a) : firstForm(a));
+  const [form, setForm] = useState({ name: "", ...starts(state?.account) });
   // The run as its call answered, until the engine's own word on it comes.
   const [begun, setBegun] = useState<InstaboxRun>();
   const run = state?.run && (!begun || state.run.id === begun.id) ? state.run : begun;
@@ -62,6 +66,10 @@ export function InstaboxDialog({ onClose, onOwn, onOpenBox }: { onClose: () => v
   const out = useRef<Done>(undefined);
   const inside = useRef<HTMLDivElement>(null);
   const account = state?.account;
+  // That bots go to live there by themselves (bots/GoThere.tsx): said before the press that makes or adds one, and sent only as it was said.
+  const [told, setTold] = useState(true);
+  const says = useEngine((s) => saysGo(s.alwaysOn, liveBots(s.bots).length));
+  const yes = says && told ? { told: true as const } : {};
   const problem = mode === "making" ? run?.problem : undefined;
   useSheetGrow(inside, `${mode} ${Boolean(problem)}`);
   const over = mode === "making" && Boolean(run?.done);
@@ -89,7 +97,7 @@ export function InstaboxDialog({ onClose, onOwn, onOpenBox }: { onClose: () => v
   }, [mode, Boolean(problem)]);
   // The plan changed while the form is open: what it hasn't got any more is no pick.
   useEffect(() => {
-    if (account && (!canSize(account, form.size) || (form.staysOn && !account.staysOn))) setForm((f) => ({ ...f, ...firstForm(account) }));
+    if (account && (!canSize(account, form.size) || (form.staysOn && !account.staysOn))) setForm((f) => ({ ...f, ...starts(account) }));
   }, [account?.sizes.join(), account?.staysOn]);
   const taken = () => [...(getState().instabox?.boxes ?? []), ...(getState().instabox?.others ?? []), ...getState().computers, ...getState().servers].map((x) => x.name);
   useEffect(() => {
@@ -97,7 +105,7 @@ export function InstaboxDialog({ onClose, onOwn, onOpenBox }: { onClose: () => v
   }, [mode]);
   const toForm = () => {
     const a = getState().instabox?.account;
-    setForm({ name: freshName(taken()), ...firstForm(a ?? { sizes: [] }) });
+    setForm({ name: freshName(taken()), ...starts(a) });
     setWrong(undefined);
     setBegun(undefined);
     setMode("new");
@@ -122,6 +130,9 @@ export function InstaboxDialog({ onClose, onOwn, onOpenBox }: { onClose: () => v
   };
   // One call at a time, held by a ref: a second press comes before the first has drawn anything, and each one made costs money.
   const calling = useRef(false);
+  // One gone on with from elsewhere never showed the sentence: then nothing is said for the person.
+  const saidFor = useRef(false);
+  if (mode === "yours" || mode === "new") saidFor.current = true;
   const start = (call: () => Promise<InstaboxRun>) => {
     if (calling.current) return;
     calling.current = true;
@@ -131,7 +142,7 @@ export function InstaboxDialog({ onClose, onOwn, onOpenBox }: { onClose: () => v
   };
   const full = account && fullLine(account);
   // Enter in the name asks for it too, so what takes Make it away holds here as well.
-  const make = () => form.name && !full && !account?.needsCard && start(() => rpcMac("instabox.make", { name: form.name, size: form.size, staysOn: form.staysOn }));
+  const make = () => form.name && !full && !account?.needsCard && start(() => rpcMac("instabox.make", { name: form.name, size: form.size, staysOn: form.staysOn, ...yes }));
   // Stopped while the computer was still being asked for, it may be made all the same: that is said here before the pop-up goes, since it can cost money.
   const [left, setLeft] = useState("");
   const stop = () => {
@@ -154,9 +165,9 @@ export function InstaboxDialog({ onClose, onOwn, onOpenBox }: { onClose: () => v
     const kept = begun && !problem?.boxId;
     void rpcMac("instabox.putAway", {}).then(() => (run?.there ? toStart() : kept ? (setWrong(undefined), setBegun(undefined), setMode("new")) : toForm()), fail);
   };
-  const finish = (id: string, take = false) => start(() => rpcMac("instabox.finish", { id, ...(take ? { take: true as const } : {}) }));
+  const finish = (id: string, take = false) => start(() => rpcMac("instabox.finish", { id, ...(take ? { take: true as const } : {}), ...(saidFor.current ? yes : {}) }));
   const [using, setUsing] = useState<string>();
-  const use = (id: string) => (setUsing(id), start(() => rpcMac("instabox.use", { id })));
+  const use = (id: string) => (setUsing(id), start(() => rpcMac("instabox.use", { id, ...yes })));
   // Connected (again): one that waits for the rest of its set-up goes on with it, else the account's own are shown, or there is one to make. Heard twice, from the call and
   // from the engine's event, and done once: the second would empty a form already being filled in.
   const onward = useRef(false);
@@ -254,9 +265,9 @@ export function InstaboxDialog({ onClose, onOwn, onOpenBox }: { onClose: () => v
             {mode === "connect" ? (
               <Connect signIn={state?.signIn === true} again={account !== undefined} onIn={connected} />
             ) : mode === "yours" && account ? (
-              <Yours account={account} others={others} busy={busy ? using : undefined} onUse={use} onOwn={() => leave(onOwn)} />
+              <Yours account={account} others={others} busy={busy ? using : undefined} onUse={use} onOwn={() => leave(onOwn)} go={says && <GoThere on={told} onChange={setTold} there={account.tier === "free" ? "free" : others.every((o) => o.staysOn) ? "always" : "sleeps"} />} />
             ) : mode === "new" && account ? (
-              <NewComputer account={account} form={form} setForm={setForm} onMake={make} onOwn={() => leave(onOwn)} />
+              <NewComputer account={account} form={form} setForm={setForm} onMake={make} onOwn={() => leave(onOwn)} go={says && <GoThere on={told} onChange={setTold} there={account.tier === "free" ? "free" : form.staysOn ? "always" : "sleeps"} />} />
             ) : mode === "making" ? (
               <Steps run={run} />
             ) : mode === "stopped" ? (
@@ -394,7 +405,7 @@ function Connect({ signIn, again, onIn }: { signIn: boolean; again: boolean; onI
 }
 
 /** The account's computers that aren't in the list here: each what it has and how it stands, and one press that wakes it and sets it up. */
-function Yours({ account: a, others, busy, onUse, onOwn }: { account: InstaboxAccount; others: InstaboxOther[]; /** The one that was just pressed. */ busy?: string; onUse: (id: string) => void; onOwn: () => void }) {
+function Yours({ account: a, others, busy, onUse, onOwn, go }: { /** That bots go to live there, with its tick. */ go: ReactNode; account: InstaboxAccount; others: InstaboxOther[]; /** The one that was just pressed. */ busy?: string; onUse: (id: string) => void; onOwn: () => void }) {
   return (
     <>
       <p className="lc-ibx-p">{yoursLine(others.length, a.shared)}</p>
@@ -416,6 +427,7 @@ function Yours({ account: a, others, busy, onUse, onOwn }: { account: InstaboxAc
         ))}
       </ul>
       {a.shared && others.some((o) => !o.private) && <p className="lc-ibx-p">{SHARED_OPEN}</p>}
+      {go}
       {a.tier === "free" && <BotsFree onOwn={onOwn} />}
     </>
   );
@@ -423,7 +435,7 @@ function Yours({ account: a, others, busy, onUse, onOwn }: { account: InstaboxAc
 
 type NewForm = { name: string } & ReturnType<typeof firstForm>;
 /** Its name, its size and what it does when nothing runs. What the plan hasn't got says Pro and can't be picked. */
-function NewComputer({ account: a, form, setForm, onMake, onOwn }: { account: InstaboxAccount; form: NewForm; setForm: (f: NewForm) => void; onMake: () => void; onOwn: () => void }) {
+function NewComputer({ account: a, form, setForm, onMake, onOwn, go }: { /** That bots go to live there, with its tick. */ go: ReactNode; account: InstaboxAccount; form: NewForm; setForm: (f: NewForm) => void; onMake: () => void; onOwn: () => void }) {
   return (
     <form className="lc-ibx-form" onSubmit={(e) => (e.preventDefault(), onMake())}>
       <label className="lc-ibx-l" htmlFor="lc-ibx-name">
@@ -449,6 +461,7 @@ function NewComputer({ account: a, form, setForm, onMake, onOwn }: { account: In
         <Tile name="lc-ibx-idle" title="It stays on" note="Bots’ routines run day and night." on={form.staysOn} off={!a.staysOn} onPick={() => setForm({ ...form, ...withStays(form, true, a) })} />
       </Tiles>
       {a.shared && <p className="lc-ibx-p">{SHARED_OPEN}</p>}
+      {go}
       {a.tier === "free" && <BotsFree onOwn={onOwn} />}
       {/* Enter in the name makes it, as the button does. */}
       <button type="submit" hidden />
@@ -663,7 +676,7 @@ export function BoxBots({ box, server, lives, onOwn }: { box: InstaboxBox; serve
           </SmallButton>
         </Row>
       ))}
-      {!lives.length && <FactRow title="No bots yet" note="Move one from its page." />}
+      {!lives.length && <FactRow title="No bots yet" note="Turn on Always on in a bot’s settings." />}
       {warn && lives.length > 0 && <BotsFree quiet onOwn={onOwn} />}
     </Section>
   );

@@ -74,6 +74,9 @@ function MoveBot({ bot, serverId, dir, onClose }: MoveAsk & { onClose: () => voi
   const box = useBox(serverId);
   const [waking] = useState(() => sleeps(box));
   const warn = useWarnBots(dir === "to" ? serverId : undefined);
+  // Nobody reads Telegram on a computer that sleeps.
+  const answers = useEngine((s) => Boolean(plan?.bots.some((b) => s.bots.find((x) => x.id === b.id)?.telegram)));
+  const customersWait = dir === "to" && box && !box.staysOn && answers ? (warn ? "free" : "paid") : undefined;
   useEffect(() => {
     if (going) return;
     let live = true;
@@ -90,7 +93,7 @@ function MoveBot({ bot, serverId, dir, onClose }: MoveAsk & { onClose: () => voi
   // Its own press started it: the pop-up is on its way out, and the chat has the steps.
   if ((under && !busy) || over) return <Going move={(under ?? over)!} bot={bot} onClose={onClose} />;
   const there = dir === "to" ? server : "this Mac";
-  const lines = plan ? moveLines(plan, bot.id, server, dir, kept, keeps) : null;
+  const lines = plan ? moveLines(plan, bot.id, server, dir, kept, keeps, customersWait) : null;
   return (
     <Dialog onClose={onClose} title={lines?.title ?? `Move ${bot.name} to ${there}`} width={460} className="lc-movebot" primary={{ label: warn ? "Try it anyway" : "Move", onClick: start, disabled: busy || !plan?.can }}>
       <div className="lc-mv">
@@ -136,6 +139,11 @@ function MoveBot({ bot, serverId, dir, onClose }: MoveAsk & { onClose: () => voi
                 {l}
               </p>
             ))}
+            {lines.customers && (
+              <p className="lc-mv-l" data-k="warn">
+                {lines.customers}
+              </p>
+            )}
             {lines.gives && <p className="lc-mv-l">{lines.gives}</p>}
             {lines.signIn && <p className="lc-mv-l">{lines.signIn}</p>}
             {lines.sessions && <p className="lc-mv-l">{lines.sessions}</p>}

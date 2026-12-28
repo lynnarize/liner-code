@@ -22,7 +22,8 @@ import * as os from "../os";
 import { TabPill } from "../TabPill";
 import { BotFace } from "./Face";
 import { markColour, tintColour, tintOf } from "./faces";
-import { lockedLine, metByCustomers, serverName, whoseLine } from "./server-words";
+import { LockedNote } from "./Opening";
+import { metByCustomers, serverName, whoseLine } from "./server-words";
 import { About } from "./settings/About";
 import { Files } from "./settings/Files";
 import { Knowledge } from "./settings/Knowledge";
@@ -192,12 +193,7 @@ export function BotSettings({ bot, closing, onClose }: { bot: Bot; /** On its wa
     setTab(to);
     e.currentTarget.querySelector<HTMLElement>(`#lc-bsp-tab-${to}`)?.focus();
   };
-  const locked = bot.lives && (
-    <p className="lc-bs-note" role="note">
-      <I.server size={14} />
-      <span>{lockedLine(bot.name, bot.lives)}</span>
-    </p>
-  );
+  const locked = bot.lives && <LockedNote bot={bot} />;
   return (
     <div
       ref={root}

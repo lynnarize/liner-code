@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import { openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { MoveState, ServerRun } from "../../contracts/src/index.ts";
-import { Servers } from "../src/servers.ts";
+import { Lost, Servers } from "../src/servers.ts";
 import { dropAnswer, fakeServerSsh, Owner, standInPackage, until, type FakeServer } from "./servers-fake.ts";
 
 const BOTS = [
@@ -177,73 +177,129 @@ async function pings(f: FakeServer, n: number) {
   await until(() => heard() >= from + n, 15_000, "a few pings");
 }
 
-test("A move the server refused in words waits for the person however often the server answers", async (t) => {
+// It waited for the person's press once. A bot asleep on both computers until somebody looks answers nobody, and a refusal in words is that
+// computer's own word that it doesn't have the bot: so the bot wakes where it was, and why it didn't go is said there, with Try again.
+test("A move the person pressed that the server refused in words is undone as that server answers next, with why, and isn't tried again by itself", async (t) => {
   const f = fakeServerSsh();
   const r = await rig(f, { carryOn: 5 });
   t.after(() => (r.s.stop(), f.cleanup()));
   r.srv.failNext("adopt");
   const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "to" });
-  assert.equal((await settled(r.s, m.id)).at, "adopt");
+  const end = await until(() => r.s.moves().find((x) => x.id === m.id && x.step === "failed"), 15_000, "it to be undone");
+  assert.deepEqual([end.error, end.kept], ["harbor refused adopt.", undefined]);
+  assert.deepEqual([r.mac.awake(), r.srv.awake()], [["b1", "b2", "b3"], []]);
   await pings(f, 4);
-  assert.equal(r.s.moves().find((x) => x.id === m.id)?.step, "stuck");
-  assert.equal(calls(f).filter((c) => c === "move.adopt").length, 1, "it wasn't tried again");
+  assert.equal(calls(f).filter((c) => c === "move.adopt").length, 1);
+  assert.deepEqual(r.violations, []);
 });
 
-test("A move the person asked to keep here while the server was away doesn't go on by itself when it is back", async (t) => {
+test("A move the person asked to keep here while the server was away doesn't go on when it is back: it is kept, as soon as the server says that it doesn't have the bots", async (t) => {
   const f = fakeServerSsh();
   const r = await rig(f, { carryOn: 5 });
   t.after(() => (r.s.stop(), f.cleanup()));
+  const word: unknown[] = [];
+  r.s.byHand = (ids, want) => void word.push([ids, want]);
   // The server goes as the bot is about to be handed over.
   r.at.step = (step) => step === "adopt" && f.killEngine();
   const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "to" });
   assert.equal((await settled(r.s, m.id)).unanswered, true);
   await assert.rejects(r.s.keepHere({ id: m.id }), /can't be reached/);
+  assert.equal(r.mac.bot("b3").lives?.state, "leaving", "its silence says nothing");
   startEngine(f);
-  await pings(f, 3);
-  assert.equal(r.s.moves().find((x) => x.id === m.id)?.step, "stuck", "it waits for them");
-  assert.equal((await r.s.keepHere({ id: m.id })).step, "failed");
+  await until(() => r.s.moves().find((x) => x.id === m.id)?.step === "failed", 15_000, "it to be kept");
   assert.deepEqual([r.mac.awake(), r.srv.awake()], [["b1", "b2", "b3"], []]);
+  assert.deepEqual(word, [[["b3"], "there"], [["b3"], "here"]], "the move and the keeping, both the person's word");
+  assert.equal(calls(f).filter((c) => c === "move.adopt").length, 0, "and the server was given nothing");
   assert.deepEqual(r.violations, []);
 });
 
-test("A move the person asked to keep here while the server was away still waits for them after Liner Code was started again, until they press Try again", async (t) => {
-  const f = fakeServerSsh();
-  const r = await rig(f, { carryOn: 5 });
-  t.after(() => (r.s.stop(), f.cleanup()));
-  r.at.step = (step) => step === "adopt" && f.killEngine();
-  const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "to" });
-  assert.equal((await settled(r.s, m.id)).unanswered, true);
-  await assert.rejects(r.s.keepHere({ id: m.id }), /can't be reached/);
-  r.s.stop();
-  r.at.step = undefined;
-  const next = r.make();
-  t.after(() => next.stop());
-  next.start();
-  startEngine(f);
-  await pings(f, 3);
-  assert.equal(next.moves().find((x) => x.id === m.id)?.step, "stuck", "it waits for them");
-  assert.deepEqual(r.srv.awake(), [], "and the server was given nothing");
-  // Pressed after all, it goes, and by itself from there on should another answer be lost.
-  dropAnswer(f.liner, "move.adopt", "before");
-  assert.equal((await next.retryMove({ id: m.id })).step, "stuck");
-  await until(() => next.moves().find((x) => x.id === m.id)?.step === "done", 10_000, "the move to go on by itself");
-  assert.deepEqual([r.mac.awake(), r.srv.awake()], [["b1", "b2"], ["b3"]]);
-  assert.deepEqual(r.violations, []);
+test("A move the person asked to keep here while the server was away is kept after Liner Code was started again too, and goes on where they pressed Try again since", async (t) => {
+  for (const again of [false, true]) {
+    const f = fakeServerSsh();
+    const r = await rig(f, { carryOn: 5 });
+    t.after(() => (r.s.stop(), f.cleanup()));
+    r.at.step = (step) => step === "adopt" && f.killEngine();
+    const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "to" });
+    assert.equal((await settled(r.s, m.id)).unanswered, true);
+    await assert.rejects(r.s.keepHere({ id: m.id }), /can't be reached/);
+    r.s.stop();
+    r.at.step = undefined;
+    const next = r.make();
+    t.after(() => next.stop());
+    next.start();
+    if (again) assert.equal((await next.retryMove({ id: m.id })).step, "stuck");
+    startEngine(f);
+    await until(() => next.moves().find((x) => x.id === m.id)?.step === (again ? "done" : "failed"), 15_000, "it to be settled");
+    assert.deepEqual([r.mac.awake(), r.srv.awake()], again ? [["b1", "b2"], ["b3"]] : [["b1", "b2", "b3"], []]);
+    assert.deepEqual(r.violations, []);
+  }
 });
 
-test("A move whose answer is lost each time is tried a few times by itself, then waits for the person", async (t) => {
+test("A move whose answer is lost each time is tried a few times by itself, then undone once the server says that it doesn't have the bots, and that is nobody's word", async (t) => {
   const f = fakeServerSsh();
   const r = await rig(f, { carryOn: 2 });
   t.after(() => (r.s.stop(), f.cleanup()));
+  const word: unknown[] = [];
+  r.s.byHand = (_ids, want) => void word.push(want);
   const rpc = r.s.rpcVia.bind(r.s);
   let sent = 0;
-  // The line drops each time the bundle goes.
-  r.s.rpcVia = (id, method, params, ms) => (method === "move.adopt" ? (sent++, dropAnswer(f.liner, "move.adopt", "before"), rpc(id, method, params, ms)) : rpc(id, method, params, ms));
+  let silent = true;
+  // The line drops each time the bundle goes, and at first when the server is asked what it has.
+  r.s.rpcVia = (id, method, params, ms) => (method === "move.holds" && silent ? Promise.reject(new Lost("harbor stopped answering.")) : method === "move.adopt" ? (sent++, dropAnswer(f.liner, "move.adopt", "before"), rpc(id, method, params, ms)) : rpc(id, method, params, ms));
   const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "to" });
   await until(() => sent === 3, 10_000, "its own try and two more");
   await pings(f, 4);
-  assert.equal(sent, 3);
-  assert.equal(r.s.moves().find((x) => x.id === m.id)?.step, "stuck");
+  assert.deepEqual([sent, r.s.moves().find((x) => x.id === m.id)?.step, r.mac.awake()], [3, "stuck", ["b1", "b2"]], "silence decides nothing");
+  silent = false;
+  const end = await until(() => r.s.moves().find((x) => x.id === m.id && x.step === "failed"), 10_000, "it to be undone");
+  assert.equal(end.error, "Kept on this Mac: harbor never took the bots.");
+  assert.deepEqual([r.mac.awake(), r.srv.awake(), sent, word, end.undoing, end.keeping], [["b1", "b2", "b3"], [], 3, ["there"], undefined, undefined]);
+  assert.deepEqual(r.violations, []);
+});
+
+test("Where the bots arrived there and what goes beside them never gets through, the server lets its copies go before they wake here", async (t) => {
+  const f = fakeServerSsh();
+  const r = await rig(f, { carryOn: 2 });
+  t.after(() => (r.s.stop(), f.cleanup()));
+  // As a bot with customers on Telegram goes (move-along.ts), its hand-over lost each time.
+  const plan = r.mac.plan.bind(r.mac);
+  Object.assign(r.mac, { plan: (p: { botId: string }) => ({ ...plan(p), stays: { telegram: ["Cy"] }, along: { telegram: [{ bot: "b3", name: "Cy", tg: 1 }] } }), carry: () => ({}) });
+  const rpc = r.s.rpcVia.bind(r.s);
+  r.s.rpcVia = (id, method, params, ms) => (method === "move.takes" ? Promise.resolve({ telegram: ["b3"] }) : method === "move.take" ? Promise.reject(new Lost("harbor stopped answering.")) : rpc(id, method, params, ms));
+  const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "to" });
+  assert.equal((await settled(r.s, m.id)).at, "confirm");
+  assert.equal(r.srv.bot("b3").lives?.state, "arriving");
+  await until(() => r.s.moves().find((x) => x.id === m.id)?.step === "failed", 15_000, "it to be undone");
+  assert.deepEqual([r.mac.awake(), r.srv.bot("b3")], [["b1", "b2", "b3"], undefined]);
+  assert.deepEqual(calls(f).filter((c) => c === "move.live" || c === "move.letGo"), ["move.letGo"]);
+  assert.deepEqual(r.violations, []);
+});
+
+test("A move back whose bundle never gets through is undone too, and the bot is awake on the server again, also where the first word of that is lost", async (t) => {
+  let unheard = 0;
+  const f = fakeServerSsh();
+  const r = await rig(f, { carryOn: 2, serverBots: true });
+  t.after(() => (r.s.stop(), f.cleanup()));
+  const rpc = r.s.rpcVia.bind(r.s);
+  r.s.rpcVia = (id, method, params, ms) => (method === "move.out" ? (dropAnswer(f.liner, "move.out", "after"), rpc(id, method, params, ms)) : method === "move.keep" && !unheard++ ? Promise.reject(new Lost("harbor stopped answering.")) : rpc(id, method, params, ms));
+  const m = await r.s.move({ botId: "b3", serverId: r.id, dir: "from" });
+  await until(() => r.s.moves().find((x) => x.id === m.id)?.step === "failed", 15_000, "it to end");
+  assert.deepEqual([r.mac.awake(), r.srv.awake()], [[], ["b1", "b2", "b3"]]);
+  assert.deepEqual(r.violations, []);
+});
+
+test("A move nobody pressed that the server refused in words is undone as the server answers next, with why", async (t) => {
+  const f = fakeServerSsh();
+  const r = await rig(f, { carryOn: 5 });
+  t.after(() => (r.s.stop(), f.cleanup()));
+  r.s.tell(r.id);
+  r.srv.failNext("adopt");
+  const got = await r.s.bySelf({ botId: "b3", serverId: r.id, dir: "to" }, () => undefined);
+  assert.ok("move" in got);
+  const end = await until(() => r.s.moves().find((x) => x.id === got.move.id && x.step === "failed"), 15_000, "it to be undone");
+  assert.equal(end.error, "harbor refused adopt.");
+  assert.deepEqual([r.mac.awake(), r.srv.awake()], [["b1", "b2", "b3"], []]);
+  assert.equal(calls(f).filter((c) => c === "move.adopt").length, 1);
 });
 
 test("A move taken back leaves no file with the bot's chats and memory here, and one left by an earlier Liner Code goes as the engine starts", async (t) => {
@@ -290,6 +346,7 @@ test("A move stuck at adopt before the server took the bots is kept here only af
   startEngine(f);
   await until(() => r.s.list().links[r.id].state === "connected", 10_000, "the server back");
   const kept = await r.s.keepHere({ id: m.id });
+  assert.equal(kept.kept, true, "it is the person's own word");
   assert.equal(kept.step, "failed");
   assert.deepEqual(r.mac.awake(), ["b1", "b2", "b3"]);
   assert.deepEqual(r.srv.awake(), []);

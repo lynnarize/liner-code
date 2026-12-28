@@ -8,6 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
@@ -171,6 +172,44 @@ const daemonAlive = (lh: string) => {
     return false;
   }
 };
+
+test("A run pairs on the same code where the line of the computer that had the server took its socket's place just then, and says there that it pairs only while it does", { timeout: 120_000 }, async (t) => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "lc-sshrun-")));
+  const store = new Store(home);
+  const computers = new Computers({ store, key: () => undefined, door: () => ({ on: false, port: 0 }), env: { HOME: home }, pack: tarball(home, VERSION), inboxWaitMs: 1000 });
+  const fake = fakeSsh();
+  const lh = join(fake.remoteHome, ".liner-headless");
+  const envs = new SshEnv({ computers, store, env: fake.env, log: () => {} });
+  // The other Mac's door, which knows no such code. Its line comes up once the folder was made ready, before this run's own can.
+  let asked = 0;
+  const other = createServer((req, res) => {
+    if (req.method === "POST") asked++;
+    res.writeHead(403, { "content-type": "application/json" }).end(JSON.stringify({ error: "That code isn't right." }));
+  });
+  const code = computers.pairCode.bind(computers);
+  let codes = 0;
+  computers.pairCode = (...a) => {
+    codes++;
+    assert.ok(existsSync(join(lh, "pairing-now")), "it is said there before the line comes up");
+    other.listen(join(lh, "mac.sock"));
+    return code(...a);
+  };
+  t.after(() => {
+    envs.stop();
+    other.closeAllConnections();
+    other.close();
+    try {
+      process.kill((JSON.parse(readFileSync(join(lh, "headless.json"), "utf8")) as { pid: number }).pid, "SIGTERM");
+    } catch {
+      // never started
+    }
+  });
+  const { runId } = envs.add("devbox");
+  const run = await until(() => ((r) => (r.computerId || r.problem ? r : undefined))(envs.run(runId)), 90_000, "the run to end");
+  assert.equal(run.problem, undefined, JSON.stringify(run));
+  assert.deepEqual([asked, codes, computers.list().length], [1, 1, 1]);
+  assert.ok(!existsSync(join(lh, "pairing-now")));
+});
 
 test("A run whose tunnel can't carry the pairing installs no service there and says why", { timeout: 60_000 }, async () => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "lc-sshrun-")));

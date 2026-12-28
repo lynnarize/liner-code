@@ -12,6 +12,9 @@
 
   An access token is renewed a little before it ends, and once when Composio no longer takes it; ten calls at once wait for the one
   renewal. The new one is saved before it is used again, as the old one is good for nothing by then.
+
+  So a sign-in is one computer's: two that renewed the same one would each take it from the other. A key is only ever sent as it is, with
+  nothing to renew, so it opens the account from two computers at once, and may go along with a bot to a server that has none (given).
 */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
@@ -47,12 +50,12 @@ export function composios(url: string, base: string): boolean {
 }
 
 /** What is kept, sealed. `who`: the account's address, where Composio said it; `id`: its own name for the account, which tells one from another. */
-export type Kept = { how: "key"; key: string } | { how: "signin"; client: string; access: string; refresh?: string; until: number; token: string; who?: string; id?: string };
+export type Kept = { how: "key"; key: string; /** The person's Mac gave it to this server with a bot that uses their apps: it goes again with the last of those. */ given?: true } | { how: "signin"; client: string; access: string; refresh?: string; until: number; token: string; who?: string; id?: string };
 /** Every secret part of it, for the hiding. */
 export const secretsIn = (k: Kept | undefined): string[] => (!k ? [] : k.how === "key" ? [k.key] : [k.access, ...(k.refresh ? [k.refresh] : [])]);
 const keptAs = (x: unknown): Kept | undefined => {
   const r = asRecord(x);
-  if (r?.how === "key" && keyOk(r.key)) return { how: "key", key: r.key };
+  if (r?.how === "key" && keyOk(r.key)) return { how: "key", key: r.key, ...(r.given === true ? { given: true as const } : {}) };
   if (r?.how !== "signin" || typeof r.client !== "string" || typeof r.access !== "string" || typeof r.token !== "string") return undefined;
   return { how: "signin", client: r.client, access: r.access, ...(typeof r.refresh === "string" ? { refresh: r.refresh } : {}), until: Number(r.until) || 0, token: r.token, ...(typeof r.who === "string" ? { who: r.who } : {}), ...(typeof r.id === "string" ? { id: r.id } : {}) };
 };
@@ -366,6 +369,32 @@ export class Account {
     this.save({ how: "key", key }, true);
     this.out = false;
     if (other) this.replaced();
+    this.changed();
+  }
+
+  /* Going along with a bot (service.ts). */
+
+  /** The key, to go along with a bot; none for a sign-in, or one Composio takes no more. */
+  get spare(): string | undefined {
+    return this.kept?.how === "key" && !this.out ? this.kept.key : undefined;
+  }
+  /** What tells that key from another without saying it: a print of it and `salt`. */
+  print(salt: string): string | undefined {
+    const key = this.spare;
+    return key && createHash("sha256").update(`${salt}\n${key}`).digest("hex");
+  }
+  /** Whether what is here came with a bot from the person's Mac. */
+  get given() {
+    return this.kept?.how === "key" && this.kept.given === true;
+  }
+  /** Takes the Mac's key where there is no account yet. Composio isn't asked: it took the key on the Mac, and a server that can't reach it just now is no reason to leave the bot behind. */
+  give(key: unknown) {
+    if (!keyOk(key)) throw new Error("The Composio key that came along isn't one.");
+    if (this.spare === key) return;
+    if (this.there) throw new Error("There is another Composio account here already, so its apps can't come along.");
+    this.letGo();
+    this.save({ how: "key", key, given: true });
+    this.out = false;
     this.changed();
   }
 

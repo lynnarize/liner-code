@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import type { Bot, BotLimit, BotRole, ProviderInfo, ServerFacts } from "@contracts";
 import { BOT_JOB_MAX, BOT_LIMITS, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_ROLES, BOT_RUNS_ON, botNamed, botNameOf, findRoles, GO_KEY, isEndpoint, roleOf, ROLES_FIRST, runsBots, startOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
-import { getState, goPlace, herePlace, readServerBots, rpc, rpcAt, rpcMac, useEngine } from "../engine";
+import { getState, goPlace, herePlace, readServerBots, rpc, rpcAt, rpcMac, takeAlwaysOn, useEngine } from "../engine";
 import { isGo } from "../cloud-models.ts";
 import { I } from "../icons";
 import { everyModel } from "../model";
@@ -23,6 +23,7 @@ import { BotsEnd, BotsFree, useWarnBots, wakeServer } from "../settings/Instabox
 import { boxOf, homeNote, takesBots } from "../settings/instabox-words.ts";
 import { ComesWith } from "./ComesWith";
 import { openBotPlaces } from "./places-nav";
+import { homeOf } from "./always-words";
 import { BotFace } from "./Face";
 import { linePicture } from "./face-bodies";
 import { hop } from "./face-greet";
@@ -64,13 +65,17 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
   // Where it lives: this window's own computer until you pick another. What tools a server has is asked as it is picked.
   const servers = useEngine((s) => s.servers);
   const links = useEngine((s) => s.serverLinks);
-  // Where new bots live by default (Settings › Computers and devices), while that server can be reached; else here, and it is said.
-  const wanted = useEngine((s) => (s.place || edit ? undefined : s.servers.find((x) => x.id === s.settings.newBotsOn)));
+  // Where new bots live: the computer that keeps your bots on, else the one picked in Settings › Computers and devices, while it can be reached; else here, and it is said.
+  const wanted = useEngine((s) => (s.place || edit ? undefined : s.servers.find((x) => x.id === (homeOf(s.alwaysOn)?.serverId ?? s.settings.newBotsOn))));
   // One made at Instabox sleeps when nothing runs, and is woken for a new bot: its line being down doesn't rule it out.
   const instabox = useEngine((s) => s.instabox);
   const boxAt = (id: string) => boxOf(instabox, id);
   const canGo = (id: string) => (boxAt(id) ? takesBots(boxAt(id)!) : links[id]?.state === "connected");
   const [home, setHome] = useState(() => (wanted && canGo(wanted.id) ? wanted.id : herePlace));
+  // This Mac picked by hand, while your bots go to live elsewhere by themselves: this one stays, or it would be gone from here a moment later.
+  const [stays, setStays] = useState(false);
+  const goes = useEngine((s) => Boolean(s.alwaysOn?.home));
+  const stay = (b: { id: string }) => (stays && goes && !home ? rpcMac("alwaysOn.off", { botId: b.id }).then(takeAlwaysOn, (e: Error) => void toast.error(e.message)) : undefined);
   const warn = useWarnBots(!edit && home !== herePlace ? home : undefined);
   const away = home !== herePlace;
   const there = servers.find((s) => s.id === home)?.name ?? "this Mac";
@@ -166,7 +171,7 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
   const go = () => {
     if (!can) return;
     setBusy(true);
-    const call = edit ? rpc("bots.update", { id: edit.id, name: name.trim(), face }) : (away ? wakeServer(home).then(give) : Promise.resolve()).then(() => rpcAt(home, "bots.create", { name: name.trim(), face, agent: `@${model}`, ...(job.trim() ? { job: job.trim() } : {}), limit, hello: true, ...(role ? { role: role.id } : {}) }));
+    const call = edit ? rpc("bots.update", { id: edit.id, name: name.trim(), face }) : (away ? wakeServer(home).then(give) : Promise.resolve()).then(() => rpcAt(home, "bots.create", { name: name.trim(), face, agent: `@${model}`, ...(job.trim() ? { job: job.trim() } : {}), limit, hello: true, ...(role ? { role: role.id } : {}) })).then(async (b) => (await stay(b), b));
     void call.then(
       // Made on another computer it isn't among this one's bots: that computer's are read again, and its chat opens from there.
       (b) => (onClose(), away && !edit ? (home && readServerBots(home), goPlace(home, { kind: "bot", id: b.id })) : onMade(b.id)),
@@ -350,7 +355,7 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
                     <div className="lc-nb-lims" role="radiogroup" aria-labelledby="lc-nb-home">
                       {[{ id: "", name: herePlace ? "This Mac" : os.Here, note: `Awake while the ${os.machine} is open` }, ...servers.map((s) => ({ id: s.id, name: s.name, note: boxAt(s.id) ? homeNote(boxAt(s.id)!) : links[s.id]?.state === "connected" || s.id === herePlace ? "Always awake" : "Can't be reached now" }))].map((p) => (
                         <label key={p.id} className="lc-nb-lim">
-                          <input type="radio" className="l-focus" name="lc-nb-home" checked={home === p.id} disabled={Boolean(p.id) && p.id !== herePlace && !canGo(p.id)} onChange={() => setHome(p.id)} />
+                          <input type="radio" className="l-focus" name="lc-nb-home" checked={home === p.id} disabled={Boolean(p.id) && p.id !== herePlace && !canGo(p.id)} onChange={() => (setHome(p.id), setStays(!p.id))} />
                           <span className="lc-nb-lw">
                             <span>{p.name}</span>
                             <span className="lc-nb-ln">{p.note}</span>

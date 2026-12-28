@@ -1,18 +1,19 @@
 /*
-  Where bots live: one dialog in the one-card shape (the Add an environment dialog's head row and body), opened from the Bots +
-  and from a bot's home line. A card for each of your servers: its name, "Your server. Up 12 days, 3.1 of 8 GB in use." (or
-  when it was last seen, while it can't be reached), the faces of the bots on it, Claude Code and Codex as signed in there by
-  you or not, with Sign in, an API key of its own, which of your keys it may use and its room for bots, as it says itself (ServerTools.tsx), and a ··· with Update (when it runs an older
-  Liner Code than this Mac's) or Start (while it doesn't answer) and Forget. A card for This Mac, awake while it's open, with its bots. Add a server turns the
-  dialog to its hosts (your SSH config) and then the six steps, live, with the one fix each problem has, as Add an
-  environment does; Update shows its run the same way. Every call is the Mac's own engine's (rpcMac), also from a server's
-  window. Words: server-words.ts.
+  Where bots live: one dialog in the one-card shape, opened from the Bots + and from a bot's switch. Each computer is one card: its name, how
+  it stands in a few words, and the bots on it by face and name. Under them one row, Sign-ins and keys, whose line says only whether
+  something is missing that a bot there needs, and which opens all that server says of itself (ServerTools.tsx): its tools with Sign in, a
+  key of its own, which of your keys it may use, and its room. A computer at Instabox that pauses though the plan lets it stay on has a row
+  with what that costs. Behind a server's ··· are Update (an older Liner Code than this Mac's) or Start (while it doesn't answer), making it
+  the one bots go to where there are two, and Forget. Then This Mac, your phone (AddPhone.tsx), and Add a computer, which asks first which
+  kind (KeepOn.tsx Ways): one at Instabox has a pop-up of its own, and a server turns this one to its hosts (your SSH config) and then the
+  six steps, live, with the one fix each problem has, as Add an environment does; Update shows its run the same way. Every call is the Mac's
+  own engine's (rpcMac), also from a server's window. Words: always-words.ts and server-words.ts.
 */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { Bot, BotServer, ServerRun, SshHost } from "@contracts";
 import { SERVER_STEPS } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
-import { readServerBots, rpcMac, useEngine } from "../engine";
+import { readServerBots, rpcMac, takeAlwaysOn, useEngine } from "../engine";
 import { I } from "../icons";
 import * as os from "../os";
 import { closeSheet, openSheet, useSheetParting } from "../sheet";
@@ -26,20 +27,28 @@ import { useGrow } from "./leaving";
 import { liveBots } from "./words";
 import { RunFoot, RunSteps } from "../settings/RunSteps";
 import { ServerTools, useServerSaid } from "./ServerTools";
-import { InstaboxMark } from "../colour-logos";
 import { BotsFree, useBox, useWarnBots } from "../settings/InstaboxParts";
-import { boxLine, boxState, elsewhere } from "../settings/instabox-words.ts";
+import { elsewhere } from "../settings/instabox-words.ts";
+import { computerOfServer } from "../settings/environments.ts";
+import { couldBeHome, goesAlong, hereLine, isHome, keepsThere, napsRow, needsLine, saysGo, standsLine } from "./always-words";
+import { PhoneRow } from "./AddPhone";
+import { GoThere } from "./GoThere";
+import { Ways } from "./KeepOn";
+import { keepThere } from "./keep-there";
+import { openBotPlaces } from "./places-nav";
 import { bringUp, factsLine, forgetFirst, forgetWords, nowFace, serverBehind, serverProblemWords, serverStepNote, serverStepWords } from "./server-words";
 import "../settings/environments.css";
 import "./bots.css";
+import "./always.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 /** How often a run is read while it goes. */
 const RUN_EVERY_MS = 400;
 
-type Mode = { kind: "places" } | { kind: "add" } | { kind: "update"; id: string; name: string; runId: string; /** Only started again, on the version it has. */ start?: boolean };
+type Mode = { kind: "places" } | { kind: "ways" } | { kind: "tools"; id: string; name: string } | { kind: "add"; /** Which kind was asked first: Back goes there. */ asked?: true } | { kind: "update"; id: string; name: string; runId: string; /** Only started again, on the version it has. */ start?: boolean };
 
 export function BotPlaces({ add, onClose }: { /** Open on Add a server. */ add?: boolean; onClose: () => void }) {
+  const [told, setTold] = useState(true);
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   const [mode, setMode] = useState<Mode>(add ? { kind: "add" } : { kind: "places" });
@@ -69,11 +78,21 @@ export function BotPlaces({ add, onClose }: { /** Open on Add a server. */ add?:
   useSheetParting(ref);
   // From the cards to adding one and back, the pop-up goes from one height to the other.
   useGrow(() => ref.current?.querySelector<HTMLElement>(".lc-sheet-frame") ?? null, mode.kind);
-  const back = () => (stop(), setMode({ kind: "places" }));
+  // What had the keyboard went with the page before: it goes on at the way back, or, back at the cards, at what opened the other page.
+  const was = useRef<Mode>(mode);
+  useEffect(() => {
+    const [d, from, a] = [ref.current, was.current, document.activeElement];
+    was.current = mode;
+    if (!d || from.kind === mode.kind || (a && a !== document.body && a !== d)) return;
+    const at = mode.kind !== "places" ? d.querySelector<HTMLElement>(".lc-pl-back") : from.kind === "tools" ? d.querySelector<HTMLElement>(`section[aria-label="${CSS.escape(from.name)}"] button.lc-pl-hr`) : null;
+    (at ?? d.querySelector<HTMLElement>(".lc-pl-add button"))?.focus({ preventScroll: true });
+  }, [mode.kind]);
+  const back = () => (stop(), setMode(mode.kind === "add" && mode.asked ? { kind: "ways" } : { kind: "places" }));
+  const done = () => (stop(), setMode({ kind: "places" }));
   return (
     <dialog
       ref={ref}
-      className="lc-sheet lc-env-dlg lc-pl-dlg"
+      className="lc-sheet lc-env-dlg lc-add-dlg lc-pl-dlg"
       aria-labelledby={`${id}-t`}
       onClose={closedByBrowser}
       onCancel={(e) => (e.preventDefault(), mode.kind === "places" ? leave() : back())}
@@ -87,8 +106,8 @@ export function BotPlaces({ add, onClose }: { /** Open on Add a server. */ add?:
               <I.back size={16} />
             </button>
           )}
-          <h2 id={`${id}-t`}>{mode.kind === "add" ? "Add a server" : mode.kind === "update" ? (mode.start ? `Start Liner Code on ${mode.name}` : `Update ${mode.name}`) : "Where bots live"}</h2>
-          <span className="lc-env-head-d">{mode.kind === "add" ? "Any Linux machine you can reach over SSH" : mode.kind === "update" ? (mode.start ? "The bots there wake with it" : "It switches over once no bot's turn runs there") : "This Mac, and your servers"}</span>
+          <h2 id={`${id}-t`}>{mode.kind === "add" ? "Add a server" : mode.kind === "ways" ? "Add a computer" : mode.kind === "tools" ? `Sign-ins and keys on ${mode.name}` : mode.kind === "update" ? (mode.start ? `Start Liner Code on ${mode.name}` : `Update ${mode.name}`) : "Where bots live"}</h2>
+          <span className="lc-env-head-d">{mode.kind === "add" ? "Any Linux machine you can reach over SSH" : mode.kind === "update" ? (mode.start ? "The bots there wake with it" : "It switches over once no bot's turn runs there") : ""}</span>
           <span className="lc-grow" />
           <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => leave()}>
             <I.close size={16} />
@@ -96,11 +115,18 @@ export function BotPlaces({ add, onClose }: { /** Open on Add a server. */ add?:
         </div>
         <div className="lc-env-body">
           {mode.kind === "places" ? (
-            <PlacesList onSettings={() => leave(() => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "computers" })))} onKeys={(s) => leave(() => openEnvPage(s.id, "keys"))} onAdd={() => setMode({ kind: "add" })} onUpdate={(s, runId, start) => setMode({ kind: "update", id: s.id, name: s.name, runId, start })} />
+            <PlacesList onSettings={() => leave(() => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: "computers" })))} onTools={(s) => setMode({ kind: "tools", id: s.id, name: s.name })} onAdd={() => setMode({ kind: "ways" })} onOwn={() => setMode({ kind: "add" })} onUpdate={(s, runId, start) => setMode({ kind: "update", id: s.id, name: s.name, runId, start })} />
+          ) : mode.kind === "ways" ? (
+            <div className="lc-ka">
+              <p>One that is on day and night. Your bots live there, and you talk to them here as always.</p>
+              <Ways onInstabox={() => leave(() => openBotPlaces({ add: "instabox" }))} onOwn={() => setMode({ kind: "add", asked: true })} />
+            </div>
+          ) : mode.kind === "tools" ? (
+            <Tools id={mode.id} onKeys={() => leave(() => openEnvPage(mode.id, "keys"))} />
           ) : mode.kind === "add" ? (
-            <AddServer live={live} onDone={back} />
+            <AddServer live={live} told={told} onTold={setTold} onDone={done} />
           ) : (
-            <UpdateRun key={mode.runId} id={mode.id} name={mode.name} runId={mode.runId} start={mode.start} onDone={back} />
+            <UpdateRun key={mode.runId} id={mode.id} name={mode.name} runId={mode.runId} start={mode.start} onDone={done} />
           )}
         </div>
       </div>
@@ -108,11 +134,12 @@ export function BotPlaces({ add, onClose }: { /** Open on Add a server. */ add?:
   );
 }
 
-/** The cards: each server, then This Mac, and Add a server under them. */
-function PlacesList({ onAdd, onUpdate, onSettings, onKeys }: { onAdd: () => void; onSettings: () => void; onKeys: (s: BotServer) => void; onUpdate: (s: BotServer, runId: string, start: boolean) => void }) {
+/** The cards: each server, This Mac, your phone, and Add a computer under them. */
+function PlacesList({ onAdd, onOwn, onUpdate, onSettings, onTools }: { onAdd: () => void; /** Add a server at once, from the warning about bots on Instabox's free plan. */ onOwn: () => void; onSettings: () => void; onTools: (s: BotServer) => void; onUpdate: (s: BotServer, runId: string, start: boolean) => void }) {
   const servers = useEngine((s) => s.servers);
   const links = useEngine((s) => s.serverLinks);
   const all = useEngine((s) => s.bots);
+  const always = useEngine((s) => s.alwaysOn);
   // This Mac's own version, to say a server is behind.
   const version = useEngine((s) => s.version);
   const bots = useMemo(() => liveBots(all), [all]);
@@ -120,39 +147,43 @@ function PlacesList({ onAdd, onUpdate, onSettings, onKeys }: { onAdd: () => void
   return (
     <>
       {servers.map((s) => (
-        <ServerCard key={s.id} server={s} link={links[s.id]?.resting ? undefined : links[s.id]?.state} error={links[s.id]?.error} version={version} kept={bots.filter((b) => b.lives?.on === s.id)} onUpdate={onUpdate} onAdd={onAdd} onSettings={onSettings} onKeys={() => onKeys(s)} />
+        <ServerCard key={s.id} server={s} link={links[s.id]?.resting ? undefined : links[s.id]?.state} error={links[s.id]?.error} version={version} kept={bots.filter((b) => b.lives?.on === s.id)} onUpdate={onUpdate} onOwn={onOwn} onSettings={onSettings} onTools={() => onTools(s)} />
       ))}
-      <section className="lc-pl-card" aria-label="This Mac">
-        <div className="lc-pl-h">
-          <I.laptop size={16} className="lc-pl-i" />
-          <b>This Mac</b>
-          <span className="lc-pl-d">Awake while it's open</span>
-          <span className="lc-grow" />
+      <section className="lc-pl-home" aria-label={os.Here}>
+        <div className="lc-pl-hr">
+          <span className="lc-ka-ic">
+            <I.laptop size={20} />
+          </span>
+          <span className="lc-ka-tw">
+            <b>{os.Here}</b>
+            <small>{hereLine(macBots.length, always, os.here)}</small>
+          </span>
         </div>
-        <Faces bots={macBots} none="No bots live here" />
+        <Residents bots={macBots} />
       </section>
+      <PhoneRow />
       <div className="lc-pl-add">
-        <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" onClick={onAdd}>
-          <I.plus size={14} />
-          Add a server
+        <button type="button" className="lc-btn l-focus" data-kind="ghost" onClick={onAdd}>
+          <I.plus size={16} />
+          Add a computer
         </button>
-        <span className="lc-pl-d">{servers.length ? "Another machine you reach over SSH." : "Any Linux machine you reach over SSH, where bots carry on with this Mac closed."}</span>
       </div>
     </>
   );
 }
 
-/** A row of bots' faces with their names as tips, or a quiet line when there are none. */
-function Faces({ bots, none }: { bots: { id: string; name: string; face: Bot["face"]; state?: ReturnType<typeof nowFace> }[]; none: string }) {
-  if (!bots.length) return <p className="lc-pl-none">{none}</p>;
+/** Who lives there, each by face and name; nothing where nobody does. */
+function Residents({ bots }: { bots: { id: string; name: string; face: Bot["face"]; state?: ReturnType<typeof nowFace> }[] }) {
+  if (!bots.length) return null;
   return (
-    <p className="lc-pl-faces" aria-label={bots.map((b) => b.name).join(", ")}>
+    <ul className="lc-pl-res" aria-label="Its bots">
       {bots.map((b) => (
-        <span key={b.id} className="lc-pl-face" title={b.name}>
-          <BotFace face={b.face} who={b.id} state={b.state} size={22} />
-        </span>
+        <li key={b.id}>
+          <BotFace face={b.face} who={b.id} state={b.state} size={32} />
+          <span title={b.name}>{b.name}</span>
+        </li>
       ))}
-    </p>
+    </ul>
   );
 }
 
@@ -160,18 +191,22 @@ function Faces({ bots, none }: { bots: { id: string; name: string; face: Bot["fa
   A server's card. Its facts are read as it opens (servers.facts: now, or the last kept and how old); its bots from the server
   (servers.bots), or, while it can't say, this side's records of the bots that moved there.
 */
-function ServerCard({ server, link, error, version, kept, onUpdate, onAdd, onSettings, onKeys }: { onAdd: () => void; /** Its page in Settings, at the keys it may use. */ onKeys: () => void; /** Its own page in Settings, for one made at Instabox. */ onSettings: () => void; server: BotServer; link: "connected" | "connecting" | "offline" | undefined; error?: string; version: string; kept: Bot[]; onUpdate: (s: BotServer, runId: string, start: boolean) => void }) {
-  const has = useServerSaid(server.id, link);
-  const read = has.said;
+function ServerCard({ server, link, error, version, kept, onUpdate, onOwn, onSettings, onTools }: { onOwn: () => void; /** What it can work with, in this pop-up. */ onTools: () => void; /** Its own page in Settings, for one made at Instabox. */ onSettings: () => void; server: BotServer; link: "connected" | "connecting" | "offline" | undefined; error?: string; version: string; kept: Bot[]; onUpdate: (s: BotServer, runId: string, start: boolean) => void }) {
+  const read = useServerSaid(server.id, link).said;
   const box = useBox(server.id);
   const warn = useWarnBots(server.id);
+  const instabox = useEngine((s) => s.instabox);
+  const servers = useEngine((s) => s.servers);
+  const always = useEngine((s) => s.alwaysOn);
+  const own = useEngine((s) => s.bots);
+  const keeps = useEngine((s) => keepsThere(server, computerOfServer(server, s.computers, s.instabox?.boxes)));
   const there = useEngine((s) => s.serverBots[server.id]);
   const [forgetting, setForgetting] = useState(false);
+  const [busy, setBusy] = useState(false);
   useEffect(() => readServerBots(server.id), [server.id, link]);
   // Nothing is left to sign in to on one that was deleted at Instabox, and one of another account can't be reached.
-  const facts = box?.stands === "gone" || elsewhere(box) ? undefined : (read?.facts ?? server.facts);
-  const stale = read ? read.stale : true;
-  const at = read?.at ?? server.factsAt;
+  const lost = box?.stands === "gone" || elsewhere(box);
+  const facts = lost ? undefined : (read?.facts ?? server.facts);
   const bots = there?.length ? there.map((b) => ({ id: b.id, name: b.name, face: b.face, state: nowFace(b.now) })) : kept;
   // Those that must move or go before it can be forgotten, while it answers. One that can't be reached is forgotten all the same (ForgetServer.tsx).
   const staying = bots.map((b) => b.name);
@@ -182,29 +217,77 @@ function ServerCard({ server, link, error, version, kept, onUpdate, onAdd, onSet
     setForgetting(false);
     void rpcMac("servers.forget", { id: server.id }).then(() => toast(`${server.name} forgotten`, { description: "Nothing on it was removed." }), fail);
   };
+  const press = (work: () => Promise<unknown>) => {
+    setBusy(true);
+    void work().catch(fail).finally(() => setBusy(false));
+  };
+  const stands = standsLine({ link, error, box, facts, free: warn });
+  const naps = napsRow(box, instabox);
+  const home = isHome(always, server.id);
+  // Who lives there with what it thinks with, as this Mac last knew it, and who waits here for a sign-in there.
+  const needs = needsLine(server.name, bots.map((b) => ({ name: b.name, agent: own.find((x) => x.id === b.id)?.agent })), facts, home ? (always?.bots ?? []).flatMap((b) => (b.is === "waits" && b.wait === "signin" && b.tool ? [{ name: own.find((x) => x.id === b.id)?.name ?? "A bot", tool: b.tool.label }] : [])) : []);
   return (
-    <section className="lc-pl-card" aria-label={`${server.name}, your server`}>
-      <div className="lc-pl-h">
-        {box ? <InstaboxMark size={16} /> : <I.server size={16} className="lc-pl-i" />}
-        <b>{server.name}</b>
-        <span className="lc-pl-d">{box ? `${boxState(box).word}. ${boxLine(box, bots.filter((b) => "state" in b && b.state === "working").length)}` : factsLine(facts, stale, at, Date.now())}</span>
-        <span className="lc-grow" />
+    <section className="lc-pl-home" aria-label={server.name}>
+      <div className="lc-pl-hr">
+        <span className="lc-ka-ic">{box ? <I.cloud size={20} /> : <I.server size={20} />}</span>
+        <span className="lc-ka-tw">
+          <b>{server.name}</b>
+          <small data-tone={stands.tone} role={stands.tone && "status"}>
+            {stands.text}
+          </small>
+        </span>
         <Pop label={`${server.name}'s menu`} menu align="end" triggerClass="lc-ib" triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
           {(close) => (
             <>
               {up === "update" && <Row title="Update Liner there" end={version} icon={<I.download size={16} />} onPick={() => (close(), update())} />}
               {up === "start" && <Row title="Start Liner there" note={`Starts Liner Code on ${server.name}`} icon={<I.play size={16} />} onPick={() => (close(), update())} />}
-              {up && <Sep />}
+              {!lost && couldBeHome(always, server, servers, instabox) && <Row title="My bots go here" note="New ones, and those on this Mac. Those that live elsewhere stay there" icon={<I.cloud size={16} />} onPick={() => (close(), press(() => rpcMac("alwaysOn.set", { auto: true, serverId: server.id }).then(takeAlwaysOn)))} />}
+              {(up || (!lost && couldBeHome(always, server, servers, instabox))) && <Sep />}
               {box?.stands === "gone" ? <Row title={`Forget ${server.name}`} icon={<I.trash size={16} />} forGood onPick={() => (close(), setForgetting(true))} /> : box ? <Row title="Sleep, size and Delete" icon={<I.settings size={16} />} onPick={() => (close(), onSettings())} /> : <Row title={`Forget ${server.name}`} icon={<I.trash size={16} />} forGood onPick={() => (close(), link === "connected" && staying.length ? toast.error(forgetFirst(server.name, staying)) : setForgetting(true))} />}
             </>
           )}
         </Pop>
       </div>
-      {(link === "offline" || (link === "connecting" && error)) && <p className="lc-pl-warn">{error ?? `${server.name} can't be reached now. Liner Code tries again by itself.`}</p>}
-      {facts?.restarting && <p className="lc-pl-none">Switching to the new Liner Code once no bot's turn runs.</p>}
-      <Faces bots={bots} none="No bots live here yet. Move one from its page." />
-      {warn && bots.length > 0 && box?.stands !== "gone" && !elsewhere(box) && <BotsFree quiet onOwn={onAdd} />}
-      {facts && <ServerTools server={server} onKeys={onKeys} {...has} />}
+      <Residents bots={bots} />
+      {warn && bots.length > 0 && !lost && (
+        <div className="lc-pl-say">
+          <BotsFree quiet onOwn={onOwn} />
+        </div>
+      )}
+      {home && always?.lacks === "told" && own.some((b) => !b.retired && !b.lives && !b.staysHere) && (
+        <div className="lc-pl-hr" data-row="">
+          <I.cloud size={18} className="lc-pl-ri" />
+          <span className="lc-ka-tw">
+            <b>Your bots can live here</b>
+            <small>{`With ${goesAlong(own.some((b) => !b.retired && !b.lives && Boolean(b.telegram)), keeps)}.`}</small>
+          </span>
+          <button type="button" className="lc-btn l-focus" data-kind="plain" disabled={busy} onClick={() => press(() => keepThere(server.id))}>
+            Keep on
+          </button>
+        </div>
+      )}
+      {naps && box && (
+        <div className="lc-pl-hr" data-row="">
+          <I.snooze size={18} className="lc-pl-ri" />
+          <span className="lc-ka-tw">
+            <b>{naps.title}</b>
+            <small>{naps.note}</small>
+          </span>
+          <button type="button" className="lc-btn l-focus" data-kind="plain" disabled={busy} onClick={() => press(() => rpcMac("instabox.staysOn", { id: box.id, on: true }))}>
+            Keep it on day and night
+          </button>
+        </div>
+      )}
+      {!lost && (
+        <button type="button" className="lc-pl-hr l-focus" data-row="" onClick={onTools}>
+          <I.key size={18} className="lc-pl-ri" />
+          <span className="lc-ka-tw">
+            <b>Sign-ins and keys</b>
+            <small data-tone={needs.tone}>{needs.text}</small>
+          </span>
+          <I.chevR size={14} />
+        </button>
+      )}
       {forgetting && link !== "connected" && <ForgetServer server={server} box={box} onClose={() => setForgetting(false)} />}
       {forgetting && link === "connected" && (
         <ConfirmDialog
@@ -216,6 +299,20 @@ function ServerCard({ server, link, error, version, kept, onUpdate, onAdd, onSet
         />
       )}
     </section>
+  );
+}
+
+/** All that a server says of itself: how long it is up and its memory, then what it can work with (ServerTools.tsx). */
+function Tools({ id, onKeys }: { id: string; onKeys: () => void }) {
+  const server = useEngine((s) => s.servers.find((x) => x.id === id));
+  const link = useEngine((s) => (s.serverLinks[id]?.resting ? undefined : s.serverLinks[id]?.state));
+  const has = useServerSaid(id, link);
+  if (!server) return null;
+  return (
+    <>
+      <p className="lc-pl-none">{factsLine(has.said?.facts ?? server.facts, has.said ? has.said.stale : true, has.said?.at ?? server.factsAt, Date.now())}</p>
+      <ServerTools server={server} onKeys={onKeys} {...has} />
+    </>
   );
 }
 
@@ -293,8 +390,13 @@ function Problem({ run, target, onAct }: { run: ServerRun; target: string; onAct
   Add a server (Where bots live, and Settings' Add a computer): `target` starts with that computer at once, the one picked for
   sessions a moment ago or a row's own; `bringing`: opened from Import bots, by someone who wants the bots there here. The hosts in your SSH config (or user@host typed), then the six steps until it is linked or a problem stops them.
 */
-export function AddServer({ live, onDone, onCancel, target: first, bringing }: { target?: string; bringing?: boolean; live: { current: string | null }; onDone: () => void; /** Settings' pop-up has a Cancel under the steps; here the head's back arrow stops them. */ onCancel?: () => void }) {
+export function AddServer({ live, onDone, onCancel, target: first, bringing, told, onTold }: { target?: string; bringing?: boolean; /** Whether it was said, and left on, that bots go to live there by themselves (GoThere.tsx); `onTold`: it is said here, over the hosts. */ told?: boolean; onTold?: (on: boolean) => void; live: { current: string | null }; onDone: () => void; /** Settings' pop-up has a Cancel under the steps; here the head's back arrow stops them. */ onCancel?: () => void }) {
   const servers = useEngine((s) => s.servers);
+  // Said only to someone with bots, and while none is their home yet: what isn't said is never sent as a yes.
+  const says = useEngine((s) => saysGo(s.alwaysOn, liveBots(s.bots).length)) && !bringing;
+  const goes = says && told === true;
+  // What went with the call: once it is there it is their home, and nothing is said of it any more.
+  const sent = useRef(false);
   const [hosts, setHosts] = useState<SshHost[] | null>(null);
   const [query, setQuery] = useState("");
   const [target, setTarget] = useState<string | null>(null);
@@ -323,8 +425,9 @@ export function AddServer({ live, onDone, onCancel, target: first, bringing }: {
   const start = async (t: string, fetchNode = false) => {
     setTarget(t);
     if (!fetchNode) setPoll(null);
+    sent.current = goes;
     try {
-      const r = await rpcMac("servers.add", { target: t, ...(fetchNode ? { fetchNode } : {}) });
+      const r = await rpcMac("servers.add", { target: t, ...(fetchNode ? { fetchNode } : {}), ...(goes ? { told: true as const } : {}) });
       if (gone.current) return void rpcMac("servers.cancel", { runId: r.runId }).catch(() => {});
       live.current = r.runId;
       setPoll((p) => ({ runId: r.runId, n: (p?.n ?? 0) + 1 }));
@@ -375,6 +478,8 @@ export function AddServer({ live, onDone, onCancel, target: first, bringing }: {
             }}
           />
         </span>
+        {/* Over the hosts, however many: a press on one of them is the yes it says. */}
+        {says && onTold && <GoThere on={told === true} onChange={onTold} />}
         {hosts === null ? null : shown.length ? (
           <div className="lc-env-hosts" role="list">
             {shown.map((h) => (
@@ -401,7 +506,7 @@ export function AddServer({ live, onDone, onCancel, target: first, bringing }: {
       {run?.serverId && (
         <div className="lc-env-panel">
           <b>{added?.name ?? shownTarget} is ready</b>
-          <p>{bringing ? `Its bots can come here now: press Done and pick ${added?.name ?? shownTarget} in the list.` : `Sign in there next, or let its bots use your API keys on its page in Settings. Each tool signs in there itself: no sign-in of ${os.here}'s is copied. Then move a bot from its page, and it carries on there with ${os.here} closed.`}</p>
+          <p>{bringing ? `Its bots can come here now: press Done and pick ${added?.name ?? shownTarget} in the list.` : sent.current ? `Your bots go to live there now, one at a time, and carry on with ${os.here} closed. One that thinks with Claude Code or Codex goes once you sign in there: no sign-in of ${os.here}’s is copied.` : `Sign in there next, or let its bots use your API keys on its page in Settings. Each tool signs in there itself: no sign-in of ${os.here}'s is copied. Then turn on Always on in a bot's settings, and it carries on there with ${os.here} closed.`}</p>
           {added && !bringing && <Signs server={added} />}
           <div className="lc-env-panel-foot">
             <button type="button" className="lc-btn" data-kind="ghost" data-size="lg" onClick={back}>

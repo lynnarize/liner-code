@@ -12,7 +12,7 @@ import { appendFileSync, closeSync, copyFileSync, existsSync, fchmodSync, fsyncS
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { APP_CHANGES, APP_SLUG, endpointRef, NO_PROJECT, SWARM_MAX_DEFAULT, swarmMaxOf, tripOpen, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
-import type { BotPlan, BotTalk, ConnectedApp, Access, AgentProfile, Bot, BotAsk, BotFolder, BotGroup, BotRoutine, BotTask, BotWait, EngineEvent, Item, LimitWindow, ModelPicks, Project, ProviderId, Settings, SidebarGroup, Thread, Trip, UsageRecord, WakeRun } from "../../contracts/src/index.ts";
+import type { BotPlan, BotTalk, ConnectedApp, Access, AgentProfile, Bot, BotAsk, BotFolder, BotGroup, BotRoutine, BotTask, BotWait, EngineEvent, Item, LimitWindow, ModelPicks, MoveTook, Project, ProviderId, Settings, SidebarGroup, Thread, Trip, UsageRecord, WakeRun } from "../../contracts/src/index.ts";
 import { readFile } from "node:fs/promises";
 import { Streams, UNCHECKED, type Hider } from "./vault-hide.ts";
 import { askingOf } from "../../contracts/src/doing.ts";
@@ -63,7 +63,7 @@ function botsBack(home: string, saved: Partial<Pick<State, "projects" | "threads
   "in" took them. Kept so the same move asked again is the same answer, and so this engine can say whether it holds the bots
   a move took in (the newest "in" of a bot is the move it lives here under).
 */
-export type BotMoveRecord = { id: string; side: "out" | "in"; botIds: string[]; groupIds: string[]; other: { id: string; name: string }; at: number; /** "in": the ownership number of the frozen copy each bot had here before, for one that had one (bot-move.ts letGo). */ was?: Record<string, number> };
+export type BotMoveRecord = { id: string; side: "out" | "in"; botIds: string[]; groupIds: string[]; other: { id: string; name: string }; at: number; /** "in": the ownership number of the frozen copy each bot had here before, for one that had one (bot-move.ts letGo). */ was?: Record<string, number>; /** What went beside the bundle (move-along.ts). "in": what was taken, once all of it was. "out": what the other side has, to be let go of here: at once, or with `held` once the bots are awake there. */ along?: MoveTook; held?: true; /** "in": the bots that had customers here before any of that came, those of them whose chats were kept as they left, and those whose line to Telegram has begun to be written. */ own?: string[]; left?: string[]; came?: string[] };
 /** The most moves kept: older ones go first. */
 export const MOVES_KEPT = 100;
 

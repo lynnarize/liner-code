@@ -93,6 +93,7 @@ export function areaOf(path: string): string {
   if (path.startsWith("desktop/")) return "desktop";
   if (path.startsWith("engine/")) return "engine";
   if (path.startsWith("contracts/")) return /bot|telegram|wakes|servers|reactions|apps/.test(path) ? "bots" : /security/.test(path) ? "security" : /design|icon-sets/.test(path) ? "design" : "contracts";
+  if (path.startsWith("ui/src/phone/")) return "phone";
   const at = path.replace("ui/src/app/", "");
   if (/^bots\/telegram\/|^bots\/settings\/Telegram/.test(at)) return "telegram";
   const folder = /^(bots|design|security|settings)\//.exec(at)?.[1];

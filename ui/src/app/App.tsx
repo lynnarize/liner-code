@@ -106,7 +106,12 @@ import { togglePauseAll, usePauseMenu } from "./bots/pause-all";
 import { leaveBotSettings } from "./bots/settings/over-window";
 import { watchHere } from "./bots/away-time";
 import { askTitle } from "./bots/apps/tool-title";
+import { pageToKeep } from "./bots/always-words";
+import { Opening } from "./bots/Opening";
+import { keepPage } from "./bots/server-frames";
 import { PLACES_EVENT } from "./bots/places-nav";
+import { moveGoes } from "./bots/server-words";
+import { openEnvPage } from "./EnvModel";
 import { InstaboxLate } from "./settings/InstaboxParts";
 import { IMPORT_EVENT } from "./bots/import-nav";
 import { botRows, ofRow, readShow, rowOf, thereOnly, whereLives, type Show } from "./bots/server-page";
@@ -121,11 +126,15 @@ const MainSetup = lazyAgain(() => import("./bots/MainSetup").then((m) => m.MainS
 const NewBotScreen = early(() => import("./bots/NewBot").then((m) => m.NewBot));
 const NewBot = NewBotScreen.View;
 // Your server's parts load when a bot that lives on one opens, or Where bots live does.
-const ServerPage = lazyAgain(() => import("./bots/ServerPage").then((m) => m.ServerPage));
+const ServerPageScreen = early(() => import("./bots/ServerPage").then((m) => m.ServerPage));
+const ServerPage = ServerPageScreen.View;
 const MoveHost = lazyAgain(() => import("./bots/MoveBot").then((m) => m.MoveHost));
 const ImportBots = lazyAgain(() => import("./bots/ImportBots").then((m) => m.ImportBots));
 const BotPlaces = lazyAgain(() => import("./bots/BotPlaces").then((m) => m.BotPlaces));
+const InstaboxDialog = lazyAgain(() => import("./settings/Instabox").then((m) => m.InstaboxDialog));
 
+/** How long after you left the Bots list a server's page stays loaded, so going back and forth never waits for it. */
+const KEPT_AFTER_MS = 10 * 60_000;
 /** How long after a press in Design's or Security's list the page it asks for may still take you to that face: opening a design reads its files first. */
 const PRESS_MS = 4000;
 
@@ -508,6 +517,27 @@ export function App() {
   // The server it lives on, when it does: its chat is that server's then, and this Mac's copy is from before it moved.
   const shownOn = view.kind === "bot" ? whereLives(view.id, { bots, servers, serverBots }, view.at) : undefined;
   useServerBots(shownOn && view.kind === "bot" ? view.id : undefined);
+  // Its page's code, before a bot there is opened: with a server in the list, or one on its way to it, and at once where the window opens on a bot.
+  const reaches = useEngine((s) => s.servers.length > 0 || s.moves.some(moveGoes));
+  useEffect(() => {
+    if (reaches || view.kind === "bot") void ServerPageScreen.fetch().catch(() => {});
+  }, [reaches]);
+  // And the page itself of the computer your bots live on, loaded and out of sight, while the Bots list is up and a while after (bots/server-frames.ts).
+  const [botsUp, setBotsUp] = useState(listAt === "bots");
+  useEffect(() => {
+    if (listAt === "bots" || view.kind === "bot") return setBotsUp(true);
+    const t = window.setTimeout(() => setBotsUp(false), KEPT_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [listAt, view.kind]);
+  const pageKept = useEngine((s) => pageToKeep(s, botsUp && botsShown(s.settings)));
+  useEffect(() => {
+    if (!pageKept) return keepPage(undefined);
+    // Once what is on screen has settled.
+    const t = window.setTimeout(() => keepPage(pageKept), 300);
+    return () => clearTimeout(t);
+  }, [pageKept]);
+  // Not yet said which servers there are: a bot that lives on one is drawn as its page there will be, and never as one whose server is gone.
+  const listed = useEngine((s) => Boolean(s.serversRead));
   // Its server's list isn't in yet as the window opens: it is waited for, a while.
   const [listsWait, setListsWait] = useState(true);
   useEffect(() => {
@@ -544,10 +574,10 @@ export function App() {
     window.addEventListener(GO_PLACE, on);
     return () => window.removeEventListener(GO_PLACE, on);
   }, []);
-  // Where bots live, from the Bots + and a bot's home line (bots/places-nav.ts); `add` opens it on Add a server.
-  const [placesDialog, setPlacesDialog] = useState<{ add?: boolean } | null>(null);
+  // Where bots live, from the Bots + and a bot's switch (bots/places-nav.ts); `add` opens it on Add a server, or the pop-up that makes a computer at Instabox.
+  const [placesDialog, setPlacesDialog] = useState<{ add?: boolean | "instabox" } | null>(null);
   useEffect(() => {
-    const on = (e: Event) => setPlacesDialog({ add: (e as CustomEvent<{ add?: boolean } | undefined>).detail?.add });
+    const on = (e: Event) => setPlacesDialog({ add: (e as CustomEvent<{ add?: boolean | "instabox" } | undefined>).detail?.add });
     window.addEventListener(PLACES_EVENT, on);
     return () => window.removeEventListener(PLACES_EVENT, on);
   }, []);
@@ -1103,7 +1133,7 @@ export function App() {
     else if (name === "new-bot") setBotDialog({});
     // Its name and face, asked for in its own window. One that was deleted meanwhile is nothing to edit, never a new one.
     else if (name.startsWith("edit-bot:")) getState().bots.some((b) => b.id === name.slice(9) && !b.retired) && setBotDialog({ edit: name.slice(9) });
-    else if (name === "places" || name === "places-add") setPlacesDialog({ add: name === "places-add" });
+    else if (name === "places" || name === "places-add" || name === "places-instabox") setPlacesDialog({ add: name === "places-instabox" ? "instabox" : name === "places-add" });
     else if (name === "open-project") addProject();
     else if (name === "next-needs") nextNeeds();
     else if (name === "focus.next") moveFocus(1, sideEl());
@@ -1475,13 +1505,15 @@ export function App() {
                   server={shownOn}
                   bot={thereOnly({ bots, servers, serverBots }).find((b) => b.id === view.id && b.lives!.on === shownOn.id) ?? shownBot}
                   show={{ bot: view.id, ...(readShow({ bot: view.id, page: view.page })?.page ? { page: view.page } : {}) }}
-                  before={shownBot && shownChat && <BotChat bot={shownBot} chat={shownChat} sidebar onSidebar={showSidebar} />}
+                  before={shownBot && shownChat && <BotChat key={shownBot.id} bot={shownBot} chat={shownChat} sidebar onSidebar={showSidebar} />}
                   sidebar={sidebar}
                   onShow={(s) => go({ kind: "bot", id: s.bot, at: shownOn.id, ...(s.page ? { page: s.page } : {}) })}
                   onGo={(at, id) => go({ kind: "bot", id, ...(at ? { at } : {}) })}
                 />
               ) : shownBot && shownChat ? (
-                <BotChat key={shownBot.id} bot={shownBot} chat={shownChat} sidebar onSidebar={showSidebar} />
+                <Opening.Provider value={!listed && shownBot.lives?.state === "gone" ? { id: shownBot.lives.on, name: shownBot.lives.name } : undefined}>
+                  <BotChat key={shownBot.id} bot={shownBot} chat={shownChat} sidebar onSidebar={showSidebar} />
+                </Opening.Provider>
               ) : shownBot ? (
                 // Its chat not in yet (the engine still sending it): the pill and a quiet line, never a blank page.
                 <BotWaits bot={shownBot} />
@@ -1598,7 +1630,11 @@ export function App() {
       {placesDialog && (
         <Boundary label="Where bots live" quiet place="float" onClose={() => setPlacesDialog(null)}>
           <Suspense fallback={null}>
-            <BotPlaces add={placesDialog.add} onClose={() => setPlacesDialog(null)} />
+            {placesDialog.add === "instabox" ? (
+              <InstaboxDialog stays onClose={() => setPlacesDialog(null)} onOwn={() => setPlacesDialog({ add: true })} onOpenBox={(id) => openEnvPage(id, "keys")} />
+            ) : (
+              <BotPlaces add={placesDialog.add} onClose={() => setPlacesDialog(null)} />
+            )}
           </Suspense>
         </Boundary>
       )}

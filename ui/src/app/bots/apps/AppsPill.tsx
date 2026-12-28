@@ -5,10 +5,10 @@
   in the list's place: who uses it, what is done with a change, and the way out. The bots' settings (AppsGroup.tsx) say the same of one bot.
 */
 import { useEffect, useRef, useState } from "react";
-import type { AppChanges, ConnectedApp } from "@contracts";
+import type { AppChanges, Bot, ConnectedApp } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../../bridge";
-import { rpc, useEngine } from "../../engine";
+import { goPlace, rpc, useEngine } from "../../engine";
 import { I } from "../../icons";
 import { ConfirmRow, MenuFind, MenuFoot, PanelHead, Pop, Row, Sep, SubMenu } from "../../ui";
 import { BotFace } from "../Face";
@@ -27,8 +27,9 @@ export function AppsPill() {
   const s = useEngine((x) => x.apps);
   const bots = useEngine((x) => x.bots);
   const [ask, setAsk] = useState<AppsAsk | null>(null);
-  // With no bot here there is nobody to use an app.
-  if (!botsFor(bots).length) return null;
+  const away = bots.filter((b) => !b.retired && b.lives?.state === "gone");
+  // With no bot there is nobody to use an app. With all of them on another computer, the way to theirs stays here.
+  if (!botsFor(bots).length) return away.length ? <AppsAway bots={away} /> : null;
   const p = pillOf(s);
   return (
     <>
@@ -60,6 +61,23 @@ export function AppsPill() {
       </Pop>
       {ask && <ConnectApps ask={ask} onClose={() => setAsk(null)} />}
     </>
+  );
+}
+
+/** All your bots live on another computer, and use the apps that are connected there: each one's own settings have them, which its row opens the chat of. */
+function AppsAway({ bots }: { bots: Bot[] }) {
+  return (
+    <Pop menu side="top" label="Apps" className="lc-apps-foot" triggerClass="lc-apps-pill" triggerAttrs={{ "data-is": "none" }} trigger={<span className="lc-apps-pw">Connect apps</span>}>
+      {(close) => (
+        <>
+          <PanelHead>In a bot’s settings</PanelHead>
+          {bots.map((b) => (
+            <Row key={b.id} icon={<BotFace face={b.face} who={b.id} size={16} />} title={b.name} end={b.lives!.name} label={`${b.name}, on ${b.lives!.name}. Open its chat`} onPick={() => (close(), goPlace(b.lives!.on, { kind: "bot", id: b.id }))} />
+          ))}
+          <MenuFoot>They use the apps connected on the computer they live on.</MenuFoot>
+        </>
+      )}
+    </Pop>
   );
 }
 

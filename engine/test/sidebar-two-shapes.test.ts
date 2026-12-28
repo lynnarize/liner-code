@@ -126,7 +126,7 @@ test("A bots' folder is drawn as a project's: its icon and name in a colour of i
 
 test("The apps your bots can use stand at the foot of the Bots list, outside what scrolls, and leave no gap when there is nothing to show", () => {
   const pane = side.slice(side.indexOf("function BotsPane("), side.indexOf("\n}\n", side.indexOf("function BotsPane(")));
-  assert.match(pane, /<\/div>\s*<\/div>\s*<div className="lc-bl-foot">\s*<AppsPill \/>\s*<\/div>\s*<\/nav>/);
+  assert.match(pane, /<\/div>\s*<\/div>\s*<div className="lc-bl-foot">\s*<AlwaysCard at="list" shown=\{seen\} \/>\s*<AppsPill \/>\s*<\/div>\s*<\/nav>/);
   assert.match(botCss, /\.lc-bl-foot:empty \{\s*display: none;/);
 });
 

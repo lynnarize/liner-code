@@ -392,15 +392,23 @@ export const PREPARE = [
   'echo "LINER ready=1"',
   "",
 ].join("\n");
+/**
+  PREPARE for a run that pairs there, which says so first (`pairing-now`): until the pairing is written the server still reads as the computer's
+  that had it, whose kept line would come back up just then, and the code would go to that Mac or to nobody. pairScript takes it away again, and
+  one that is left counts for three minutes, longer than a pairing may take.
+*/
+export const PREPARE_PAIR = PREPARE.replace('rm -f "$L/mac.sock"', ': > "$L/pairing-now"\nrm -f "$L/mac.sock"');
 
 /**
-  PREPARE for the kept line of computer `id`: a server paired since with another computer is left as it is, before its socket is touched. The
-  Liner there calls in through that one socket, so a line of this Mac's in its place would turn the other one's key away, and end it for both.
+  PREPARE for the kept line of computer `id`: a server paired since with another computer is left as it is, before its socket is touched, and so
+  is one that is being paired now. The Liner there calls in through that one socket, so a line of this Mac's in its place would turn the other
+  one's key away, and end it for both.
 */
 export function prepareFor(id: string) {
   if (!/^[\w-]{1,64}$/.test(id)) throw new Error("That computer can't be named safely.");
   const theirs = `[ -f "$L/pairing.json" ] && ! grep -q '"unpaired"' "$L/pairing.json" && grep -q '"computerId": *"' "$L/pairing.json" && ! grep -q ${shq(`"computerId": *"${id}"`)} "$L/pairing.json"`;
-  return PREPARE.replace('rm -f "$L/mac.sock"', `if ${theirs}; then echo "LINER fail=other"; exit 3; fi\nrm -f "$L/mac.sock"`);
+  const now = `[ -n "$(find "$L/pairing-now" -mmin -3 2>/dev/null)" ]`;
+  return PREPARE.replace('rm -f "$L/mac.sock"', `if ${theirs}; then echo "LINER fail=other"; exit 3; fi\nif ${now}; then echo "LINER fail=pairing"; exit 3; fi\nrm -f "$L/mac.sock"`);
 }
 
 /**
@@ -437,6 +445,8 @@ export function pairScript(o: { code?: string; ownNode: boolean }) {
   const probe = `require("http").request({ socketPath: process.argv[1], path: "/computers/v1/pair", headers: { host: "localhost" } }, () => process.exit(0)).on("error", () => process.exit(1)).end()`;
   return [
     ...(o.ownNode ? [OWN_NODE_PATH] : []),
+    // However this ends, the pairing is over by then (PREPARE_PAIR).
+    ...(o.code ? [`trap 'rm -f "$HOME/.liner-headless/pairing-now"' EXIT`] : []),
     'S="$HOME/.liner-headless/mac.sock"',
     "i=0",
     `until node -e ${shq(probe)} "$S"; do`,
@@ -752,15 +762,16 @@ export class SshEnv {
 
   /**
     PREPARE there, before a tunnel: undefined when it is ready, else why not, in the person's words. A failure of ssh itself
-    is its problem's message.
+    is its problem's message. For the kept line of computer `id`, or for a run that `pairs` there.
   */
-  async prepare(target: string, live?: Live, id?: string): Promise<string | undefined> {
-    const r = await this.exec(live, ["sh", "-s"], { input: id ? prepareFor(id) : PREPARE, ms: 30_000, target });
+  async prepare(target: string, live?: Live, id?: string, pairs = false): Promise<string | undefined> {
+    const r = await this.exec(live, ["sh", "-s"], { input: id ? prepareFor(id) : pairs ? PREPARE_PAIR : PREPARE, ms: 30_000, target });
     if (r.missing || r.code === 255 || r.code < 0) return this.why(target, r).message;
     const said = saidOf(r.stdout);
     const name = this.called(target);
     if (id) this.taken.delete(id);
     if (id && said.fail === "other") return this.taken.add(id), `Another computer uses ${name} for sessions.`;
+    if (id && said.fail === "pairing") return `${name} is being linked to a computer now.`;
     return folderWhy(name, said.fail) ?? (r.code !== 0 || !said.ready ? folderWhy(name, "folder") : undefined);
   }
 
@@ -1081,22 +1092,31 @@ export class SshEnv {
       await this.step(live, "start", async () => {
         if (live.update) await this.quitThere(live, already?.name ?? name);
         live.started = true;
-        const why = await this.prepare(target, live);
-        if (live.cancelled) throw stop("other", "Stopped.");
-        if (why) throw stop("other", why);
-        if (already) {
-          // PREPARE removed the socket its kept tunnel had made, so that tunnel can't carry anything now: a new one.
-          this.links.get(already.id)?.stop();
-          this.links.delete(already.id);
-          link = this.keepLink(already.id, already.ssh!, true);
-        }
-        else {
-          link = new Link(this, { target, socket }, false, true);
-          live.tunnel = link;
-          link.start();
-          live.code = this.o.computers.pairCode(name, live.as);
-        }
-        const paired = await this.pair(live, link, live.code);
+        const pairs = async () => {
+          const why = await this.prepare(target, live, undefined, !already);
+          if (live.cancelled) throw stop("other", "Stopped.");
+          if (why) throw stop("other", why);
+          if (already) {
+            // PREPARE removed the socket its kept tunnel had made, so that tunnel can't carry anything now: a new one.
+            this.links.get(already.id)?.stop();
+            this.links.delete(already.id);
+            link = this.keepLink(already.id, already.ssh!, true);
+          } else {
+            live.tunnel?.stop();
+            link = new Link(this, { target, socket }, false, true);
+            live.tunnel = link;
+            link.start();
+            live.code ??= this.o.computers.pairCode(name, live.as);
+          }
+          return this.pair(live, link, live.code);
+        };
+        const paired = await pairs().catch((e: unknown) => {
+          // Liner there was started and the code never came here: a line of the Mac that had it was on its way as this run began, and took the
+          // socket's place. That one doesn't come back now (prepareFor), so the same code goes once more.
+          const lost = live.code && !live.cancelled && e instanceof Stop && e.problem.kind === "other" && !this.o.computers.pairedWith(live.code);
+          if (!lost) throw e;
+          return pairs();
+        });
         live.quit = false;
         if (!already) live.paired = paired;
         return await this.service(live);

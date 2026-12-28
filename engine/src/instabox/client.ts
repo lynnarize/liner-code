@@ -6,6 +6,7 @@
   Every change carries an Idempotency-Key of its own, so one sent again after its answer was lost is done once. What went wrong is a
   BoxError: one plain sentence for the person, and what kind of thing it is.
 */
+import { randomUUID } from "node:crypto";
 import { INSTABOX_API, type InstaboxProblem } from "../../../contracts/src/instabox.ts";
 
 /**
@@ -124,6 +125,18 @@ export async function readUpTo(r: Response, max: number): Promise<string> {
   return Buffer.concat(got).toString("utf8");
 }
 
+/** A port of a computer's that Instabox gives an https address: only who has its token gets through, which `open` carries for a browser. Both come once, as the address is made or its token is another one. */
+export type PublishedPort = { url: string; token?: string; open?: string };
+/** What came back for one, looked at: an address over https with nothing in it but its host, and a way in that leads there and nowhere else. */
+function portOf(raw: unknown, port: number): PublishedPort | undefined {
+  const r = asRecord(raw);
+  const u = typeof r?.url === "string" && r.url.length < 500 ? URL.parse(r.url) : null;
+  if (!r || r.port !== port || r.access !== "private" || !u || u.protocol !== "https:" || !u.hostname || u.username || u.password || u.pathname !== "/" || u.search || u.hash) return undefined;
+  const token = typeof r.token === "string" && /^[\x21-\x7e]{8,500}$/.test(r.token) ? r.token : undefined;
+  const open = token && typeof r.tokenUrl === "string" && r.tokenUrl.length < 2000 ? URL.parse(r.tokenUrl) : null;
+  return { url: u.origin, ...(token && open && open.origin === u.origin ? { token, open: open.href } : {}) };
+}
+
 type Ask = { body?: unknown; key?: string; headers?: Record<string, string>; ms?: number; opens?: Opens };
 
 export class Client {
@@ -144,6 +157,36 @@ export class Client {
 
   get(path: string, o: Ask = {}) {
     return this.ask("GET", path, o);
+  }
+
+  /**
+    Gives a port of a computer's an https address that only its token opens. Done again it is the same address and the same token, which
+    isn't said twice; `anew` makes another token, and the one before opens nothing any more. An answer that isn't of a private port is
+    taken back at once: this is never one that anybody can open.
+  */
+  async publish(id: string, port: number, o: { name: string; anew?: boolean }): Promise<PublishedPort> {
+    if (!/^[\w-]{1,80}$/.test(id) || !Number.isInteger(port) || port < 1024 || port > 65_535 || port === 5901 || port === 6768) throw new BoxError("other", "Instabox can't give that port an address.");
+    let raw: unknown;
+    try {
+      raw = await this.ask("POST", `/v1/machines/${id}/ports`, { key: randomUUID(), body: { port, name: o.name, protocol: "http", access: "private", ...(o.anew ? { rotateToken: true } : {}) } });
+    } catch (e) {
+      // The words for too many are those of too many starts everywhere else.
+      if (e instanceof BoxError && e.status === 429 && e.code !== "rate_limited") throw new BoxError("limit", "That computer has as many public addresses as Instabox allows. Take one away on its page there.", { code: e.code, status: e.status });
+      throw e;
+    }
+    const got = portOf(raw, port);
+    if (got) return got;
+    await this.unpublish(id, port).catch(() => {});
+    throw new BoxError("other", ODD);
+  }
+  /** Takes the address away, and ends what goes through it. One that isn't there is no fault. */
+  async unpublish(id: string, port: number): Promise<void> {
+    if (!/^[\w-]{1,80}$/.test(id) || !Number.isInteger(port)) return;
+    try {
+      await this.ask("DELETE", `/v1/machines/${id}/ports/${port}`, { key: randomUUID() });
+    } catch (e) {
+      if (!(e instanceof BoxError) || e.status !== 404) throw e;
+    }
   }
 
   /** One call. `key`: the Idempotency-Key of a change. A path is made here from ids that were checked. */

@@ -18,6 +18,7 @@ import { toast } from "@liner/components/toast/toast";
 import { bridge } from "./bridge";
 import { Composer, type RunSettings } from "./Composer";
 import { getState, NO_PROJECT_SAID, rpc, useEngine } from "./engine";
+import { AlwaysCard } from "./bots/AlwaysCard";
 import { serverName } from "./bots/server-words";
 import { I } from "./icons";
 import { andList } from "./list-words";
@@ -427,7 +428,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
           ask, 2026-12-23: the row over the box was too long, and this title said only New). With no project yet there is nothing to pick. */}
       <PageHead plain title={project ? kindPick : "New"} lead={!sidebar && <ShowSidebar onShow={onSidebar} />} />
       {ask}
-      <HomeUpdates sidebar={sidebar} />
+      <AlwaysCard at="home" instead={<HomeUpdates sidebar={sidebar} />} />
     </div>
   );
 }

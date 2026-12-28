@@ -22,6 +22,7 @@
   - A paste of 32 KiB or more comes as a text file. Drafts outlast a restart.
 */
 import { Fragment, isValidElement, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import type { Access, Bot, CommandInfo, SkillInfo, Effort, HandOver, OnceRun, PairTuning, Project, ProviderInfo, QueuedMessage, Item, SessionMode, Thread } from "@contracts";
 import { botsShown, castOf, listedHere, neverFast, openCodeHasGo, picturesOf, runsFast, shortlistOf, splitModel, throughPair, waysOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
@@ -29,7 +30,7 @@ import { shownWords } from "./chat-cards.ts";
 import { is } from "./keymap";
 import { anyModal, MODAL } from "./menu-keys";
 import { mirror } from "./mdMirror";
-import { isPrompt, onStream, rpc, useEngine, useItemsWhere } from "./engine";
+import { herePlace, isPrompt, onStream, rpc, useEngine, useItemsWhere } from "./engine";
 import { ProjectRowMark } from "./ProjectMark";
 import { tr } from "./lang.ts";
 import { serverName } from "./bots/server-words";
@@ -401,6 +402,25 @@ export function seedComposer(key: string, text: string) {
   else addToDraft(key, text);
 }
 
+/**
+  The box on screen takes its draft as it is kept now: what was being written in this window's own copy of a bot's chat, whose place this
+  page takes once the bot is there (bots/ServerPage.tsx). Two pages, one storage: this box read it as it was made, a moment before, and
+  its caret goes after the last of the words.
+*/
+export function rereadDraft(key: string) {
+  const box = shownBoxes.get(key);
+  if (!box) return;
+  const words = draftOf(key);
+  // Drawn before the next letter comes. A box made with words in it has its caret before them, and where it was, it stays (set): the next letter goes after them all.
+  if (words !== box.words()) flushSync(() => box.set(words, [...box.files()]));
+  for (const el of document.querySelectorAll<HTMLTextAreaElement>(".lc-composer textarea.lc-field")) if (el.value === words) el.setSelectionRange(words.length, words.length);
+  const had = box.files();
+  void loadDraftFiles(key).then((files) => (files.length || had.length) && shownBoxes.get(key) === box && box.files() === had && box.set(box.words(), files));
+}
+
+/** What the box on screen holds, kept at once: another page's box takes its place now. Its files are that one's from here, so none that went from there comes back with the next box here. */
+export const keepShown = (key: string) => ((box) => box && (keepDraft(key, box.words()), draftFiles.delete(key)))(shownBoxes.get(key));
+
 /** Files waiting to go, by draft: kept in memory, and in IndexedDB so a reload doesn't lose them (draftFiles.ts). */
 const draftFiles = new Map<string, File[]>();
 function keepFiles(key: string, files: File[]) {
@@ -697,8 +717,16 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     pendingDraft.current = null;
     if (p) keepDraft(p.key, p.text);
   };
+  const opened = useRef(true);
   useEffect(() => {
     pendingDraft.current = { key: draftKey, text: editing ? editing.draft : text };
+    // A server's page can go at any moment, and the box that takes its place reads the draft as it is made (bots/ServerPage.tsx): kept with each
+    // letter there. Not as it opens, with the words it began with: a box in the window may have newer ones by then.
+    if (herePlace) {
+      if (opened.current) pendingDraft.current = null;
+      opened.current = false;
+      return flushDraft();
+    }
     const t = setTimeout(flushDraft, 300);
     return () => clearTimeout(t);
   }, [text, draftKey, editing]);
@@ -914,7 +942,11 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     return () => ro.disconnect();
   }, []);
   useEffect(() => {
-    if (autoFocus) field.current?.focus();
+    const el = field.current;
+    if (!autoFocus || !el) return;
+    el.focus();
+    // One that opens with words in it has its caret before them: what is written goes on after them.
+    if (el.value && el.selectionStart === 0 && el.selectionEnd === 0) el.setSelectionRange(el.value.length, el.value.length);
   }, [autoFocus, thread?.id]);
 
   // Invalidate cached slash commands when providers refresh or the engine reconnects.

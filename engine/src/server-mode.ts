@@ -10,7 +10,9 @@
   - it can be given an API key of its own for Claude Code or Codex (server.setKey), typed for it by the person, kept in a 0600 file
     beside its token, as those tools keep their own sign-ins on a computer with no keychain;
   - the Mac may let its bots use the person's API endpoints and OpenCode Go (server.setModels), whose keys no agent here holds
-    (server-models.ts). No other key of the Mac's comes here.
+    (server-models.ts);
+  - a bot that moves here brings the token of its own Telegram bot, and the person's Composio key where it uses their apps
+    (move-along.ts), each kept in a 0600 file here as one pasted here would be. No other key of the Mac's comes here.
 */
 import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";

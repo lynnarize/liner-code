@@ -5,11 +5,11 @@
   nothing of this computer's goes there. The row then waits for it, and says what the Terminal wants. What the server doesn't say is said to be
   unknown, never guessed. A computer that only sessions run on has the same rows from what it says itself (SignsThere).
 */
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { BotServer, Computer, ComputerTool, ServerFacts, ServerTool } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge, isNative } from "../bridge";
-import { rpcAt, rpcMac, useEngine } from "../engine";
+import { herePlace, rpcAt, rpcMac, useEngine } from "../engine";
 import { ColourMark } from "../colour-logos";
 import { I } from "../icons";
 import { andList } from "../list-words";
@@ -18,6 +18,7 @@ import { Select } from "../Select";
 import { useBox } from "../settings/InstaboxParts";
 import { computerOfServer, mayUse, mayUseNames } from "../settings/environments.ts";
 import { copyText, saidCopied } from "../ui";
+import { isHome, toolsNeeded } from "./always-words";
 import { roomWords, serverLine, signInCommand, signInHow, toolWords } from "./server-words";
 
 const fail = (e: unknown): undefined => void toast.error(e instanceof Error ? e.message : String(e));
@@ -54,6 +55,19 @@ export function useServerSaid(id: string, link?: string) {
   return { said, again, watch: (tool: string) => (opened.set(`${id} ${tool}`, Date.now() + AGAIN_FOR_MS), setUntil(Date.now() + AGAIN_FOR_MS)) };
 }
 
+/** Opens a tool's own sign-in on a server, or its install, in the person's Terminal. `boxId`: it is at Instabox, by its id there. False when it couldn't be opened. */
+export async function openSignIn(target: string, tool: ServerTool["id"], what: "sign-in" | "install", boxId?: string): Promise<boolean> {
+  // The person's own ssh doesn't know a computer made at Instabox: the engine wakes it and says how it is reached.
+  const via = boxId && (await rpcMac("instabox.terminal", { id: boxId }).catch(fail));
+  if (boxId && !via) return false;
+  bridge.runInTerminal(serverLine(target, tool, what, os.windows, via ? via.ssh : undefined));
+  // Outside the app's own window there is no Terminal to open: the line is copied (bridge.ts).
+  if (!isNative()) toast("Copied the line to run in a terminal");
+  return true;
+}
+/** Whether a sign-in opened in the Terminal is still waited for. */
+export const signInWaits = (id: string, tool: ServerTool["id"]) => waitsFor(id, tool);
+
 /** One tool's row: its mark in its own colours, its name, how it stands, and what helps at the end; what the Terminal wants of the person goes under it while its sign-in is waited for. */
 function ToolRow({ id, label, words: w, children }: { id: ServerTool["id"]; label: string; words: { text: string; tone?: "warn"; how?: string }; children?: ReactNode }) {
   return (
@@ -75,24 +89,21 @@ export function ServerTools({ server, said, again, watch, onKeys }: { server: Pi
   const [keyed, setKeyed] = useState(false);
   const box = useBox(server.id);
   const facts = said?.facts;
+  // Only a tool that a bot there thinks with, or one that waits to go there, is a thing to mend: any other that is out is simply so.
+  const bots = useEngine((s) => s.bots);
+  const waits = useEngine((s) => (isHome(s.alwaysOn, server.id) ? s.alwaysOn?.bots : undefined));
+  const needed = useMemo(() => new Set<string>([...toolsNeeded(bots.filter((b) => !b.retired && (b.lives ? b.lives.on === server.id : herePlace === server.id))), ...(waits ?? []).flatMap((b) => (b.is === "waits" && b.tool ? [b.tool.id] : []))]), [bots, waits, server.id]);
   useEffect(() => landed(server.id, server.name, facts?.tools ?? []), [facts]);
   if (!facts) return said ? <p className="lc-pl-none">{server.name} hasn’t said what it has yet.</p> : null;
-  const run = async (t: ServerTool, what: "sign-in" | "install") => {
-    // The person's own ssh doesn't know a computer made at Instabox: the engine wakes it and says how it is reached.
-    const via = box && (await rpcMac("instabox.terminal", { id: box.id }).catch(fail));
-    if (box && !via) return;
-    bridge.runInTerminal(serverLine(server.target, t.id, what, os.windows, via?.ssh));
-    // Outside the app's own window there is no Terminal to open: the line is copied (bridge.ts).
-    if (!isNative()) toast("Copied the line to run in a terminal");
-    watch(t.id);
-  };
+  const run = async (t: ServerTool, what: "sign-in" | "install") => void ((await openSignIn(server.target, t.id, what, box?.id)) && watch(t.id));
   const has = facts.tools.filter((t) => t.key);
   const drop = (t: ServerTool) => void rpcAt(server.id, "server.setKey", { tool: t.id, key: null }).then(again, fail);
   return (
     <div className="lc-srvt">
       <ul className="lc-pl-tools">
         {facts.tools.map((t) => {
-          const w = toolWords(t, waitsFor(server.id, t.id));
+          const { tone, ...rest } = toolWords(t, waitsFor(server.id, t.id));
+          const w = { ...rest, ...(tone && needed.has(t.id) ? { tone } : {}) };
           return (
             <ToolRow key={t.id} id={t.id} label={t.label} words={w}>
               {/* One made at Instabox is woken by the press (run); any other server has to answer first. */}

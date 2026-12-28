@@ -72,6 +72,8 @@ export default defineConfig({
       "@contracts": fileURLToPath(new URL("../contracts/src/index.ts", import.meta.url)),
     },
   },
+  // The app's page alone: the phone's (phone.html) is a build of its own, with words this one doesn't make (vite.phone.config.ts).
+  optimizeDeps: { entries: ["index.html"] },
   // cors: false, so a ported plugin's frame (an opaque origin) has its preflights for /dsh answered by the engine, not refused here first.
   server: { port: 5179, strictPort: true, cors: false, proxy: { "/rpc": proxy, "/events": proxy, "/panel-frame": proxy, "/dsh": proxy, "/remote": proxy } },
   // Looking a word up changes nothing, so a constant nobody uses still goes from the bundle with its words.

@@ -102,7 +102,9 @@ test("Bots move to a server and back with their group, chats, memory and routine
     // Its chats as timelines, its group in the server's clone of the project, its routine there.
     const chat = srv.store.thread(pilot.threadId);
     assert.equal(chat.providerSession, undefined, "nothing of the Mac's tool is resumed there");
-    assert.deepEqual(srv.store.timeline(pilot.threadId).map((x) => x.id), mac.store.timeline(pilot.threadId).map((x) => x.id));
+    const chatThere = srv.store.timeline(pilot.threadId);
+    assert.deepEqual(chatThere.slice(0, -1).map((x) => x.id), mac.store.timeline(pilot.threadId).map((x) => x.id));
+    assert.deepEqual(((x) => x.kind === "botline" && [x.what, x.text])(chatThere.at(-1)!), ["note", "Pilot lives on harbor now."], "one line in its own chat says so");
     assert.ok(srv.store.threads.some((t) => t.id === g.threadId));
     const project = srv.store.project(srv.store.botGroup(g.id).projectId);
     assert.ok(project.path.startsWith(srv.bots.move.projectsDir), "cloned into Liner Projects");
@@ -524,6 +526,43 @@ test("Of a bundle's files a name no bot could have is left out and the rest come
     assert.ok(!fs.existsSync(botDir(srv.home, b.id)));
     await adopt();
     assert.deepEqual((await srv.call<BotFile[]>("bots.files", { id: b.id })).map((x) => x.name), ["good.txt"]);
+  } finally {
+    f.restore();
+  }
+});
+
+test("A bot the person keeps on this Mac stays that way through a move there and back, and no bundle says it or takes it away", async () => {
+  const f = fake();
+  try {
+    const mac = boot();
+    const srv = boot();
+    srv.bots.server = { name: "harbor", zone: "UTC" };
+    const [tide, gull] = [await makeBot(mac, { name: "Tide" }), await makeBot(mac, { name: "Gull" })];
+    mac.store.putBot({ ...mac.store.bot(tide.id), staysHere: true });
+    const there = await move(mac, srv, tide.id, "mv_stay1", { a: MAC, b: HARBOR });
+    assert.equal("staysHere" in there.bundle.bots[0], false);
+    assert.equal(srv.store.bot(tide.id).staysHere, undefined);
+    await move(srv, mac, tide.id, "mv_stay2", { a: HARBOR, b: MAC });
+    assert.equal(mac.store.bot(tide.id).staysHere, true);
+    // Taken off while it lived there, it is off when it comes back; and one that never had it gets it from nobody.
+    await move(mac, srv, gull.id, "mv_stay3", { a: MAC, b: HARBOR });
+    srv.store.putBot({ ...srv.store.bot(gull.id), staysHere: true });
+    const plan = await srv.call<MovePlan>("move.plan", { botId: gull.id });
+    const bundle = await srv.call<MoveBundle>("move.out", { moveId: "mv_stay4", botIds: plan.botIds, to: MAC });
+    bundle.bots[0] = { ...bundle.bots[0], staysHere: true };
+    await mac.call("move.adopt", { moveId: "mv_stay4", bundle, projects: {}, from: HARBOR });
+    await srv.call("move.gone", { moveId: "mv_stay4" });
+    await mac.call("move.live", { moveId: "mv_stay4" });
+    assert.equal(mac.store.bot(gull.id).staysHere, undefined);
+    // Its chat says where it is, once for each move, however often the last step is asked.
+    await mac.call("move.live", { moveId: "mv_stay4" });
+    // By the name the Mac has for that computer, where it says one: a server knows only what it calls itself.
+    const bundle5 = await mac.call<MoveBundle>("move.out", { moveId: "mv_stay5", botIds: [tide.id], to: HARBOR });
+    await srv.call("move.adopt", { moveId: "mv_stay5", bundle: bundle5, projects: {}, from: MAC });
+    await mac.call("move.gone", { moveId: "mv_stay5" });
+    await srv.call("move.live", { moveId: "mv_stay5", name: "my\u202e box" });
+    assert.equal(((x) => x.kind === "botline" && x.text)(srv.store.timeline(tide.threadId).at(-1)!), "Tide lives on my box now.");
+    assert.deepEqual(mac.store.timeline(gull.threadId).flatMap((x) => (x.kind === "botline" && x.what === "note" ? [x.text] : [])), ["Gull lives on harbor now.", "Gull is back on this Mac."]);
   } finally {
     f.restore();
   }

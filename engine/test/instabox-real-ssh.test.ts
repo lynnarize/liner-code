@@ -127,7 +127,7 @@ process.on("SIGHUP", () => { c.kill("SIGKILL"); process.exit(1); });
       // never started
     }
     f.cleanup();
-    rmSync(join(h.bin, ".."), { recursive: true, force: true });
+    rmSync(join(h.bin, ".."), { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   });
   const at = await until(() => /LINER_READY \{"port":(\d+)/.exec(out)?.[1], 60_000, "the engine");
   const call = async <T>(method: string, params: unknown = {}, base = ""): Promise<T> => {

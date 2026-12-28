@@ -3,7 +3,7 @@
   A picture has a card for each computer there is: This Mac, where sessions run unless you pick another place under the message box; and your other
   computers, one card for each machine, whether your sessions can run on it (contracts/src/computers.ts), bots live on it
   (contracts/src/servers.ts, whose own pop-up opens from its page) or both. The card new work starts on is ringed, each says how many of its sessions and bots
-  are at work and who lives there, and the way between them moves while one is in use. Under it, picked by hand: where new sessions start, where new
+  are at work and who lives there, and the way between them moves while one is in use. Under it, picked by hand: where new sessions start, where
   bots live, and where sessions that apps start through Liner MCP run. Then the ways to add one: Add a computer opens a pop-up of its own (AddEnvironment.tsx).
   A card opens its computer's page: how it is reached (over SSH, which this Mac set up and keeps a tunnel to, or paired with a code, which calls this
   Mac through Liner MCP's listener) and the Liner Code it runs (LinerRow.tsx), Claude Code and Codex signed in there, which of your keys it may
@@ -18,13 +18,15 @@ import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
 import { BotFace } from "../bots/Face";
 import { confirmPress } from "../confirm";
+import { goesAlong, homeOf, keepsThere, stillThere } from "../bots/always-words";
+import { keepThere } from "../bots/keep-there";
 import { openBotPlaces } from "../bots/places-nav";
 import { ServerTools, SignsThere, useServerSaid } from "../bots/ServerTools";
 import { joinNames } from "../bots/server-words";
 import { liveBots } from "../bots/words";
-import { thereOnly } from "../bots/server-page";
+import { botRows, ofRow, thereOnly } from "../bots/server-page";
 import { InstaboxMark } from "../colour-logos";
-import { readInstabox, rpc, rpcMac, useEngine } from "../engine";
+import { readInstabox, rpc, rpcMac, takeAlwaysOn, useEngine } from "../engine";
 import { useEnvTools } from "../EnvModel";
 import { AWAKE_MS, clockAt, useEvery } from "../mirror";
 import { I } from "../icons";
@@ -37,7 +39,7 @@ import { ActionRow, ChoiceRow, FactRow, Mono, OpenRow, Picture, Row, Section, Sm
 import { strayWords } from "../trip-card";
 import { AddEnvironment, type Way } from "./AddEnvironment";
 import { useLinks } from "./env-links";
-import { ADD_ENV_KEY, cardFoot, ENV_PART_KEY, forWhom, givable, keepKeysLine, keyTrouble, mayUse, REVOKE, oneEach, envState, factsLine, lineState, serverState, workingHere, workingOn } from "./environments.ts";
+import { ADD_ENV_KEY, cardFoot, computerOfServer, ENV_PART_KEY, forWhom, givable, keepKeysLine, keyTrouble, mayUse, REVOKE, oneEach, envState, factsLine, lineState, serverState, workingHere, workingOn } from "./environments.ts";
 import { AccountMenu, BoxBots, BoxLeaving, BoxNow, BoxRows, BoxSigns, InstaboxDialog } from "./Instabox";
 import { BotsEnd, BotsFree, useWarnBots } from "./InstaboxParts";
 import { apartWords, boxFoot, boxState, elsewhere, isSetUp, keysGiven, withBoxes } from "./instabox-words.ts";
@@ -316,21 +318,44 @@ function Map({ m, onOpen }: { m: ReturnType<typeof useMachines>; onOpen: (id: st
   );
 }
 
-/** Where new ones go, picked by hand: Home starts on the computer named here, New bot on the server, and sessions an app starts through Liner MCP where the third says. Each can be changed for one where it is made. With one place there is nothing to pick. */
+/** Where new ones go, picked by hand: Home starts on the computer named here, bots live on the server and new ones are made there, and sessions an app starts through Liner MCP where the third says. Each can be changed for one where it is made. With one place there is nothing to pick. */
 function ByHand({ list, servers, hasBots, onOwn }: { list: Computer[]; servers: BotServer[]; hasBots: boolean; onOwn: () => void }) {
   // "" is this Mac: the engine reads it as no choice. A computer that is gone reads as this Mac too.
   const sessions = useSetting("newSessionsOn", (s) => (list.some((c) => c.id === s.newSessionsOn) ? s.newSessionsOn! : ""));
-  const bots = useSetting("newBotsOn", (s) => (servers.some((c) => c.id === s.newBotsOn) ? s.newBotsOn! : ""));
+  // The computer bots live on, day and night: new ones are made there, and those here go there by themselves (bots/always-words.ts). One picked before there was such a thing is still where new ones are made.
+  const always = useEngine((x) => x.alwaysOn);
+  const usual = useEngine((x) => x.settings.newBotsOn);
+  const lives = homeOf(always)?.serverId ?? (servers.some((c) => c.id === usual) ? usual! : "");
+  const customers = useEngine((x) => x.bots.some((b) => !b.retired && !b.lives && Boolean(b.telegram)));
+  const kept = servers.every((s) => keepsThere(s, computerOfServer(s, list)));
+  const live = async (id: string) => {
+    const r = takeAlwaysOn(await rpcMac("alwaysOn.set", id ? { auto: true, serverId: id } : { auto: false }));
+    save({ newBotsOn: id });
+    if (id && r.lacks === "told") await keepThere(id);
+  };
+  // This Mac picked: those that live elsewhere go on there, so that is said, with the one press that brings them back.
+  const own = useEngine((x) => x.bots);
+  const lists = useEngine((x) => x.serverBots);
+  const there = botRows({ bots: own, servers, serverBots: lists }).flatMap((b) => ((on) => (!b.retired && on ? [{ id: ofRow(b.id).id, name: b.name, on: on.name }] : []))(b.lives?.state === "gone" ? servers.find((s) => s.id === b.lives!.on) : undefined));
+  const still = lives ? undefined : stillThere(there);
+  const [bringing, setBringing] = useState(false);
+  const bring = () => {
+    setBringing(true);
+    void (async () => {
+      for (const b of there) takeAlwaysOn(await rpcMac("alwaysOn.off", { botId: b.id }));
+    })().catch(fail).finally(() => setBringing(false));
+  };
   const asked = useEngine((x) => x.settings.appSessionsOn);
   const apps = useSetting("appSessionsOn", (s) => (s.appSessionsOn && (s.appSessionsOn === "ask" || list.some((c) => c.id === s.appSessionsOn)) ? s.appSessionsOn : "mac"));
   const here = { value: "", label: os.Here };
-  const warn = useWarnBots(bots.value || undefined);
+  const warn = useWarnBots(lives || undefined);
   return (
     <>
       {list.length > 0 && <ChoiceRow title="New sessions" note="Where they start." words="new sessions run on default" value={sessions.value} options={[here, ...list.map((c) => ({ value: c.id, label: c.name }))]} onPick={sessions.set} back={sessions.back} />}
-      {hasBots && servers.length > 0 && <ChoiceRow title="New bots" note="Where they live." words="new bots live on default" value={bots.value} options={[{ ...here, hint: "While it is open" }, ...servers.map((s) => ({ value: s.id, label: s.name, hint: `Also with ${os.here} closed` }))]} onPick={bots.set} back={bots.back} />}
+      {hasBots && servers.length > 0 && <ChoiceRow title="Bots live on" note={<span className="lc-st-whole">{lives ? "They go there by themselves." : still ? `New ones are made here, and stop when ${os.here} is off.` : `They stop when ${os.here} is off. On a server of yours they go on, and go there by themselves with ${goesAlong(customers, kept)}.`}</span>} words="always on new bots live on default cloud" value={lives} options={[{ ...here, hint: "While it is open" }, ...servers.map((s) => ({ value: s.id, label: s.name, hint: `Always on, also with ${os.here} off` }))]} onPick={(id) => id !== lives && void live(id).catch(fail)} />}
+      {still && <ActionRow title={still.title} note={still.note} action={still.act} busy={bringing} disabled={bringing} onAct={bring} />}
       {hasBots && warn && <BotsFree onOwn={onOwn} />}
-      {hasBots && <BotsEnd serverId={bots.value || undefined} />}
+      {hasBots && <BotsEnd serverId={lives || undefined} />}
       {/* Paired and nothing picked yet, it says so: they run here until you pick, and picking anything answers it. */}
       {list.length > 0 && <ChoiceRow title="From other apps" note={apps.value === "ask" ? "The bot asks you in its chat." : asked === undefined ? "Not picked yet, so they run here." : "Sessions another app starts."} words="sessions apps start through liner mcp run on ask me each time" value={apps.value} options={[{ value: "mac", label: os.Here }, ...list.map((c) => ({ value: c.id, label: c.name })), { value: "ask", label: "Ask me each time" }]} onPick={apps.set} back={apps.back} />}
     </>
@@ -496,7 +521,7 @@ function MachinePage({ m, stands, lives, hasBots, now, onAdd, onOwn, onFinish }:
 
       {box ? <BoxBots box={box} server={server} lives={lives} onOwn={onOwn} /> : server ? (
         <Section title="Its bots">
-          <OpenRow title="Where bots live" note={lives.length ? `${joinNames(lives.map((b) => b.name))}. Update and Forget are there too.` : "None yet. Move one from its page."} value={lives.length || undefined} onOpen={() => openBotPlaces()} />
+          <OpenRow title="Where bots live" note={lives.length ? `${joinNames(lives.map((b) => b.name))}. Update and Forget are there too.` : "None yet. Turn on Always on in a bot’s settings."} value={lives.length || undefined} onOpen={() => openBotPlaces()} />
         </Section>
       ) : (
         target &&

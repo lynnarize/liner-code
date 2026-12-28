@@ -9,14 +9,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { shortTmpdir, tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import type { SshRun } from "../../contracts/src/index.ts";
 import { Computers } from "../src/computers.ts";
-import { cleanupScript, NODE_VERSION, okTarget, pairScript, pasteable, platformOf, problemOf, SshEnv, sshArgs, sshHosts, socketOf, startOn } from "../src/ssh-env.ts";
+import { cleanupScript, NODE_VERSION, okTarget, pairScript, pasteable, platformOf, PREPARE_PAIR, problemOf, SshEnv, sshArgs, sshHosts, socketOf, startOn } from "../src/ssh-env.ts";
 import { Door, doorUrl } from "../src/headless/door.ts";
 import { Store } from "../src/store.ts";
 import { fakeSsh, tarball, type FakeSsh } from "./ssh-env-fake.ts";
@@ -171,7 +171,8 @@ test("A server without Node 24 stops at the node step; Fetch Node carries the sa
   execFileSync("tar", ["-czf", join(root, "node.tar.gz"), "-C", root, `node-v${NODE_VERSION}-${platform}`]);
   const bytes = readFileSync(join(root, "node.tar.gz"));
   const asked: string[] = [];
-  const server = createServer((req, res) => (asked.push(req.url ?? ""), res.writeHead(200).end(bytes)));
+  // A Liner Code that runs on this Mac looks for a page on every local port: its look at "/" is none of ours.
+  const server = createServer((req, res) => (req.url !== "/" && asked.push(req.url ?? ""), res.writeHead(200).end(bytes)));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/dist`;
   const right = createHash("sha256").update(bytes).digest("hex");
@@ -386,6 +387,31 @@ test("A server that was paired with another computer since keeps that one's sock
     paired("c_theirs", { unpaired: "Turned away." });
     await until(() => r.fake.tunnels().length, 5000, "the tunnel");
     assert.equal(r.envs.isTaken(computerId), false);
+  } finally {
+    r.envs.stop();
+  }
+});
+
+test("A server that another computer is being paired with keeps that run's socket: the line of the one that had it stays away until it is over, and a run that never ended holds it off for minutes only", async () => {
+  const r = rig();
+  try {
+    const { computerId } = await pairThroughDoor(r);
+    const lh = join(r.fake.remoteHome, ".liner-headless");
+    r.computers.setSsh(computerId, { target: "devbox", socket: join(lh, "mac.sock") });
+    mkdirSync(lh, { mode: 0o700 });
+    // Its own pairing still stands there: the other one's is written only once its code was answered.
+    writeFileSync(join(lh, "pairing.json"), `${JSON.stringify({ to: `unix:${join(lh, "mac.sock")}`, computerId, key: "lcc_x" }, null, 2)}\n`);
+    assert.match(execFileSync("sh", ["-s"], { input: PREPARE_PAIR, env: { HOME: r.fake.remoteHome, PATH: "/usr/bin:/bin" }, encoding: "utf8" }), /LINER ready=1/);
+    writeFileSync(join(lh, "mac.sock"), "the run's");
+    await r.envs.start();
+    await until(() => r.envs.linkStates()[computerId].error, 5000, "it to be looked at");
+    assert.equal(r.envs.linkStates()[computerId].error, "devbox is being linked to a computer now.");
+    await wait(600);
+    assert.equal(readFileSync(join(lh, "mac.sock"), "utf8"), "the run's");
+    assert.deepEqual([r.fake.tunnels().length, r.envs.isTaken(computerId)], [0, false]);
+    const long = Date.now() / 1000 - 4 * 60;
+    utimesSync(join(lh, "pairing-now"), long, long);
+    await until(() => r.fake.tunnels().length, 5000, "the tunnel");
   } finally {
     r.envs.stop();
   }

@@ -4,4 +4,6 @@
 */
 import type { ToWindow } from "./server-page.ts";
 
+/** Whether this page is on screen now, and not loaded out of sight or behind the window's own copy of the chat. */
+export const pageSeen = () => Boolean(window.frameElement?.closest(".lc-srvp[data-on]"));
 export const tell = (m: ToWindow) => window.parent.postMessage(m, location.origin);

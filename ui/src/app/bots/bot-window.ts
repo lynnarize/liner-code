@@ -24,7 +24,7 @@ export function askMain(event: string, detail: unknown, own: string | undefined)
   const d = (detail && typeof detail === "object" ? detail : {}) as { id?: unknown; add?: unknown; edit?: unknown };
   if (event === "lc:open-session" || event === "lc:show-surface") return typeof d.id === "string" && d.id !== own ? `open:${d.id}` : undefined;
   if (event === "lc:open-settings") return `settings:${typeof detail === "string" ? detail : "general"}`;
-  if (event === "lc:bot-places") return d.add ? "places-add" : "places";
+  if (event === "lc:bot-places") return d.add === "instabox" ? "places-instabox" : d.add ? "places-add" : "places";
   if (event === "lc:new-bot" && typeof d.edit === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(d.edit)) return `edit-bot:${d.edit}`;
   return event === "lc:new-bot" ? "new-bot" : event === "lc:usage" ? "usage" : undefined;
 }

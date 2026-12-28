@@ -286,6 +286,18 @@ function engineSaid(asked: (key: string) => boolean, isName: (words: string) => 
   }
   for (let i = 0; i < 2; i++) asks.forEach(([ask]) => ask()), again();
   for (const [ask, take] of asks) take(ask());
+  // They are looked up with bare gaps, so one that would read as another there ("{0} {1:lives|live} on {2}.") is left out.
+  const bares = new Set([...sentences.keys()].map(bare));
+  for (const [key, { node, gaps }] of [...sentences]) {
+    const path = rel(node.getSourceFile().fileName);
+    const first = REFUSES.test(path) && /^[\p{Lu}“{]/u.test(key) && !asked(key) ? firstOf(key) : undefined;
+    if (!first || bares.has(bare(first))) continue;
+    bares.add(bare(first));
+    const n = gaps.filter((_, i) => new RegExp(`\\{${i}[:}]`).test(first)).length;
+    sentences.set(first, { node, gaps: gaps.slice(0, n) });
+    const slots = kept.of[path]?.[bare(key)]?.slice(0, n);
+    if (slots?.some((s) => s.length)) kept.of[path][bare(first)] ??= slots;
+  }
   for (const k of sentences.keys()) words.delete(k);
   const sorted = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   // Where anything can stand, a whole sentence of the engine's is known as one already: only that one can be there is said, so that anywhere else such a sentence is somebody's own.
@@ -297,6 +309,9 @@ function engineSaid(asked: (key: string) => boolean, isName: (words: string) => 
   alike(kept);
   return { sentences, words, gaps: { of: sorted(Object.fromEntries(Object.entries(kept.of).filter(([, o]) => Object.keys(o).length).map(([f, o]) => [f, sorted(o)]))), in: sorted(kept.in), near: sorted(Object.fromEntries(Object.entries(kept.near).map(([f, l]) => [f, l.sort()]))) } satisfies KeptGaps };
 }
+/** Where what can keep a bot from moving is said. The switch of Always on says only why, which is the first sentence (engine/src/always-on.ts firstSentence), so that one is a sentence of the engine's by itself too. */
+const REFUSES = /^engine\/src\/(?:servers|bot-move|move-along|telegram\/telegram|apps-composio\/(?:service|account)|instabox\/(?:boxes|client))\.ts$/;
+const firstOf = (key: string) => /^(?:“[^”]*”|[^“])*?[.!?](?=\s+\S)/u.exec(key)?.[0];
 /** Words that hold the same wherever they were met are one, and those that don't are numbered from two. */
 function alike(kept: KeptGaps) {
   const plain = (name: string) => name.replace(/~\d+$/, "");

@@ -47,13 +47,14 @@ export function nowFace(now: ServerBotNow | undefined): FaceState {
   Asks tag, as any bot's row does, and so does one whose move stopped (`stopped`): its chat has the card that settles it, and
   until then it runs nowhere.
 */
-export function frozenLine(lives: BotLives, now: ServerBotNow | undefined, linked: boolean | undefined, stopped?: boolean): { text: string; asks?: true } {
+export function frozenLine(lives: BotLives, now: ServerBotNow | undefined, linked: boolean | undefined, stopped?: boolean, /** It lives on the computer that keeps your bots on, as nearly all of them do: the row says what it does, or else this, and not where. */ idle?: string): { text: string; asks?: true } {
   if (stopped) return { text: "Move stopped", asks: true };
   if (lives.state === "leaving") return { text: `Moving to ${lives.name}…` };
   if (lives.state === "arriving") return { text: arrivingWords(lives) };
   if (lives.on === "mac") return { text: `On ${lives.name}` };
   if (linked === false) return { text: `${lives.name} can't be reached` };
   const doing = nowWords(now);
+  if (idle !== undefined) return { text: doing || idle, ...(now === "needs" ? { asks: true as const } : {}) };
   return { text: doing ? `On ${lives.name} · ${doing}` : `On ${lives.name}`, ...(now === "needs" ? { asks: true as const } : {}) };
 }
 
@@ -317,6 +318,11 @@ export function forgetAnywayWords(server: string, bots: number, made: readonly s
   const back = bots ? ` ${bots === 1 ? "The copy here is" : "The copies here are"} from before ${bots === 1 ? "it" : "they"} moved. Pick what becomes of ${bots === 1 ? "it" : "each"}.` : "";
   return `${runs}${back} Add ${server} again later, and it is told to hold its copies of the bots that live here by then.`;
 }
+/** Phones that were added on a computer that can't be asked: they get in there until it is added here again, when they are let go of. */
+export function phonesLeftWords(phones: readonly { name: string }[]): string {
+  if (!phones.length) return "";
+  return phones.length === 1 ? `${phones[0].name} can still get in there until you add that computer here again. Turn it off if it is lost.` : "Phones you added can still get in there until you add that computer here again. Turn it off if one of them is lost.";
+}
 /** Forget, for an Instabox computer that was deleted there: nothing runs on it any more, so only what is here is to be settled. */
 export function forgetGoneWords(name: string, bots: number, made: readonly string[]): string {
   const lost = made.length ? ` ${joinNames(made)} had no copy here and went with it.` : "";
@@ -393,6 +399,8 @@ export type MoveLines = {
   kit?: string;
   /** What it uses that stays on the computer it leaves: how its customers are answered, its apps, its add-ons. One sentence each. */
   stays: string[];
+  /** It answers customers, and the computer it goes to sleeps: said before the press. */
+  customers?: string;
   /** Its tool isn't signed in on the server yet. */
   signIn?: string;
   /** Which of your keys the server gets with it. */
@@ -400,18 +408,24 @@ export type MoveLines = {
   why?: string;
 };
 /** "Gmail", "Gmail and Linear", "Gmail, Linear, Notion and 4 more". */
-const few = (names: readonly string[]) => (names.length <= 4 ? joinNames(names) : joinNames([...names.slice(0, 3), `${names.length - 3} more`]));
+export const few = (names: readonly string[]) => (names.length <= 4 ? joinNames(names) : joinNames([...names.slice(0, 3), `${names.length - 3} more`]));
+/** What the key that opens the person's apps is called among those a server is given (MovePlan.gives). */
+export const APPS_KEY = "Composio";
 /**
   The keys a server gets as a bot that thinks with them moves or is made there, said before the press. They stay on for it after the bot, until
   they are switched off on its page. `keeps`: it keeps them in a file. Else they are in its memory alone, and the bot has to wait for this Mac
   once it has restarted.
 */
-export function givesWords(server: string, keys: readonly string[], keeps: boolean): string {
+export function givesWords(server: string, all: readonly string[], keeps: boolean): string {
+  const keys = all.filter((k) => k !== APPS_KEY);
+  // The key that opens the person's apps is no key a bot thinks with, and goes from there by itself (engine/src/apps-composio/).
+  const apps = keys.length < all.length ? `${server} gets your ${APPS_KEY} key with it, for its apps, for as long as a bot there uses them.` : "";
+  if (!keys.length) return apps;
   const gets = keys.length === 1 ? `${server} gets your ${keys[0]} key with it. It stays there until you switch it off on ${server}’s page.` : `${server} gets your ${joinNames(keys)} keys with it. They stay there until you switch them off on ${server}’s page.`;
-  return keeps ? gets : `${gets} After a restart there it waits for this Mac, unless you turn on Keep keys there.`;
+  return [keeps ? gets : `${gets} After a restart there it waits for this Mac, unless you turn on Keep keys there.`, apps].filter(Boolean).join(" ");
 }
 /** `kept`: coming back, it was connected to Telegram on this Mac before it left, and goes on with that connection (bot-move.ts adopt). */
-export function moveLines(plan: MovePlan, botId: string, server: string, dir: "to" | "from", kept = false, /** The server keeps the keys it is given (ServerMayUse.keepKeys). */ keeps = true): MoveLines {
+export function moveLines(plan: MovePlan, botId: string, server: string, dir: "to" | "from", kept = false, /** The server keeps the keys it is given (ServerMayUse.keepKeys). */ keeps = true, /** A bot that answers customers on Telegram goes to a computer that sleeps when nothing runs, where nobody reads Telegram meanwhile; "free": its plan can't keep it on. */ customersWait?: "paid" | "free"): MoveLines {
   const there = dir === "to" ? server : "this Mac";
   const here = dir === "to" ? "this Mac" : server;
   const first = plan.bots.find((b) => b.id === botId) ?? plan.bots[0];
@@ -420,7 +434,9 @@ export function moveLines(plan: MovePlan, botId: string, server: string, dir: "t
   const groups = plan.groups.map((g) => g.name);
   // All that goes over (bot-move.ts out). Skills and files only where there are some and the other side can take them (`kit` says when it can't).
   const goes = joinNames(["chats", "memory", "plans", "routines", ...(plan.kit && !plan.kitStays ? ["skills", "files"] : [])]);
-  const { telegram = [], apps = [], connections = [] } = plan.stays ?? {};
+  const { telegram = [], apps = [], connections = [], used = [] } = plan.stays ?? {};
+  // Every add-on is on for a bot unless it was switched off: only one it really used is something it goes without.
+  const idle = connections.filter((c) => !used.includes(c));
   const stays = [
     kept && dir === "from"
       ? `Customers on Telegram are answered from this Mac again, through the connection it had here.`
@@ -428,7 +444,10 @@ export function moveLines(plan: MovePlan, botId: string, server: string, dir: "t
         ? `The Telegram ${telegram.length === 1 ? "connection" : "connections"} of ${joinNames(telegram)} ${telegram.length === 1 ? "stays" : "stay"} on ${here}: customers get no answer until it is connected on ${there}.`
         : "",
     apps.length ? `${few(apps)} ${apps.length === 1 ? "stays" : "stay"} connected on ${here}. On ${there} ${name} uses the apps connected ${dir === "to" ? "there" : "here"}.` : "",
-    connections.length ? `The ${connections.length === 1 ? "add-on" : "add-ons"} ${few(connections)} ${connections.length === 1 ? "stays" : "stay"} on ${here}${dir === "to" ? `: its work on ${there} goes without` : ""}.` : "",
+    used.length ? `The ${used.length === 1 ? "add-on" : "add-ons"} ${few(used)} ${used.length === 1 ? "stays" : "stay"} on ${here}${dir === "to" ? `: its work on ${there} goes without` : ""}.` : "",
+    // And why, with what would mend it, as the engine says it.
+    plan.staysWhy ? tr(plan.staysWhy) : "",
+    idle.length ? `${few(idle)} ${idle.length === 1 ? "stays" : "stay"} on ${here}.` : "",
   ].filter(Boolean);
   // One the person only ticked for the bot is looked for there and needs nothing of them: it isn't news.
   const projects = plan.projects.filter((p) => !p.ticked).map((p) => ({ name: p.name, line: p.origin ?? "No remote", ...(p.problem ? { problem: tr(p.problem) } : {}) }));
@@ -443,6 +462,7 @@ export function moveLines(plan: MovePlan, botId: string, server: string, dir: "t
     ...(plan.kitStays ? { kit: `Skills and files stay on ${here}: Liner Code on ${there} is too old to take them. Update it there first to bring them along.` } : {}),
     ...(plan.sessions ? { sessions: `${plural(plan.sessions, "work session")} ${plan.sessions === 1 ? "stays" : "stay"} on ${here}.` } : {}),
     stays,
+    ...(customersWait && dir === "to" ? { customers: customersWait === "free" ? `${server} sleeps when nothing runs, and customers wait while it does.` : `${server} sleeps when nothing runs, and customers wait while it does. Keep it on day and night to answer them at once.` } : {}),
     ...(plan.gives?.length ? { gives: givesWords(server, plan.gives, keeps) } : {}),
     ...(plan.signIn?.length ? { signIn: plan.signIn.map((x) => `${x.tool} isn't signed in on ${server}. ${x.bot} moves, and starts once you sign in there.`).join(" ") } : {}),
     ...(!plan.can ? { why: plan.why ?? `It can't move now.` } : {}),

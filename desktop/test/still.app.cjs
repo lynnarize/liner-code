@@ -1,6 +1,7 @@
 /*
   Run by still.test.ts inside real Electron, on a throwaway folder and with no window shown: the shell's own code for a still picture
-  (still, taken from src/main.ts as it is written), on a screen with two pixels for each of the page's. One server is the page's
+  (still, taken from src/main.ts as it is written), on a screen with two pixels for each of the page's where the switch below is heard: a
+  Mac goes by its own screen, and one without a sharp screen has one. One server is the page's
   folder; the other stands for anything else on this computer, and counts who says anything to it: a fetch, a picture and WebRTC over TCP, and
   WebTransport over UDP, from the page, a frame in it and its workers. A page that sends itself to a download ends nothing and asks nothing. Prints
   what the picture has where the script drew, whether the page read a file of its folder, and what of it is left afterwards.
@@ -8,7 +9,7 @@
 const { createServer } = require("node:http");
 const net = require("node:net");
 const dgram = require("node:dgram");
-const { app, BrowserWindow, nativeImage, session } = require("electron");
+const { app, BrowserWindow, nativeImage, screen, session } = require("electron");
 app.setPath("userData", process.env.USER_DATA);
 app.commandLine.appendSwitch("force-device-scale-factor", "2");
 app.commandLine.appendSwitch("use-mock-keychain");
@@ -17,6 +18,7 @@ app.on("window-all-closed", () => {});
 const listen = (s) => new Promise((ok) => s.listen(0, "127.0.0.1", () => ok(s.address().port)));
 app.whenReady().then(async () => {
   const { still } = require(process.env.STILL)({ BrowserWindow, session, isLocal: () => true, sealed: () => false, ...require(process.env.RULES) });
+  const scale = screen.getPrimaryDisplay().scaleFactor;
   let outside = 0;
   let beats = 0;
   let folder = false;
@@ -51,14 +53,14 @@ app.whenReady().then(async () => {
     const { jpg } = await still(`http://127.0.0.1:${port}/index.html`, 640, 400, kind);
     const img = nativeImage.createFromBuffer(Buffer.from(jpg, "base64"));
     const { width, height } = img.getSize();
-    const at = (400 * width + 400) * 4;
+    const at = (200 * scale * width + 200 * scale) * 4;
     const drawn = [...img.toBitmap().subarray(at, at + 3)].reverse().map((v) => (v > 127 ? "f" : "0")).join("");
     const windows = BrowserWindow.getAllWindows().length;
     // What was on its way as the window went still lands; after that, nothing more may.
     await new Promise((r) => setTimeout(r, 300));
     beats = 0;
     await new Promise((r) => setTimeout(r, 500));
-    console.log(`STILL ${JSON.stringify({ kind, width, height, drawn, folder, outside, windows, ran: beats })}`);
+    console.log(`STILL ${JSON.stringify({ kind, sharp: width === 640 * scale && height === 400 * scale, drawn, folder, outside, windows, ran: beats })}`);
   }
   let saves = 0;
   session.fromPartition("liner-still").on("will-download", (e) => e.defaultPrevented || saves++);

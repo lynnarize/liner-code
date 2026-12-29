@@ -71,10 +71,10 @@ test("A page's still picture has what its script drew, the page reaches nothing 
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr.slice(-800)}`);
   const said = r.stdout.split("\n").filter((l) => l.startsWith("STILL ")).map((l) => JSON.parse(l.slice(6)));
   assert.deepEqual(said, [
-    // Two pixels for each of the page's, so it is sharp when opened large.
-    { kind: "page", width: 1280, height: 800, drawn: "f00", folder: true, outside: 0, windows: 0, ran: 0 },
+    // As many pixels as the screen has for the page's, so it is sharp when opened large.
+    { kind: "page", sharp: true, drawn: "f00", folder: true, outside: 0, windows: 0, ran: 0 },
     // With no origin a design draws the same, and can't read a file of the folder.
-    { kind: "design", width: 1280, height: 800, drawn: "f00", folder: false, outside: 0, windows: 0, ran: 0 },
+    { kind: "design", sharp: true, drawn: "f00", folder: false, outside: 0, windows: 0, ran: 0 },
     // One that sends itself to a file, and one that makes a file and prints: no picture is needed of them, only that nothing ends or asks.
     { kind: "leaves", ended: true, quick: true, saves: 0 },
     { kind: "makes", ended: true, quick: true, saves: 0 },

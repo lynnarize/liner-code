@@ -21,6 +21,10 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   row still says what it asks.
 - Bots no longer wear a blue dot, in their list or on the Bots icon. One that wrote to you has its name
   in bold until you look, and its row in Inbox.
+- The menu bar icon opens a small panel in place of a plain menu. Each session or bot that needs you is a
+  name and a line on what it wants. Press one and it opens to its answers: Allow once and Deny for a command,
+  shown whole, or the choices of a question. Under them is what works now, with Stop as you point at it. A
+  right-click still opens the menu, which no longer says "needs you" twice.
 - The Library shows pages and designs as still pictures. Nothing moves or runs there any more, so a three.js
   scene costs nothing while the Library is open. Open runs the page.
 

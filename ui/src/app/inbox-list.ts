@@ -186,7 +186,7 @@ export type RowChoice = { label: string; note?: string; letter?: string; main?: 
   What a waiting session or bot asks, as its row shows it. `command`: the whole of what would run. `inline`: it is short enough
   to stand in the title. `choices`: the answers one press gives; none when it is read and answered where it was asked.
 */
-export type RowAsk = { itemId: string; kind: "approval" | "question" | "plan"; high?: true; /** The agent's own words for what the command does, when they say more than the command. */ says?: string; question?: string; command?: string; inline?: true; /** Set when it can't be shown whole here, so the row offers no yes. */ cut?: true; facts: Fact[]; why?: string; choices: RowChoice[] };
+export type RowAsk = { itemId: string; kind: "approval" | "question" | "plan"; high?: true; /** The agent's own words for what the command does, when they say more than the command. */ says?: string; question?: string; command?: string; inline?: true; /** Set when it can't be shown whole here, so the row offers no yes. */ cut?: true; facts: Fact[]; why?: string; /** The reason is only how the session is set, to ask before commands: the panel under the menu bar item leaves it out. */ usual?: true; choices: RowChoice[] };
 
 /** The most of a command a row shows: past this it is read in the session, since a row never offers a yes to words it cut. */
 export const COMMAND_MAX = { chars: 1500, lines: 20 };
@@ -204,6 +204,12 @@ const squash = (x: string) => x.replace(/\s+/g, " ").trim();
 const whyOf = (it: Ask) => {
   const w = it.risk === "high" ? (it.why?.find((x) => x.kind === "undo") ?? it.why?.[0]) : it.why?.find((x) => x.kind !== "undo");
   return !w ? undefined : w.kind === "undo" ? `Can't be undone: ${w.text}` : w.kind === "level" ? w.text : `It asks because ${w.text}`;
+};
+
+/** Whether that reason is only that the session is set to ask before every command: the engine puts it last, after any the command itself gives (runtime.ts whyOf). */
+const usualAsk = (t: Thread, it: Ask, command: string | undefined) => {
+  const others = it.why?.filter((x) => x.kind !== "undo") ?? [];
+  return command !== undefined && it.risk !== "high" && (t.access === "ask" || t.access === "edits") && others.length === 1 && others[0].kind === "level";
 };
 
 /**
@@ -232,6 +238,7 @@ export function rowAskOf(t: Thread, items: Item[], chat = false): RowAsk | null 
       ...(fits || ask.addon ? {} : { cut: true as const }),
       facts: ask.addon ? [] : facts,
       why: whyOf(ask),
+      ...(usualAsk(t, ask, command) ? { usual: true as const } : {}),
       // A secret's card takes its value, or how you allow it, and a sign-in's which login: only the card in its session asks (vault.answer).
       choices: fits && !ask.addon && !ask.secret && !ask.login ? [yes] : [],
     };
@@ -249,6 +256,12 @@ export function rowAskOf(t: Thread, items: Item[], chat = false): RowAsk | null 
   }
   return plan ? { itemId: plan.id, kind: "plan", facts: [], choices: [] } : null;
 }
+
+/**
+  No, beside the row's yes, in the panel under the menu bar item alone (tray/TrayPanel.tsx): Inbox has the session's card one press
+  away, with room there to say why. It is there for every approval, one that can't be shown whole too: a no runs nothing.
+*/
+export const denyOf = (threadId: string, ask: RowAsk): RowChoice[] => (ask.kind === "approval" ? [{ label: "Deny", call: { method: "approval.answer", params: { threadId, itemId: ask.itemId, allow: false } } }] : []);
 
 /* ---------- Words ---------- */
 
@@ -268,13 +281,32 @@ export function askTitle(who: string, t: Thread, ask: RowAsk | null): { text: st
   card has the answers. Undefined when it asks in a turn, or asks nothing.
 */
 export function cardTitle(b: Bot, chat: Thread | undefined, tasks: readonly BotTask[], plans: readonly BotPlan[], stops: Stops): string | undefined {
+  return cardWords(b, chat, tasks, plans, stops)?.title;
+}
+/** The same, with what it says apart from the bot's name, for a row that has the name on a line of its own (askLine). */
+export function cardWords(b: Bot, chat: Thread | undefined, tasks: readonly BotTask[], plans: readonly BotPlan[], stops: Stops): { title: string; line: string } | undefined {
   if (chat?.status === "waiting" || !botWaits(b, chat, tasks, plans, stops)) return undefined;
   const line = botLine(b, chat, tasks, { plans, ...stops });
   // Not a question of its own: Liner stopped it, and the card in its chat has Go on, or whether it may go on this week.
-  if (line.stop) return `${b.name} ${line.stop === "limit" ? `stopped after ${stoppedAt(stops.talks.find((t) => t.botId === b.id) ?? { between: 0 })} messages between bots` : capWords(b.agent)}`;
+  if (line.stop) return { title: `${b.name} ${line.stop === "limit" ? `stopped after ${stoppedAt(stops.talks.find((t) => t.botId === b.id) ?? { between: 0 })} messages between bots` : capWords(b.agent)}`, line: line.text };
   // A customer waits, not the bot: their name, and never their words, which are read on the card.
-  if (line.customers) return `${b.name}: ${line.text}`;
-  return line.plan ? `${b.name} has a plan: who does what` : `${b.name} asks: ${line.text}`;
+  if (line.customers) return { title: `${b.name}: ${line.text}`, line: line.text };
+  return { title: line.plan ? `${b.name} has a plan: who does what` : `${b.name} asks: ${line.text}`, line: line.text };
+}
+
+/**
+  What a session or a bot wants, under its name in the panel under the menu bar item, where the row is shut until you press it: the
+  question itself, a short command, or what the agent says a longer one does. `says` when that is the agent's own words, so an open
+  row doesn't say them twice.
+*/
+export function askLine(t: Thread, ask: RowAsk | null): { text: string; code?: true; says?: true } {
+  if (t.status === "error") return { text: "Ran into a problem" };
+  if (t.status === "limited") return { text: !t.agent || planWord(t.agent) ? "Hit its plan's limit" : "Hit its model's limit" };
+  if (ask?.kind === "question" && ask.question) return { text: ask.question };
+  if (ask?.kind === "plan") return { text: "Has a plan for you to read" };
+  if (ask?.command !== undefined && ask.inline) return { text: ask.command, code: true };
+  if (ask?.says) return { text: ask.says, says: true };
+  return { text: ask?.command !== undefined ? "Wants to run a command" : askWords(t) };
 }
 
 /** The bot whose chat While you were away opens: the one that did the newest thing in it, else the first that woke. */

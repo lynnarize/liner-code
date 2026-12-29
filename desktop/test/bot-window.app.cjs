@@ -38,7 +38,8 @@ let menu = null;
 let pressTray = () => {};
 class Tray {
   on(k, f) {
-    if (k === "click") pressTray = f;
+    // Its menu: a click opens the panel (tray-panel.test.ts).
+    if (k === "right-click") pressTray = f;
   }
   setToolTip() {}
   setImage() {}

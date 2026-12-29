@@ -181,5 +181,23 @@ export function botFrame(kept: Frame | undefined, open: readonly Frame[], area: 
   while (open.some((o) => Math.abs(o.x - f.x) < 8 && Math.abs(o.y - f.y) < 8)) (f.x += 26), (f.y += 26);
   return f.width >= BOT_WINDOW.minWidth && f.height >= BOT_WINDOW.minHeight && fitsIn(f, area) ? f : undefined;
 }
+/** All the panel under the menu bar item may ask of the shell (tray-panel.ts): its own height and leave, and what opens in the app's window. */
+export const TRAY_CALLS: ReadonlySet<string> = new Set(["trayHeight", "trayHide", "trayOpen", "trayQuit", "inMain"]);
+/** That panel's width, the least height it has, and the most: past that its list scrolls. */
+export const TRAY_PANEL = { width: 300, min: 72, max: 540 };
+/**
+  Where the panel goes for an item at `item` on a screen with this work area: middled under it, or over it where the bar is at the
+  bottom (Windows), a little off the bar and never past the screen's edge. As it grows it grows away from the bar.
+*/
+export function trayFrame(item: Frame, tall: number, area: Frame): Frame {
+  const [gap, edge] = [6, 8];
+  const width = TRAY_PANEL.width;
+  const height = Math.round(Math.min(Math.max(tall, TRAY_PANEL.min), TRAY_PANEL.max, area.height - gap - edge));
+  const below = item.y + item.height / 2 < area.y + area.height / 2;
+  const within = (v: number, from: number, to: number) => Math.round(Math.max(from, Math.min(v, to)));
+  const x = within(item.x + item.width / 2 - width / 2, area.x + edge, area.x + area.width - width - edge);
+  const y = below ? within(item.y + item.height + gap, area.y + gap, area.y + area.height - height - edge) : within(item.y - gap - height, area.y + edge, area.y + area.height - height - gap);
+  return { x, y, width, height };
+}
 /** Whether a frame is on a screen's work area, give or take what a window's edge may hang over. */
 export const fitsIn = (b: Frame, d: Frame, slack = 40) => b.x >= d.x - slack && b.y >= d.y - slack && b.x + b.width <= d.x + d.width + slack && b.y + b.height <= d.y + d.height + slack;

@@ -18,7 +18,7 @@ import { lookAt } from "./page-look.ts";
 import { dockIcon, isAppIcon, type AppIcon } from "./app-icon";
 import { claimsScheme, extractLaunchTarget, launchQuestion, parseDeepLink, type LaunchTarget } from "./deeplink";
 import { heldOnYou, openAsk, quitQuestion, QuitWhenDone, type Live } from "./finish";
-import { afterCrash, BOT_WINDOW, botFrame, BotWindows, closeOf, fitsIn, forMain, hideEvery, isId, leavesItsPlace, MenuFaces, PAGE_CALLS, saysItself, senderOf } from "./window-state";
+import { afterCrash, BOT_WINDOW, botFrame, BotWindows, closeOf, fitsIn, forMain, hideEvery, isId, leavesItsPlace, MenuFaces, PAGE_CALLS, saysItself, senderOf, TRAY_CALLS } from "./window-state";
 import { copyItem, editMenu, textActions } from "./edit-menu";
 import { fileIn, folderOf, openAsText, openIn as openInWith, type Opener } from "./editor";
 import { Engine, loginEnvironment, logFile, previousLogFile, whoami, type Paths } from "./engine";
@@ -34,6 +34,7 @@ import { standInOf } from "./signin-rules.ts";
 import { cmdScript, shellScript } from "./terminal-script";
 import { speak } from "./lang";
 import { StatusItem, type TrayStatus } from "./tray";
+import { TrayPanel } from "./tray-panel";
 import { WordsMenu } from "./words-menu";
 import { bundlePath, install as installUpdate } from "./update";
 
@@ -361,6 +362,8 @@ function createWindow(secondary = false, bot?: { bot: string; thread: string }) 
     if (win === w) win = left[0] ?? null;
     // Elsewhere closing the last window of the app quits it, and a bot's window left open would keep it running with no way back in.
     if (!isMac && !left.length) for (const b of botWindows.all) if (!b.isDestroyed()) b.close();
+    // The panel under the menu bar item, out of sight, would keep it running as well.
+    if (!isMac && !left.length) trayPanel.destroy();
   });
 
   // Links out of the app open in your browser; the app itself stays on the engine's origin. A link
@@ -599,7 +602,21 @@ function syncKeepAwake() {
   }
 }
 
+const trayPanel = new TrayPanel({
+  url: () => {
+    if (!devUrl && !appOrigin) return undefined;
+    const url = new URL(devUrl || `${appOrigin}/`);
+    url.searchParams.set("tray", "1");
+    return url.href;
+  },
+  preload: join(__dirname, "preload.cjs"),
+  color: windowColor,
+  inspect,
+});
+
 const statusItem = new StatusItem({
+  // On Linux an item says neither where it stands nor, on many desktops, that it was clicked: it has its menu alone.
+  ...(isMac || isWin ? { panel: (at: Rectangle) => trayPanel.toggle(at), near: () => void trayPanel.warm() } : {}),
   open: (id) => (id ? send(`open:${id}`) : show()),
   quit: () => app.quit(),
   quitNow: () => {
@@ -637,10 +654,31 @@ const rectOf = (p: Record<string, unknown>): Rect => ({ x: num(p.x), y: num(p.y)
 
 ipcMain.on("liner:boot", (e) => {
   // clear: the window can turn see-through (the Mac addon is there), so the page offers Desktop.
+  // The panel under the menu bar item is always solid, and has no window buttons.
+  if (trayPanel.owns(e.sender, e.sender.mainFrame)) return void (e.returnValue = { ...boot, first: false, platform: process.platform, lights: { x: 0, y: 0 }, clear: false });
   e.returnValue = { ...boot, platform: process.platform, lights: lights(BrowserWindow.fromWebContents(e.sender) ?? win), clear: Boolean(mac) };
 });
 
+/** What the panel under the menu bar item asks (TRAY_CALLS). What it opens is in the app's window, which comes forward as the panel goes. */
+function handleTray(method: string, p: Record<string, unknown>) {
+  if (method === "trayHeight") return trayPanel.height(num(p.px));
+  const command = method === "inMain" ? forMain(str(p.command)) : undefined;
+  if (method === "inMain" && !command) return;
+  trayPanel.hide();
+  if (method === "trayHide") return;
+  // As for a pick in the item's menu; after the answer, as the page waits for it.
+  if (method === "trayQuit") return void setImmediate(() => app.quit());
+  app.focus({ steal: true });
+  if (command) send(command);
+  else show();
+}
+
 ipcMain.handle("liner", async (e, method: unknown, params: unknown) => {
+  if (trayPanel.owns(e.sender, e.senderFrame)) {
+    if (!ours(e.senderFrame?.url ?? "") || !TRAY_CALLS.has(str(method))) return { ok: false, value: "The menu bar's panel can't do that." };
+    handleTray(str(method), (params ?? {}) as Record<string, unknown>);
+    return { ok: true, value: null };
+  }
   // Only the app's own page, in any of its windows (window-state.ts senderOf): never a page in the Browser surface's frame.
   const w = senderOf(windows.values(), e.sender, e.senderFrame);
   if (!w || !ours(e.senderFrame?.url ?? "")) return { ok: false, value: "Not the app's page." };

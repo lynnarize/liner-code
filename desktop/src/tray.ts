@@ -1,11 +1,13 @@
 /*
   The menu bar item: what works and what needs you, while the window is shut or behind others.
   A ring when all is quiet, a ring with a gap and a count while agents work, a ring with a dot and
-  a count when something needs you. Its menu lists those sessions (pick one to open it) and, under
+  a count when something needs you. A click opens the panel under it (tray-panel.ts), the app's own page with each request and its
+  answers. A right-click opens its menu, and so does a click where there is no panel: on Linux, while the app waits to quit, and
+  when the panel's page doesn't come. The menu lists those sessions (pick one to open it) and, under
   a session that waits on a request, Allow, the same as the card in the session. The page sends
   the sessions; the requests are asked of the engine when the menu opens, so they're current.
 */
-import { Menu, nativeImage, nativeTheme, Tray, type MenuItemConstructorOptions, type NativeImage } from "electron";
+import { Menu, nativeImage, nativeTheme, Tray, type MenuItemConstructorOptions, type NativeImage, type Rectangle } from "electron";
 import { askedFor, type Request } from "./asked";
 import { waitLine, type Left } from "./finish";
 
@@ -17,7 +19,8 @@ type Session = { id: string; title: string };
 */
 export type TrayStatus = { keepAwake?: boolean; show: boolean; working: Session[]; needs: (Session & { waiting: boolean })[]; running?: number; asking?: string[] };
 type Ask = { kind: string; id: string; title?: string; state?: string; questions?: { question: string }[] };
-type Hooks = { open: (threadId?: string) => void; quit: () => void; quitNow: () => void; rpc: (method: string, params: Record<string, unknown>, ms?: number) => Promise<unknown> };
+/** `panel`: opens the panel for the item at this place, or puts it away; false when it can't, and the menu opens. `near`: the pointer came to the item. Neither where there is no panel. */
+type Hooks = { panel?: (at: Rectangle) => Promise<boolean>; near?: () => void; open: (threadId?: string) => void; quit: () => void; quitNow: () => void; rpc: (method: string, params: Record<string, unknown>, ms?: number) => Promise<unknown> };
 
 /**
   A 16-point template image, drawn at 2x: a ring, with a gap or a dot in it. Windows has no
@@ -100,7 +103,8 @@ export class StatusItem {
           if (this.tray) this.set(this.status);
         });
       }
-      this.tray.on("click", () => void this.pop());
+      this.tray.on("click", (_e, at) => void this.press(at));
+      this.tray.on("mouse-enter", () => !this.held && this.hooks.near?.());
       this.tray.on("right-click", () => void this.pop());
     }
     const { working, needs } = this.view();
@@ -127,6 +131,12 @@ export class StatusItem {
     return (Array.isArray(a) ? a.filter((id): id is string => typeof id === "string") : this.status.needs.filter((n) => n.waiting).map((n) => n.id)).slice(0, 40);
   }
 
+  private async press(at: Rectangle) {
+    // While the app waits to quit the menu says so, and has Quit Now.
+    if (!this.held && (await this.hooks.panel?.(at))) return;
+    await this.pop();
+  }
+
   private async pop() {
     const { working, needs } = this.view();
     const held = this.held;
@@ -145,8 +155,10 @@ export class StatusItem {
     const short = (s: string) => (s.length > 48 ? `${s.slice(0, 47)}…` : s);
     const head = [working.length && `${working.length} working`, needs.length && `${needs.length} ${needs.length === 1 ? "needs" : "need"} you`].filter(Boolean).join(" · ") || "Nothing working";
     const items: MenuItemConstructorOptions[] = held ? [{ label: waitLine(held), enabled: false }, ...(working.length || needs.length ? [{ label: head, enabled: false }] : [])] : [{ label: head, enabled: false }];
+    // The first line has said it already where they are all of one kind.
+    const both = needs.length > 0 && working.length > 0;
     if (needs.length) {
-      items.push({ type: "separator" }, { label: "Needs you", enabled: false });
+      items.push({ type: "separator" }, ...(both ? [{ label: "Needs you", enabled: false }] : []));
       for (const n of needs.slice(0, 10)) {
         items.push({ label: short(n.title), click: () => this.hooks.open(n.id) });
         for (const a of asks.get(n.id) ?? []) {
@@ -171,7 +183,7 @@ export class StatusItem {
       }
     }
     if (working.length) {
-      items.push({ type: "separator" }, { label: "Working", enabled: false });
+      items.push({ type: "separator" }, ...(both ? [{ label: "Working", enabled: false }] : []));
       for (const w of working.slice(0, 10)) {
         items.push(
           { label: short(w.title), click: () => this.hooks.open(w.id) },

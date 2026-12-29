@@ -21,7 +21,7 @@ export function sortBots(bots: readonly Bot[], sort: BotSort, at: (b: Bot) => nu
 /** The ids of the two parts that are no folder of yours. */
 export const NO_FOLDER = "@none";
 export const HIDDEN = "@hidden";
-export type ListPart = { id: string; name: string; /** One of your folders: it can be renamed and deleted. */ own?: true; /** Drawn with its name over it. */ headed: boolean; folded: boolean; /** Folded, with a bot in it that asks you something, or whose plan waits for you: said to a screen reader, and by no mark. */ asks: boolean; /** Folded, with one that wrote, asks nothing and you haven't looked: its blue dot. */ wrote: boolean; bots: Bot[] };
+export type ListPart = { id: string; name: string; /** One of your folders: it can be renamed and deleted. */ own?: true; /** Drawn with its name over it. */ headed: boolean; folded: boolean; /** Folded, with a bot in it that asks you something, or whose plan waits for you: said to a screen reader, and by no mark. */ asks: boolean; /** Folded, with one that wrote, asks nothing and you haven't looked: said to a screen reader, and by no mark. */ wrote: boolean; bots: Bot[] };
 
 /**
   The list's parts. `shut`: which of No folder and Hidden are folded (a folder of yours keeps its own). A hidden bot is under
@@ -59,7 +59,7 @@ export function botList(s: { bots: readonly Bot[]; chats: readonly Thread[]; fol
 /** A row's second line as it is drawn: a question of the bot's says in words that it is one, as nothing else in the row does. A plan's words say it themselves. */
 export const rowSays = (line: { text: string; asks?: true; plan?: string }) => (line.asks && !line.plan && line.text.trim().endsWith("?") ? `Asks: ${line.text}` : line.text);
 
-/** Whether a row wears the blue dot: its bot wrote and you haven't looked. One that asks, or whose plan needs you, has none, as its line says that (the owner, 2026-12-27: no marks for a bot that waits). */
+/** Whether a row's name is heavier: its bot wrote and you haven't looked. One that asks, or whose plan needs you, has its usual name, as its line says that. */
 export const rowUnread = (line: { asks?: true; plan?: string }, unread: boolean | undefined) => Boolean(unread) && !line.asks && !line.plan;
 
 /** What Move up and Move down in a folder's menu make of your folders' order, every id once as the engine asks; the way there is none, the first or the last, is left out. */

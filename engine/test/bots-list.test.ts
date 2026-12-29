@@ -65,7 +65,7 @@ test("A folder says that a bot in it asks you only while it is folded, and Hidde
   assert.deepEqual(asks(false), [["a", false], ["b", true], [NO_FOLDER, false], [HIDDEN, false]]);
 });
 
-test("A folded folder has the dot for a bot that wrote and asks nothing, and says so beside one that asks, and Hidden never does", () => {
+test("A folded folder says to a screen reader that a bot in it wrote, also beside one that asks, draws no dot for it, and Hidden never says it", () => {
   const bots = [bot("pilot"), bot("keel"), bot("orbit"), bot("gull", { hidden: true }), bot("away", { lives: { on: "s", name: "harbor", state: "gone" } as unknown as Bot["lives"] })];
   const s = { bots, tasks: [], plans: [], threads: [], talks: [], routines: [], wrote: new Set(["away"]) };
   const wrote = (folded: boolean, chats: Thread[]) => botList({ ...s, chats, folders: [folder("a", ["pilot", "keel"], folded ? { folded } : {}), folder("b", ["away"], { folded: true })] }, { none: folded, hidden: true }).parts.map((p) => [p.id, p.asks, p.wrote]);
@@ -73,11 +73,10 @@ test("A folded folder has the dot for a bot that wrote and asks nothing, and say
   assert.deepEqual(wrote(true, [news("pilot"), chat("keel"), news("orbit", { status: "running" }), news("gull")]), [["a", false, true], ["b", false, true], [NO_FOLDER, false, false], [HIDDEN, false, false]]);
   assert.deepEqual(wrote(false, [news("pilot"), chat("keel"), news("orbit"), news("gull")]), [["a", false, false], ["b", false, true], [NO_FOLDER, false, false], [HIDDEN, false, false]], "open, its rows say it themselves");
   assert.deepEqual(wrote(true, [news("pilot"), chat("keel", { status: "waiting" }), news("orbit")])[0], ["a", true, true], "one that wrote is out of sight behind the one that asks");
-  assert.deepEqual(wrote(true, [chat("pilot"), news("keel", { status: "waiting" }), news("orbit")])[0], ["a", true, false], "the one that wrote is the one that asks: no dot");
+  assert.deepEqual(wrote(true, [chat("pilot"), news("keel", { status: "waiting" }), news("orbit")])[0], ["a", true, false], "the one that wrote is the one that asks");
   const list = ui("bots/BotList.tsx");
-  // What is heard is what shows: the dot is said also beside the one that asks.
   assert.match(list, /\$\{part\.asks \? ", one of them asks you" : ""\}\$\{part\.wrote \? ", one of them wrote" : ""\}/);
-  assert.match(list, /\{part\.wrote && <i className="lc-bl-new" aria-hidden \/>\}/);
+  assert.doesNotMatch(list, /part\.wrote && </);
 });
 
 /* ---------- A plan ---------- */
@@ -131,13 +130,14 @@ test("Every place that draws a bot's face hands its plans and what stops it on, 
 
 /* ---------- A row ---------- */
 
-test("Nothing in the list marks a bot that asks: no dot on a face, a pinned one or a folder, and its line is as grey as any other's", () => {
+test("Nothing in the list marks a bot that asks or wrote: no dot on a face, a pinned one or a folder, and its line is as grey as any other's", () => {
   const css = ui("bots/bot-list.css");
-  assert.doesNotMatch(list + css, /lc-bl-dot|--lc-amber/);
-  // The one dot there is says that it wrote and you haven't looked, and one that asks hasn't even that, pinned or not.
+  assert.doesNotMatch(list + css, /lc-bl-dot|lc-bl-new|--lc-amber/, "the blue dot is back (the owner, 2026-12-29)");
+  // Its name is heavier when it wrote and you haven't looked, pinned or not, and one that asks hasn't even that.
+  assert.match(css, /\.lc-sb-bot\[data-new\] \.lc-sb-bot-n,\s*\.lc-bl-pin\[data-new\] \.lc-bl-pn \{\s*font-weight: 600;/);
   assert.deepEqual([rowUnread({}, true), rowUnread({ asks: true }, true), rowUnread({ plan: "start" }, true), rowUnread({ plan: "land" }, true), rowUnread({}, false), rowUnread({}, undefined)], [true, false, false, false, false, false]);
   assert.equal(list.match(/\bunread: rowUnread\(line, /g)?.length, 2, "a bot here and one on a server go by one rule");
-  assert.equal(list.match(/<i className="lc-bl-/g)?.length, 4, "a face, a row and a folder have the blue dot, and the main one its star");
+  assert.equal(list.match(/<i className="lc-bl-/g)?.length, 1, "the main one's star is the only mark");
   assert.match(list, /data-tone=\{v\.tone\}/);
   // No question comes with a colour, whichever it is, nor does work that asks in its own session; trouble keeps its own.
   const waits = (o: Partial<Bot>, c: Partial<Thread> = {}, tasks: BotTask[] = [], more: object = {}) => botLine(bot("cove", o), chat("cove", c), tasks, more);

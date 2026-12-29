@@ -105,7 +105,7 @@ test("A pop-up takes the keyboard: focus goes in, Escape gives it back to the ic
   assert.match(side, /inert=\{!p\.shown && p\.pop === null\}/, "a hidden list can still be tabbed into");
 });
 
-test("Home and Bots wear a small dot for what finished while you were elsewhere, never for what asks you, works, or was put away", () => {
+test("Home wears a small dot for what finished while you were elsewhere, never for what asks you, works, or was put away, and Bots only says it to a screen reader", () => {
   const news = (id: string, o: Partial<Thread> = {}) => t(id, { unread: true, ...o });
   const bot = (id: string, threadId: string, o: Partial<Bot> = {}) => ({ id, threadId, ...o }) as unknown as Bot;
   const threads = [news("a"), t("read"), news("runs", { status: "running" }), news("asks", { status: "waiting" }), news("settled", { done: true }), news("gone", { archived: true }), news("later", { snoozedUntil: 5000 }), news("work", { work: { botId: "b" } } as unknown as Partial<Thread>)];
@@ -117,14 +117,14 @@ test("Home and Bots wear a small dot for what finished while you were elsewhere,
   const far = (id: string, o: object) => ({ id, name: id, face: {}, ...o }) as unknown as ServerBot;
   const there = thereWaits({ servers: [{ id: "s", name: "harbor" }] as unknown as BotServer[], serverBots: { s: [far("wrote", { now: "idle", unread: true }), far("asks", { now: "needs", unread: true }), far("still", { now: "idle" })] }, serverLinks: { s: { state: "connected" } } });
   assert.equal(placeNews({ threads: [], chats: [], bots: [], there }).bots, 1, "a bot on your server that answered isn't news");
-  // One you hid is out of sight on purpose: Inbox has its row, and the dot would say something no row in the list does.
+  // One you hid is out of sight on purpose: Inbox has its row.
   assert.equal(placeNews({ threads: [], chats, bots: [bot("6", "c6", { hidden: true })] }).bots, 0);
   const hid = (on: string) => placeNews({ threads: [], chats: [], bots: [bot("wrote", "t", { hidden: true, lives: { on } } as unknown as Partial<Bot>)], there }).bots;
   assert.equal(hid("s"), 0);
   assert.equal(hid("other"), 1, "a second server's bot of the same id has a row of its own");
   assert.equal(placeSays("code", 0), "Home, your sessions");
   assert.equal(placeSays("bots", 2), "Bots, 2 finished");
-  assert.match(rail, /dot: \(k === "code" && done\.code\) \|\| \(k === "bots" && done\.bots\) \? "new" : undefined/);
+  assert.match(rail, /dot: k === "code" && done\.code \? "new" : undefined/);
   assert.match(app, /done: railDone,/);
   // It comes up once, never past its size, and so does Inbox's; reduced motion is the app's one rule for every animation.
   assert.match(railCss, /\.lc-rail-dot \{[^}]*animation: lc-rail-dot var\(--lc-menu-in\) var\(--lc-ease-out\) backwards;/);

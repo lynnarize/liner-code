@@ -1,7 +1,7 @@
 /*
   A bot's routines and waits, in its profile and in its settings, and there its limits (WakeLimits). Routines: a row each, its icon (a
   clock for a time, an eye for a check), its title, when it runs and how its last run went, and its switch; a row opens the
-  New routine pop-up on it, with Run now and Remove. One that paused itself says why, with Turn on again; under them, the two
+  New routine pop-up on it, with Run now and Remove. One that paused itself says why, with Turn on again; under them, in its settings alone, the two
   ways a routine pauses itself. Waits: what it waits for and until when, Copy command and Drop. Limits: how far it may go by itself, its
   wakes against their cap (a picker), and its tool's plan this week with each bot's part of it.
   On a server a check's row says it runs there, and a wait's says its command runs there, with End it now in place of a
@@ -29,7 +29,7 @@ const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String
 const NO_ROUTINES: BotRoutine[] = [];
 const NO_WAITS: BotWait[] = [];
 
-export function RoutinesCard({ bot }: { bot: Bot }) {
+export function RoutinesCard({ bot, short }: { bot: Bot; /** In the profile: without the two ways they pause themselves, which are set in its settings. */ short?: boolean }) {
   const all = useEngine((s) => s.botRoutines);
   const allWaits = useEngine((s) => s.botWaits);
   const runs = useEngine((s) => s.wakeRuns);
@@ -64,7 +64,7 @@ export function RoutinesCard({ bot }: { bot: Bot }) {
             </ul>
           )}
         </div>
-        {routines.length > 0 && (
+        {routines.length > 0 && !short && (
           <div className="lc-sf-box" data-rows>
             <ul className="lc-sf-rows">
               <SelfPause bot={bot} what="unread" icon={<I.pause size={16} />} title="Pause unread routines" note={`After ${UNREAD_POSTS_MAX} posts you didn't open`} />

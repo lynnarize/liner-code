@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import type { Bot, BotTask, Item, ProviderInfo, Settings, Thread } from "../../contracts/src/index.ts";
 import { helloSpent, neverSpoke } from "../../contracts/src/index.ts";
 import { asleepWords, firstModel, firstRunRow, firstTool, limitWords, wakeTools, wakeWords } from "../../ui/src/app/bots/first-run.ts";
-import { answerFailed, answersFrom, answersOf, askButtons, firstAnswers, firstPage, foldersAfter, foldersWith, goneNote, leavePage, letterOf, madeNames, pageAfter, partialOf, pickedOf, pressOn, profileTasks, questionRows, SKIP_PAGE, SKIPPED, whoLine, workGroups, workHead, workLine, writeOn } from "../../ui/src/app/bots/page-words.ts";
+import { answerFailed, answersFrom, answersOf, askButtons, firstAnswers, firstPage, foldersAfter, foldersWith, goneNote, leavePage, letterOf, madeNames, modelsLine, pageAfter, partialOf, pickedOf, pressOn, profileTasks, questionRows, SKIP_PAGE, SKIPPED, whoLine, workGroups, workHead, workLine, writeOn } from "../../ui/src/app/bots/page-words.ts";
 import { madeNow, modelRows, putAgain } from "../../ui/src/app/bots/make-bots.ts";
 import { botLine, botState } from "../../ui/src/app/bots/words.ts";
 import { dropSecond } from "../../ui/src/app/ask-text.ts";
@@ -155,7 +155,7 @@ test("The profile lists what waits for you first, then what is going, then what 
   assert.equal(whoLine(bot({ onBackup: { model: "@codex:gpt-5.5", since: 1, why: "plan" } })), "Codex for now", "on its backup it says the tool it runs on now");
 });
 
-test("About is the first part of a bot's profile, its whole job with its lines kept, eight of them until Show more, and Edit opens where it is written", () => {
+test("About is the first part of a bot's profile, its whole job with its lines kept, five of them until Show more, and Edit opens where it is written", () => {
   const page = ui("bots/BotPage.tsx");
   const work = page.slice(page.indexOf("function WorkTab("), page.indexOf("function SessionRow("));
   assert.ok(work.indexOf("<AboutPart ") > 0 && work.indexOf("<AboutPart ") < work.indexOf("<Part "), "something stands over it");
@@ -168,7 +168,32 @@ test("About is the first part of a bot's profile, its whole job with its lines k
   assert.match(about, /\{long && \(\s*<button [^\n]*aria-expanded=\{all\}[^\n]*\s*\{all \? "Show less" : "Show more"\}/);
   const css = /\.lc-pf-about > p \{([^}]*)\}/.exec(ui("bots/bot-page.css"))![1];
   assert.match(css, /white-space: pre-wrap;/);
-  assert.equal(Number(/line-height: (\d+)px;/.exec(css)![1]) * 8, 8 * Number(/const ABOUT_PX = 8 \* (\d+);/.exec(page)![1]), "the cut goes through a line");
+  assert.equal(Number(/line-height: (\d+)px;/.exec(css)![1]), Number(/const ABOUT_PX = 5 \* (\d+);/.exec(page)![1]), "the cut goes through a line");
+});
+
+test("Where a bot lives stands right under its About, over everything that grows, and what is empty or set in its settings takes no room", () => {
+  const page = ui("bots/BotPage.tsx");
+  const work = page.slice(page.indexOf("function WorkTab("), page.indexOf("function ModelsPart("));
+  const at = (s: string) => (assert.ok(work.includes(s), s), work.indexOf(s));
+  assert.ok(at("<AboutPart ") < at("<ComputerCard bot={bot} />"));
+  for (const below of ['<Part name="Customers">', '<Part name="Sessions">', 'name="Suggested"', "<RoutinesCard ", "<ModelsPart bot={bot} />"]) assert.ok(at("<ComputerCard bot={bot} />") < at(below), `${below} pushes the computer down`);
+  assert.doesNotMatch(work, /name="Teammates"/, "your other bots are in the list beside it");
+  assert.match(work, /\{tasks\.length > 0 && \(\s*<Part name="Sessions">/);
+  // The two ways its routines pause themselves are in its settings, which show the same card whole.
+  assert.match(ui("bots/BotRoutines.tsx"), /\{routines\.length > 0 && !short && \(/);
+  assert.match(ui("bots/settings/Overview.tsx"), /<RoutinesCard bot=\{bot\} \/>/);
+});
+
+test("The profile's models are one row that says what the bot thinks with and what its sessions start on, and unfolds to change them", () => {
+  assert.deepEqual(modelsLine(bot({ effort: "high" }), settings(), all), { model: "Sonnet 5.5 High", line: "Sessions start on Sonnet 5.5 High" });
+  assert.deepEqual(modelsLine(bot({ work: OPUS }), settings(), all), { model: "Sonnet 5.5", line: "Sessions start on Opus 5.5" });
+  assert.equal(modelsLine(bot({ askOnce: true }), settings(), all).line, "Sessions: model not set yet");
+  assert.equal(modelsLine(bot({ askOnce: true, work: OPUS }), settings(), all).line, "Sessions start on Opus 5.5");
+  assert.equal(modelsLine(bot({ effort: "high", onBackup: { model: "@claude:claude-opus-5-5", since: 1, why: "plan" } }), settings(), all).model, "Opus 5.5", "on its backup it says the model it runs on now");
+  const page = ui("bots/BotPage.tsx");
+  const part = page.slice(page.indexOf("function ModelsPart("), page.indexOf("function SessionRow("));
+  assert.match(part, /aria-expanded=\{open\}/);
+  assert.match(part, /wordRead\(localStorage, "lc:bot-models", \["0", "1"\], "0"\) === "1"/);
 });
 
 /* ---------- The bots it makes ---------- */
@@ -425,10 +450,9 @@ test("A usage limit the hello met says when the hello comes, or what makes it co
   assert.deepEqual([helloSpent([turn(1, "done"), limit(1), turn(2, "error")]), helloSpent([turn(1, "done"), limit(1), turn(2, "error"), turn(3, "stopped")]), helloSpent([turn(1, "error"), turn(2, "error"), turn(3, "error")])], [false, false, true]);
 });
 
-test("A long name in the profile gives way and leaves its job room, and a card's main button is ink", () => {
+test("A long name in the profile gives way, and a card's main button is ink", () => {
   const css = ui("bots/bot-page.css");
   assert.match(css, /\.lc-pf-t \{\s*flex: 0 1 auto;/);
-  assert.match(css, /\.lc-pf-row > \.lc-pf-e \{\s*flex: 1 1 0;\s*min-width: 33%;/);
   assert.match(css, /\.lc-onebot \.lc-btn\[data-kind="ink"\],\s*\.lc-mainsetup \.lc-btn\[data-kind="ink"\] \{\s*background: var\(--l-ink\);/);
   // The bots' pop-ups and settings too, each in its own file.
   const ink = "\\{\\s*--lc-act: var\\(--l-ink\\);\\s*--lc-act-ink: var\\(--lc-paper\\);";
@@ -444,7 +468,12 @@ test("The profile of a bot that lives on a server has its routines and models of
   const locked = work.slice(at, end);
   assert.match(locked, /<LockedNote bot=\{bot\} \/>/);
   assert.match(ui("bots/Opening.tsx"), /if \(!bot\.lives\) return null;\s*return \(\s*<p className="lc-bs-note" role="note">[\s\S]*?lockedLine\(bot\.name, bot\.lives\)\}/);
-  for (const part of ["<RoutinesCard bot={bot} />", "<SessionModels bot={bot} />", "<ThinksWith bot={bot} />"]) assert.ok(locked.includes(part), part);
+  assert.ok(locked.includes("<RoutinesCard bot={bot} short />"));
+  // Its models unfold to be read there too: the press stands outside what is off, and what it opens is off.
+  const models = work.slice(work.indexOf("function ModelsPart("));
+  const off = models.indexOf('<fieldset className="lc-pf-locked" disabled={Boolean(bot.lives)}');
+  assert.ok(models.indexOf("onClick={flip}") > 0 && models.indexOf("onClick={flip}") < off);
+  for (const part of ["<SessionModels bot={bot} />", "<ThinksWith bot={bot} />"]) assert.ok(models.indexOf(part) > off && models.indexOf(part) < models.indexOf("</fieldset>"), part);
   for (const part of ['<Part name="Sessions">', "<ComputerCard bot={bot} />"]) assert.ok(work.includes(part) && !locked.includes(part), part);
   const card = ui("bots/BotRoutines.tsx");
   assert.match(card, /\{!bot\.lives && \(\s*<button [^\n]*aria-label="Add a routine"/);

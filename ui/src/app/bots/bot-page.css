@@ -1052,16 +1052,16 @@ button.lc-pf-row:hover {
   place-items: center;
   width: 20px;
 }
-/* Nothing there yet: an empty ring where a session's mark goes. */
-.lc-pf-ring {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1px var(--l-ink-3);
-}
 .lc-pf-ic {
   flex: none;
   color: var(--l-ink-3);
+}
+/* The Models row's arrow turns down while its two cards are open under it. */
+.lc-pf-turn {
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+[aria-expanded="true"] > .lc-pf-turn {
+  rotate: 90deg;
 }
 .lc-pf-tw {
   display: flex;
@@ -1073,17 +1073,6 @@ button.lc-pf-row:hover {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* A long name gives way with "…" and leaves its job a third of the row. */
-.lc-pf-row > .lc-pf-e {
-  flex: 1 1 0;
-  min-width: 33%;
-  overflow: hidden;
-  font-size: var(--lc-t-meta);
-  color: var(--l-ink-3);
-  text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1112,7 +1101,7 @@ button.lc-pf-row:hover {
 .lc-pf-more {
   color: var(--l-ink-3);
 }
-/* Its job as it is written, lines and lists kept: eight lines of it (BotPage.tsx ABOUT_PX), and all of them once asked for. */
+/* Its job as it is written, lines and lists kept: five lines of it (BotPage.tsx ABOUT_PX), and all of them once asked for. */
 .lc-pf-about > p {
   margin: 12px 14px;
   overflow: hidden;

@@ -269,6 +269,14 @@
   border-radius: 4px;
   box-shadow: 0 0 0 0.5px oklch(0 0 0 / 0.12);
 }
+/* A frame that draws itself by script, as its still picture. */
+.lc-lib-dzshot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left top;
+}
 .lc-lib-dz iframe {
   display: block;
   border: 0;

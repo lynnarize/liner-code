@@ -49,3 +49,12 @@ export type LibraryItem = {
   spreadsheet); it still opens in the app this computer has for it.
 */
 export type LibraryContent = { kind: "html"; html: string } | { kind: "text"; text: string; cut?: true } | { kind: "data"; mime: string; data: string } | { kind: "none" };
+
+/**
+  The still picture of a page in a file, or of one frame of a design that draws itself by script (`part`, the frame's id): what
+  the Library shows in place of a page that would run there. The desktop app takes it out of sight, and the engine keeps it.
+  `data`: the last one, a JPEG as base64. `stale`: none yet, or what it shows may have changed since. `at`: the engine's time as
+  it answered, handed back with a picture taken then, so a change made while it was being taken makes that one stale. `url`: where
+  a page's file is served on this computer, for taking it (the app knows a design's address itself).
+*/
+export type LibraryPicture = { at: number; data?: string; stale?: true; url?: string };

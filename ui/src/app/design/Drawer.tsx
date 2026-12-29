@@ -243,8 +243,14 @@ function useRead<T>(cache: Map<string, T>, key: string | null, read: () => Promi
   return got?.value;
 }
 
-/** A frame's page as a picture gets it, and its size; null when there's nothing to draw (a live page, a file gone, a blank page). */
-export type Page = { doc: string; w: number; h: number } | null;
+/**
+  A frame's page as a picture gets it, and its size; null when there's nothing to draw (a live page, a file gone, a blank page).
+  `runs`: it has scripts, which the picture leaves out, and where its own file is served, for the Library's still picture of it
+  (library-still.ts); `id`: the frame's, unset for a Code session's page, which is one.
+*/
+export type Page = { doc: string; w: number; h: number; runs?: string; id?: string } | null;
+/** A file's address under a folder's, each part of its path spelled for an address. */
+const served = (base: string, path: string) => `${base.replace(/\/?$/, "/")}${path.split("/").map(encodeURIComponent).join("/")}`;
 const pages = new Map<string, Page>();
 const LEAD = /^(\s*<!doctype[^>]*>)?(\s*<html(?=[\s/>])[^>]*>)?(\s*<head(?=[\s/>])[^>]*>)?/i;
 /**
@@ -277,7 +283,7 @@ async function readPage(cwd: string, file: string, thumb: string): Promise<Page>
 async function readCodePage(c: CodeDesignInfo): Promise<Page> {
   const r = await rpc("design.read", { threadId: c.threadId, design: c.design });
   const dir = r.path.includes("/") ? r.path.slice(0, r.path.lastIndexOf("/") + 1) : "";
-  return blank(r.html) ? null : { doc: docOf(r.html, r.url, dir), w: FRAME_SIZES[c.size].w, h: FRAME_SIZES[c.size].h };
+  return blank(r.html) ? null : { doc: docOf(r.html, r.url, dir), w: FRAME_SIZES[c.size].w, h: FRAME_SIZES[c.size].h, ...(noScripts(r.html) !== r.html ? { runs: served(r.url, r.path) } : {}) };
 }
 
 /**
@@ -301,7 +307,7 @@ async function readCover(cwd: string, file: string): Promise<Cover> {
   const pages: NonNullable<Page>[] = [];
   for (const f of coverFrames(drawn)) {
     const { html } = await rpc("canvas.frame.read", { cwd, file, frame: f.id, peek: true });
-    if (!blank(html)) pages.push({ doc: docOf(html, r.base), w: f.w, h: f.h });
+    if (!blank(html)) pages.push({ doc: docOf(html, r.base), w: f.w, h: f.h, id: f.id, ...(r.base && noScripts(html) !== html ? { runs: served(r.base, f.path ?? `frames/${f.id}.html`) } : {}) });
   }
   return { base: r.base, pages };
 }

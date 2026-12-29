@@ -25,7 +25,8 @@ import { Plate, Plates, Shelf, ShelfPage, ShelfPick, ShelfRow, ShelfRows, ShelfT
 import { AddonsPage, MyAddons, type LibraryTabs } from "./AddonsPage";
 import { BotFace } from "./bots/Face";
 import { botById } from "./bots/words";
-import { ACTION_WORD, actionsOf, changeAt, changeWords, csvRows, extWords, framed, goesWords, headWords, IDEAS, ideasShown, KIND_WORD, makerOf, NONE_YET, nothingWords, partTabs, pick, plateWords, projectsWith, rowSub, split, stageSays, stateOf, TABS, toolsShown, wantsShot, whenWords, type Action, type ChangeAt, type Change, type Part, type StateWord, type Tab } from "./library-ui";
+import { useStill, type StillOf } from "./library-still";
+import { ACTION_WORD, actionsOf, bringsAll, changeAt, changeWords, csvRows, extWords, framed, goesWords, headWords, IDEAS, ideasShown, KIND_WORD, makerOf, NONE_YET, nothingWords, partTabs, pick, plateWords, projectsWith, rowSub, split, stageSays, stateOf, TABS, toolsShown, wantsShot, whenWords, type Action, type ChangeAt, type Change, type Part, type StateWord, type Tab } from "./library-ui";
 import * as os from "./os";
 import "./library.css";
 
@@ -144,7 +145,8 @@ function useSize<T extends HTMLElement>() {
 
 /**
   A page in the sealed frame the chat's pages use (Page.tsx): scripts only, no same-origin, the strict content policy of
-  documentOf, laid out 1280 wide and made smaller by CSS zoom. On a plate nothing in it takes the pointer or the keyboard.
+  documentOf, laid out 1280 wide and made smaller by CSS zoom. On a plate nothing in it takes the pointer or the keyboard, and it stands
+  still once it has drawn (pace-rules.ts "still").
 */
 function SealedPage({ id, html, title, live }: { id: string; html: string; title: string; live?: boolean }) {
   const { el, size } = useSize<HTMLSpanElement>();
@@ -159,7 +161,7 @@ function SealedPage({ id, html, title, live }: { id: string; html: string; title
   const zoom = size.w ? size.w / 1280 : 0;
   return (
     <span ref={el} className="lc-lib-sealed">
-      {zoom > 0 && <iframe ref={frame} name={paceName(1280)} className="lc-lib-frame" title={title} sandbox="allow-scripts" srcDoc={doc} tabIndex={live ? undefined : -1} aria-hidden={live ? undefined : true} data-pace={live ? undefined : "small"} style={{ width: 1280, height: Math.ceil(size.h / zoom) || 800, zoom, pointerEvents: live ? undefined : "none" }} />}
+      {zoom > 0 && <iframe ref={frame} name={paceName(1280)} className="lc-lib-frame" title={title} sandbox="allow-scripts" srcDoc={doc} tabIndex={live ? undefined : -1} aria-hidden={live ? undefined : true} data-pace={live ? undefined : "still"} style={{ width: 1280, height: Math.ceil(size.h / zoom) || 800, zoom, pointerEvents: live ? undefined : "none" }} />}
     </span>
   );
 }
@@ -221,9 +223,15 @@ const QuietWindow = ({ name }: { name: string }) => (
 
 const dataUrl = (c: LibraryContent | undefined) => (c?.kind === "data" ? `data:${c.mime};base64,${c.data}` : undefined);
 
+/** A page in a file is shown as a still picture (library-still.ts); one shown in a chat has no file, and everything it needs is in it. */
+const PAGE_STILL: StillOf = { kind: "page", w: 1280, h: 800 };
+const stillOf = (t: LibraryItem) => (t.kind === "page" && !t.shown ? PAGE_STILL : null);
+
 /** What a thing looks like on a plate: `live` while in view, `frame` when its page may hold its sealed frame. */
 function PlateArt({ t, live, frame }: { t: LibraryItem; live: boolean; frame: boolean }) {
-  const { c } = useContent(t, live && t.kind !== "design");
+  const still = useStill(t, stillOf(t), live);
+  // A page's own words are read only where no picture of it can be had.
+  const { c } = useContent(t, live && t.kind !== "design" && (!stillOf(t) || Boolean(still.none)));
   if (t.kind === "design")
     return (
       <Suspense fallback={null}>
@@ -236,18 +244,19 @@ function PlateArt({ t, live, frame }: { t: LibraryItem; live: boolean; frame: bo
         <Paper t={t} c={c} />
       </span>
     );
-  const src = dataUrl(c);
+  const src = still.src ?? dataUrl(c);
   return (
     <span className="lc-shelf-float" data-off={(t.kind === "app" && t.app?.state !== "running") || undefined}>
-      {t.kind === "page" ? frame && c?.kind === "html" ? <SealedPage id={t.id} html={c.html} title={t.name} /> : <StillPage /> : src ? <img src={src} alt="" decoding="async" draggable={false} /> : t.kind === "app" ? <QuietWindow name={t.name} /> : null}
+      {src ? <img src={src} alt="" decoding="async" draggable={false} /> : t.kind === "page" ? frame && c?.kind === "html" ? <SealedPage id={t.id} html={c.html} title={t.name} /> : <StillPage /> : t.kind === "app" ? <QuietWindow name={t.name} /> : null}
     </span>
   );
 }
 
-/** A row's small picture: a picture or an app's shot as it is, the rest as still drawings. */
+/** A row's small picture: a picture, an app's shot or a page's still as it is, the rest as still drawings. */
 function ThumbArt({ t, live }: { t: LibraryItem; live: boolean }) {
   const { c } = useContent(t, live && (t.kind === "picture" || (t.kind === "app" && Boolean(t.shot))));
-  const src = dataUrl(c);
+  const still = useStill(t, stillOf(t), live);
+  const src = still.src ?? dataUrl(c);
   if (src) return <img className="lc-lib-th" src={src} alt="" decoding="async" draggable={false} />;
   return <span className="lc-lib-th" data-kind={t.kind}>{t.kind === "document" ? <span className="lc-lib-thpaper" /> : t.kind === "design" ? <span className="lc-lib-thgrid" /> : <StillPage />}</span>;
 }
@@ -498,6 +507,8 @@ function Idea({ art }: { art: "site" | "report" | "chart" }) {
 
 function Opened({ t, lead, projectName, bot, changing, changeLine, onBack, onOpenSession, onSent }: { t: LibraryItem; lead: ReactNode; projectName: string; /** The name of the bot that made it. */ bot?: string; changing: ChangeAt; changeLine: string; onBack: () => void; onOpenSession: (id: string) => void; onSent: () => void }) {
   const { c, why } = useContent(t, t.kind !== "design");
+  // A page that has all it needs in it runs here, as in a chat. One that names files or a library beside it is its picture, and Open runs it.
+  const still = useStill(t, c?.kind === "html" && !bringsAll(c.html) ? stillOf(t) : null, true);
   const { el, size } = useSize<HTMLDivElement>();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -573,7 +584,7 @@ function Opened({ t, lead, projectName, bot, changing, changeLine, onBack, onOpe
   const H = size.h;
   // The thing as large as the stage allows, 16 by 10, as it stood on its plate.
   const fit = { width: Math.max(0, Math.min(W - 64, (H - 56) * 1.6)) };
-  const src = dataUrl(c);
+  const src = still.src ?? dataUrl(c);
   const says = stageSays(t.kind, c, why);
   let art: ReactNode = null;
   if (says)
@@ -598,7 +609,7 @@ function Opened({ t, lead, projectName, bot, changing, changeLine, onBack, onOpe
   else if (W && H)
     art = (
       <span className="lc-lib-big" data-kind={t.kind} data-off={(t.kind === "app" && t.app?.state !== "running") || undefined} style={fit}>
-        {t.kind === "page" ? c?.kind === "html" ? <SealedPage id={t.id} html={c.html} title={t.name} live /> : <StillPage /> : src ? <img src={src} alt={t.kind === "picture" ? t.name : `${t.name}, as it last looked`} draggable={false} /> : t.kind === "app" ? <QuietWindow name={t.name} /> : null}
+        {t.kind === "page" && !src ? c?.kind === "html" && (still.none || !stillOf(t) || bringsAll(c.html)) ? <SealedPage id={t.id} html={c.html} title={t.name} live /> : <StillPage /> : src ? <img src={src} alt={t.kind === "picture" ? t.name : `${t.name}, as it last looked`} draggable={false} /> : t.kind === "app" ? <QuietWindow name={t.name} /> : null}
       </span>
     );
   return (

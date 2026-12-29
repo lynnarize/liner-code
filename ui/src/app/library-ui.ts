@@ -199,3 +199,15 @@ export const framed = (order: readonly string[], inView: ReadonlySet<string>, mo
 */
 export const ownPort = (app: NonNullable<LibraryItem["app"]>) => app.own === true;
 export const wantsShot = (t: LibraryItem, taken: ReadonlySet<string>) => t.kind === "app" && t.app?.state === "running" && Boolean(t.app.url) && ownPort(t.app) && !taken.has(t.id);
+
+/**
+  Whether a page has all it needs in its own file, so that it runs in the sealed frame, which loads nothing: no script, style or
+  import from another file or address. A picture or a font it lacks there leaves a gap, not an empty page.
+*/
+export function bringsAll(html: string) {
+  const page = html.replace(/<!--[\s\S]*?-->/g, "");
+  if (/<script\b[^>]*\s(?:src|href)\s*=\s*["']?(?!data:)[^\s"'>]/i.test(page)) return false;
+  if ([...page.matchAll(/<link\b[^>]*>/gi)].some(([tag]) => /\srel\s*=\s*["']?[^"'>]*(?:stylesheet|modulepreload)/i.test(tag) && !/\shref\s*=\s*["']?data:/i.test(tag))) return false;
+  const inside = [...page.matchAll(/<(script|style)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi)].map((m) => m[2]).join("\n");
+  return !/(?:^|[;\s}])import\s*(?:["'(]|[\w$*{][^;"'()]*\sfrom\s*["']|\{[^}]*\}\s*from\s*["'])|@import\s|importScripts\s*\(|\.src\s*=\s*["'`](?!data:|blob:)/.test(inside);
+}

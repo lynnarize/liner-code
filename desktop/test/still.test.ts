@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "../../engine/test/temp.ts";
 import { join } from "node:path";
 import { test } from "node:test";
-import { LIBRARY_HOSTS, mayLoad, stillHeaders } from "../src/still.ts";
+import { headerOf, LIBRARY_HOSTS, mayLoad, stillHeaders, turnedAway } from "../src/still.ts";
 
 const here = import.meta.dirname;
 const require = createRequire(import.meta.url);
@@ -34,10 +34,23 @@ test("A page pictured for the Library loads from its own folder and the hosts of
 test("A design pictured for the Library loads from the web as on the canvas, never from another address of this computer, and has no origin", () => {
   assert.equal(mayLoad("design", HOME, "https://images.example.com/a.jpg"), true);
   assert.equal(mayLoad("design", HOME, "http://127.0.0.1:7317/rpc"), false);
-  assert.deepEqual(stillHeaders("design", HOME), { "content-security-policy": ["sandbox allow-scripts"] });
+  assert.deepEqual(stillHeaders("design", HOME, { type: "text/html", frame: "main" }), { "content-security-policy": ["sandbox allow-scripts"] });
   // A page's WebRTC is held by the allowlist, which names its own address and those hosts.
-  const [list] = stillHeaders("page", HOME)["connection-allowlist"];
+  const [list] = stillHeaders("page", HOME, { type: "text/html", frame: "main" })["connection-allowlist"];
   assert.ok(list.startsWith('("http://127.0.0.1:5000/*" ') && [...LIBRARY_HOSTS].every((h) => list.includes(`"https://${h}/*"`)), list);
+});
+
+test("All that can run in a page pictured for the Library is held to its places, and a file to download is let nowhere near it", () => {
+  const list = (type: string | undefined, frame?: "main" | "sub") => "connection-allowlist" in stillHeaders("page", HOME, { type, frame });
+  for (const type of ["text/html; charset=utf-8", "application/xhtml+xml", "image/svg+xml"]) assert.equal(list(type, "sub"), true, type);
+  for (const type of ["text/javascript", "text/plain", undefined]) assert.equal(list(type), true, `a worker's file, ${type}`);
+  // Electron 44 ends with that header on a download.
+  for (const type of ["application/zip", "application/octet-stream", "image/png", undefined]) assert.equal(list(type, "main"), false, type);
+  assert.equal(turnedAway({ type: "text/html", disposition: "attachment; filename=a.html", frame: "main" }), true);
+  assert.equal(turnedAway({ type: undefined, frame: "sub" }), true, "a page that doesn't say it is one");
+  assert.equal(turnedAway({ type: undefined, frame: undefined }), false);
+  assert.equal(turnedAway({ type: "text/html", disposition: "inline", frame: "main" }), false);
+  assert.equal(headerOf({ "Content-Type": ["text/html"] }, "content-type"), "text/html");
 });
 
 test("A page's still picture has what its script drew, the page reaches nothing but its folder, and it is gone once pictured", { skip, timeout: 60_000 }, () => {
@@ -51,7 +64,7 @@ test("A page's still picture has what its script drew, the page reaches nothing 
   };
   const code = [cut("async function offscreen<T>(", "/** What an agent's screenshot shows"), cut("const stuck = (w: BrowserWindow)", "/**\n  A design drawn out of sight"), cut("let stills: Promise<unknown>", "/** A sign-in page of the web")].join("\n");
   const esbuild = require("esbuild") as typeof import("esbuild");
-  writeFileSync(join(dir, "still.cjs"), esbuild.transformSync(`module.exports = ({ BrowserWindow, session, isLocal, sealed, mayLoad, stillHeaders }) => {\n${code}\nreturn { still };\n};`, { loader: "ts", format: "cjs" }).code);
+  writeFileSync(join(dir, "still.cjs"), esbuild.transformSync(`module.exports = ({ BrowserWindow, session, isLocal, sealed, mayLoad, stillHeaders, headerOf, turnedAway }) => {\n${code}\nreturn { still };\n};`, { loader: "ts", format: "cjs" }).code);
   writeFileSync(join(dir, "rules.cjs"), esbuild.transformSync(readFileSync(join(here, "../src/still.ts"), "utf8"), { loader: "ts", format: "cjs" }).code);
   const { ELECTRON_RUN_AS_NODE: _, ...env } = process.env;
   const r = spawnSync(electron, [join(here, "still.app.cjs")], { encoding: "utf8", timeout: 50_000, env: { ...env, USER_DATA: join(dir, "data"), STILL: join(dir, "still.cjs"), RULES: join(dir, "rules.cjs") } });
@@ -62,6 +75,9 @@ test("A page's still picture has what its script drew, the page reaches nothing 
     { kind: "page", width: 1280, height: 800, drawn: "f00", folder: true, outside: 0, windows: 0, ran: 0 },
     // With no origin a design draws the same, and can't read a file of the folder.
     { kind: "design", width: 1280, height: 800, drawn: "f00", folder: false, outside: 0, windows: 0, ran: 0 },
+    // One that sends itself to a file, and one that makes a file and prints: no picture is needed of them, only that nothing ends or asks.
+    { kind: "leaves", ended: true, quick: true, saves: 0 },
+    { kind: "makes", ended: true, quick: true, saves: 0 },
     { kind: "missing", error: "That page isn't there any more." },
   ]);
 });

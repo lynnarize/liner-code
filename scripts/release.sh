@@ -9,6 +9,8 @@
 #   npm run release -- 0.2.0 --publish   …then publishes them with gh as the release v0.2.0
 #   LINER_RELEASE_TITLE, LINER_RELEASE_NOTES (a file) name the release and say what's in it
 #   LINER_WHATS_NEW (a folder) holds what the app shows of it: whats-new.json and whats-new.png, below
+#   LINER_SIGN_IDENTITY, LINER_NOTARY_PROFILE name the Developer ID and the notary's keychain profile. Neither is needed:
+#   the identity in your keychain is found, and the profile is liner-code unless you say another (docs/SIGNING.md)
 #   LINER_SKIP_CHECKS=1 skips the type check and the tests (about 12 minutes) and the clean-tree check
 # Every copy of the app looks at the repository's latest release (not drafts or pre-releases)
 # every six hours, downloads it, and puts it in when you restart or quit.
@@ -51,6 +53,10 @@ if ! command -v makensis >/dev/null; then
   exit 1
 fi
 
+# So is what signs it: with a Developer ID in the keychain the app and the disk image are signed and notarized, with none both are ad hoc.
+source scripts/mac-signing.sh
+signing_ready
+
 # What the app shows of it (the header above). A folder that was named and isn't right stops here; none named is said, and it goes on.
 WHATS_NEW=()
 if [[ -n "${LINER_WHATS_NEW:-}" ]]; then
@@ -92,14 +98,9 @@ DMG="$OUT/Liner-Code-$VERSION-mac-$ARCH.dmg"
 WIN="$OUT/Liner-Code-$VERSION-win-x64.zip"
 SETUP="$OUT/Liner-Code-$VERSION-win-x64-setup.exe"
 
-# The same Developer ID the build signs with signs the disk image (none: both ad hoc).
-if [[ -z "${LINER_SIGN_IDENTITY:-}" ]]; then
-  LINER_SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)"
-fi
-export LINER_SIGN_IDENTITY
-
 echo "→ Liner Code $VERSION for $REPO"
 bash scripts/build-mac.sh
+if [[ -n "$LINER_SIGN_IDENTITY" ]]; then app_opens "$ROOT/build/Liner Code.app"; fi
 
 echo "→ Zipping it"
 mkdir -p "$OUT"
@@ -109,8 +110,8 @@ ditto -c -k --sequesterRsrc --keepParent "$ROOT/build/Liner Code.app" "$ZIP"
 
 echo "→ Making the disk image"
 # A writable image first, so Finder can lay out its window before it's compressed: the app on the
-# left, Applications on the right, and a picture with the arrow and what to do the first time
-# macOS won't open it (make-dmg-background.swift, dmg-layout.applescript). The volume is mounted
+# left, Applications on the right, and a picture with the arrow and what macOS does the first
+# time you open it (make-dmg-background.swift, dmg-layout.applescript). The volume is mounted
 # under its own name, or the picture's link in the layout would point at another.
 IMG="$ROOT/build/dmg"
 RW="$ROOT/build/dmg-rw.dmg"
@@ -118,7 +119,7 @@ VOL="Liner Code $VERSION"
 rm -rf "$IMG" "$RW" "$DMG" "$ROOT/build/dmg-bg" && mkdir -p "$IMG/.background"
 ditto "$ROOT/build/Liner Code.app" "$IMG/Liner Code.app"
 ln -s /Applications "$IMG/Applications"
-swift scripts/make-dmg-background.swift "$ROOT/build/dmg-bg" >/dev/null
+swift scripts/make-dmg-background.swift "$ROOT/build/dmg-bg" ${LINER_SIGN_IDENTITY:+notarized} >/dev/null
 tiffutil -cathidpicheck "$ROOT/build/dmg-bg/background.png" "$ROOT/build/dmg-bg/background@2x.png" -out "$IMG/.background/background.tiff" >/dev/null
 if [[ -d "/Volumes/$VOL" ]]; then hdiutil detach -quiet "/Volumes/$VOL"; fi
 hdiutil create -quiet -volname "$VOL" -srcfolder "$IMG" -size "$(($(du -sm "$IMG" | cut -f1) + 20))m" -fs HFS+ -format UDRW -ov "$RW"
@@ -131,7 +132,10 @@ sync
 hdiutil detach -quiet "$MNT"
 hdiutil convert -quiet "$RW" -format UDZO -imagekey zlib-level=9 -o "$DMG"
 rm -rf "$IMG" "$RW" "$ROOT/build/dmg-bg"
-if [[ -n "${LINER_SIGN_IDENTITY:-}" ]]; then codesign --sign "$LINER_SIGN_IDENTITY" "$DMG"; fi
+if [[ -n "$LINER_SIGN_IDENTITY" ]]; then
+  echo "→ Notarizing the disk image"
+  notarize_image "$DMG"
+fi
 ( cd "$OUT" && shasum -a 256 "$(basename "$DMG")" > "$(basename "$DMG").sha256" )
 
 echo "→ Building for Windows"

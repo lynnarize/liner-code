@@ -654,6 +654,8 @@ async function listModels(env: NodeJS.ProcessEnv, scratch: string): Promise<Mode
   turns TodoWrite back on (Claude Code 2.1.314 reads it so), so both map onto the plan.
 */
 const TASK_TOOLS = new Set(["TaskCreate", "TaskUpdate", "TaskList", "TaskGet"]);
+/** Tools that only look, plan or report: one that goes through after a step was blocked is no way past it. */
+const NOT_PAST = new Set([...TASK_TOOLS, "TodoWrite", "ToolSearch", "Read", "Grep", "Glob", "LS"]);
 
 const MODE: Record<Access, PermissionMode> ={ read: "plan", ask: "default", edits: "acceptEdits", auto: "auto", review: "acceptEdits", full: "acceptEdits" };
 /**
@@ -1291,6 +1293,13 @@ class ClaudeSession implements ProviderSession {
   private ended = new Map<string, { description: string; toolUseId?: string; type?: string; background?: boolean }>();
   /** The main thread's calls of this turn still waiting for their result, by call: their tool and when they began. `moved`: a steer moved it to the background. */
   private open = new Map<string, { name: string; at: number; moved?: boolean }>();
+  /**
+    The step of this turn Claude Code itself blocked last, with nobody asked (auto mode, or a rule), and the calls that were open then.
+    It stands until a step called after it goes through: the turn found another way. One that stands as the turn ends is why it ended.
+  */
+  private stuck: { words: string; open: Set<string> } | null = null;
+  /** The calls Liner Code was asked about: a no to one of these is the person's or the access level's, and was said there. */
+  private decided = new Set<string>();
   /** Calls a steer is moving to the background now, so a second steer doesn't ask twice. */
   private moving = new Set<string>();
   /** Calls a steer moved to the background after Stop was pressed, whose task Claude Code hasn't said it started yet: stopped once it does. */
@@ -1742,7 +1751,10 @@ class ClaudeSession implements ProviderSession {
       ...plain,
     };
     const { canUseTool: decide, onElicitation: form } = options;
-    options.canUseTool = (name, input, ask) => this.counted(ask.toolUseID, () => decide!(name, input, ask));
+    options.canUseTool = (name, input, ask) => {
+      this.decided.add(ask.toolUseID);
+      return this.counted(ask.toolUseID, () => decide!(name, input, ask));
+    };
     options.onElicitation = (request, how) => this.counted(undefined, () => form!(request, how));
     this.seen = o.resume ? null : { input: 0, output: 0, cache: 0, cost: 0 };
     this.asked = options.permissionMode;
@@ -2085,6 +2097,11 @@ class ClaudeSession implements ProviderSession {
   /** Work Claude Code runs as a task, kept whether or not a turn runs, so Stop and a steer can reach it. */
   private track(m: SDKMessage) {
     if (m.type !== "system") return;
+    this.follow(m);
+    // Commands and watchers alone: an agent has a row of its own, which says how it stands.
+    if (/^(?:task_|background_tasks_)/.test(m.subtype)) this.o.onLeftWork?.([...this.tasks].flatMap(([id, t]) => (t.background && t.type !== "local_agent" && !this.hushed.has(id) ? [t.description || "a command"] : [])));
+  }
+  private follow(m: Extract<SDKMessage, { type: "system" }>) {
     if (m.subtype === "task_started") {
       this.tasks.set(m.task_id, { description: m.description, toolUseId: m.tool_use_id, type: m.task_type, background: m.is_backgrounded });
       if (m.task_type === "local_agent") {
@@ -2134,7 +2151,7 @@ class ClaudeSession implements ProviderSession {
     // first word. Waited for, that word came after the work was counted as over, and what the agent found reached no one (2.1.357, seen).
     const asks = m.type === "system" && m.subtype === "status" && m.status === "requesting" && this.idle.some((x) => x.type === "system" && x.subtype === "task_notification") && this.idle.some((x) => x.type === "system" && x.subtype === "init");
     const start = root || asks || (m.type === "result" && m.num_turns > 0);
-    const kept = start || m.type === "result" || m.type === "rate_limit_event" || (m.type === "system" && ["init", "task_notification", "api_retry", "status", "compact_boundary", "informational", "model_refusal_fallback", "model_refusal_no_fallback", "local_command_output"].includes(m.subtype));
+    const kept = start || m.type === "result" || m.type === "rate_limit_event" || (m.type === "system" && ["init", "task_notification", "api_retry", "status", "compact_boundary", "informational", "model_refusal_fallback", "model_refusal_no_fallback", "local_command_output", "permission_denied"].includes(m.subtype));
     if (!kept) return;
     this.idle.push(m);
     if (start && this.waking) this.waking.began = true;
@@ -2381,6 +2398,7 @@ class ClaudeSession implements ProviderSession {
         this.open.delete(b.tool_use_id);
         const call = this.tools.get(b.tool_use_id);
         if (!call) continue;
+        if (!b.is_error && this.stuck && !this.stuck.open.has(b.tool_use_id) && !NOT_PAST.has(call.name)) this.stuck = null;
         // Its output is all here now: the file it was read from as it ran is done with.
         this.untail(b.tool_use_id);
         const out = typeof b.content === "string" ? b.content : Array.isArray(b.content) ? b.content.map((c) => (c.type === "text" ? c.text : `[${c.type}]`)).join("\n") : "";
@@ -2512,6 +2530,7 @@ class ClaudeSession implements ProviderSession {
       // turn waits for that, so it reads as yours rather than one Claude Code began by itself.
       const cut = m.terminal_reason === "aborted_streaming" || m.terminal_reason === "aborted_tools";
       if (this.sent.size && ((m.queued_turn_count ?? 0) > 0 || cut || [...this.queued].some((id) => this.sent.has(id))) && !this.signal?.aborted) return;
+      if (this.stuck && !failed && !this.signal?.aborted) sink.blocked?.(this.stuck.words);
       this.answered = sink;
       this.over();
     }
@@ -2588,6 +2607,16 @@ class ClaudeSession implements ProviderSession {
         }
         if (m.level !== "info") sink.notice(m.content);
         return;
+      case "permission_denied": {
+        // An agent's is told to whoever sent it, which goes on from there.
+        if (m.agent_id || this.decided.has(m.tool_use_id)) return;
+        const call = this.tools.get(m.tool_use_id);
+        const title = call ? titleOf(call.name, call.input, this.o.cwd).title : m.tool_name;
+        // Without a reason the message can quote the whole of what was blocked.
+        const why = (m.decision_reason?.trim() || m.message || "").replace(/\s+/g, " ").trim();
+        this.stuck = { words: `Claude Code blocked “${short(this.shown(title), 80)}”${why ? `: ${short(this.shown(why), 300)}` : ""}`, open: new Set(this.open.keys()) };
+        return;
+      }
       // Claude Code retried on a fallback model of its own: the turn goes on, and only says so.
       case "model_refusal_fallback":
         sink.notice(m.content);
@@ -2942,6 +2971,8 @@ class ClaudeSession implements ProviderSession {
     this.answered = null;
     // An earlier turn's calls ended with it.
     this.open.clear();
+    this.stuck = null;
+    this.decided.clear();
     // Your turn takes in what Claude Code had to say about work you stopped.
     if (!woke) this.hushedNotes = 0;
     // A turn Claude Code began has nothing to send a new process.
@@ -3285,6 +3316,8 @@ class ClaudeSession implements ProviderSession {
       this.sent.add(id);
       this.ends = false;
       this.steers.set(id, text);
+      // Your words answer what was blocked before them.
+      this.stuck = null;
       if (priority === "next") this.queued.add(id);
       return true;
     };

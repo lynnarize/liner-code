@@ -19,7 +19,7 @@ export const WAKE_TOOLS: ToolDef[] = [
   {
     name: "bot_routine",
     description:
-      "Offers the person a routine as a card: something you do by yourself at a time, on a rhythm, or when a check says so. It runs only if they press Add. when.kind: once (once_at, an ISO time), daily (at HH:MM, days 0-6 with 0 Sunday, all if left out), every (minutes, 60-1440) or check (command: a program and its arguments, no shell, run every minutes, 5-240; it wakes you when it prints something new). After it, end your turn.",
+      "Offers the person a routine as a card: something you do by yourself at a time, on a rhythm, or when a check says so. It runs only if they press Add. when.kind: once (once_at, an ISO time), daily (at HH:MM, days 0-6 with 0 Sunday, all if left out), every (minutes, 60-1440) or check (command: a program and its arguments, no shell, run every minutes, 5-240; it wakes you when it prints something new). when.until: its last day, YYYY-MM-DD, if it should end. After it, end your turn.",
     inputSchema: {
       type: "object",
       properties: {

@@ -11,7 +11,7 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, closeSync, copyFileSync, existsSync, fchmodSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
-import { APP_CHANGES, APP_SLUG, endpointRef, NO_PROJECT, sameChecks, SWARM_MAX_DEFAULT, swarmMaxOf, tripOpen, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
+import { agentState, APP_CHANGES, APP_SLUG, endpointRef, NO_PROJECT, sameChecks, SWARM_MAX_DEFAULT, swarmMaxOf, tripOpen, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
 import type { BotPlan, BotTalk, ConnectedApp, Access, AgentProfile, Bot, BotAsk, BotFolder, BotGroup, BotLives, BotRoutine, BotTask, BotWait, EngineEvent, Item, LimitWindow, ModelPicks, MoveTook, Project, ProviderId, Settings, SidebarGroup, Thread, Trip, UsageRecord, WakeRun } from "../../contracts/src/index.ts";
 import { readFile } from "node:fs/promises";
 import { Streams, UNCHECKED, type Hider } from "./vault-hide.ts";
@@ -573,6 +573,13 @@ export class Store {
     // A start edited by hand into something that isn't one of its forms reads as unset, here once, so neither Home's
     // picker nor Settings has to guard against it (settings.save refuses one through /rpc).
     if (this.state.settings.start !== undefined && !startIn(this.state.settings.start)) delete this.state.settings.start;
+    // What still ran in the background went with the engine, and says so to nobody: kept by name before its rows are settled. After a
+    // quit it was written down as the quit began (Runtime.shutdown); after a crash it is what the thread last said.
+    for (const t of this.state.threads) {
+      if (t.remote) continue;
+      t.cutWork = this.cutOff(t);
+      delete t.leftWork;
+    }
     // A thread that was working when the engine stopped is not working any more. One whose question
     // still asks stays in Needs you: it outlives the turn that asked (timeline()). So does one the
     // Reviewer blocked (Thread.held): the block is the Reviewer's last word, not part of a turn.
@@ -1135,9 +1142,13 @@ export class Store {
   }
   /** What a session waits on you for now (Thread.asking): the newest approval, question or plan still asking, in a few words. */
   private askingNow(id: string): Thread["asking"] {
-    const it = this.timeline(id).findLast((x) => (x.kind === "approval" || x.kind === "question" || x.kind === "proposal") && x.state === "asking");
-    const text = it && (it.kind === "approval" || it.kind === "question" || it.kind === "proposal") ? askingOf(it) : undefined;
+    const it = this.askOpen(id);
+    const text = it && askingOf(it);
     return text ? { text } : undefined;
+  }
+  /** The newest approval, question or plan of a session that still asks. */
+  askOpen(id: string) {
+    return this.timeline(id).findLast((x): x is Extract<Item, { kind: "approval" | "question" | "proposal" }> => (x.kind === "approval" || x.kind === "question" || x.kind === "proposal") && x.state === "asking");
   }
   /**
     What a running session is doing now (Thread.doing), or nothing. It changes often, so it is cheap: sent to the app, but
@@ -1331,6 +1342,17 @@ export class Store {
     } finally {
       closeSync(fd);
     }
+  }
+
+  /**
+    What a thread has at work in the background that goes with the engine (Thread.cutWork), with what an earlier restart ended and its
+    agent wasn't told of yet: the agents it sent (a team's workers are the team's to tell of), and what its tool said it runs.
+  */
+  cutOff(t: Thread): Thread["cutWork"] {
+    const agents = t.agentsAtWork ? this.peek(t.id, ["tool"]).flatMap((x) => (x.kind === "tool" && x.agent && agentState(x) === "running" && !x.agent.taskId?.startsWith("swarm:") ? [x.agent.task || x.agent.name] : [])) : [];
+    const was = t.cutWork?.names ?? [];
+    const names = [...new Set([...was, ...agents, ...(t.leftWork ?? [])])];
+    return names.length > was.length ? { names } : t.cutWork;
   }
 
   /** A thread's items of these kinds, read from its log without keeping the timeline in memory: for numbers and search across many sessions. */

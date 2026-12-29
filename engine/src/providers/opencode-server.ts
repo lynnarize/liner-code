@@ -16,8 +16,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, parse, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { basename, join, parse, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { Access, AgentStep, ApprovalWhy, CallSize, ModelInfo, Question, ToolKind, Usage } from "../../../contracts/src/index.ts";
 import { ACCESS_NAMES, compactChoices, isEndpoint, opencodeAt, opencodeFree } from "../../../contracts/src/index.ts";
@@ -1925,7 +1925,7 @@ export class OpenCodeServerSession implements ProviderSession {
           ? d.request("POST", `/api/session/${encodeURIComponent(sid)}/compact`, {}, signal)
           : command
             ? this.runCommand(d, sid, command, signal)
-            : d.request("POST", `/api/session/${encodeURIComponent(sid)}/prompt`, { text: promptText, ...(files.length ? { files } : {}) });
+            : this.prompt(d, sid, promptText, files, signal);
         send.then(
           (r) => {
             if (r.status < 200 || r.status >= 300) {
@@ -2216,12 +2216,31 @@ export class OpenCodeServerSession implements ProviderSession {
     return (attached ?? []).filter((p) => !this.o.chat || imageType(p)).map((p) => ({ uri: pathToFileURL(resolve(this.o.cwd, p)).href }));
   }
 
+  /**
+    Sends a message. OpenCode refuses the whole of it, before it takes any, over the first picture it can't read (a download that broke
+    off, a file only named .png) or make small enough, and names that one by its address (2.6.7, seen): it goes again without that one, the
+    agent and you are told, and every other stays. Not again once Stop is pressed.
+  */
+  private async prompt(d: OpenCodeDaemon, sid: string, text: string, files: { uri: string }[], signal: AbortSignal | null | undefined, more: Json = {}) {
+    let words = text;
+    for (let left = files; ; ) {
+      const r = await d.request("POST", `/api/session/${encodeURIComponent(sid)}/prompt`, { text: words, ...(left.length ? { files: left } : {}), ...more });
+      const said = r.status === 400 ? (r.data as Json | undefined)?.message : undefined;
+      const bad = typeof said === "string" && said.startsWith("Image ") ? left.find((f) => said.split(/\s/).includes(f.uri)) : undefined;
+      if (!bad || signal?.aborted) return r;
+      left = left.filter((f) => f !== bad);
+      const path = fileURLToPath(bad.uri);
+      words = `${words}\n\n(The picture at ${path} was attached too, but OpenCode couldn't read it, so it isn't in this message.)`.trim();
+      this.sink?.notice(`OpenCode couldn't read ${basename(path)}, so your message went without it.`);
+    }
+  }
+
   async steer(text: string, attached?: string[]): Promise<boolean> {
     if (this.fallback) return Boolean(await this.fallback.steer?.(text, attached));
     if (!this.daemon?.alive || !this.sessionID || !text.trim()) return false;
     const files = this.handed(attached);
     this.steering++;
-    const r = await this.daemon.request("POST", `/api/session/${encodeURIComponent(this.sessionID)}/prompt`, { text: text.trim(), ...(files.length ? { files } : {}), delivery: "steer" }).catch(() => null);
+    const r = await this.prompt(this.daemon, this.sessionID, text.trim(), files, this.signal, { delivery: "steer" }).catch(() => null);
     const ok = Boolean(r && r.status >= 200 && r.status < 300);
     // Its inbox id, to know whether OpenCode got it before a Stop (inboxSaid); a reply that comes after its cancelling still counts.
     const id = ok ? (r!.data as { data?: { id?: unknown } } | undefined)?.data?.id : undefined;

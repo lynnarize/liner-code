@@ -262,8 +262,8 @@
    "9383dcc w.label 1",
    "9383dcc w.label 2",
    "a2a8523 r.title 1\tAwayView.rows.title",
-   "f912ca9 s.why 1\tBotRoutine.stopped.why",
-   "f912ca9 s.why 2\tBotRoutine.stopped.why"
+   "f728e36 s.why 1\tBotRoutine.stopped.why",
+   "f728e36 s.why 2\tBotRoutine.stopped.why"
   ],
   "ui/src/app/bots/words.ts": [
    "89a4356 chat.doing?.text 1\tThread.doing.text"
@@ -709,7 +709,7 @@
    "b3f2ce4 f.title 1\tSecurityFinding.title"
   ],
   "ui/src/app/session-state.ts": [
-   "fb42a29 t.asking?.text 1\tThread.asking.text"
+   "701c560 t.asking?.text 1\tThread.asking.text"
   ],
   "ui/src/app/settings/AppUpdates.tsx": [
    "d694009 t.step 2"

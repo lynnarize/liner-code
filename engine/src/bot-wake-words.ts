@@ -17,7 +17,11 @@ const fenced = (text: string) => {
 const DAYS = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
 
 /** "every day at 07:00", "weekdays at 07:00", "every 2 hours", "once, at Fri 18 Dec, 09:00", "when its check prints something new". */
-export function whenWords(w: WakeWhen) {
+export function whenWords(w: WakeWhen): string {
+  if ("until" in w && w.until) {
+    const { until, ...rest } = w;
+    return `${whenWords(rest as WakeWhen)}, until ${new Date(`${until}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" })}`;
+  }
   if (w.kind === "once") return `once, at ${new Date(w.at).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
   if (w.kind === "every") return w.minutes % 60 === 0 ? `every ${w.minutes === 60 ? "hour" : `${w.minutes / 60} hours`}` : `every ${w.minutes} minutes`;
   if (w.kind === "reset") return "each time the week of the plan starts afresh";

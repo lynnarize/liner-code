@@ -176,6 +176,18 @@ function momentIn(zone: string, y: number, m: number, d: number, h: number, min:
   engine's own clock.
 */
 export function nextAt(w: WakeWhen, from: number, prev?: number, backoff?: number): number | undefined {
+  const at = timeAfter(w, from, prev, backoff);
+  return at !== undefined && at >= endOf(w) ? undefined : at;
+}
+/** The moment a schedule's last day ends, where it has one. */
+export function endOf(w: WakeWhen): number {
+  if (!("until" in w) || !w.until) return Infinity;
+  const [y, m, d] = w.until.split("-").map(Number);
+  // The day after, as a calendar date (UTC only counts the days here), at its midnight.
+  const next = new Date(Date.UTC(y, m - 1, d + 1));
+  return w.zone && knownZone(w.zone) ? momentIn(w.zone, next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0, 0) : new Date(y, m - 1, d + 1).getTime();
+}
+function timeAfter(w: WakeWhen, from: number, prev?: number, backoff?: number): number | undefined {
   if (w.kind === "once") return w.at > from ? w.at : undefined;
   if (w.kind === "check") return from + (backoff ?? w.minutes) * 60_000;
   // Asked of the tool itself, a moment from now, then again until it names a reset (reset).
@@ -213,7 +225,7 @@ export function dueBetween(w: WakeWhen, first: number, to: number): { count: num
   if (w.kind === "once" || w.kind === "check" || w.kind === "reset") return { count: 1, latest: first };
   if (w.kind === "every") {
     const step = w.minutes * 60_000;
-    const n = Math.floor((to - first) / step);
+    const n = Math.max(0, Math.floor((Math.min(to, endOf(w) - 1) - first) / step));
     return { count: n + 1, latest: first + n * step };
   }
   let count = 1;
@@ -228,6 +240,19 @@ export function dueBetween(w: WakeWhen, first: number, to: number): { count: num
 /** Checks a schedule as the person or the bot gave it; throws in words the person reads. `now`: a `once` must be later. */
 export function checkWhen(raw: unknown, now: number): WakeWhen {
   const w = (raw ?? {}) as Record<string, unknown>;
+  const last = w.until === undefined || w.until === null || w.until === "" ? undefined : w.until;
+  if (last !== undefined) {
+    if (w.kind === "once" || w.kind === "reset" || w.once === true) throw new Error("Only a routine that runs again and again has a last day.");
+    // A date the calendar doesn't have (30 February) reads back as another.
+    const day = typeof last === "string" && /^\d{4}-\d{2}-\d{2}$/.test(last) ? new Date(`${last}T00:00:00Z`) : undefined;
+    if (!day || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== last) throw new Error("A routine's last day is a date, as YYYY-MM-DD.");
+    const { until: _u, ...rest } = w;
+    const zone = w.zone === undefined || w.zone === null || w.zone === "" ? undefined : w.zone;
+    if (zone !== undefined && !knownZone(zone)) throw new Error("That time zone isn't one this computer knows.");
+    const when = { ...checkWhen(rest, now), ...(zone ? { zone } : {}), until: last } as WakeWhen;
+    if (nextAt(when, now) === undefined && now > 0) throw new Error("Its last day comes before its first run. Pick a later one.");
+    return when;
+  }
   if (w.kind === "once") {
     const at = typeof w.at === "number" ? w.at : Date.parse(String(w.at ?? ""));
     if (!Number.isFinite(at) || at <= now) throw new Error("A routine that runs once needs a time still to come.");
@@ -460,6 +485,8 @@ export class BotWakes {
         }
         continue;
       }
+      // Past its last day, with no run left to come. Not while its last check looks: what that finds is still told.
+      if (r.nextAt === undefined && !this.busy.has(r.id)) this.onceOver(r.id);
       if (r.nextAt === undefined || r.nextAt > now) continue;
       if (b.paused || r.stopped) {
         this.advance(r, now);
@@ -590,11 +617,11 @@ export class BotWakes {
     return since;
   }
 
-  /** A `once` routine turns itself off once its one run has ended (posted, quiet, failed, stopped, skipped or given up), or never came to be. */
+  /** A `once` routine turns itself off once its one run has ended (posted, quiet, failed, stopped, skipped or given up), or never came to be. So does one whose last day is over, after its last run. */
   private onceOver(routineId: string, told = true) {
     const r = this.store.botRoutines.find((x) => x.id === routineId);
     const watch = r?.when.kind === "check" && r.when.once === true;
-    if (!r || (r.when.kind !== "once" && !watch) || !r.on || r.nextAt !== undefined || this.openRun(r.id)) return;
+    if (!r || (r.when.kind !== "once" && !watch && !("until" in r.when && r.when.until)) || !r.on || r.nextAt !== undefined || this.openRun(r.id)) return;
     // A watch whose report didn't get to the person (a cap, a limit it skips, a run that failed) hasn't reported: it looks again later.
     if (watch && !told) {
       const { lastSaid: _s, ...again } = r;
@@ -602,7 +629,7 @@ export class BotWakes {
       return;
     }
     const { waiting: _w, ...rest } = r;
-    this.store.putRoutine({ ...rest, on: false, updatedAt: this.now() });
+    this.store.putRoutine({ ...rest, on: false, ...("until" in r.when && r.when.until ? { ended: true as const } : {}), updatedAt: this.now() });
   }
 
   /** A new week clears the weekly counts, and a routine stopped by its cap starts again. */
@@ -871,7 +898,7 @@ export class BotWakes {
       if (res.code !== 0 && this.runtime.net?.now) return void this.store.putRoutine({ ...cur, nextAt: nextAt(cur.when, at), updatedAt: at });
       if (res.code !== 0) {
         const backoff = Math.min((cur.backoff ?? cur.when.minutes) * 2, WAKE_CHECK_BACKOFF_MAX);
-        this.store.putRoutine({ ...cur, checkedAt: at, backoff, nextAt: at + backoff * 60_000, updatedAt: at });
+        this.store.putRoutine({ ...cur, checkedAt: at, backoff, nextAt: nextAt(cur.when, at, undefined, backoff), updatedAt: at });
         // Said once as it starts failing, not every time it fails again.
         if (cur.backoff === undefined) this.skip(cur, now, `Its check failed: ${clip((res.stderr || res.stdout).trim().split("\n")[0] || `exit ${res.code}`, 200)}. ${cantWrite(res) ? `${CANT_WRITE} ` : ""}It waits longer each time.`);
         return;
@@ -1225,8 +1252,15 @@ export class BotWakes {
         // A service that is down for some hours doesn't turn off what rests on it. One out of reach for a day may be set up wrong, and says so.
         // One that is off has nothing to stop: the person tries it with Run now.
         if (r.on && !b?.keepFailing && failures.length >= WAKE_FAILS_MAX && failures.every((f) => f === failures[0]) && (!away || now - this.failedSince(r.id, now) >= DAY_MS)) {
-          next = { ...next, on: false, stopped: { by: "failures", why: note!, at: now } };
-          if (chat) this.store.putItem(chat.id, { kind: "notice", id: uid("it"), turn: chat.turns, at: now, text: `“${r.title}” stopped after ${WAKE_FAILS_MAX} runs failed the same way: ${note}. Turning it on again starts it afresh.` });
+          // Its sign-in was refused each time: that is put right in the tool, and then it goes on by itself (signedInAgain).
+          const signIn = Boolean(b && chat && !o.failed && chat.problem?.kind === "auth");
+          next = { ...next, on: false, stopped: { by: "failures", why: note!, at: now, ...(signIn ? { signIn: this.bots.main.signedOut(chat!.agent) ? ("out" as const) : ("refused" as const) } : {}) } };
+          if (signIn) {
+            this.refusedAt.set(r.id, this.bots.main.standing(chat!.agent).own);
+            // The last look may have read signed in: a new one says how it stands.
+            void this.runtime.lookAgain?.().catch(() => {});
+          }
+          if (chat) this.store.putItem(chat.id, { kind: "notice", id: uid("it"), turn: chat.turns, at: now, text: signIn ? `“${r.title}” stopped after ${WAKE_FAILS_MAX} runs failed the same way: ${note}. It turns on again once you've signed in.` : `“${r.title}” stopped after ${WAKE_FAILS_MAX} runs failed the same way: ${note}. Turning it on again starts it afresh.` });
           if (b && chat) this.store.emit({ type: "notify", threadId: chat.id, kind: "error", title: `${b.name}'s routine stopped`, body: `${r.title}: ${note}` });
         }
       } else if (state === "posted" || state === "quiet") next.failures = [];
@@ -1243,6 +1277,41 @@ export class BotWakes {
     if (last && b && chat && (state === "failed" || (state === "stopped" && o.cut))) this.store.emit({ type: "notify", threadId: chat.id, kind: "error", title: `${b.name} couldn't do it`, body: `${r?.title ?? `The wait for ${w!.for}`}: ${note}` });
     // A post is told once; a question it left the person is told by the runtime already.
     if (state === "posted" && b && chat && end?.status !== "waiting") this.store.emit({ type: "notify", threadId: chat.id, kind: "done", title: b.name, body: r?.title ?? (w ? `The wait for ${w.for}` : "Woke by itself") });
+  }
+
+  /** How each such routine's model stood as it stopped, only ever compared. It can hold a key, so it is never saved: after a restart the other two signs do. */
+  private refusedAt = new Map<string, string>();
+  /**
+    Routines that stopped as their tool refused the sign-in, looked at again: after a look at the tools, a key added or changed, or a
+    turn that went well (`worked`: the model it ran on, and when it began). One goes on once its tool, seen signed out since, is signed in; once its bot's
+    model, key or sign-in is another; or once a turn on that tool worked, as a tool can call a refused sign-in signed in all along.
+    It starts afresh at its next time: what it missed meanwhile isn't made up for.
+  */
+  signedInAgain(worked?: { agent: string; at: number }) {
+    for (const r of [...this.store.botRoutines]) {
+      const how = r.stopped?.signIn;
+      const b = how && this.botOf(r);
+      if (!how || !b) continue;
+      const agent = agentNow(b);
+      if (this.bots.main.signedOut(agent)) {
+        if (how !== "out") this.store.putRoutine({ ...r, stopped: { ...r.stopped!, signIn: "out" } });
+        continue;
+      }
+      const was = this.refusedAt.get(r.id);
+      const moved = was !== undefined && was !== this.bots.main.standing(agent).own;
+      if (!this.bots.main.ready(agent) || !(how === "out" || moved || (worked !== undefined && worked.at > r.stopped!.at && providerOf(worked.agent) === providerOf(agent)))) continue;
+      this.refusedAt.delete(r.id);
+      try {
+        this.updateRoutine({ id: r.id, on: true });
+      } catch {
+        // Its last day passed meanwhile, or its project is gone: it stays off, and its row says why it stopped.
+        const { signIn: _s, ...stopped } = r.stopped!;
+        this.store.putRoutine({ ...r, stopped });
+        continue;
+      }
+      const chat = this.store.threads.find((t) => t.id === b.threadId);
+      if (chat) this.store.putItem(chat.id, { kind: "notice", id: uid("it"), turn: chat.turns, at: this.now(), text: `“${r.title}” is on again, now that you're signed in.` });
+    }
   }
 
   /**
@@ -1584,14 +1653,20 @@ export class BotWakes {
     // A role's or an import's comes with no project: GitHub's lists are of one repository, so it would only fail there.
     if (starts && next.when.kind === "check" && eventOf(next.when.command) && !next.projectId) throw new Error("Pick the project it looks at first: press the routine's name.");
     if (starts && next.when.kind === "once" && next.when.at <= now) throw new Error("Its time has passed. Pick a new one first: press the routine's name.");
+    if (starts && next.when.kind !== "once" && nextAt(next.when, now) === undefined) throw new Error("Its last day has passed. Ask for a later one first.");
     if (starts) {
       // Stopped for the size of a run, it is judged by its next three: the work has grown, and by the old size each run would be stopped again.
       next = { ...next, on: true, failures: [], ...(r.stopped?.by === "size" ? { sizes: [] } : {}) };
-      for (const k of ["stopped", "waiting", "checkedAt", "lastSaid", "untold", "backoff", "unread", "looks", "armed"] as const) delete next[k];
+      for (const k of ["stopped", "waiting", "checkedAt", "lastSaid", "untold", "backoff", "unread", "looks", "armed", "ended"] as const) delete next[k];
       if (next.when.kind === "check" && next.when.once) next.watchFrom = now;
     }
     if (p.on === false) {
       next = { ...next, on: false };
+      // Off by the person's own hand: a sign-in doesn't turn it on again.
+      if (next.stopped?.signIn) {
+        const { signIn: _s, ...stopped } = next.stopped;
+        next.stopped = stopped;
+      }
       delete next.waiting;
       delete next.nextAt;
     }
@@ -1644,7 +1719,7 @@ export class BotWakes {
     const d = item.draft;
     // A daily time is the person's: the zone the app sends (or this engine's own) goes on it, so it stays theirs on a server.
     const zone = knownZone(p.zone) ? p.zone : engineZone();
-    const when = checkWhen(d.when.kind === "daily" && !d.when.zone ? { ...d.when, zone } : d.when, this.now());
+    const when = checkWhen((d.when.kind === "daily" || ("until" in d.when && d.when.until)) && !d.when.zone ? { ...d.when, zone } : d.when, this.now());
     const projectId = d.projectId && this.bots.projects().some((x) => x.id === d.projectId) ? d.projectId : undefined;
     const r = this.make(b.id, { ...d, when, ...(projectId ? { projectId } : { projectId: undefined }) }, "bot");
     this.store.putItem(chat.id, { ...item, state: "added", routineId: r.id });

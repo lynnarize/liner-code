@@ -131,6 +131,97 @@ test("a repository with no commits yet still gets snapshots and undo", async () 
   assert.equal((await run("git", ["rev-parse", "--verify", "-q", "HEAD"], { cwd: dir })).code, 1, "no commit appears on your branch");
 });
 
+test("Undo leaves a file git passed over before the turn, whether the turn took its line out of .gitignore or added it by force", async () => {
+  for (const how of ["the line goes", "by force", "both"] as const) {
+    const dir = await repo();
+    mkdirSync(join(dir, "app/keys"), { recursive: true });
+    writeFileSync(join(dir, ".gitignore"), "node_modules/\n.env\n");
+    writeFileSync(join(dir, "app/.gitignore"), "keys/\n:odd\n");
+    await git(dir, "add", "-A");
+    await git(dir, "commit", "-q", "-m", "rules");
+    for (const [f, text] of [[".env", "SECRET=1\n"], ["app/keys/a.pem", "a key\n"], ["app/:odd", "odd\n"]]) writeFileSync(join(dir, f), text);
+    const before = await capture(dir, "e1/1-before");
+    if (how !== "by force") for (const f of [".gitignore", "app/.gitignore"]) writeFileSync(join(dir, f), "node_modules/\n");
+    writeFileSync(join(dir, "app/new.ts"), "export {};\n");
+    if (how !== "the line goes") await git(dir, "add", "-f", "-A");
+    const after = await capture(dir, "e1/1-after");
+    const files = await changes(dir, before!, after!, { turn: true });
+    assert.ok(files.some((f) => f.path === ".env" && f.status === "added"), `${how}: the turn's changes show it`);
+    await undo(dir, "e1/undo", [{ from: before!, to: after!, files }]);
+    assert.equal(read(dir, ".env").toString(), "SECRET=1\n", how);
+    assert.equal(read(dir, "app/keys/a.pem").toString(), "a key\n", how);
+    assert.equal(read(dir, "app/:odd").toString(), "odd\n", how);
+    assert.ok(!existsSync(join(dir, "app/new.ts")), `${how}: what the turn made still goes`);
+    assert.equal(read(dir, ".gitignore").toString(), "node_modules/\n.env\n", how);
+  }
+});
+
+test("Undo in a folder of a bigger repository goes by the rules above it too, and by one no snapshot holds", async () => {
+  const top = await repo();
+  const dir = join(top, "web");
+  mkdirSync(join(dir, "own"), { recursive: true });
+  writeFileSync(join(top, ".gitignore"), ".env\n");
+  writeFileSync(join(dir, "page.html"), "<p>\n");
+  await git(top, "add", "-A");
+  await git(top, "commit", "-q", "-m", "web");
+  writeFileSync(join(dir, ".env"), "SECRET=1\n");
+  writeFileSync(join(dir, "own/.gitignore"), "*\n");
+  writeFileSync(join(dir, "own/notes.txt"), "mine\n");
+  const before = await capture(dir, "e2/1-before");
+  writeFileSync(join(dir, "made.txt"), "x\n");
+  await git(dir, "add", "-f", ".env", "own/notes.txt", "made.txt");
+  const after = await capture(dir, "e2/1-after");
+  const files = await changes(dir, before!, after!, { turn: true });
+  assert.deepEqual(files.map((f) => f.path).sort(), [".env", "made.txt", "own/notes.txt"]);
+  await undo(dir, "e2/undo", [{ from: before!, to: after!, files }]);
+  assert.equal(read(dir, ".env").toString(), "SECRET=1\n");
+  assert.equal(read(dir, "own/notes.txt").toString(), "mine\n");
+  assert.ok(!existsSync(join(dir, "made.txt")));
+});
+
+test("A file the turn took out of git and had it pass over, changed since, stops an undo, and a forced one keeps it in its snapshot", async () => {
+  const dir = await repo();
+  const before = await capture(dir, "e3/1-before");
+  await git(dir, "rm", "-q", "--cached", "keep.txt");
+  writeFileSync(join(dir, ".gitignore"), "node_modules/\nkeep.txt\n");
+  const after = await capture(dir, "e3/1-after");
+  const files = await changes(dir, before!, after!, { turn: true });
+  assert.ok(files.some((f) => f.path === "keep.txt" && f.status === "deleted"));
+  writeFileSync(join(dir, "keep.txt"), "written after the turn\n");
+  await assert.rejects(undo(dir, "e3/undo", [{ from: before!, to: after!, files }]), /Changed after that turn: keep\.txt/);
+  assert.equal(read(dir, "keep.txt").toString(), "written after the turn\n");
+  const kept = await undo(dir, "e3/undo2", [{ from: before!, to: after!, files }], true);
+  assert.equal(read(dir, "keep.txt").toString(), "one\ntwo\nthree\n");
+  assert.equal(await git(dir, "show", `${kept}:keep.txt`), "written after the turn\n");
+});
+
+test("A snapshot that would add more to the repository than a turn may isn't taken, and says which file it is; what git has already doesn't count", async () => {
+  const dir = await repo();
+  const most = 100_000;
+  const big = (seed: number, bytes = 150_000) => Buffer.from(Array.from({ length: bytes }, (_, i) => (i * 31 + seed * ((i % 251) + 7)) & 255));
+  let why = "";
+  const take = (name: string, like?: string) => ((why = ""), capture(dir, name, { most, ...(like ? { like } : {}), why: (w) => (why = w) }));
+  const objects = async () => (await git(dir, "count-objects")).split(" ")[0];
+  writeFileSync(join(dir, "data.bin"), big(1));
+  const first = await take("s1/1-before");
+  assert.ok(first, "a session's first is taken whatever it holds: the rest are measured from it");
+  writeFileSync(join(dir, "small.txt"), "x\n");
+  const second = await take("s1/1-after", first!);
+  assert.ok(second, "the large file is there already");
+  assert.deepEqual((await changes(dir, first!, second!)).map((f) => f.path), ["small.txt"]);
+  writeFileSync(join(dir, "data.bin"), big(2));
+  const was = await objects();
+  assert.equal(await take("s1/2-after", second!), null);
+  assert.match(why, /too large to keep, data\.bin most of all\./);
+  assert.equal(await objects(), was, "nothing of it is left in the repository");
+  // Many files that are each within it, and one left out by git: together they are what counts.
+  writeFileSync(join(dir, "data.bin"), big(1));
+  for (let i = 0; i < 4; i++) writeFileSync(join(dir, `part-${i}.bin`), big(i + 3, 30_000));
+  assert.equal(await take("s1/3-before"), null);
+  writeFileSync(join(dir, ".gitignore"), "node_modules/\npart-*.bin\n");
+  assert.ok(await take("s1/4-before"));
+});
+
 test("undoing an earlier turn takes back only the files it touched", async () => {
   const dir = await repo();
   const t1 = await capture(dir, "t4/1-before");

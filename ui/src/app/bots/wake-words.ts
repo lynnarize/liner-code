@@ -60,6 +60,8 @@ const everyWords = (minutes: number) => {
   "Once, Friday 9:00", "Checks every 15 minutes".
 */
 export function whenWords(when: WakeWhen, now = Date.now()): string {
+  const last = lastDay(when);
+  if (last !== undefined) return `${whenWords({ ...when, until: undefined } as WakeWhen, now)}, until ${dayOf(last, now)}`;
   if (when.kind === "once") {
     const day = dayOf(when.at, now);
     return `Once, ${day} ${clockOf(when.at)}`;
@@ -76,6 +78,13 @@ export function whenWords(when: WakeWhen, now = Date.now()): string {
   if (days.join() === "0,6") return `Weekends at ${at}`;
   return `${daysWords(days)} at ${at}`;
 }
+
+/** The last day a routine runs, as that day's noon here, so it is the same date in every zone's window. */
+const lastDay = (when: WakeWhen) => {
+  if (!("until" in when) || !when.until) return undefined;
+  const [y, m, d] = when.until.split("-").map(Number);
+  return new Date(y, m - 1, d, 12).getTime();
+};
 
 /** Which icon a routine's row shows: a clock for a time, an eye for a check that watches. */
 export const routineIcon = (when: WakeWhen): "clock" | "eye" | "reset" => (when.kind === "check" ? "eye" : when.kind === "reset" ? "reset" : "clock");
@@ -96,6 +105,7 @@ export function lastWords(r: BotRoutine, runs: readonly WakeRun[], now = Date.no
   // Waiting out a limit, by the engine's own word for it: a model with no plan (an API endpoint's) waits for its limit to pass.
   const plan = !/\blimit to pass\b/.test(run?.note ?? "");
   if (r.waiting) return { text: `Waits ${plan ? "for your plan until" : "for its model until"} ${whenShort(r.waiting.until, now)}` };
+  if (!r.on && r.ended) return { text: "Ended" };
   // A routine that ran once turned itself off after its run: how that run went says more than "Off".
   if (!r.on && !(r.when.kind === "once" && run && run.state !== "due" && run.state !== "running" && run.state !== "waiting")) return { text: "Off" };
   const ran = run ? (run.endedAt ?? run.at ?? run.dueAt) : 0;
@@ -128,7 +138,7 @@ export function lastWords(r: BotRoutine, runs: readonly WakeRun[], now = Date.no
 /** Whether Liner paused a routine for how its runs went, which Turn on again starts afresh: not a week's cap, which Monday ends by itself. */
 export const pausedItself = (by: NonNullable<BotRoutine["stopped"]>["by"]) => by === "failures" || by === "unread" || by === "size";
 /** Why a routine paused, short for its row; its whole reason is under See why (BotRoutines.tsx). */
-const stoppedWords = (s: NonNullable<BotRoutine["stopped"]>) => (s.by === "failures" ? `Paused: failed ${WAKE_FAILS_MAX} times` : s.by === "unread" ? `Paused: ${UNREAD_POSTS_MAX} posts unread` : s.by === "size" ? `Paused: a run was ${WAKE_SIZE_TIMES} times its usual size` : s.by === "cap" ? "Waits until Monday: this week's part is used" : noted("Stopped", "stopped", s.why, (first) => tr(s.why) !== s.why && !s.why.includes(first)));
+const stoppedWords = (s: NonNullable<BotRoutine["stopped"]>) => (s.signIn ? "Paused until you sign in again" : s.by === "failures" ? `Paused: failed ${WAKE_FAILS_MAX} times` : s.by === "unread" ? `Paused: ${UNREAD_POSTS_MAX} posts unread` : s.by === "size" ? `Paused: a run was ${WAKE_SIZE_TIMES} times its usual size` : s.by === "cap" ? "Waits until Monday: this week's part is used" : noted("Stopped", "stopped", s.why, (first) => tr(s.why) !== s.why && !s.why.includes(first)));
 
 /**
   "Failed: the repository has no remote": the run's own note after the word for how it ended, once, even when the note already
@@ -288,6 +298,8 @@ export function newForm(now = Date.now()): RoutineForm {
 /** The form a routine's time opens as, to change it. */
 export function formOf(when: WakeWhen, now = Date.now()): RoutineForm {
   const f = newForm(now);
+  // The choices have no last day: one that has it is kept as it is.
+  if (lastDay(when) !== undefined) return { ...f, pick: "keep", kept: when };
   if (when.kind === "once") return { ...f, pick: "once", onceAt: localInput(when.at) };
   if (when.kind === "every") return EVERY_HOURS.includes(when.minutes / 60) ? { ...f, pick: "hours", hours: when.minutes / 60 } : { ...f, pick: "keep", kept: when };
   if (when.kind === "reset") return { ...f, pick: "reset" };

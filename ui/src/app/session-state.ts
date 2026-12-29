@@ -4,7 +4,7 @@
   they can't disagree. No React and no alias imports here, so plain Node can test it (engine/test/session-state.test.ts).
 */
 import type { Thread } from "../../../contracts/src/index.ts";
-import { familyOf, isEndpoint, planWord, problemWords, splitModel, stillGoes, teamWaits } from "../../../contracts/src/index.ts";
+import { blockedOn, familyOf, isEndpoint, planWord, problemWords, splitModel, stillGoes, teamWaits } from "../../../contracts/src/index.ts";
 import { refusedKey } from "./cloud-models.ts";
 import { tr } from "./lang.ts";
 
@@ -25,7 +25,7 @@ export function bucketOf(t: Thread, now = Date.now()): Bucket {
   if (t.status === "running") return "working";
   // Files changed and not committed don't wait on you: committing is yours to do or not
   // (only what asks, fails or hasn't been seen is marked).
-  const needs = (t.status === "waiting" && !reviewHeld(t)) || teamWaits(t) || failed(t) || t.status === "limited" || (t.unread && !waitsForLine(t)) || t.turns === 0;
+  const needs = (t.status === "waiting" && !reviewHeld(t)) || teamWaits(t) || blockedOn(t) || failed(t) || t.status === "limited" || (t.unread && !waitsForLine(t)) || t.turns === 0;
   // Agents it sent still at work in the background: it works, though its turn has ended.
   return needs ? "needs" : stillGoes(t) ? "working" : "open";
 }
@@ -39,10 +39,10 @@ export const waitsOnYou = (t: Thread, now = Date.now()) => bucketOf(t.pinned ? {
 export const waitsForLine = (t: Thread) => t.status === "error" && Boolean(t.problem?.waits);
 /** Ran into a problem that stays until someone does something. */
 const failed = (t: Thread) => t.status === "error" && !waitsForLine(t);
-/** Waits on an answer of yours: a question or a step to allow, or its team's work that can't come together without you. A problem and a plan's limit are said first, and a Reviewer block asks nothing. */
-export const waitsAnswer = (t: Thread) => t.status !== "error" && t.status !== "limited" && ((t.status === "waiting" && !reviewHeld(t)) || teamWaits(t));
+/** Waits on an answer of yours: a question or a step to allow, a step its tool blocked, or its team's work that can't come together without you. A problem and a plan's limit are said first, and a Reviewer block asks nothing. */
+export const waitsAnswer = (t: Thread) => t.status !== "error" && t.status !== "limited" && ((t.status === "waiting" && !reviewHeld(t)) || teamWaits(t) || blockedOn(t));
 /** Asks you something: it waits on your answer, ran into a problem, or hit its plan's limit. A Reviewer block isn't asking (reviewHeld). */
-export const asksYou = (t: Thread) => (t.status === "waiting" && !reviewHeld(t)) || teamWaits(t) || failed(t) || t.status === "limited";
+export const asksYou = (t: Thread) => (t.status === "waiting" && !reviewHeld(t)) || teamWaits(t) || blockedOn(t) || failed(t) || t.status === "limited";
 /**
   Needs you, the same everywhere: the sidebar's live cards and Next session that needs you (the pill, the status headings,
   the Dock's count and the menu bar item count only what asks: statusKind). It asks you something, or it finished and you haven't
@@ -95,7 +95,7 @@ export const statusKind = (t: Thread, now = Date.now()): StatusKind => (needsYou
 
 /** The mark a session's row shows. `busy`: it works now (its turn runs, or agents it sent still do). A session not started yet is "new". */
 export const sideStateOf = (t: Thread, busy = t.status === "running"): SideState =>
-  busy ? "working" : waitsForLine(t) ? "done" : t.status === "error" ? "error" : t.status === "limited" ? "limited" : teamWaits(t) ? "needs" : reviewHeld(t) ? "done" : t.status === "waiting" ? "needs" : t.turns === 0 ? "new" : "done";
+  busy ? "working" : waitsForLine(t) ? "done" : t.status === "error" ? "error" : t.status === "limited" ? "limited" : teamWaits(t) || blockedOn(t) ? "needs" : reviewHeld(t) ? "done" : t.status === "waiting" ? "needs" : t.turns === 0 ? "new" : "done";
 
 /**
   The state mark's states (icons.tsx StateMark): the one mark for how a session, turn, agent, step, scan, design, add-on build or
@@ -148,7 +148,7 @@ const teamAskWords = (text: string) => (/^([\s\S]+?)[.!](?=\s|$)/.exec(tr(text))
   What a session waits on you for, in its own words (Thread.asking, set by the engine), or the plain words for a session saved before
   it. Its own question comes before its team's, whose work waits on until that is answered.
 */
-export const askWords = (t: Thread) => (teamWaits(t) && (t.status !== "waiting" || reviewHeld(t)) ? teamAskWords(t.teamAsks!) : t.asking?.text || "Waits for your answer");
+export const askWords = (t: Thread) => (teamWaits(t) && (t.status !== "waiting" || reviewHeld(t)) ? teamAskWords(t.teamAsks!) : blockedOn(t) ? t.blocked! : t.asking?.text || "Waits for your answer");
 
 /** Whether a session runs on something billed by use, with no plan to run out of: an API endpoint, or a model OpenCode runs on a key. */
 export const noPlan = (t: Pick<Thread, "agent">) => {

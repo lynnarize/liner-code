@@ -20,8 +20,18 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   with a real answer. Without a password, one line pasted in your provider's console does the same.
 - Make it safer, on a server you added that way: password sign-in goes off, with an undo that runs by itself if the key doesn't work, and the
   waiting updates go in.
+- A bot's question you haven't answered is notified again after 15 minutes, and once more after 4 hours.
+- A routine can have a last day. Tell the bot "every morning for five days", and its card says until when. After that day it turns itself off.
+- When Claude Code blocks a step and stops there, the session says what was blocked and shows as needing you, instead of looking done.
 
 ### Fixed
 
 - A routine that waits for your plan's week to start afresh no longer runs right after its bot moved to or from a server, days too early.
 - Adding or updating a server again after its connection dropped in the middle of an install no longer fails because the first install still runs there.
+- Undo no longer deletes a file that git ignored, such as `.env`, when the turn took it out of `.gitignore` or added it to git.
+- A snapshot before or after a turn no longer fills your disk: one that would add more than 256 MB is skipped, and the session says which
+  file is too large.
+- A damaged picture no longer fails an OpenCode message. It is sent again without that picture, and the session says so.
+- When Liner Code restarts while a session's background work was still running, the session says what ended, and the agent hears it with your
+  next message, instead of waiting for a report that never comes.
+- A routine that stopped because its tool was signed out turns on again by itself once you've signed in.

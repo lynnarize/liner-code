@@ -447,7 +447,8 @@ export class Trips {
     const after = await refAt(cwd, tripRef(trip.id, "used"));
     if (!was || !after) throw new Error("The snapshot from before is gone from the repository.");
     const files = await changes(cwd, was, after);
-    const now = await undo(cwd, `trips/${trip.id}/undone`, [{ from: was, to: after, files }]);
+    // What of theirs git passed over went beside under another name (over), so every new file here came from the server.
+    const now = await undo(cwd, `trips/${trip.id}/undone`, [{ from: was, to: after, files }], false, undefined, true);
     const off = await unlike(cwd, was, [...((await changedPaths(cwd, was, after)) ?? [])]);
     if (off.length) throw new Error(`${off[0]} couldn't be put back. The files as they were are kept in ${now.slice(0, 12)}.`);
   }

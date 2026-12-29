@@ -2152,7 +2152,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         // Its row says how the turn it is back to ended (Thread.stopped), not how the last of those taken off did.
         // What the tool suggested you send next answered a turn that came off, so it goes too.
         const mark = left.findLast((x) => x.kind === "turn");
-        store.patchThread(threadId, { usage: { ...store.thread(threadId).usage, contextTokens: undefined, contextWindow: undefined }, turns: from - 1, status: "idle", held: undefined, suggestion: undefined, providerSession: undefined, sessions: undefined, forkSession: undefined, verdict: undefined, reviewSince: undefined, toReview: runtime.toReview(threadId), unread: false, done: false, stopped: mark?.kind === "turn" && mark.status === "stopped" ? true : undefined });
+        store.patchThread(threadId, { usage: { ...store.thread(threadId).usage, contextTokens: undefined, contextWindow: undefined }, turns: from - 1, status: "idle", held: undefined, suggestion: undefined, blocked: undefined, cutWork: undefined, providerSession: undefined, sessions: undefined, forkSession: undefined, verdict: undefined, reviewSince: undefined, toReview: runtime.toReview(threadId), unread: false, done: false, stopped: mark?.kind === "turn" && mark.status === "stopped" ? true : undefined });
         return { turn: from, files: undone, ...(memory ? { memory } : {}) };
       });
     },

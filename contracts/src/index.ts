@@ -626,8 +626,14 @@ export type Thread = {
   agentsAtWork?: number;
   /** A team of its goes on though nobody counted above may be at work: a worker waits for its turn, its lead is in one, or its work is being brought together. For "is something still going on" (stillGoes), never shown as a number. */
   teamGoes?: true;
+  /** What its tool runs in the background besides agents (a server, a watcher, a long build), by name, as the tool last said: with the agents still at work, what a quit or a crash of the engine ends. */
+  leftWork?: string[];
+  /** What was still at work in the background as the engine went, by name. Its report never comes, so the agent is told with the next message, which clears this. `said`: the person was told. */
+  cutWork?: { names: string[]; said?: true };
   /** What its team's work, which isn't in the folder yet, waits on the person for, in words (SwarmGather.asks): the session isn't done while it stands. */
   teamAsks?: string;
+  /** What its tool itself blocked in the last turn, in words, when the turn ended on it: the session needs you until you have opened it (blockedOn). Cleared as the next turn starts. */
+  blocked?: string;
   /** What it is doing right now, in a few plain words, while a turn runs: the sidebar's second line. Unset when no turn runs. */
   doing?: { text: string };
   /**
@@ -641,6 +647,8 @@ export type Thread = {
     The engine sets it as the session waits and clears it as it stops waiting; unset in sessions saved before it.
   */
   asking?: { text: string };
+  /** How many times you were told again of an ask of a bot's that nobody answered (engine/src/bot-remind.ts), and of which: a new one starts afresh. */
+  reminded?: { item: string; times: number };
   /**
     How far its plan has got, as the chat's Plan card shows it (plan-steps.ts planStepsOf): steps done, the one running
     (0-based, or null), how many. A working session's card in the sidebar reads it here, never from the timeline. The engine
@@ -947,6 +955,8 @@ export type AgentRun = {
 export const stillGoes = (t: { agentsAtWork?: number; teamGoes?: boolean }) => (t.agentsAtWork ?? 0) > 0 || t.teamGoes === true;
 /** Whether its team's work waits on the person, between turns: it asks them as a question does. */
 export const teamWaits = (t: { status?: string; teamAsks?: string }) => Boolean(t.teamAsks) && t.status !== "running";
+/** Whether its last turn ended on a step its tool blocked, and you haven't seen that yet. There is nothing to answer, so opening the session is enough: its last line says what was blocked. */
+export const blockedOn = (t: { status?: string; blocked?: string; unread?: boolean }) => Boolean(t.blocked && t.unread) && t.status === "done";
 /** How an agent stands: its own word, else its call's. */
 export const agentState = (it: { status: "running" | "done" | "failed" | "stopped"; agent?: AgentRun }) => it.agent?.state ?? it.status;
 /** rel: the paths are already the project's own (every change written since they were), so none is stripped of its folder again. */

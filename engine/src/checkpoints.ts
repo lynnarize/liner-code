@@ -10,9 +10,9 @@
   for one of the two. Line endings are still git's to turn (core.autocrlf, a text or eol attribute), as SECURITY_MODEL.md says.
 */
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, lstatSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, utimesSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type { FileChange, FileDiff } from "../../contracts/src/index.ts";
 import { run } from "./exec.ts";
 import { askedAhead, filtersOut, filterWords, unsureOf, type Whose } from "./own-git.ts";
@@ -197,15 +197,56 @@ function statOf(path: string) {
 const PLAIN_MAX = 256 * 1024 * 1024;
 const sizeOf = (cwd: string, files: Set<string>) => [...files].reduce((n, f) => n + (statOf(join(cwd, f))?.size ?? 0), 0);
 
+/** The most new content one turn's snapshot may add to the repository: a large file that changes every turn would be kept whole each time, and the disk fills unseen. */
+export const SNAP_MOST = 256 * 1024 * 1024;
+/**
+  Why a snapshot of the folder would add more than `most` to the repository, or undefined where it wouldn't. What git has already, from
+  the snapshot before say, adds nothing, and is told only once the sizes alone are over: that reads the files. What git-lfs takes in is
+  not counted, as only its pointer goes into git.
+*/
+async function tooMuch(cwd: string, env: NodeJS.ProcessEnv, most: number, whose?: Whose): Promise<string | undefined> {
+  const r = await git(cwd, [...SCRATCH, "ls-files", "-m", "-o", "--exclude-standard", "-z", "--", ".", ":(exclude,glob)**/.liner/**"], env, undefined, whose, 256 * 1024 * 1024);
+  if (r.code !== 0) return undefined;
+  const sizes = new Map<string, number>();
+  let all = 0;
+  for (const p of new Set(r.stdout.split("\0"))) {
+    const st = p ? statOf(join(cwd, p)) : undefined;
+    if (!st?.isFile()) continue;
+    sizes.set(p, st.size);
+    all += st.size;
+  }
+  if (all <= most) return undefined;
+  for (const p of await through(cwd, ["lfs"], [...sizes.keys()], env)) sizes.delete(p);
+  // A name git would read as two lines can't be asked about, so it counts as new.
+  const asked = [...sizes.keys()].filter((p) => !/[\n\r]/.test(p));
+  const prefix = await prefixOf(cwd);
+  const top = (await git(cwd, ["rev-parse", "--show-toplevel"])).stdout.trim() || cwd;
+  const shas = asked.length ? (await git(top, ["hash-object", "--stdin-paths"], env, `${asked.map((p) => prefix + p).join("\n")}\n`, whose)).stdout.trim().split("\n") : [];
+  if (shas.length === asked.length && asked.length) {
+    const has = (await git(cwd, ["cat-file", "--batch-check"], env, `${shas.join("\n")}\n`)).stdout.trim().split("\n");
+    const seen = new Set<string>();
+    asked.forEach((p, i) => {
+      if (!has[i]?.endsWith(" missing") || seen.has(shas[i])) sizes.delete(p);
+      seen.add(shas[i]);
+    });
+  }
+  const adds = [...sizes.values()].reduce((a, b) => a + b, 0);
+  if (adds <= most) return undefined;
+  const [first] = [...sizes].sort((a, b) => b[1] - a[1])[0];
+  // No sizes in it: the same words are said once a session, and those would differ every turn.
+  return `what changed is too large to keep, ${first} most of all. List it in .gitignore if git doesn't need it`;
+}
+
 /**
   Captures the working tree as a commit under refs/liner/<name>. Returns the commit, or null. A file that goes through a filter is
   kept as it stands on disk, whoever's the filter and whether you trust the folder or not, but for git-lfs: one that strips a
   notebook's outputs as git takes it in would strip them from what undo gives back. `like`: the snapshot, or commit, this one is to be
   compared with, whose way it takes: against one with the filters' work in it, a commit, they run here too where they may, and where
   they may not a file whose time and size git knows is taken as unchanged. `whose`: "pressed" for one that goes into a folder of the
-  person's by their own press, "full" at Full access. `why` hears the reason where there is no snapshot for one that isn't git's.
+  person's by their own press, "full" at Full access. `hold`: files it keeps though git passes over them. `most`: how much it may add to the repository, but for a
+  session's first, which the rest are measured from. `why` hears the reason where there is no snapshot for one that isn't git's.
 */
-export async function capture(cwd: string, name: string, o: { like?: string; whose?: "pressed" | "full"; why?: (words: string) => void } = {}): Promise<string | null> {
+export async function capture(cwd: string, name: string, o: { like?: string; whose?: "pressed" | "full"; hold?: string[]; most?: number; why?: (words: string) => void } = {}): Promise<string | null> {
   await askedAhead(cwd);
   const unsure = unsureOf(cwd, o.whose);
   if (unsure) {
@@ -234,7 +275,15 @@ export async function capture(cwd: string, name: string, o: { like?: string; who
     const touched = files.size && head.code === 0 ? (await git(cwd, ["diff", "--name-only", "--relative", "-z", "HEAD"], undefined, undefined, o.whose)).stdout.split("\0").filter((p) => files.has(p)) : [];
     await seed(cwd, index, env, head.code === 0, whose);
     if (plain) await readAgain(cwd, env, files);
+    if (o.most !== undefined && (o.like || (await git(cwd, ["for-each-ref", "--count=1", `refs/liner/${name.split("/")[0]}/`])).stdout.trim())) {
+      const much = await tooMuch(cwd, env, o.most, whose);
+      if (much) {
+        o.why?.(much);
+        return null;
+      }
+    }
     if (!(await stage(cwd, env, whose))) return null;
+    if (o.hold?.length && (await steady(cwd, [...SCRATCH, "add", "-f", "--", ...literal(o.hold)], env, whose)).code !== 0) return null;
     const tree = (await steady(cwd, [...SCRATCH, "write-tree"], env, whose)).stdout.trim();
     if (!tree) return null;
     // HEAD is the parent, so a turn that moved HEAD can be told from one that didn't (authoredPaths).
@@ -554,6 +603,71 @@ function planOf(turns: Undo[], prefix: string): Plan {
   return plan.reverse();
 }
 
+/** Of `paths`, those the rules at hand have git pass over. */
+async function ignored(cwd: string, paths: string[], how: string[] = [], env?: NodeJS.ProcessEnv): Promise<string[]> {
+  // The "./" is for a name git would read as a pattern (`:x`): this command takes no literal ones.
+  const r = await git(cwd, ["check-ignore", ...how, "-z", "--stdin"], env, `${paths.map((p) => `./${p}`).join("\0")}\0`, "raw");
+  // 1: none of them is.
+  if (r.code > 1) throw new Error(r.stderr.trim().split("\n").pop() || `git check-ignore: exit ${r.code}`);
+  return r.stdout.split("\0").filter(Boolean).map((p) => p.slice(2));
+}
+
+/**
+  Of `paths`, those that git passed over at `from`, by the .gitignore files there were then and by your own rules. A file like .env is in
+  no snapshot, so one that shows as new in a turn may only have been let in by it: the turn took its line out of .gitignore, or added it
+  to git by force. No snapshot says whether it stood here before, so an undo leaves it where it is.
+*/
+async function passedOver(cwd: string, prefix: string, from: string, paths: string[]): Promise<Set<string>> {
+  // A snapshot that is gone is said where the plan is looked at (mayPutBack).
+  if (!paths.length || (await git(cwd, ["cat-file", "-e", `${from}^{commit}`])).code !== 0) return new Set();
+  const top = (await git(cwd, ["rev-parse", "--show-toplevel"])).stdout.trim() || cwd;
+  // The rules as they were, alone in a folder of their own, which git is told is the project: those that stand in the project are the turn's.
+  const rules = mkdtempSync(join(tmpdir(), "liner-rules-"));
+  const env = { GIT_WORK_TREE: rules, GIT_INDEX_FILE: join(rules, ".git-index") };
+  try {
+    const had = [...(await filesOf(top, from)).keys()].filter((p) => p === ".gitignore" || p.endsWith("/.gitignore"));
+    if (had.length) {
+      const r = await git(cwd, ["checkout", from, "--", ":(top,glob)**/.gitignore"], env, undefined, "raw");
+      if (r.code !== 0) throw new Error(r.stderr);
+    }
+    // One no snapshot holds (it is passed over itself, or stands above the project) is as good as it was. One the turn made is not.
+    const its = new Set(paths);
+    const seen = new Set<string>();
+    for (const p of paths) for (let at = folderOf(prefix + p); !seen.has(at); at = folderOf(at)) {
+      seen.add(at);
+      const file = at ? `${at}/.gitignore` : ".gitignore";
+      const to = join(rules, file);
+      if (existsSync(to) || (file.startsWith(prefix) && its.has(file.slice(prefix.length))) || !statOf(join(top, file))?.isFile()) continue;
+      mkdirSync(dirname(to), { recursive: true });
+      copyFileSync(join(top, file), to);
+    }
+    return new Set((await ignored(cwd, paths.map((p) => prefix + p), ["--no-index"], env)).map((p) => p.slice(prefix.length)));
+  } catch (e) {
+    throw new Error(`git couldn't say which files it passed over before that turn, so nothing was put back: ${(e instanceof Error ? e.message : String(e)).trim().split("\n").pop()}`);
+  } finally {
+    rmSync(rules, { recursive: true, force: true });
+  }
+}
+
+/** Of the files a plan writes over, those that git passes over now and that aren't as it would write them: no snapshot of the folder would hold what is in them. */
+async function unheld(cwd: string, prefix: string, plan: Plan): Promise<string[]> {
+  const out: string[] = [];
+  const disk = new Disk(cwd);
+  for (const s of plan) {
+    const there: string[] = [];
+    for (const p of s.back) {
+      if (["file", "exec", "link"].includes(kindAt(disk, p) ?? "")) there.push(p);
+      await disk.rest();
+    }
+    if (!there.length) continue;
+    const over = await ignored(cwd, there);
+    if (!over.length) continue;
+    const top = (await git(cwd, ["rev-parse", "--show-toplevel"])).stdout.trim() || cwd;
+    for (const p of await unlike(top, s.from, over.map((x) => prefix + x))) out.push(p.slice(prefix.length));
+  }
+  return out;
+}
+
 /** Throws where a plan can't be carried out whole, before anything is written. */
 async function mayPutBack(cwd: string, plan: Plan, whose?: "full") {
   for (const from of new Set(plan.map((s) => s.from))) if ((await git(cwd, ["cat-file", "-e", `${from}^{commit}`])).code !== 0) throw new Error("The snapshot from before that turn is gone from the repository, so its files can't be put back.");
@@ -774,8 +888,9 @@ export async function edited(cwd: string, now: string, turns: Undo[], seen = new
   so the undo can be undone too. Unless `force`, nothing is put back when a file the turns touched
   changed after them, since that change would be lost. Every turn is looked at before the first file is written, so one that can't be
   put back leaves the newer ones as they are, and where writing breaks off all the same it says which files are back and which aren't.
+  A file that git passed over before those turns stays (passedOver), unless `all` says that each of them came with the turns.
 */
-export async function undo(cwd: string, name: string, turns: Undo[], force = false, whose?: "full"): Promise<string> {
+export async function undo(cwd: string, name: string, turns: Undo[], force = false, whose?: "full", all = false): Promise<string> {
   if (!existsSync(cwd)) throw new Error(`${cwd} isn't there any more, so nothing could be put back.`);
   const prefix = await prefixOf(cwd);
   const plan = planOf(turns, prefix);
@@ -783,15 +898,22 @@ export async function undo(cwd: string, name: string, turns: Undo[], force = fal
     const why = await notWithout(cwd, s.from, [...s.back], whose);
     if (why) throw new Error(why);
   }
+  if (!all) {
+    for (const s of plan) {
+      const stays = await passedOver(cwd, prefix, s.from, s.drop);
+      if (stays.size) s.drop = s.drop.filter((p) => !stays.has(p));
+    }
+  }
   let none = "";
-  const now = await capture(cwd, name, { whose, why: (w) => (none = w) });
+  const hold = await unheld(cwd, prefix, plan);
+  const now = await capture(cwd, name, { whose, hold, why: (w) => (none = w) });
   if (!now) throw new Error(`Couldn't take a snapshot of the files as they are now, so nothing was put back${none ? `: ${none}` : ""}.`);
   if (!force) {
     // Each turn is compared with a snapshot taken its own way: past the filters, or through them, as those before this rule were.
     const mine = Boolean(await takenPlain(cwd, now));
     const plain = await Promise.all(turns.map(async (t) => (t.to ? Boolean(await takenPlain(cwd, t.to)) : mine)));
     const unlike = turns[plain.indexOf(!mine)]?.to;
-    const other = unlike ? await capture(cwd, `${name}-other`, { like: unlike, whose }) : null;
+    const other = unlike ? await capture(cwd, `${name}-other`, { like: unlike, whose, hold }) : null;
     // Newest first, and a file only once, so the newest turn that touched it says how it was left.
     const changed: string[] = [];
     const seen = new Set<string>();

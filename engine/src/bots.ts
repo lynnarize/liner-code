@@ -45,6 +45,7 @@ import { BotFolders } from "./bot-folders.ts";
 import { GROUPS_OFF, OFF_ENDED } from "./groups-off.ts";
 import { BotWakes } from "./bot-wakes.ts";
 import { BotPause, PAUSED_AFTER } from "./bot-pause.ts";
+import { BotRemind } from "./bot-remind.ts";
 import { BotStuck } from "./bot-stuck.ts";
 import { BotHolds } from "./bot-holds.ts";
 import { agentNow, BotBackup } from "./bot-backup.ts";
@@ -231,6 +232,7 @@ export class Bots {
   /** All bots paused, a stuck turn, who holds what, and the backup model: each in its own file. */
   readonly pause: BotPause;
   readonly stuck: BotStuck;
+  readonly remind: BotRemind;
   readonly holds: BotHolds;
   readonly backup: BotBackup;
   private beating?: NodeJS.Timeout;
@@ -268,6 +270,7 @@ export class Bots {
     this.kit = new BotKit(this, store, runtime, env);
     this.pause = new BotPause(this, store, runtime);
     this.stuck = new BotStuck(this, store, runtime);
+    this.remind = new BotRemind(store, (id) => this.pause.holds(id));
     this.holds = new BotHolds(this, store);
     this.backup = new BotBackup(this, store, runtime);
     this.writer = new TelegramWriter(this, store, runtime as WriterRuntime);
@@ -297,6 +300,8 @@ export class Bots {
       if (e.type === "thread" && e.thread.archived && e.thread.work) this.archived(e.thread);
       // A look at the tools or a new key can be what a bot's hello waits for. Not before start, which looks at every bot itself.
       if ((e.type === "providers" || e.type === "keys") && this.beating) for (const b of this.store.bots.filter((x) => x.owesHello)) this.deliver(b.id);
+      // It can also be what a routine that lost its sign-in waits for.
+      if (e.type === "providers" || e.type === "keys") this.wakes.signedInAgain();
       // A group's work out of plan is said in the group's chat, by whose it is.
       if (e.type === "thread" && e.thread.status === "limited" && e.thread.work?.groupId) this.groups.limited(e.thread);
     });
@@ -1067,6 +1072,11 @@ export class Bots {
     if (t?.seat !== undefined) this.groups.seatIdle(t);
     // A run a restart cut, carried on here, is marked from that turn before anything else is given.
     if (t?.bot !== undefined) this.wakes.idle(threadId);
+    // A turn went well, so its tool's sign-in works again: routines that stopped for it go on.
+    if (t?.status === "done" && this.store.botRoutines.some((r) => r.stopped?.signIn)) {
+      const turn = this.store.timeline(t.id).findLast((x) => x.kind === "turn");
+      if (turn) this.wakes.signedInAgain({ agent: t.agent, at: turn.at });
+    }
     // Before its backup is looked at, which would say the hello.
     if (t?.bot !== undefined) this.helloFailed(t);
     // Its chat free, it may move to its backup model, or back.
@@ -1556,7 +1566,10 @@ export class Bots {
       for (const b of [...this.store.bots]) this.deliver(b.id);
     };
     clearInterval(this.beating);
-    this.beating = setInterval(() => this.backup.lookAll(), 60_000);
+    this.beating = setInterval(() => {
+      this.backup.lookAll();
+      this.remind.look();
+    }, 60_000);
     this.beating.unref?.();
     // Cards about apps as they really are now, before any turn hears of them; nothing is asked of Composio.
     this.apps.start();

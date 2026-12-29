@@ -20,6 +20,7 @@ import { chatSoul } from "../src/bot-words.ts";
 import { readZip } from "../src/bot-zip.ts";
 import { BOT_ENV } from "../src/liner-tools.ts";
 import { script } from "../src/paths.ts";
+import { DESK_TOOL_NAMES } from "../src/desk/tools.ts";
 import { trust } from "../src/providers/claude-trust.ts";
 import { addProject, boot, fake, makeBot, repo, tick, until, type Engine } from "./bots-stand-in.ts";
 import { asks, idle, lines, rig, talk, write, WROTE } from "./bots-team-rig.ts";
@@ -129,10 +130,11 @@ test("A bot isn't offered what its settings switched off, may make new bots only
   const apps = ["app_connect", "app_find", "app_use"];
   assert.deepEqual(APP_TOOL_NAMES.slice().sort(), apps);
   // What keeps an answer for customers is only for a bot that answers some on Telegram, or was made to.
-  assert.deepEqual(lessFor({ main: true }, undefined).sort(), [...apps, "bot_answer"]);
-  assert.deepEqual(lessFor({ main: true }, undefined, true), ["bot_answer"]);
-  assert.deepEqual(lessFor({ main: true, telegramAsk: true }, undefined, true), []);
-  assert.deepEqual(lessFor({ suggests: true, looksUp: false, skillOffers: false }, { message: "none" }, true).sort(), ["bot_answer", "bot_message", "bot_name", "bot_projects", "bot_recall", "bot_suggest"]);
+  // And a computer's tools only for one that has a computer (desk-service.test.ts).
+  assert.deepEqual(lessFor({ main: true }, undefined).sort(), [...apps, "bot_answer", ...DESK_TOOL_NAMES.toSorted()]);
+  assert.deepEqual(lessFor({ main: true }, undefined, true, true), ["bot_answer"]);
+  assert.deepEqual(lessFor({ main: true, telegramAsk: true }, undefined, true, true), []);
+  assert.deepEqual(lessFor({ suggests: true, looksUp: false, skillOffers: false }, { message: "none" }, true, true).sort(), ["bot_answer", "bot_message", "bot_name", "bot_projects", "bot_recall", "bot_suggest"]);
   const f = fake();
   try {
     const e = boot();
@@ -146,7 +148,7 @@ test("A bot isn't offered what its settings switched off, may make new bots only
     const v = e.store.bot(b.id).version;
     await e.call("bots.update", { id: b.id, suggests: true, looksUp: false });
     assert.equal(e.store.bot(b.id).version, v + 1, "its next turn opens knowing it");
-    assert.deepEqual([env()[BOT_ENV], env()[LESS_ENV]], ["main", "app_find,app_use,app_connect,bot_name,bot_projects,bot_recall,bot_answer"]);
+    assert.deepEqual([env()[BOT_ENV], env()[LESS_ENV]], ["main", `app_find,app_use,app_connect,${DESK_TOOL_NAMES.join(",")},bot_name,bot_projects,bot_recall,bot_answer`]);
     // What its server really lists, asked of it as an agent tool asks.
     const child = spawn(process.execPath, [script("mcp")], { env: { ...process.env, ...env() }, stdio: ["pipe", "pipe", "ignore"] });
     const out = await new Promise<string>((ok) => {

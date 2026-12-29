@@ -857,6 +857,8 @@ export class Runtime {
   noteFor?: (threadId: string) => string | undefined;
   /** Whether bots here have apps to use (bots.ts): their chats are told of them, as they are offered the tools. */
   appsOn?: () => boolean;
+  /** Which kind of computer a bot has here, if any (desk/service.ts). */
+  deskOn?: (b: Bot) => "desktop" | "browser" | undefined;
   /** Whether nothing of a bot's thread may start by itself now, as all bots are paused (bot-pause.ts): only the person's own message starts a turn there. */
   botsHeld?: (t: Thread) => boolean;
   /** Whether a bot's chat has a backup model of its own to go on with (bot-backup.ts), which Carry on at a limit then leaves to it. */
@@ -1669,7 +1671,7 @@ export class Runtime {
         ? bot
           ? t.room !== undefined || t.seat !== undefined
             ? this.unsaid(this.groupSoulOf(t, bot, n))
-            : [this.unsaid(chatSoul(bot, { name: n, memory: botMemory(this.store.home, bot.id).lines, message: this.store.settings?.botDefaults?.message, apps: this.appsOn?.(), language: this.store.settings?.language, ...kitTold(this.store.home, bot.id) })), ...(family === "codex" ? [codexChatNote(n)] : [])].join("\n\n")
+            : [this.unsaid(chatSoul(bot, { name: n, memory: botMemory(this.store.home, bot.id).lines, message: this.store.settings?.botDefaults?.message, apps: this.appsOn?.(), desk: this.deskOn?.(bot), language: this.store.settings?.language, ...kitTold(this.store.home, bot.id) })), ...(family === "codex" ? [codexChatNote(n)] : [])].join("\n\n")
           : ""
         : [
         // Who a bot's work is for comes first, before its tool's words (and none for a bot that was deleted: its work is an ordinary session's).
@@ -7232,6 +7234,8 @@ export function handoff(items: Item[], why: "switch" | "fork" | "restart" = "swi
     // Its cards about the person's apps, so a chat that opens afresh neither asks for the same again nor takes it for done.
     else if (it.kind === "appask") add(it.turn, `(Asked the person on a card for “${it.title}” with ${it.app.name}: ${APP_CARD[it.state]}.)`);
     else if (it.kind === "appoffer") add(it.turn, `(Asked the person on a card for ${it.app.name}: ${it.state === "added" ? "they let you use it" : it.state === "declined" ? "they said not now" : "not answered yet"}.)`);
+    else if (it.kind === "deskuse") add(it.turn, `(Used your computer${it.sites.length ? `, on ${it.sites.join(", ")}` : ""}.)`);
+    else if (it.kind === "deskask") add(it.turn, `(Asked the person to do this on your computer: “${it.what}”: ${it.state === "done" ? "they did, and handed it back" : it.state === "declined" ? "they said not now" : "not done yet"}.)`);
     // Without its words too: what it still remembers is in its instructions, and a line taken out since must not come back here.
     else if (it.kind === "botchange" && it.what === "memory" && !it.undone) add(it.turn, it.op === "add" ? "(Kept a line in your memory.)" : "(Took a line out of your memory.)");
     else if (it.kind === "text" && it.text.trim()) add(it.turn, `${answerer(it.turn)} answered: ${it.text.length > 2400 ? `${it.text.slice(0, 2400)}…` : it.text}`);

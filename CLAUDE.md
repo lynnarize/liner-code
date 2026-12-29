@@ -42,6 +42,8 @@ in `engine/test/bots-groups-members.test.ts`). Run that file alone before you bl
 - `ui/src/app` — the app (React 19): Code, Liner Design (`design/`) and Liner Security (`security/`). Its Indonesian is in `ui/lang`.
 - Bots — `engine/src/bots.ts` and `engine/src/bot-*.ts`, `ui/src/app/bots/`, and `contracts/src/bots.ts` and `wakes.ts`.
   Their customers on Telegram are in `engine/src/telegram/`, the apps they use in `engine/src/apps-composio/` (`engine/src/apps.ts` is something else).
+- A bot's own computer (a desktop on a server, a browser on the person's own) — `engine/src/desk/`, `ui/src/app/bots/desk/` and `contracts/src/desk.ts`.
+  What is installed on the server is in `setup-script.ts` and `helper.ts` there: a change to either needs `DESK_VERSION` raised.
 - Servers added with an address and a password — `engine/src/vps/` and `contracts/src/vps.ts`. The password is never saved, logged or put on a command line.
 - Sessions that go on on a server and come back — the rules in `contracts/src/trips.ts`, the Mac's half in `engine/src/trips.ts`, the server's in
   `engine/src/trip-guest.ts`, and `ui/src/app/TripCard.tsx`. All of it is off behind `TRIPS_ON`, by hand too; `LINER_TRIPS=1` turns it on.

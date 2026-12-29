@@ -184,6 +184,10 @@ export type Bot = {
     to `do` something there (`title`, "Send an email"), to have it connected (`connect`), or to be let into one that is (`use`).
   */
   appAsk?: { app: string; want: "do" | "connect" | "use"; title?: string };
+  /** What it asks you to do on its computer (contracts/src/desk.ts): its row and Inbox say so, as a question it asks. */
+  deskAsk?: string;
+  /** It may not use a computer, though there is one for it. */
+  desk?: false;
   /** The customers it answers on Telegram (contracts/src/telegram.ts), once a token was given; and its chat offers to connect, until the person does or says Not now. */
   telegram?: BotTelegram;
   telegramAsk?: true;

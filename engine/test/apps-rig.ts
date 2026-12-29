@@ -33,7 +33,7 @@ export async function rig(o: Opts = {}) {
   const engine = async () => {
     const store = new Store(home);
     if (!store.settings.botDefaults) store.setSettings({ botDefaults: { askOnce: false } });
-    const env = { PATH: "/usr/bin:/bin", LINER_COMPOSIO_URL: co.url };
+    const env = { PATH: "/usr/bin:/bin", LINER_CHROME: "none", LINER_COMPOSIO_URL: co.url };
     const tools = new AgentTools(store, env);
     const runtime = new Runtime(store, env, tools);
     tools.host = runtime;

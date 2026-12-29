@@ -2,7 +2,8 @@
   Where a bot lives, in its chat and its profile (contracts/src/servers.ts). The parts here:
   - LivesBar: in place of the message box of a bot (or group) that lives on the other computer, or is on its way: where it lives
     now, and Open there. Its chat here is read only.
-  - ComputerCard: the Computer card of a bot's profile and settings, which is the one switch Always on (always-words.ts).
+  - ComputerCard: the Computer card of a bot's profile and settings, which is the one switch Always on (always-words.ts), and the bot's
+    own computer (desk/DeskRow.tsx).
   Where bots live is BotPlaces.tsx; the pop-up over the switch is KeepOn.tsx, the Move pop-up MoveBot.tsx, a move as it goes Moving.tsx,
   and one that stopped MoveCard.tsx.
 */
@@ -16,6 +17,7 @@ import { useBox } from "../settings/InstaboxParts";
 import { NamedSwitch, Pop, Row, Sep } from "../ui";
 import { asThere, byHand, switchNow, type SwitchNow } from "./always-words";
 import { copyHere } from "./backup-words";
+import { DeskRow } from "./desk/DeskRow";
 import { KeepOn } from "./KeepOn";
 import { Opening } from "./Opening";
 import { livesLine, serverName, signInHow } from "./server-words";
@@ -100,10 +102,10 @@ export function ComputerCard({ bot }: { bot: Bot }) {
   return (
     <div className="lc-pf-card">
       <div className="lc-pf-row lc-pf-on" data-two="">
-        <I.cloud size={18} className="lc-pf-ic" />
+        <I.cloud size={16} className="lc-pf-ic" />
         <span className="lc-pf-tw">
           <span className="lc-pf-t">Always on</span>
-          <span className="lc-pf-s" role="status">
+          <span className="lc-pf-s" data-short={now.short} role="status" title={now.short && now.line}>
             {now.line}
             {sign && home && (
               <>
@@ -113,6 +115,7 @@ export function ComputerCard({ bot }: { bot: Bot }) {
             )}
           </span>
         </span>
+        <NamedSwitch size="sm" name={`Always on, for ${bot.name}`} checked={now.on} disabled={Boolean(bot.retired) || (!now.on && !now.undo && there)} onCheckedChange={flip} />
         {!bot.retired && (
           <Pop label={`Where ${bot.name} lives`} menu align="end" triggerClass="lc-ib" triggerAttrs={{ title: "More" }} trigger={<I.more size={16} />}>
             {(close) => (
@@ -126,8 +129,8 @@ export function ComputerCard({ bot }: { bot: Bot }) {
             )}
           </Pop>
         )}
-        <NamedSwitch size="sm" name={`Always on, for ${bot.name}`} checked={now.on} disabled={Boolean(bot.retired) || (!now.on && !now.undo && there)} onCheckedChange={flip} />
       </div>
+      <DeskRow bot={bot} />
       {asking && <KeepOn bot={bot} onClose={() => setAsking(false)} />}
     </div>
   );

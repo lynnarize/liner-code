@@ -16,6 +16,8 @@
                    opens it. It answers only while a sign-in waits, to that sign-in's own word, once, with one plain page
   - ANY  /remote/<server id>/…  the window reaching one of the Mac's servers (servers.ts): with the app's token, passed on
                    through that server's tunnel with the server's own token in its place, only to servers in the Mac's list
+  - GET  /desk/<bot>/live, POST /desk/<bot>/hand  a bot's computer as a window watches it, and the person's mouse and keys there, with
+                   the app's token and that window's own view (desk/service.ts)
   - GET  /*        the built app, when there is one
   Every other request carries the token the shell made (x-liner-token), so other apps and web
   pages on this machine can't drive your agents.
@@ -49,6 +51,7 @@ type Promo = (rest: string, req: IncomingMessage, res: ServerResponse) => Promis
 type Wake = { knows(id: string, key: string): number; woke(id: string, said: string): number };
 /** The browser back from a sign-in at Composio: the page to show, or nothing while none waits. */
 type SignedIn = (q: URLSearchParams) => Promise<{ status: number; headers: Record<string, string>; html: string } | undefined>;
+type DeskDoor = { stream(res: ServerResponse, botId: string, view: string): void; hand(req: IncomingMessage, res: ServerResponse, botId: string, view: string): Promise<void> };
 /** The most a wait's command may send. */
 const WAKE_BYTES = 4096;
 /**
@@ -58,8 +61,8 @@ const WAKE_BYTES = 4096;
 export type Remote = (req: IncomingMessage, res: ServerResponse, id: string, rest: string) => void;
 /** A Host a request through a server's socket may name: the Mac's engine passes 127.0.0.1 on, with its own port or none. */
 const SOCKET_HOST = /^(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/;
-/** What goes beside a move's bundle holds a Telegram token and customers' words (move-along.ts): given and taken only between two engines. */
-const BETWEEN = new Set(["move.carry", "move.take", "move.copy", "move.copyChats"]);
+/** What goes beside a move's bundle holds a Telegram token and customers' words (move-along.ts), and a sign-in of the person's Vault goes to a page on the server (desk/): given and taken only between two engines. */
+const BETWEEN = new Set(["move.carry", "move.take", "move.copy", "move.copyChats", "desk.site", "desk.fill"]);
 
 /** How long the stream gathers lines before one write to each app: a token streamed is an event, and twenty sessions streaming are a thousand a second. */
 export const BATCH_MS = 16;
@@ -72,7 +75,7 @@ export const BEHIND_BYTES = 4 * 1024 * 1024;
 const CHECK_BYTES = 2 * 1024 * 1024;
 
 /** `alone`: the last app's event stream closed, so no window is open to let go of what it watched (a reload never says off). */
-export function startServer(o: { store: Store; api: Api; snapshot: () => Promise<Snapshot>; token: string; port: number; ui?: string; hooks?: Hooks; surface?: Surface; outside?: Outside; /** Whether a key is one of ours, asked before a call's body is read: a caller without one isn't worth 64 MB of reading. Unset: the call itself says. */ knows?: { surface(key: string): boolean; outside(key: string): boolean }; check?: Check; dsh?: Dsh; promo?: Promo; wake?: Wake; signedIn?: SignedIn; alone?: () => void; /** A server's engine: the socket path it answers on too (server-mode.ts serverSocket, its folder 0700 and emptied already). */ socket?: string; /** The Mac's servers, reached at /remote/<id>/… (servers.ts). */ remote?: Remote }) {
+export function startServer(o: { store: Store; api: Api; snapshot: () => Promise<Snapshot>; token: string; port: number; ui?: string; hooks?: Hooks; surface?: Surface; outside?: Outside; /** Whether a key is one of ours, asked before a call's body is read: a caller without one isn't worth 64 MB of reading. Unset: the call itself says. */ knows?: { surface(key: string): boolean; outside(key: string): boolean }; check?: Check; dsh?: Dsh; promo?: Promo; wake?: Wake; desk?: DeskDoor; signedIn?: SignedIn; alone?: () => void; /** A server's engine: the socket path it answers on too (server-mode.ts serverSocket, its folder 0700 and emptied already). */ socket?: string; /** The Mac's servers, reached at /remote/<id>/… (servers.ts). */ remote?: Remote }) {
   const { store, api, token } = o;
   const clients = new Set<ServerResponse>();
   /** Clients whose snapshot is being taken: what's sent meanwhile waits, numbered, until it's written. */
@@ -226,6 +229,15 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
     if (remote && o.remote) {
       if (!authed(req)) return void res.writeHead(401).end("Unauthorized");
       return o.remote(req, res, remote[1], remote[2]);
+    }
+    // A bot's computer, for a window that watches it: what its screen shows, and the hand of the person who took control (desk/service.ts).
+    const desk = /^\/desk\/([\w-]{1,80})\/(live|hand)$/.exec(url.pathname);
+    if (desk && o.desk) {
+      if (!authed(req)) return void res.writeHead(401).end("Unauthorized");
+      const view = url.searchParams.get("view") ?? "";
+      if (desk[2] === "live" && req.method === "GET") return o.desk.stream(res, desk[1], view);
+      if (desk[2] === "hand" && req.method === "POST") return o.desk.hand(req, res, desk[1], view);
+      return void res.writeHead(405).end();
     }
     if ((url.pathname === "/surface" || url.pathname === "/outside") && req.method === "POST") {
       const outside = url.pathname === "/outside";

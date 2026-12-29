@@ -993,6 +993,12 @@
    "62ea638 places 1",
    "a5573b0 usage 1"
   ],
+  "ui/src/app/bots/desk/desk-line.ts": [
+   "3b5a8c1 arraybuffer 1"
+  ],
+  "ui/src/app/bots/desk/desk-words.ts": [
+   "a55f6ac F{0} 1"
+  ],
   "ui/src/app/bots/export-skill.ts": [
    "3a8b2fd shows 1",
    "87851c4 bots 1",

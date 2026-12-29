@@ -10,10 +10,11 @@ import { MAIN_TOOL_NAMES } from "./bot-main-tools.ts";
 import { TEAM_TOOL_NAMES } from "./bot-team-tools.ts";
 import { KIT_TOOL_NAMES } from "./bot-kit-tools.ts";
 import { APP_TOOL_NAMES } from "./bot-app-tools.ts";
+import { DESK_TOOL_NAMES } from "./desk/tools.ts";
 
 export const WAKE_TOOL_NAMES = ["bot_routine", "bot_wait", "wake_quiet", "wake_failed"];
 /** Everything a bot's own chat is offered of Liner's: its own tools, these, those for its skills and files (bot-kit-tools.ts) and for the person's apps (bot-app-tools.ts), and in the main bot's chat also the main bot's (liner-tools.ts toolsFor). */
-export const OWN_CHAT_TOOL_NAMES = [...BOT_TOOL_NAMES, ...WAKE_TOOL_NAMES, ...KIT_TOOL_NAMES, ...APP_TOOL_NAMES, ...TEAM_TOOL_NAMES, ...MAIN_TOOL_NAMES];
+export const OWN_CHAT_TOOL_NAMES = [...BOT_TOOL_NAMES, ...WAKE_TOOL_NAMES, ...KIT_TOOL_NAMES, ...APP_TOOL_NAMES, ...DESK_TOOL_NAMES, ...TEAM_TOOL_NAMES, ...MAIN_TOOL_NAMES];
 
 export const WAKE_TOOLS: ToolDef[] = [
   {

@@ -48,6 +48,7 @@ import { Phones } from "./phones.ts";
 import { PhoneListener } from "./phone/door.ts";
 import { Instabox } from "./instabox/boxes.ts";
 import { OwnSsh } from "./vps/own.ts";
+import { DeskHelp } from "./desk/setup.ts";
 import { Vps } from "./vps/vps.ts";
 import { Trips } from "./trips.ts";
 import { TripGuests } from "./trip-guest.ts";
@@ -331,6 +332,9 @@ if (servers && phones) servers.shuts = (id) => phones.close({ serverId: id });
 // A server of the person's own added with its address and password (vps/): the runs above put Liner Code there. Not on a server's own engine.
 const vps = servers && ownSsh ? new Vps({ own: ownSsh, env, store, computers: () => computers, environments: () => environments, servers: () => servers, alwaysOn: () => alwaysOn, log: (line) => console.error(line) }) : undefined;
 if (vps) extras.vps = vps;
+// The bots' computers on the servers: set up from here, and signed in to from this computer's Vault (desk/setup.ts).
+const deskHelp = serving ? undefined : new DeskHelp({ desks: () => bots.desks, vault: () => vault, env, ...(servers ? { servers: () => servers } : {}), environments: () => environments, ...(ownSsh ? { own: ownSsh } : {}) });
+if (deskHelp) extras.deskHelp = deskHelp;
 Object.assign(extras, { ...(alwaysOn ? { alwaysOn } : {}), ...(phones ? { phones } : {}), ...(phoneDoor ? { phoneDoor } : {}) });
 // Sessions that go on on a server and come back: this Mac's half (trips.ts), and on a server the guests it runs (trip-guest.ts).
 const trips = servers ? new Trips({ store, runtime, servers, env, vault, on: tripsSwitch(process.env), settingUp: (id) => Boolean(runtime.settingUp?.(id)) }) : undefined;
@@ -374,6 +378,7 @@ const server = await startServer({
   wake: { knows: (id, key) => bots.wakes.knows(id, key), woke: (id, said) => bots.wakes.woke(id, said) },
   // The person's browser, back from signing in to Composio (apps-composio/account.ts).
   signedIn: (q) => bots.apps.back(q),
+  desk: bots.desks,
   // No window left: every canvas and design watch goes, and the windows that come back watch again as they open their designs.
   alone: () => (resetWatches(design), designs.unwatchAll()),
   // A server's engine answers the Mac's tunnel on a socket in a 0700 folder of its home (server-mode.ts).
@@ -465,7 +470,7 @@ const quit = () => {
   // Each on its own, so one that fails (the last save, on a full disk) doesn't leave the rest undone
   // and the engine running with nothing to stop it: its signal has been sent, and its stdin has closed.
   const waits: Promise<void>[] = [];
-  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => vps?.stop(), () => boxes?.stop(), () => environments.stop(), () => alwaysOn?.stop(), () => phones?.stop(), () => trips?.stop(), () => guests?.stop(), () => phoneDoor && waits.push(phoneDoor.stop()), () => backups?.stop(), () => servers?.stop(), () => awake.stop(), () => ahead.stop(), () => routines.stop(), () => bots.wakes.stop(), () => waits.push(bots.telegram.stop()), () => waits.push(bots.apps.stop()), () => vault.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => apis?.stop(), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
+  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => vps?.stop(), () => boxes?.stop(), () => environments.stop(), () => alwaysOn?.stop(), () => phones?.stop(), () => trips?.stop(), () => guests?.stop(), () => phoneDoor && waits.push(phoneDoor.stop()), () => backups?.stop(), () => servers?.stop(), () => awake.stop(), () => ahead.stop(), () => routines.stop(), () => bots.wakes.stop(), () => waits.push(bots.telegram.stop()), () => waits.push(bots.apps.stop()), () => waits.push(bots.desks.stop()), () => deskHelp?.stop(), () => vault.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => apis?.stop(), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
   for (const step of steps) {
     try {
       step();

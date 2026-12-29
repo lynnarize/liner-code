@@ -319,7 +319,7 @@ test("A bot's page has its Routines with a named switch each, its Waits, and wha
   assert.match(items, /it\.state === "added" \? \(was \? "routine changed" : "routine added"\) : "you said no"/);
   assert.match(items, /rpc\("bots\.dropWait", \{ id: wait\.id \}\)/);
   const chat = ui("bots/BotChat.tsx");
-  assert.match(chat, /const OWN = new Set<Item\["kind"\]>\(\["user", "work", "result", "botchange", "routineoffer", "skilloffer", "botwait", "question", "botmake", "botproposal", "botfolders", "botstuck", "botbackup", "botfacts", "botplan", "botline", "customerask", "customersdone", "appask", "appoffer", "appuse"\]\);/);
+  assert.match(chat, /const OWN = new Set<Item\["kind"\]>\(\["user", "work", "result", "botchange", "routineoffer", "skilloffer", "botwait", "question", "botmake", "botproposal", "botfolders", "botstuck", "botbackup", "botfacts", "botplan", "botline", "customerask", "customersdone", "appask", "appoffer", "appuse", "deskask", "deskuse"\]\);/);
   // Its words carry no word of git's machinery, as the other bot screens don't.
   const shown = (src: string) => [...src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "").matchAll(/"([^"\n]*)"|`([^`]*)`|>\s*([^<>{}=;()]+?)\s*</g)].map((m) => m[1] ?? m[2] ?? m[3]).join("\n");
   for (const f of ["bots/wake-words.ts", "bots/BotRoutines.tsx", "bots/RoutineCard.tsx", "bots/AwayCard.tsx"]) assert.doesNotMatch(shown(ui(f)), /\b(worktree|merge)\b/i, f);
@@ -335,7 +335,7 @@ test("What a bot asks in its chat is a small card with large buttons, and long w
   assert.match(ui("bots/Cut.tsx"), /\{all \? "Show less" : "Show more"\}/);
   const team = ui("bots/BotCards.tsx").split('className="lc-bk-acts"')[1].split("</div>")[0];
   const safety = ui("bots/Safety.tsx");
-  const cards = { offer, team, safety: safety.slice(safety.indexOf("export function StuckCard")), skill: ui("bots/settings/SkillOffer.tsx"), apps: ui("bots/apps/AppCards.tsx"), telegram: ui("bots/telegram/ConnectCard.tsx"), customer: ui("bots/telegram/CustomerCard.tsx"), move: ui("bots/MoveCard.tsx"), twice: ui("bots/TwiceCard.tsx") };
+  const cards = { offer, team, safety: safety.slice(safety.indexOf("export function StuckCard")), skill: ui("bots/settings/SkillOffer.tsx"), apps: ui("bots/apps/AppCards.tsx"), telegram: ui("bots/telegram/ConnectCard.tsx"), customer: ui("bots/telegram/CustomerCard.tsx"), move: ui("bots/MoveCard.tsx"), twice: ui("bots/TwiceCard.tsx"), desk: ui("bots/desk/DeskItems.tsx") };
   for (const [name, card] of Object.entries(cards)) {
     const buttons = card.match(/className="lc-btn l-focus"[^>]*/g) ?? [];
     assert.ok(buttons.length > 0, name);

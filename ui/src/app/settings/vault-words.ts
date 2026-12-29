@@ -119,7 +119,7 @@ export function loginAnswered(state: "asking" | "approved" | "denied" | "expired
 
 /** Said of a site while its login is added, and on its page: what the Browser can do with it. `here`: this computer, as the app names it. */
 export function siteNote(origin: string, here: string): string {
-  return siteHere(origin) ? HERE("an agent working on it") : `Liner Code's Browser opens only pages on ${here} for now, so nothing can fill this one yet.`;
+  return siteHere(origin) ? HERE("an agent working on it") : `Liner Code's Browser opens only pages on ${here} for now. On a bot's computer you can fill this one in while you have control.`;
 }
 
 /** Said as bots move to a server: which of the secrets and logins they may use here won't be there. Undefined when they use none. */

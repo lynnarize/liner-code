@@ -1873,6 +1873,7 @@ export class BotWakes {
           const asks = x.kind === "appask" ? `${x.title} with ${x.app.name}?` : x.connected ? `Let it use ${x.app.name}?` : `Connect ${x.app.name}?`;
           rows.push({ at: x.at, botId: b.id, kind: "asks", text: `${name(b.id)} asks: ${asks}`, title: "Waits for you", detail: asks, threadId: b.threadId, itemId: x.id });
         }
+        if (x.kind === "deskask" && x.state === "asking" && x.at >= since) rows.push({ at: x.at, botId: b.id, kind: "asks", text: `${name(b.id)} asks: ${x.what}`, title: "Waits for you", detail: x.what, threadId: b.threadId, itemId: x.id });
         if (x.kind === "question" && x.state === "asking" && x.at >= since) rows.push({ at: x.at, botId: b.id, kind: "asks", text: `${name(b.id)} asks: ${x.questions[0]?.question ?? "a question"}`, title: "Waits for you", detail: x.questions[0]?.question ?? "A question", threadId: b.threadId, itemId: x.id });
       }
     }

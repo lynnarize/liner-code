@@ -35,6 +35,13 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   push and open a pull request. Browse its files, attach files and pictures, use that computer's own commands and skills from the / menu, rename it, and
   change what it may do. Merging a pull request is done on GitHub.
 - For a server you reach over SSH, a session there also has a Terminal on that server, and the Browser shows the sites running on it.
+- Your bots can have computers of their own. On your server each gets a desktop with Chrome that it uses by itself: it opens pages, reads them,
+  clicks, types and opens programs, for looking things up or working on a site that has no app to connect. Press Set up once on a bot's page there.
+  Ubuntu and Debian for now, about 1 GB of disk; 4 GB of memory is best.
+- Watch a bot's computer from its page, take control with one press, and hand it back. A bot that needs you to sign in or type a code asks with a
+  card in its chat, and goes on once you hand it back. You can sign in with a login from Vault, and the bot never sees the password.
+- Show a task: do it once on the bot's computer, and the bot offers it back as a skill. It learns what you pressed and where you wrote, never what.
+- Bots on your own Mac get a browser instead, on the Chrome you have, with sign-ins apart from yours.
 
 ### Fixed
 

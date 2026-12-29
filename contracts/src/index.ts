@@ -29,6 +29,7 @@ import type { BackupChoice, BotHold, BotSafetyItem, BotsPause, CheckTest, PlanSh
 import type { BotKitFields, BotKitRpc, SkillDraft } from "./bot-kit.ts";
 import type { Reacted, ReplyTo } from "./reactions.ts";
 import type { AppItem, AppsEvent, AppsRpc, AppsStatus } from "./apps.ts";
+import type { DeskItem, DeskRpc, DesksEvent, DesksStatus } from "./desk.ts";
 import type { CustomerItem, TelegramRpc } from "./telegram.ts";
 import type { AwayView, BotRoutine, BotWait, RoutineDraft, WakeRun, WakeWhen } from "./wakes.ts";
 import type { VpsLook, VpsProblem, VpsRun } from "./vps.ts";
@@ -1356,6 +1357,8 @@ export type Item =
   | (Base & CustomerItem)
   /** In a bot's chat, put by Liner: what it asks to do in an app of the person's, an app it asks for, and what it read in one (apps.ts). */
   | (Base & AppItem)
+  /** In a bot's chat, put by Liner: that it used its computer, and what it asks the person to do there (desk.ts). */
+  | (Base & DeskItem)
   /** In a bot's own chat: where a plan of its sits (BotPlan). The card reads the plan and its work live; one it replaced is a quiet line. */
   | (Base & { kind: "botplan"; planId: string })
   /**
@@ -2308,6 +2311,8 @@ export type Snapshot = {
   botHolds?: BotHold[];
   /** The apps bots may use, through the person's own Composio account (apps.ts). */
   apps?: AppsStatus;
+  /** The computers of the bots here: whether they have any, and those that are awake (desk.ts). */
+  desks?: DesksStatus;
   /** Sessions on their way to a server of the person's, there, or back, and how the ones before went (contracts/src/trips.ts). */
   trips?: Trip[];
   tripStrays?: TripStray[];
@@ -2414,7 +2419,8 @@ export type EngineEvent =
   | { type: "bots.holds"; holds: BotHold[] }
   /** Liner MCP: an app asks first, or signs in, and waits for you (AppAsk.tsx); or that ended. */
   | McpEvent
-  | AppsEvent;
+  | AppsEvent
+  | DesksEvent;
 
 /**
   `shot` isn't the Browser's: the app draws a page of this Mac out of sight and answers with its picture (a design's, for its agent).
@@ -3425,7 +3431,7 @@ export type Rpc = {
   "server.setKey": [{ tool: ServerTool["id"]; key: string | null }, null];
   /** What the person's Mac lets the bots here use of its API endpoints and Go, whole each time (ServerModels). Only the Mac's own tunnel calls it. */
   "server.setModels": [ServerModels, null];
-} & BotKitRpc & TelegramRpc & AppsRpc & InstaboxRpc & AlwaysOnRpc & PhonesRpc & PhoneRpc & ImportsRpc;
+} & BotKitRpc & TelegramRpc & AppsRpc & DeskRpc & InstaboxRpc & AlwaysOnRpc & PhonesRpc & PhoneRpc & ImportsRpc;
 export type RpcMethod = keyof Rpc;
 export type RpcParams<M extends RpcMethod> = Rpc[M][0];
 export type RpcResult<M extends RpcMethod> = Rpc[M][1];
@@ -3496,6 +3502,7 @@ export * from "./bot-kit.ts";
 export * from "./reactions.ts";
 export * from "./telegram.ts";
 export * from "./apps.ts";
+export * from "./desk.ts";
 export * from "./bot-roles.ts";
 export * from "./servers.ts";
 export * from "./vps.ts";

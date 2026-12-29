@@ -30,6 +30,7 @@ import { TelegramWriter, type WriterRuntime } from "./telegram/draft.ts";
 import type { TokenVault } from "./telegram/token.ts";
 import type { AppsVault } from "./apps-composio/account.ts";
 import { Apps } from "./apps-composio/service.ts";
+import { Desks } from "./desk/service.ts";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -113,6 +114,8 @@ export type BotsRuntime = {
   noteFor?: (threadId: string) => string | undefined;
   /** Whether bots here have apps at all, so a chat is told that it can use them (apps-composio/service.ts). */
   appsOn?: () => boolean;
+  /** Which kind of computer a bot has here, if any, so its chat is told that it can use it (desk/service.ts). */
+  deskOn?: (b: Bot) => "desktop" | "browser" | undefined;
   /** Whether group chats are on (Bots.groupsOn): off, no turn starts in a group's chat or a seat. */
   groupsOn?: boolean;
   /** The API keys you added, by maker: one stands in for its tool's sign-in (bot-main.ts signedOut). */
@@ -246,6 +249,8 @@ export class Bots {
   readonly writer: TelegramWriter;
   /** The apps bots may use through the person's own Composio account: Gmail, a calendar, documents (apps-composio/service.ts). */
   readonly apps: Apps;
+  /** The computers bots use by themselves: a desktop on a server, a browser on the person's own computer (desk/service.ts). */
+  readonly desks: Desks;
   /** Set when this engine is a server's (main.ts, LINER_SERVER): Land pushes there. `name` is its hostname. */
   server?: { name: string; zone: string };
   /** The engine is going down or restarting when idle (a server's SIGTERM, server.restartWhenIdle): nothing new starts. */
@@ -278,11 +283,13 @@ export class Bots {
     this.telegram = new Telegram(this, store, runtime, env, this.writer);
     this.apps = new Apps(this, store, runtime, env);
     runtime.appsOn = () => this.apps.offered;
+    this.desks = new Desks({ bots: this, store, runtime, env, server: env.LINER_SERVER === "1" });
+    runtime.deskOn = (b) => (this.desks.offered(b) ? this.desks.status().kind : undefined);
     runtime.botsHeld = (t) => this.pause.holdsThread(t);
     runtime.botsWatch = (t) => t.seat === undefined && this.pause.botOf(t) !== undefined;
     // Nor does another tool take over from a hello: its chat has nothing to continue, and the hello comes after the reset (owed).
     runtime.botsBackup = (t) => this.backup.covers(t.bot) || this.helloOut(t.id, t.turns);
-    runtime.noteFor = (id) => [this.wakes.noteFor(id), this.main.noteFor(id), this.kit.noteFor(id), this.backup.noteFor(id), this.factsFor(id), this.planNote(id), this.apps.noteFor(id)].filter(Boolean).join("\n") || undefined;
+    runtime.noteFor = (id) => [this.wakes.noteFor(id), this.main.noteFor(id), this.kit.noteFor(id), this.backup.noteFor(id), this.factsFor(id), this.planNote(id), this.apps.noteFor(id), this.desks.noteFor(id)].filter(Boolean).join("\n") || undefined;
     runtime.betweenBots = (id, turn) => (this.store.threads.find((t) => t.id === id)?.status === "limited" ? this.comesAgain(id, turn) : this.asks.turnWas(id, turn) || this.goesWhole(id, turn));
     // Once the person writes there it is a session of theirs, open as long as any.
     runtime.botsDone = (t) => this.store.botTasks.some((x) => x.id === t.work?.taskId && x.threadId === t.id && isEnd(x.state)) && Boolean(this.store.timeline(t.id).findLast((x) => x.kind === "user")?.from);
@@ -648,6 +655,7 @@ export class Bots {
     // Its customers' line ends first, so nothing is read or sent for it while it goes, and its token goes.
     this.telegram.botGone(b.id);
     this.apps.botGone(b.id);
+    this.desks.botGone(b.id);
     this.runtime.addons?.botGone(b.id);
     this.wakes.botGone(b.id);
     // It leaves its groups as a take-out does, so its group work ends in the group's words and the next bot leads; a group
@@ -1056,7 +1064,7 @@ export class Bots {
       const items = this.store.timeline(chat.id);
       // A hello waits for a reset that was named. An empty balance has none, and trying it by the hour would only fail (owed).
       const hello = b.owesHello && chat.limit?.until !== undefined && !helloSpent(items);
-      if (!hello && !this.asks.waitsFor(b.id) && !this.apps.waits(b.id) && !items.some((x) => x.kind === "result" && !x.heard)) continue;
+      if (!hello && !this.asks.waitsFor(b.id) && !this.apps.waits(b.id) && !this.desks.waits(b.id) && !items.some((x) => x.kind === "result" && !x.heard)) continue;
       if (!this.runtime.clearLimit?.(chat.id, now)) continue;
       this.deliver(b.id);
     }
@@ -1218,6 +1226,8 @@ export class Bots {
     if (this.deliverIn(b, b.threadId, again)) return true;
     // Then what came of its cards about apps, which the person pressed and may wait to hear of.
     if (this.apps.give(b, again)) return true;
+    // And what they did on its computer, once they handed it back.
+    if (this.desks.give(b, again)) return true;
     // Then a routine's or a wait's run, in its own chat, before group work.
     if (this.wakes.give(b)) return true;
     // Then what other bots wrote to it, or answered.
@@ -1349,7 +1359,7 @@ export class Bots {
   }
   /** Whether such a turn was for something that is given again whole as the engine starts, so nothing else carries it on. */
   private goesWhole(chatId: string, turn: number) {
-    return this.wentNowhere(chatId, turn) && (this.unheard(chatId, turn).length > 0 || this.apps.gave(chatId, turn) || this.wakes.goesWhole(chatId, turn) || this.helloCut(chatId, turn) || this.lookCut(chatId, turn) !== undefined || this.main.saidNothing(chatId, turn));
+    return this.wentNowhere(chatId, turn) && (this.unheard(chatId, turn).length > 0 || this.apps.gave(chatId, turn) || this.desks.gave(chatId, turn) || this.wakes.goesWhole(chatId, turn) || this.helloCut(chatId, turn) || this.lookCut(chatId, turn) !== undefined || this.main.saidNothing(chatId, turn));
   }
   /** Whether such a turn was the bot's hello, by the turn it was to say it in: a chat nobody ever wrote in may as well have had another bot's message or a card's outcome in it. What the person said into such a turn is told it again with the hello (runtime.ts). */
   private helloCut(chatId: string, turn: number) {
@@ -1398,7 +1408,7 @@ export class Bots {
     if (turn === undefined || this.runtime.personSpoke(chatId)) return false;
     if (this.hearing.has(chatId) || this.asks.turnWas(chatId, turn)) return true;
     const items = this.store.timeline(chatId);
-    return !begun(items, turn) && (this.apps.gave(chatId, turn) || this.main.saidNothing(chatId, turn) || items.some((x) => x.kind === "result" && x.heard === true && x.heardIn === turn));
+    return !begun(items, turn) && (this.apps.gave(chatId, turn) || this.desks.gave(chatId, turn) || this.main.saidNothing(chatId, turn) || items.some((x) => x.kind === "result" && x.heard === true && x.heardIn === turn));
   }
 
   /**
@@ -1574,6 +1584,7 @@ export class Bots {
     this.beating.unref?.();
     // Cards about apps as they really are now, before any turn hears of them; nothing is asked of Composio.
     this.apps.start();
+    this.desks.start();
     // Runs cut by the restart are marked, missed ones joined or skipped, and the schedule ticks (bot-wakes.ts).
     this.wakes.start();
     // Before any chat is given a turn: which cards wait, and which pick is still to be told of (bot-main.ts).
@@ -1872,8 +1883,8 @@ export class Bots {
 
   /* The bot's tools (bot-tools.ts), from its own chat only (agent-tools.ts). */
 
-  /** `gone`: whoever called let go of the call. */
-  async call(threadId: string, tool: string, args: Record<string, unknown>, gone?: AbortSignal): Promise<McpResult> {
+  /** `gone`: whoever called let go of the call. `sees`: its model takes pictures. */
+  async call(threadId: string, tool: string, args: Record<string, unknown>, gone?: AbortSignal, sees = true): Promise<McpResult> {
     const text = (t: string): McpResult => ({ content: [{ type: "text", text: t }] });
     const fail = (t: string): McpResult => ({ content: [{ type: "text", text: t }], isError: true });
     try {
@@ -1966,6 +1977,15 @@ export class Bots {
         case "app_use":
         case "app_connect":
           return await this.apps.call(chat, b, tool, args, gone);
+        case "computer_open":
+        case "computer_read":
+        case "computer_look":
+        case "computer_click":
+        case "computer_type":
+        case "computer_key":
+        case "computer_scroll":
+        case "computer_ask":
+          return await this.desks.call(chat, b, tool, args, sees, gone);
         case "bot_ask": {
           // `also` was the one more question a card could hold before `more`: a chat opened then still asks with it.
           const also = args.also && typeof args.also === "object" && String((args.also as Record<string, unknown>).question ?? "").trim() ? [args.also] : [];

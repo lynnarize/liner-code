@@ -12,6 +12,7 @@ installed and signed in, they can go to ChatGPT through Codex instead (see AI pi
 Liner Security's free checks send the names and versions of a project's dependencies (its lockfile) to the
 package registry, through `npm audit` or pnpm, yarn or bun audit.
 A bot you connect to Telegram talks to api.telegram.org, and one you let use your apps to composio.dev (see below).
+A bot can open web pages in a computer of its own (Bots' own computers, below).
 Your bots go to live on a computer of yours that stays on by themselves, once you were told that they do (Always on, below).
 If you add a Linear key, Linear's issues come from api.linear.app with it. If you set up Ping an app,
 one line goes to your webhook when a session needs you. Apps outside Liner Code reach it only once you
@@ -60,6 +61,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
                                         POST /hooks/r/<id>?key=…  a routine's webhook (its own secret; none is taken while routines are off)
                                         POST /wake/<id>  a bot's wait ended by its command on this computer, with the wait's own key from its 0600 file (bot-wakes.ts); a server engine answers it on its socket too, so through /remote/<id>/wake/<id> as well, still only with that key
                                         GET  /apps/signed-in  the person's browser, or the shell for a sign-in page inside the window, back from Composio's sign-in: no token, only while one waits, only its own state, once (apps-composio/account.ts)
+                                        GET  /desk/<bot>/live, POST /desk/<bot>/hand  a bot's own computer as a window watches it, and the person's hand there, with the app's token and that window's view (desk/service.ts)
                                         ANY  /remote/<server id>/…  the window reaching one of the Mac's servers, with the app's token, passed on through its tunnel with the server's token (servers.ts)
                                         POST /outside    the stdio MCP server's calls (outside.ts), with the key in outside.json
                                         POST /promo/v1/chat/completions  a voucher's model, from OpenCode with a key of this run's, sent on to linercode.dev with the voucher (promo.ts)
@@ -608,6 +610,19 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   (`RUNS=200 FROM=5000` for more of them). The writing: `draft.ts`
   (the rules, one JSON object back, `Runtime.apart`), `checks.ts` and `numbers.ts` (what keeps a reply from going by itself),
   `knowledge.ts` (`bots.knowledge`, `fileFor`, `saveAnswer`, `removeAnswer`, `undoAnswer`), and `telegram.try`.
+- **Bots' own computers** (`desk/`, types in `contracts/src/desk.ts`, held by `Bots.desks`). `service.ts` says which bot has one, wakes it as a tool
+  or a window asks and lets it sleep after ten minutes, and answers the eight `computer_*` tools (`tools.ts`, offered through `lessFor` only where there is one)
+  and the `desk.*` calls. Two kinds do the same things. `linux.ts` is a desktop on a server (TigerVNC, Openbox, Chrome) in an account of the bot's own, run through
+  `helper.ts`, a small Python program that `setup-script.ts` puts there; `DESK_VERSION` says when a server has to be set up again. `local.ts` is the person's own Chrome
+  without a window, with a folder in `<home>/desks`. `chrome.ts` drives either over pipes (`cdp.ts`), and `page-script.ts` reads a page and numbers what can be used on it. Which account is whose, and what a bot
+  is still to hear, is in `<home>/desks.json`.
+  A window opens a view (`desk.watch`), reads `GET /desk/<bot>/live` and sends what the hand does to `POST /desk/<bot>/hand`: the screen's own protocol for a desktop (noVNC in the
+  window, `rfb.ts` `Gate` on the way in), one JPEG after another and a list of `DeskHand` for a browser. Both go through `/remote/<id>/` as the rest, so no WebSocket is needed.
+  `desk.take` and `desk.back` give and return control; a `deskask` item is the card on which a bot asks for it, `deskuse` the quiet line of a turn that used it, `Bot.deskAsk` what its row says. What came of it goes to
+  the bot in a turn of its own once it has its computer back (`Desks.give`), or with its next one (`noteFor`). Google signs nobody in where a program drives the browser, so there the same Chrome is
+  started again with nothing driving it while the person has control (`undrive`).
+  `setup.ts` runs on the person's own computer only: `desk.setUp` sends the script over the server's `ssh` as root, or gives the line for a Terminal, and `desk.logins` and
+  `desk.signIn` fill a login of Vault. `LINER_CHROME` names another browser for `local.ts`, and `engine/test/desk-rig.ts` has a computer that is only written down.
 - **The person's apps for bots** (`apps-composio/`, types in `contracts/src/apps.ts`, held by `Bots.apps`; `engine/src/apps.ts` is
   something else). `account.ts` holds the one Composio account: `apps.signIn` (OAuth from the live metadata, back through the
   engine's own `/apps/signed-in`), `apps.key` (another account's lets go of the first one's apps and cards: `sameAs`, `anotherAccount`), the renewal (one at a time, saved before it is used), kept in Vault

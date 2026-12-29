@@ -1343,6 +1343,23 @@
     [".liner/designs/", "this session's folder"]
    ]
   },
+  "engine/src/desk/service.ts": {
+   "That is outside the screen, which is {0} by {1}.": [
+    ["#"],
+    ["#"]
+   ],
+   "{0} bots have their browser open now, which is the most. Try again in a few minutes.": [
+    ["#"]
+   ],
+   "{0} bots on this server have a computer already, which is the most.": [
+    ["#"]
+   ]
+  },
+  "engine/src/desk/setup.ts": {
+   "ssh {0}": [
+    ["'{0}'", "*", "{0} {1}~42"]
+   ]
+  },
   "engine/src/doctor.ts": {
    "It couldn't list its models: {0}": [
     ["!", "*"]
@@ -4320,6 +4337,9 @@
    [".grok/bin", ".local/bin", ".opencode/bin"],
    []
   ],
+  "'{0}'": [
+   []
+  ],
   "(exit code {0})": [
    ["#"]
   ],
@@ -4666,6 +4686,9 @@
   ],
   "It holds more than {0} files.": [
    ["#"]
+  ],
+  "It said: {0}": [
+   []
   ],
   "It says: {0}": [
    []
@@ -6132,6 +6155,10 @@
    ["*", "{0}\n{1}~14"],
    ["*", "{0}\n{1}~14", "{0} {1}~41"]
   ],
+  "{0} {1}~42": [
+   ["'{0}'", "*"],
+   ["'{0}'", "*", "{0} {1}~42"]
+  ],
   "{0} {1}~5": [
    ["Fetch", "Search the web for"],
    []
@@ -6620,6 +6647,10 @@
    ["", "Made before that: {0}."]
   ],
   "{0}{1}~36": [
+   ["A desktop can be put on Ubuntu and Debian only for now, and this server runs something else.", "Chrome couldn't be put on this server.", "It stopped before it was done.", "Liner Code's own account wasn't found there.", "The account there may not change the system.", "The accounts for the bots' computers couldn't be made.", "The server can't fence the bots' computers off from its own network, so nothing was switched on.", "The server didn't take the rule that lets Liner Code start them.", "The server has an account called liner-desk that Liner Code didn't make.", "The server has less than 2 GB of disk left, and a desktop with Chrome needs about 1 GB of it.", "The server's package program couldn't put the desktop in."],
+   ["", "It said: {0}"]
+  ],
+  "{0}{1}~37": [
    ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~6", "{0}\n{1}~7", "{0}\n{1}~9", "{0}{1}~13", "{0}{1}~14", "{0}{1}~5"],
    ["*", "[hidden: Vault couldn't check this text]"]
   ],
@@ -6793,7 +6824,7 @@
   ]
  },
  "near": {
-  "*": ["({0}) @engine/src/swarm.ts", "- {0} @engine/src/addons.ts", "- {0}~2 @engine/src/addons.ts", "- {0}~3 @engine/src/addons.ts", "@{0} {1} @engine/src/swarm.ts", "{0} ({1})~2 @engine/src/providers/opencode-server.ts", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1} @contracts/src/model-names.ts", "{0} {1}? @contracts/src/doing.ts", "{0} {1}{2} @engine/src/apps-composio/words.ts", "{0} {1}~14 @engine/src/security-scan.ts", "{0} {1}~16 @contracts/src/doing.ts", "{0} {1}~19 @contracts/src/doing.ts", "{0} {1}~20 @engine/src/bot-asks.ts", "{0} {1}~20 @engine/src/bot-groups.ts", "{0} {1}~21 @engine/src/bot-kit-words.ts", "{0} {1}~24 @engine/src/api.ts", "{0} {1}~29 @engine/src/bot-watch.ts", "{0} {1}~3 @contracts/src/model-names.ts", "{0} {1}~31 @engine/src/bot-asks.ts", "{0} {1}~32 @engine/src/bot-asks.ts", "{0} {1}~33 @engine/src/providers/acp.ts", "{0} {1}~35 @engine/src/imports/shared.ts", "{0} {1}~35 @engine/src/offers.ts", "{0} {1}~36 @engine/src/trip-copy.ts", "{0} {1}~38 @engine/src/providers/acp.ts", "{0} {1}~39 @engine/src/canvas.ts", "{0} {1}~4 @engine/src/providers/acp.ts", "{0} {1}~5 @engine/src/imports/claude.ts", "{0} {1}~5 @engine/src/imports/tool-steps.ts", "{0} {1}~6 @engine/src/bot-wakes.ts", "{0} · {1} @engine/src/security-targets.ts", "{0} · {1}~2 @engine/src/addons.ts", "{0}, {1}{2} @engine/src/agent-tools.ts", "{0}.{1}:{2} @engine/src/headless/go.ts", "{0}.~3 @engine/src/always-on.ts", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1}. @engine/src/runtime.ts", "{0}: {1}~10 @engine/src/swarm.ts", "{0}: {1}~11 @engine/src/imports/claude.ts", "{0}: {1}~12 @engine/src/providers/opencode-server.ts", "{0}: {1}~13 @engine/src/providers/opencode-server.ts", "{0}: {1}~14 @engine/src/bot-wakes.ts", "{0}: {1}~15 @engine/src/bot-wakes.ts", "{0}: {1}~16 @engine/src/bot-wakes.ts", "{0}: {1}~17 @engine/src/trips.ts", "{0}: {1}~18 @engine/src/buildlinks.ts", "{0}: {1}~19 @engine/src/providers/plain.ts", "{0}: {1}~2 @engine/src/providers/acp.ts", "{0}: {1}~2 @engine/src/providers/codex-server.ts", "{0}: {1}~2 @engine/src/providers/opencode-server.ts", "{0}: {1}~3 @engine/src/providers/opencode-server.ts", "{0}: {1}~4 @engine/src/providers/codex-server.ts", "{0}: {1}~6 @engine/src/swarm.ts", "{0}: {1}~7 @engine/src/swarm.ts", "{0}: {1}~8 @engine/src/providers/opencode-server.ts", "{0}: {1}~9 @engine/src/providers/codex-server.ts", "{0}{1} @engine/src/security-targets.ts", "{0}{1} · {2} @engine/src/security-targets.ts", "{0}{1}.{2} @engine/src/trips.ts", "{0}{1}~11 @engine/src/store.ts", "{0}{1}~12 @engine/src/store.ts", "{0}{1}~13 @engine/src/swarm.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~16 @engine/src/store.ts", "{0}{1}~17 @engine/src/store.ts", "{0}{1}~18 @engine/src/store.ts", "{0}{1}~32 @engine/src/providers/added.ts", "{0}{1}~34 @engine/src/providers/codex-server.ts", "{0}{1}~34 @engine/src/providers/codex.ts", "{0}{1}~35 @engine/src/bot-kit.ts", "{0}{1}~36 @engine/src/store.ts", "{0}{1}~5 @engine/src/vault-hide.ts", "{0}{1}~6 @engine/src/vault-hide.ts", "{0}{1}~7 @engine/src/vault-hide.ts", "{0}{1}~9 @engine/src/store.ts", "{0}~9 @engine/src/doctor.ts", "{0}~{1} @engine/src/providers/types.ts", "{0}~{1}~12 @engine/src/providers/types.ts", "{0}~{1}~15 @engine/src/providers/types.ts", "{0}~{1}~18 @engine/src/providers/types.ts", "{0}~{1}~20 @engine/src/providers/types.ts", "{0}~{1}~4 @engine/src/providers/types.ts", "{0}…{1} @engine/src/pictures.ts"],
+  "*": ["({0}) @engine/src/swarm.ts", "- {0} @engine/src/addons.ts", "- {0}~2 @engine/src/addons.ts", "- {0}~3 @engine/src/addons.ts", "@{0} {1} @engine/src/swarm.ts", "{0} ({1})~2 @engine/src/providers/opencode-server.ts", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1} @contracts/src/model-names.ts", "{0} {1}? @contracts/src/doing.ts", "{0} {1}{2} @engine/src/apps-composio/words.ts", "{0} {1}~14 @engine/src/security-scan.ts", "{0} {1}~16 @contracts/src/doing.ts", "{0} {1}~19 @contracts/src/doing.ts", "{0} {1}~20 @engine/src/bot-asks.ts", "{0} {1}~20 @engine/src/bot-groups.ts", "{0} {1}~21 @engine/src/bot-kit-words.ts", "{0} {1}~24 @engine/src/api.ts", "{0} {1}~29 @engine/src/bot-watch.ts", "{0} {1}~3 @contracts/src/model-names.ts", "{0} {1}~31 @engine/src/bot-asks.ts", "{0} {1}~32 @engine/src/bot-asks.ts", "{0} {1}~33 @engine/src/providers/acp.ts", "{0} {1}~35 @engine/src/imports/shared.ts", "{0} {1}~35 @engine/src/offers.ts", "{0} {1}~36 @engine/src/trip-copy.ts", "{0} {1}~38 @engine/src/providers/acp.ts", "{0} {1}~39 @engine/src/canvas.ts", "{0} {1}~4 @engine/src/providers/acp.ts", "{0} {1}~5 @engine/src/imports/claude.ts", "{0} {1}~5 @engine/src/imports/tool-steps.ts", "{0} {1}~6 @engine/src/bot-wakes.ts", "{0} · {1} @engine/src/security-targets.ts", "{0} · {1}~2 @engine/src/addons.ts", "{0}, {1}{2} @engine/src/agent-tools.ts", "{0}.{1}:{2} @engine/src/headless/go.ts", "{0}.~3 @engine/src/always-on.ts", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1}. @engine/src/runtime.ts", "{0}: {1}~10 @engine/src/swarm.ts", "{0}: {1}~11 @engine/src/imports/claude.ts", "{0}: {1}~12 @engine/src/providers/opencode-server.ts", "{0}: {1}~13 @engine/src/providers/opencode-server.ts", "{0}: {1}~14 @engine/src/bot-wakes.ts", "{0}: {1}~15 @engine/src/bot-wakes.ts", "{0}: {1}~16 @engine/src/bot-wakes.ts", "{0}: {1}~17 @engine/src/trips.ts", "{0}: {1}~18 @engine/src/buildlinks.ts", "{0}: {1}~19 @engine/src/providers/plain.ts", "{0}: {1}~2 @engine/src/providers/acp.ts", "{0}: {1}~2 @engine/src/providers/codex-server.ts", "{0}: {1}~2 @engine/src/providers/opencode-server.ts", "{0}: {1}~3 @engine/src/providers/opencode-server.ts", "{0}: {1}~4 @engine/src/providers/codex-server.ts", "{0}: {1}~6 @engine/src/swarm.ts", "{0}: {1}~7 @engine/src/swarm.ts", "{0}: {1}~8 @engine/src/providers/opencode-server.ts", "{0}: {1}~9 @engine/src/providers/codex-server.ts", "{0}{1} @engine/src/security-targets.ts", "{0}{1} · {2} @engine/src/security-targets.ts", "{0}{1}.{2} @engine/src/trips.ts", "{0}{1}~11 @engine/src/store.ts", "{0}{1}~12 @engine/src/store.ts", "{0}{1}~13 @engine/src/swarm.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~16 @engine/src/store.ts", "{0}{1}~17 @engine/src/store.ts", "{0}{1}~18 @engine/src/store.ts", "{0}{1}~32 @engine/src/providers/added.ts", "{0}{1}~34 @engine/src/providers/codex-server.ts", "{0}{1}~34 @engine/src/providers/codex.ts", "{0}{1}~35 @engine/src/bot-kit.ts", "{0}{1}~36 @engine/src/desk/setup.ts", "{0}{1}~37 @engine/src/store.ts", "{0}{1}~5 @engine/src/vault-hide.ts", "{0}{1}~6 @engine/src/vault-hide.ts", "{0}{1}~7 @engine/src/vault-hide.ts", "{0}{1}~9 @engine/src/store.ts", "{0}~9 @engine/src/doctor.ts", "{0}~{1} @engine/src/providers/types.ts", "{0}~{1}~12 @engine/src/providers/types.ts", "{0}~{1}~15 @engine/src/providers/types.ts", "{0}~{1}~18 @engine/src/providers/types.ts", "{0}~{1}~20 @engine/src/providers/types.ts", "{0}~{1}~4 @engine/src/providers/types.ts", "{0}…{1} @engine/src/pictures.ts"],
   "AddonInfo.reaches": ["reaches {0}", "{0} · {1}~2 @engine/src/addons.ts"],
   "AgentRun.now": ["?", "Add to the plan: {0}", "Asked: {0} (nobody could answer)", "Coordinating", "Coordinating {0} active", "Could not start: {0}", "Edit {0}", "Edit {0}{1}", "Fetch {0}", "Find {0}", "Finish step {0}", "Message {0}{1}", "Read {0}", "Retrying (attempt {0})…", "Retrying…", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Start step {0}", "Starting", "Stopped", "Stopped: it tried to spawn another agent ({0})", "Subagent: {0}", "Update step {0}", "Waiting · hibernates in {0}s", "Working", "Write {0}", "subagent", "tool", "{0} {1}~4 @engine/src/providers/acp.ts", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1}~2 @engine/src/providers/acp.ts", "{0}: {1}~2 @engine/src/providers/codex-server.ts", "{0}: {1}~2 @engine/src/providers/opencode-server.ts", "{0}: {1}~3 @engine/src/providers/opencode-server.ts", "{0}: {1}~4 @engine/src/providers/codex-server.ts"],
   "AppAskItem.why<\"appask\">": ["?", "{0} found {1} to fix."],
@@ -6811,7 +6842,7 @@
   "DshFrame.notice": ["?", "It can't save to {0}: {1}.{2}"],
   "EngineEvent.body": ["?", "Add to the plan: {0}", "Add {0}?", "All {0} pieces of its work have ended.", "Connect {0}?", "Edit {0}", "Edit {0}?", "Fetch {0}", "Fetch {0}?", "Find {0}", "Finish step {0}", "Let Codex reach {0}", "Let it use {0}?", "Message {0}{1}", "Needs {0}", "No progress for {0}{1}", "Reach {0}, outside the project", "Read {0}", "Remember this about you? “{0}”", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}?", "Search {0}", "Sign in to {0}?", "Start step {0}", "Start {0}?", "The wait for {0}", "This session didn't start here: {0}", "This turn couldn't be saved: {0}", "Type {0} in the open terminal", "Update step {0}", "Update {0}", "Use {0}", "Use {0}?", "Write {0}", "Write {0}?", "{0} customers wait for you", "{0} stays: {1}. Its branch {2} stays too.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0} waits for you", "{0} with {1}?", "{0} {1} files?", "{0} {1}, with {2}.", "{0} {1}? @contracts/src/doing.ts", "{0}. It resets {1}.", "{0}: ${1} spent", "{0}: Claude Code blocked “{1}”{2}", "{0}: nothing for {1} minutes.", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1} still blocking after {2}", "{0}: {1} still blocking: the fix changed nothing", "{0}: {1}~12 @engine/src/providers/opencode-server.ts", "{0}: {1}~13 @engine/src/providers/opencode-server.ts", "{0}: {1}~14 @engine/src/bot-wakes.ts", "{0}: {1}~15 @engine/src/bot-wakes.ts", "{0}: {1}~16 @engine/src/bot-wakes.ts", "{0}: {1}~17 @engine/src/trips.ts", "{0}{1}~6 @engine/src/vault-hide.ts", "{0}~{1}~4 @engine/src/providers/types.ts", "“{0}” waits for your answer about its model.", "“{0}”{1} waits for your answer about its model."],
   "EngineEvent.title": ["#{0} merged"],
-  "Error": ["- {0} @engine/src/addons.ts", "- {0}~2 @engine/src/addons.ts", "- {0}~3 @engine/src/addons.ts", "?", "Exited", "Linear: {0}", "OpenBot: {0}", "OpenClaw: {0}", "Restarted", "Stopped", "Stopped.", "account", "card", "git {0}: {1}", "limit", "other", "package", "stopped", "taken", "{0} ({1})~2 @engine/src/providers/opencode-server.ts", "{0} answered {1}.", "{0} answered {1}{2}.", "{0} ended", "{0} for {1}", "{0} from {1}", "{0} {1} on {2}. {3}", "{0} {1}~38 @engine/src/providers/acp.ts", "{0} {1}~39 @engine/src/canvas.ts", "{0}.~3 @engine/src/always-on.ts", "{0}: {1}~19 @engine/src/providers/plain.ts", "{0}{1}~34 @engine/src/providers/codex-server.ts", "{0}{1}~34 @engine/src/providers/codex.ts", "{0}{1}~35 @engine/src/bot-kit.ts", "{0}{1}~7 @engine/src/vault-hide.ts", "{0}~{1} @engine/src/providers/types.ts", "{0}~{1}~12 @engine/src/providers/types.ts", "{0}~{1}~15 @engine/src/providers/types.ts", "{0}~{1}~18 @engine/src/providers/types.ts", "{0}~{1}~20 @engine/src/providers/types.ts", "{0}…{1} @engine/src/pictures.ts"],
+  "Error": ["- {0} @engine/src/addons.ts", "- {0}~2 @engine/src/addons.ts", "- {0}~3 @engine/src/addons.ts", "?", "Exited", "Linear: {0}", "OpenBot: {0}", "OpenClaw: {0}", "Restarted", "Stopped", "Stopped.", "account", "card", "git {0}: {1}", "limit", "other", "package", "stopped", "taken", "{0} ({1})~2 @engine/src/providers/opencode-server.ts", "{0} answered {1}.", "{0} answered {1}{2}.", "{0} ended", "{0} for {1}", "{0} from {1}", "{0} {1} on {2}. {3}", "{0} {1}~38 @engine/src/providers/acp.ts", "{0} {1}~39 @engine/src/canvas.ts", "{0}.~3 @engine/src/always-on.ts", "{0}: {1}~19 @engine/src/providers/plain.ts", "{0}{1}~34 @engine/src/providers/codex-server.ts", "{0}{1}~34 @engine/src/providers/codex.ts", "{0}{1}~35 @engine/src/bot-kit.ts", "{0}{1}~36 @engine/src/desk/setup.ts", "{0}{1}~7 @engine/src/vault-hide.ts", "{0}~{1} @engine/src/providers/types.ts", "{0}~{1}~12 @engine/src/providers/types.ts", "{0}~{1}~15 @engine/src/providers/types.ts", "{0}~{1}~18 @engine/src/providers/types.ts", "{0}~{1}~20 @engine/src/providers/types.ts", "{0}…{1} @engine/src/pictures.ts"],
   "FindingEvent.text": ["?", "Fixed: its pull request #{0} was merged", "Not a problem ({0})", "Not a problem: {0}", "Raised again by {0}"],
   "FindingExplain.lead": ["?", "The package {0}{1} has a known problem: {2}", "The package {0}{1} has {2}: {3}."],
   "FindingExplain.wrong": ["?", "Advisories: {0}.", "Fixed in {0}.", "Reported by {0} ({1}).", "npm audit reports {0} as {1}{2}. {3}{4}"],

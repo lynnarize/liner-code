@@ -157,6 +157,10 @@ function bodyOf(it: Item, about: About, look: Look): Body | undefined {
       if (it.state === "added") return line(t`Connected ${name}`);
       return it.state === "asking" || it.state === "connecting" ? mac(it.connected ? t`May it use ${name}?` : t`Connect ${name}?`) : undefined;
     }
+    case "deskask":
+      return it.state === "asking" ? mac(row(it.what, about, 140)) : undefined;
+    case "deskuse":
+      return line(it.sites.length ? t`Used its computer: ${row(it.sites.join(", "), about, 120)}` : t`Used its computer`);
     case "appuse": {
       if (look.read.has(it.id)) return undefined;
       const name = row(it.app.name, about, 60);

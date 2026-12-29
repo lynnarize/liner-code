@@ -27,6 +27,7 @@ import { AWAY_SAY_MS, awayWords } from "../place";
 import { comesUp } from "./always-words";
 import { copyHere, goesForGood } from "./backup-words";
 import { BotFace } from "./Face";
+import { DeskSetUp } from "./desk/DeskSetUp";
 import { tintColour } from "./faces";
 import { atItsEnd, pageGoes } from "./at-its-end";
 import { askMove } from "./MoveBot";
@@ -55,6 +56,8 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
   const [up, setUp] = useState(0);
   const [at, setAt] = useState({ ready: false, gone: false });
   const [over, setOver] = useState(false);
+  // Giving that server's bots computers was asked for in its page (desk/DeskRow.tsx).
+  const [gives, setGives] = useState(false);
   const [bar, setBar] = useState<Bar[]>([]);
   // The bot whose chat from before it moved is read now: another one's page starts without.
   const [readingOf, setReading] = useState<string | null>(null);
@@ -82,6 +85,7 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
       else if (m.liner === "move" && on.current.bot?.id === m.bot) askMove({ bot: on.current.bot, serverId: server.id, dir: "from" });
       // Always on, switched off there: this Mac's engine brings it back, at a quiet moment. Or on again before that.
       else if ((m.liner === "off" || m.liner === "on") && on.current.bot?.id === m.bot) void (m.liner === "on" ? rpcMac("alwaysOn.on", { botId: m.bot }) : rpcMac("alwaysOn.off", { botId: m.bot })).then((r) => (takeAlwaysOn(r), readServers()), (e: unknown) => toast.error(e instanceof Error ? e.message : String(e)));
+      else if (m.liner === "desk") setGives(true);
       else if (m.liner === "go") on.current.onGo(m.place, m.bot);
       else if (m.liner === "over") setOver(m.on);
       else if (m.liner === "bar") setBar(m.bar);
@@ -205,6 +209,7 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
       <div ref={slot} className="lc-srvp-slot" />
       {/* The rest of the window dims with the page's own dialog, which dims the page itself. */}
       {over && app && createPortal(<i className="lc-srvp-dim" aria-hidden />, app)}
+      {gives && <DeskSetUp server={server} onClose={() => setGives(false)} />}
       {bar.map((b, i) => (
         <i key={i} className="lc-srvp-bar" data-hole={b.hole} style={{ left: b.x, top: b.y, width: b.w, height: b.h }} aria-hidden />
       ))}

@@ -32,7 +32,7 @@ test("The switch is off for a bot that lives on this Mac, on with where it works
   assert.deepEqual(switchNow(social, undefined, { here: "this PC" }), { on: false, line: "It stops when this PC is off." }, "before the engine said anything");
   assert.deepEqual(switchNow(social, at("social", { is: "moving" }), { here: MAC }), { on: true, line: "Moving to main…", moving: true });
   assert.deepEqual(switchNow({ ...social, lives: lives("leaving") }, on(), { here: MAC }), { on: true, line: "Moving to main…", moving: true });
-  assert.deepEqual(switchNow({ ...social, lives: lives("gone") }, at("social", { is: "on" }), { here: MAC }), { on: true, line: "Works on main, day and night." });
+  assert.deepEqual(switchNow({ ...social, lives: lives("gone") }, at("social", { is: "on" }), { here: MAC }), { on: true, line: "Works on main", short: true });
   assert.equal(switchNow({ ...social, lives: lives("gone") }, on(), { here: MAC, naps: true }).line, "Works on main, which sleeps when nothing runs.", "never day and night of one that pauses");
   assert.deepEqual(switchNow({ ...social, lives: lives("arriving") }, on(), { here: MAC }), { on: false, line: "Moving to this Mac…", moving: true });
   // Switched off while it works there: it waits for a quiet moment, and the engine says for what.
@@ -41,7 +41,7 @@ test("The switch is off for a bot that lives on this Mac, on with where it works
 
 test("In a server's own page the switch is on, and off with the way back once it was switched off or is leaving", () => {
   const social = { id: "social" };
-  assert.deepEqual(switchNow(social, undefined, { at: "main", here: MAC }), { on: true, line: "Works on main, day and night." });
+  assert.deepEqual(switchNow(social, undefined, { at: "main", here: MAC }), { on: true, line: "Works on main", short: true });
   assert.equal(switchNow(social, at("social", { is: "moving", why: "It comes back soon." }), { at: "main", here: MAC }).on, false);
   assert.deepEqual(switchNow({ ...social, lives: lives("leaving", { on: "mac", name: "this Mac" }) }, undefined, { at: "main", here: MAC }), { on: false, line: "Moving to this Mac…", moving: true });
   assert.equal(switchNow({ ...social, lives: lives("arriving", { on: "mac", name: "this Mac" }) }, undefined, { at: "main", here: MAC }).line, "Moving to main…");
@@ -577,4 +577,21 @@ test("In the copy's own settings the switch reads as it does there, what can't b
 test("Where bots live keeps the keyboard inside as its pages turn, and the way to your bots' apps stays while they all live on another computer", () => {
   assert.match(ui("bots/BotPlaces.tsx"), /\(at \?\? d\.querySelector<HTMLElement>\("\.lc-pl-add button"\)\)\?\.focus\(\{ preventScroll: true \}\);\s*\}, \[mode\.kind\]\);/);
   assert.match(ui("bots/apps/AppsPill.tsx"), /if \(!botsFor\(bots\)\.length\) return away\.length \? <AppsAway bots=\{away\} \/> : null;/);
+});
+
+test("The two rows of a bot's Computer card line up: one height, one line under the name, and the ··· last in both", () => {
+  const card = ui("bots/Places.tsx").split("export function ComputerCard")[1]!;
+  assert.ok(card.indexOf("<NamedSwitch") < card.indexOf("<Pop "), "the ··· stands before the switch, out of line with the row under it");
+  assert.match(card, /data-short=\{now\.short\}/);
+  const row = ui("bots/desk/DeskRow.tsx");
+  assert.ok(row.indexOf("<Small ") < row.indexOf("<Pop "));
+  const height = (css: string, rule: string) => css.split(`${rule} {`)[1]?.match(/min-height: (\d+)px/)?.[1];
+  const always = ui("bots/always.css");
+  const on = height(always, ".lc-pf-row.lc-pf-on[data-two]");
+  assert.ok(on, "a rule of fewer classes loses to the plain two-line row's");
+  assert.equal(height(ui("bots/desk/desk.css"), ".lc-pf-row.lc-dk-row"), on);
+  assert.match(always, /\.lc-pf-on \.lc-pf-s:not\(\[data-short\]\) \{[^}]*white-space: normal/, "only a line that says what is wrong may run on");
+  // A long server's name is cut, with the whole of it in the tip.
+  assert.equal(switchNow({ id: "social", lives: lives("gone") }, undefined, { here: MAC, away: true }).short, undefined);
+  assert.equal(switchNow({ id: "social", lives: lives("gone") }, undefined, { here: MAC }).short, true);
 });

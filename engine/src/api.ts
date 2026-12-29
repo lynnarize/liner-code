@@ -22,6 +22,7 @@ import { Imported } from "./imported.ts";
 import { folderAt, inside } from "./main-folder.ts";
 import { outside, run, shellOf, which } from "./exec.ts";
 import { editors, openWith } from "./apps.ts";
+import type { DeskHelp } from "./desk/setup.ts";
 import { Backgrounds } from "./backgrounds.ts";
 import { findFiles, gitStatus, readInside, tree } from "./files.ts";
 import { savedModelsNamed } from "./providers/claude.ts";
@@ -370,7 +371,7 @@ const LOOK_WAIT_MS = 5_000;
 /** A server's own engine (server-mode.ts), by what the api asks of it. */
 export type ServerModeApi = { name: string; zone: string; facts(): ServerFacts; /** A tool was installed or signed in there since this was last asked. */ changed(): boolean; botsNow(): ServerBot[]; restartWhenIdle(): { busy: number }; setKey(p: RpcParams<"server.setKey">): null; /** The API endpoints and Go its bots may use (server-models.ts). */ apis?: Pick<ServerApis, "set" | "look" | "listed"> };
 
-type Extras = { /** A server added with its address and password (vps/): only the Mac's own engine adds one. */ vps?: Vps; alwaysOn?: AlwaysOnKeeper; phones?: Phones; phoneDoor?: PhoneListener; routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** The backups of a bot made on a server that is nowhere any more, deleted (servers.ts); false where there are none. */ removeBackup?(botId: string): Promise<boolean>; /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi; /** Sessions that go on on a server: the Mac's half (trips.ts), and a server's (trip-guest.ts). */ trips?: Trips; guests?: TripGuests; /** The person's computers at Instabox (instabox/): only the Mac's own engine has them. */ instabox?: Instabox };
+type Extras = { /** What this computer does for its bots' computers, here and on its servers (desk/setup.ts). */ deskHelp?: DeskHelp; /** A server added with its address and password (vps/): only the Mac's own engine adds one. */ vps?: Vps; alwaysOn?: AlwaysOnKeeper; phones?: Phones; phoneDoor?: PhoneListener; routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** The backups of a bot made on a server that is nowhere any more, deleted (servers.ts); false where there are none. */ removeBackup?(botId: string): Promise<boolean>; /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi; /** Sessions that go on on a server: the Mac's half (trips.ts), and a server's (trip-guest.ts). */ trips?: Trips; guests?: TripGuests; /** The person's computers at Instabox (instabox/): only the Mac's own engine has them. */ instabox?: Instabox };
 
 export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv, x: Extras) {
   syncProviders(store.settings, runtime.keys, runtime.promo, runtime.stuckKeys);
@@ -877,7 +878,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       store.putProject(gone ? { ...rest, missing: true } : rest);
     }
   };
-  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, platform: process.platform, projects: store.projects, threads: x.server ? store.threads.filter((t) => !t.guest) : store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, ...(x.server ? { server: { name: x.server.name, zone: x.server.zone } } : {}), routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: tasksShown(store.botTasks), botFolders: store.botFolders, botGroups: store.botGroups, botAsks: store.botAsks, botRoutines: store.botRoutines, botWaits: waitsShown(store.botWaits), wakeRuns: store.wakeRuns, botPlans: plansShown(store.botPlans), botTalks: store.botTalks, ...(x.bots?.pause.state ? { botsPause: x.bots.pause.state } : {}), botHolds: x.bots?.holds.list() ?? [], ...(x.bots?.apps ? { apps: x.bots.apps.status() } : {}), ...(x.trips ? { trips: [...store.trips], ...(x.trips.strays().length ? { tripStrays: x.trips.strays() } : {}), ...(x.trips.on ? { tripsOn: true as const } : {}) } : {}) });
+  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, platform: process.platform, projects: store.projects, threads: x.server ? store.threads.filter((t) => !t.guest) : store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, ...(x.server ? { server: { name: x.server.name, zone: x.server.zone } } : {}), routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: tasksShown(store.botTasks), botFolders: store.botFolders, botGroups: store.botGroups, botAsks: store.botAsks, botRoutines: store.botRoutines, botWaits: waitsShown(store.botWaits), wakeRuns: store.wakeRuns, botPlans: plansShown(store.botPlans), botTalks: store.botTalks, ...(x.bots?.pause.state ? { botsPause: x.bots.pause.state } : {}), botHolds: x.bots?.holds.list() ?? [], ...(x.bots?.apps ? { apps: x.bots.apps.status(), desks: x.bots.desks.status() } : {}), ...(x.trips ? { trips: [...store.trips], ...(x.trips.strays().length ? { tripStrays: x.trips.strays() } : {}), ...(x.trips.on ? { tripsOn: true as const } : {}) } : {}) });
 
   // Each change to your add-ons reaches the app; the sessions get theirs from the runtime (relink), and a
   // ported DeepSeek Harness plugin whose add-on went off, or to another version, has its program stopped.
@@ -1269,6 +1270,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   const boxesOf = () => {
     if (!x.instabox) throw new Error("Instabox isn't available here.");
     return x.instabox;
+  };
+  const deskHelpOf = () => {
+    if (!x.deskHelp) throw new Error("That is done on your own computer.");
+    return x.deskHelp;
   };
   const vpsOf = () => {
     if (!x.vps) throw new Error("A server can't be added from here.");
@@ -3308,6 +3313,22 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "apps.set": (p) => botsOf().apps.set(p),
     "apps.disconnect": (p) => botsOf().apps.disconnect(p),
     "apps.answer": (p) => botsOf().apps.answer(p),
+    // The bots' computers (desk/service.ts), and what only the person's own computer does for one on a server: its Vault, and setting it up.
+    "desk.status": () => botsOf().desks.lookNow(),
+    "desk.watch": (p) => botsOf().desks.watch(p),
+    "desk.take": (p) => botsOf().desks.take(p),
+    "desk.back": (p) => botsOf().desks.back(p),
+    "desk.sleep": (p) => botsOf().desks.sleep({ botId: botsOf().live(p.botId).id }),
+    "desk.shot": (p) => botsOf().desks.shot(p),
+    "desk.show": (p) => botsOf().desks.show(p),
+    "desk.wipe": (p) => botsOf().desks.wipe(p),
+    "desk.decline": (p) => botsOf().desks.decline(p),
+    "desk.allow": (p) => botsOf().desks.allow(p),
+    "desk.site": (p) => botsOf().desks.site(p),
+    "desk.fill": (p) => botsOf().desks.fill(p),
+    "desk.logins": (p) => deskHelpOf().logins(p),
+    "desk.signIn": (p) => deskHelpOf().signIn(p),
+    "desk.setUp": (p) => deskHelpOf().setUp(p),
     "bots.knowledge": (p) => botsOf().writer.knowledge(botsOf().live(p.id).id),
     "bots.fileFor": (p) => botsOf().writer.fileFor({ id: botsOf().live(p.id).id, name: String(p.name ?? ""), customers: p.customers === true }),
     "bots.saveAnswer": (p) => botsOf().writer.saveAnswer(botsOf().live(p.id).id, { ...(p.answer !== undefined ? { answer: String(p.answer) } : {}), q: String(p.q ?? ""), a: String(p.a ?? "") }).knowledge,

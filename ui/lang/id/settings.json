@@ -867,7 +867,7 @@
  "Liner Code updates by itself again.": "Liner Code memperbarui diri sendiri lagi.",
  "Liner Code won't fill it on a page that only looks like {0}": "Liner Code tidak akan mengisikannya di halaman yang hanya mirip {0}",
  "Liner Code {0}": "Liner Code {0}",
- "Liner Code's Browser opens only pages on {0} for now, so nothing can fill this one yet.": "Untuk sekarang Browser Liner Code hanya membuka halaman di {0}, jadi data login ini belum bisa diisikan.",
+ "Liner Code's Browser opens only pages on {0} for now. On a bot's computer you can fill this one in while you have control.": "Untuk sekarang Browser Liner Code hanya membuka halaman di {0}. Di komputer bot, kamu bisa mengisikannya selagi kamu pegang kendali.",
  "Liner Code's own list: the tool couldn't give one": "Daftar dari Liner Code sendiri: alatnya tidak bisa memberikannya",
  "Liner Code's own, for now": "Untuk sekarang, bawaan Liner Code",
  "Liner MCP · {0}": "Liner MCP · {0}",

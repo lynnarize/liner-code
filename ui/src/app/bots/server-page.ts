@@ -45,6 +45,8 @@ export type ToWindow =
   | { liner: "off"; bot: string }
   /** And on again before it left: it stays there. */
   | { liner: "on"; bot: string }
+  /** The pop-up that gives this server's bots computers of their own: this Mac does that, as the server's administrator. */
+  | { liner: "desk" }
   /** A bot of another computer's (""  is this Mac): the window opens it. */
   | { liner: "go"; place: string; bot: string }
   /** A dialog stands over the page: the window dims the rest with it. */
@@ -99,6 +101,8 @@ export function readToWindow(v: unknown): ToWindow | undefined {
       return id(m.bot) ? { liner: m.liner, bot: m.bot } : undefined;
     case "go":
       return id(m.bot) && (m.place === "" || id(m.place)) ? { liner: "go", place: m.place, bot: m.bot } : undefined;
+    case "desk":
+      return { liner: "desk" };
     case "over":
       return { liner: "over", on: m.on === true };
     case "bar": {

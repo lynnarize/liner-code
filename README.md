@@ -220,8 +220,9 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   your server, or a session that goes on there, goes without them. A session you allow gets one by name, in the environment of the commands it runs
   (Claude Code, Codex, OpenCode and Hermes). Liner Code hides the value in chats, saved chats, exports and its log,
   but a command an agent runs can read it, and what a command prints goes to that tool's model.
-  A login kept there is typed into its own site's page in the Browser, each time after you press Fill, and goes
-  nowhere else from Liner Code.
+  A login kept there is typed into its own site's page in the Browser, each time after you press Fill, and into its own site's
+  page on a bot's computer (below) when you pick it there while you have control: for a bot on your server it goes there over your own SSH, straight
+  into that page. It goes nowhere else from Liner Code.
 - **Sessions from your other tools** are read where those tools keep them on this Mac, and nothing is written there:
   Claude Code (`~/.claude/projects`), OpenCode (`~/.local/share/opencode`), Codex (`~/.codex/sessions`), T3 Code
   (`~/.t3/userdata`) and Hermes (`~/.hermes`), or wherever you had a tool put its own. A moment after it comes up, and when you
@@ -241,7 +242,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   calls to the engine on this Mac with a key made for that run, never the voucher, and the engine
   sends them on to linercode.dev with the voucher; its limits are read from there with it too.
 - **Nothing in between.** Model traffic goes from each tool to its own provider and is billed to
-  your account. Apart from a voucher's model, Liner Code has no server in between and never sends your work anywhere by itself, except a project's list of packages to the package registry for Liner Security's free checks (below), what a bot you connected to Telegram (next) or let use your apps (after it) sends there, what a computer you made at Instabox (after them) needs, your bots, once you were told that they go to live on a computer of yours (Always on, below), and, where you started the app with `LINER_TRIPS=1`, a project's sessions to a server of your own once you said yes to it (Sessions that go on on your server, below). What goes out because you pressed or set it up (a push, a comment, a picture, another computer) is below too. Once a day
+  your account. Apart from a voucher's model, Liner Code has no server in between and never sends your work anywhere by itself, except a project's list of packages to the package registry for Liner Security's free checks (below), what a bot you connected to Telegram (next) or let use your apps (after it) sends there, what a bot opens on its own computer (after that), what a computer you made at Instabox (after them) needs, your bots, once you were told that they go to live on a computer of yours (Always on, below), and, where you started the app with `LINER_TRIPS=1`, a project's sessions to a server of your own once you said yes to it (Sessions that go on on your server, below). What goes out because you pressed or set it up (a push, a comment, a picture, another computer) is below too. Once a day
   it sends an anonymous count to linercode.dev: a random install id, the app's version, your OS and
   chip, the day, and how many tokens your agents read and wrote. Never prompts, files, folders,
   projects, models, tools, sessions or errors. Like any request it reaches the site's host
@@ -333,6 +334,15 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   server, or until that server has answered without it on 30 days. If a server is lost, Forget it anyway wakes each bot you pick from its newest
   backup; it then asks for its Telegram token again and writes to no customer by itself. How it was connected (who customers write to, what it
   always asks you about, its welcome) is in the backup too, for you to connect it as it was.
+- **A computer for each bot.** A bot in its chat can open web pages by itself, and signs in nowhere by itself: it asks you, and you take control. On this
+  Mac that is a browser: the Google Chrome you have (or Chromium, Brave or Edge), started with a folder of that bot's own in `~/.liner-code/desks/`,
+  so it has none of your sign-ins and you have none of its. It opens nothing on this Mac or on your own network. On a server of yours it is a whole
+  desktop, once you press Set up on the bot's page. That puts a small desktop from the server's own package source (Ubuntu's or Debian's) and Google Chrome from dl.google.com on it, about 1 GB, and makes
+  nine accounts there, one for each bot that wakes its computer, which can't reach the server's own network. The sites a bot opens see that computer's internet address and
+  what is done there, as in any browser, and Chrome talks to Google as it does for anyone. What a page says, and a picture of the screen when the bot looks, go to the model your bot runs on. While you
+  have control nothing of it does, but what you press and where you write, never what, if you press Show a task. What you see and press goes between
+  this Mac and that server over your own SSH, and nothing there listens on a port. Its sign-ins and files stay on the computer they were made on: they don't move or get backed up with
+  the bot, wait there for a bot that moved away, and go when you press Clear it or delete the bot there. Get Chrome opens Google's page for it in your browser. A bot's ··· beside its computer turns it off.
 - **Your apps, once you connect Composio.** A bot can use Gmail, a calendar, documents and other apps through your own
   account at Composio, a service that holds your sign-ins to them. You sign in there on its own page, which the app shows in its
   window, or paste its key: what
@@ -856,6 +866,7 @@ engine/                    the local backend (Node, TypeScript run directly, one
   src/own-git.ts           what the app's own git leaves out of a repository: its hooks, its pager, and its filters until you trust it
   src/store.ts             state.json plus an append-only log per thread
   src/bots.ts, bot-*.ts    bots: their chats, their work, memory, skills, routines and plans; servers.ts and server-mode.ts for a server of yours
+  src/desk/                a bot's own computer: a desktop on a server, a browser on yours, and how you watch it and take control
   src/always-on.ts         bots that go to a computer that stays on by themselves; bot-move.ts and move-along.ts are the move
   src/phones.ts, phone/    bots on the person's phone: this Mac's half, and the door on the computer the bots live on
   src/telegram/            a bot's customers on Telegram
@@ -917,6 +928,7 @@ docs/BACKEND.md            what the backend needs, now and later
 | A bot's customers on Telegram: each one's messages, and how the bot is connected; of a bot that lives on a server of yours, as they were when it left | `~/.liner-code/bots/<id>/telegram/`, readable only by you |
 | What a bot may tell its customers: the answers you kept, and which of its files are for them | `~/.liner-code/bots/<id>/answers.json`, `~/.liner-code/bots/<id>/files-customers.json` |
 | What a bot would send in your apps and waits for you, and what came back until the bot heard it | `~/.liner-code/bots/<id>/apps.json`, readable only by you |
+| Bots' own computers: each bot's browser with its sign-ins on this computer, which account of a server is whose, and what a bot is still to hear of yours there | `~/.liner-code/desks/`, a folder for each bot, and `~/.liner-code/desks.json`, readable only by you (a desktop's own files are in its account on the server, `/home/liner-desk1` and on) |
 | The keys and scripts a bot's waits are woken with | `~/.liner-code/wakes/`, readable only by you |
 | What agents saved to remember of a project | `~/.liner-code/memory/` |
 | Tokens and cost per turn | `~/.liner-code/usage.jsonl` |

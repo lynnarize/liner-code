@@ -105,11 +105,11 @@ test("A pop-up takes the keyboard: focus goes in, Escape gives it back to the ic
   assert.match(side, /inert=\{!p\.shown && p\.pop === null\}/, "a hidden list can still be tabbed into");
 });
 
-test("Home wears a small dot for what finished while you were elsewhere, never for what asks you, works, or was put away, and Bots only says it to a screen reader", () => {
+test("Home and Bots tell a screen reader what finished while you were elsewhere, never what asks you, works, or was put away", () => {
   const news = (id: string, o: Partial<Thread> = {}) => t(id, { unread: true, ...o });
   const bot = (id: string, threadId: string, o: Partial<Bot> = {}) => ({ id, threadId, ...o }) as unknown as Bot;
   const threads = [news("a"), t("read"), news("runs", { status: "running" }), news("asks", { status: "waiting" }), news("settled", { done: true }), news("gone", { archived: true }), news("later", { snoozedUntil: 5000 }), news("work", { work: { botId: "b" } } as unknown as Partial<Thread>)];
-  assert.equal(placeNews({ threads, chats: [], bots: [], now: 1000 }).code, 2, "the answer and the bot's work, whose rows wear the same dot");
+  assert.equal(placeNews({ threads, chats: [], bots: [], now: 1000 }).code, 2, "the answer and the bot's work, whose rows wear the blue dot");
   const chats = [news("c1"), news("c2", { status: "waiting" }), news("c3", { status: "running" }), t("c4"), news("c5"), news("c6")];
   const bots = [bot("1", "c1"), bot("2", "c2"), bot("3", "c3"), bot("4", "c4"), bot("5", "c5", { retired: 1 } as unknown as Partial<Bot>), bot("6", "c6")];
   assert.equal(placeNews({ threads: [], chats, bots, asking: new Set(["c6"]) }).bots, 1);
@@ -124,11 +124,8 @@ test("Home wears a small dot for what finished while you were elsewhere, never f
   assert.equal(hid("other"), 1, "a second server's bot of the same id has a row of its own");
   assert.equal(placeSays("code", 0), "Home, your sessions");
   assert.equal(placeSays("bots", 2), "Bots, 2 finished");
-  assert.match(rail, /dot: k === "code" && done\.code \? "new" : undefined/);
+  assert.match(rail, /say: placeSays\(k, k === "code" \? done\.code : k === "bots" \? done\.bots : 0\)/);
   assert.match(app, /done: railDone,/);
-  // It comes up once, never past its size, and so does Inbox's; reduced motion is the app's one rule for every animation.
-  assert.match(railCss, /\.lc-rail-dot \{[^}]*animation: lc-rail-dot var\(--lc-menu-in\) var\(--lc-ease-out\) backwards;/);
-  assert.match(railCss, /@keyframes lc-rail-dot \{\s*from \{\s*opacity: 0;\s*transform: scale\(0\.4\);\s*\}\s*\}/);
 });
 
 test("A finished session you have opened shows no tick: ⌘K draws no sign for it, and its row says the computer it is on", () => {
@@ -162,14 +159,20 @@ test("The rail holds Home, Bots, Design and Security, then your apps, and at its
   assert.match(block(railCss, ".lc-rail-b > svg"), /width: 19px;\s*height: 19px;/);
 });
 
-test("Inbox wears one amber dot while a session or a bot needs you, by the same count as its own Needs you tab, and says how many", () => {
+test("Inbox's name says how many sessions and bots need you, by the same count as its own Needs you tab", () => {
   assert.equal(inboxWords(0, false), "Inbox");
   assert.equal(inboxWords(1, false), "Inbox, 1 needs you");
   assert.equal(inboxWords(3, true), "Inbox, 3 need you");
   assert.equal(inboxWords(0, true), "Inbox, something there needs you");
   assert.match(app, /const railNeeds = useMemo\(\(\) => countNeedsYou\(\{ threads, chats, bots, botTasks, botPlans, botTalks, botRoutines, botGroups, there \}\)/);
-  assert.match(rail, /dot: p\.needs > 0 \|\| news \? "warn" : undefined/);
-  assert.match(block(railCss, ".lc-rail-dot"), /background: var\(--lc-amber\);/);
+  assert.match(rail, /key: "inbox", name: inbox,/);
+  assert.match(rail, /key: "library", name: libraryNew \? `Library, \$\{newWords\(libraryNew\)\}` : "Library"/);
+});
+
+test("No icon on the rail wears a dot for news, nor does your circle with the lists hidden", () => {
+  // The owner, 2026-12-29: "remove notification in icon", on a picture of the Library's blue dot and Inbox's amber one.
+  assert.doesNotMatch(rail, /lc-rail-dot|\bdot[:?]/);
+  assert.doesNotMatch(railCss, /lc-rail-dot|--lc-dot-/);
 });
 
 test("The next that needs you goes down the open list, then through every other one, and round again, whichever list is open", () => {
@@ -413,7 +416,7 @@ test("Border around faces is off until you turn it on, stands behind the same fa
 });
 
 test("With the lists shown your circle says nothing of updates, which have a button beside it, and its menu is what is yours alone", () => {
-  assert.match(rail, /data-off=\{p\.shown \|\| !dot \|\| undefined\}/);
+  assert.match(rail, /const update = shown \? null : /);
   assert.doesNotMatch(rail, /appNotice|updates\.dismiss/, "the menu still has rows of its own for an update");
   for (const row of ["Agent tools", "Add-ons", "What's new"]) assert.ok(rail.includes(`title="${row}"`), row);
 });

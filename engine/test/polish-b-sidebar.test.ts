@@ -75,4 +75,4 @@ test("A list's small buttons are 24 at the row corner, a row's with a 14px icon"
 
 // A row is 46 high whatever it says (the rail, 2026-12-22): rail.test.ts adds up its lines.
 
-// No page draws its own Show the sidebar: the window's four buttons stand in its top row, and Inbox's dot says what needs you (the rail, 2026-12-22): rail.test.ts.
+// No page draws its own Show the sidebar: the window's four buttons stand in its top row, and Inbox's name says what needs you (the rail, 2026-12-22): rail.test.ts.

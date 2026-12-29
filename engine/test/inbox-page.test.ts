@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { IssueItem, PrItem, ToolLimits } from "../../contracts/src/index.ts";
-import { checkSaid, checksInOrder, fixBrief, footRing, groupInbox, inboxDot, inboxIssue, inboxMatches, inboxPr, inboxPrKey, inboxTags, inboxWhere, isUnread, listEmptyWords, needsYou, parseSearch, postsWhere, repoOf, tookWords } from "../../ui/src/app/worklists-logic.ts";
+import { checkSaid, checksInOrder, fixBrief, footRing, groupInbox, inboxNews, inboxIssue, inboxMatches, inboxPr, inboxPrKey, inboxTags, inboxWhere, isUnread, listEmptyWords, needsYou, parseSearch, postsWhere, repoOf, tookWords } from "../../ui/src/app/worklists-logic.ts";
 
 const pr = (o: Partial<PrItem>): PrItem => ({ projectId: "fs", project: "foreshore", host: "github", number: 1, title: "A change", url: "https://github.com/o/foreshore/pull/1", state: "open", author: "devon", mine: false, reviewRequested: false, branch: "liner/a", base: "main", additions: 1, deletions: 0, files: 1, labels: [], updatedAt: 0, ...o });
 const issue = (o: Partial<IssueItem>): IssueItem => ({ projectId: "fs", project: "foreshore", tracker: "github", key: "#1", number: 1, title: "Something is wrong", url: "https://github.com/o/foreshore/issues/1", state: "open", author: "kai", assignedToMe: false, labels: [], comments: 0, updatedAt: 0, ...o });
@@ -31,12 +31,12 @@ test("Needs you holds a review asked of you and an issue assigned to you, newest
   assert.equal(inboxPrKey("fs", 131), "pr:fs#131");
 });
 
-test("Inbox opens on the lists its dot was worked out from, and says on All when they couldn't be read", () => {
+test("Inbox opens on the lists its name on the rail was worked out from, and says on All when they couldn't be read", () => {
   const src = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
   const store = src("worklists-store.ts");
   assert.match(store, /export const keptOpen = \(\) => \(\{ pr: \(prs \?\? \[\]\)\.map\(inboxPr\), issue: \(issues \?\? \[\]\)\.map\(inboxIssue\), whole: prs !== null && issues !== null \}\);/);
   const page = src("Inbox.tsx");
-  assert.match(page, /const \[kept\] = useState\(keptOpen\);\s*const \[work, setWork\] = useState<[^\n]*>\(kept\);/, "it opens with none of what the dot goes by");
+  assert.match(page, /const \[kept\] = useState\(keptOpen\);\s*const \[work, setWork\] = useState<[^\n]*>\(kept\);/, "it opens with none of what its name goes by");
   assert.match(page, /const none = noneSays\(on, \{ whole: kept\.whole, asking: !workRead \|\| looking, failed: workRead\?\.failed \}\);/);
   assert.match(page, /\{none\.words\} \{none\.why\}[\s\S]{0,200}onClick=\{lookAgain\}/);
   // A read of everything counts even when a filter was picked while it was on its way: no other read says what waits.
@@ -65,11 +65,11 @@ test("A row is unread until opened, and again once it changes; the foot's dot is
   assert.equal(isUnread(it, {}), true);
   assert.equal(isUnread(it, { [it.key]: 100 }), false);
   assert.equal(isUnread(inboxPr({ ...asked, updatedAt: 120 }), { [it.key]: 100 }), true, "a new push or comment makes it unread again");
-  assert.equal(inboxDot([asked], [], {}), true);
-  assert.equal(inboxDot([asked], [], { [it.key]: 100 }), false, "read, it no longer lights the dot");
-  assert.equal(inboxDot([pr({ number: 2, updatedAt: 5 })], [], {}), false, "unread but not yours to look at");
-  assert.equal(inboxDot(null, [issue({ assignedToMe: true, updatedAt: 3 })], {}), true, "an issue assigned to you lights it too");
-  assert.equal(inboxDot(null, null, {}), false);
+  assert.equal(inboxNews([asked], [], {}), true);
+  assert.equal(inboxNews([asked], [], { [it.key]: 100 }), false, "read, it is no longer news");
+  assert.equal(inboxNews([pr({ number: 2, updatedAt: 5 })], [], {}), false, "unread but not yours to look at");
+  assert.equal(inboxNews(null, [issue({ assignedToMe: true, updatedAt: 3 })], {}), true, "an issue assigned to you is news too");
+  assert.equal(inboxNews(null, null, {}), false);
 });
 
 test("A row's first line and tags say where it is and why it's yours, as board Main draws them", () => {

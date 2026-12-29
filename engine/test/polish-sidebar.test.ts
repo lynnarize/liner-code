@@ -38,7 +38,7 @@ const t = (more: Partial<Thread> = {}): Thread => ({ id: "t", projectId: "p", ti
 /* ---------- SHELL-02: one count ---------- */
 
 test("What asks you something is counted, never a finished one you haven't read, and the count is Inbox's", () => {
-  // Two questions and five unread answers read "7 waiting" beside "Needs you 7": now both say 2. The pill went with the rail (2026-12-22): Inbox's dot and its name say it.
+  // Two questions and five unread answers read "7 waiting" beside "Needs you 7": now both say 2. The pill went with the rail (2026-12-22): Inbox's name says it.
   const ts = [t({ id: "a", status: "waiting", unread: true }), t({ id: "b", status: "waiting" }), ...[1, 2, 3, 4, 5].map((i) => t({ id: `d${i}`, status: "done", unread: true }))];
   assert.equal(ts.filter((x) => statusKind(x) === "needs").length, 2);
   assert.equal(statusKind(t({ status: "error" })), "needs", "a problem still needs you");

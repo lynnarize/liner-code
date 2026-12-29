@@ -38,10 +38,10 @@ export function placeOfPage(face: "code" | "design" | "security", kind: string, 
 /* ---------- What finished while you were elsewhere ---------- */
 
 /**
-  What finished and you haven't opened, by place, for the blue dot on Home's icon (the owner's ask, 2026-12-23) and the name of both for a screen reader: sessions with an
-  answer you haven't read, and bots that answered or brought their work back, for which no dot shows (the owner, 2026-12-29). What asks you something is Inbox's amber dot, never
-  this one; what you are looking at is read as it comes (Thread.unread), so it is no news. Home counts the
-  rows that wear a blue dot in its list, a session a bot works in among them, so the icon and the list never disagree. A bot you hid is
+  What finished and you haven't opened, by place, for what the names of Home and Bots tell a screen reader; their icons wear no dot for it (the owner, 2026-12-29): sessions with an
+  answer you haven't read, and bots that answered or brought their work back. What asks you something is in Inbox's name, never
+  here; what you are looking at is read as it comes (Thread.unread), so it is no news. Home counts the
+  rows that wear a blue dot in its list, a session a bot works in among them, so its name and the list never disagree. A bot you hid is
   no news either: you put it out of sight, and Inbox has its row. `there`: the bots on your servers that ask you or wrote to you (bots/server-page.ts thereWaits).
 */
 export function placeNews(o: { threads: readonly Thread[]; chats: readonly Thread[]; bots: readonly Bot[]; there?: readonly Pick<ThereRow, "id" | "on" | "asks">[]; asking?: ReadonlySet<string>; now?: number }): { code: number; bots: number } {
@@ -109,10 +109,7 @@ export const inboxWords = (needs: number, news: boolean) => (needs > 0 ? `Inbox,
 /** What is in your circle while the lists are hidden: how many need you, whether Inbox has other news, how many things in the Library are new, how updates stand (update-notices.ts updateFace), and the version whose notes you haven't read. */
 export type InCircle = { needs: number; news: boolean; fresh: number; update?: { kind: string; word: string; count?: string; bad?: string } | null; notes?: string };
 
-/** The one dot on it: amber for what needs you or an update that didn't go in, else blue for something new, else none. The first counts for more, so it is never both. */
-export const circleDot = (c: InCircle): "warn" | "new" | undefined => (c.needs > 0 || c.news || c.update?.bad ? "warn" : c.fresh > 0 || c.update || c.notes ? "new" : undefined);
-
-/** Its name for a screen reader: whose it is, what is in it, and then what its dot is for, all of it. */
+/** Its name for a screen reader: whose it is, what is in it, and then what of it is new or needs you, all of it. */
 export function circleSays(who: string, c: InCircle): string {
   const said = [
     c.needs > 0 ? `${c.needs} ${c.needs === 1 ? "needs" : "need"} you` : c.news ? "Something in Inbox needs you" : "",

@@ -203,7 +203,7 @@ test("Nothing of the Wall is left in the app or the desktop shell but the two li
   for (const gone of ["Wall.tsx", "wall.css", "wall-board.ts"]) assert.throws(() => statSync(new URL(`../../ui/src/app/${gone}`, import.meta.url)), `${gone} is still there`);
 });
 
-// How many need you is said once, by the amber dot on the rail's Inbox, whichever list is open (the rail, 2026-12-22): rail.test.ts.
+// How many need you is said once, by the name of the rail's Inbox, whichever list is open (the rail, 2026-12-22): rail.test.ts.
 
 test("Nothing listens for a window event to open the Library that nothing sends", () => {
   assert.doesNotMatch(app("App.tsx"), /"lc:library"/);

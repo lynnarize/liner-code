@@ -34,6 +34,8 @@ const KEPT: [file: string, mark: string][] = [
   // The import's round close buttons and the × on a row of the folder menu, at the sizes the owner's boards of 2026-12-28 draw them.
   ["ImportCard.tsx", 'className="lc-im-x l-focus"'],
   ["FolderMenu.tsx", 'className="lc-fm-x l-focus"'],
+  // Stop on a row of the menu bar's panel, in a button of 24, as small as the rest of that compact list (2026-12-29).
+  ["tray/TrayPanel.tsx", "lc-mbar-stop"],
   ["Composer.tsx", "aria-label={clear.label}"],
   ["Composer.tsx", "aria-label={`Remove ${file.name}`}"],
   ["design/Dock.tsx", "aria-label={`Leave ${nameOf(x.frame, x.node)} out`}"],

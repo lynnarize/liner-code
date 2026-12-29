@@ -12,7 +12,7 @@ import { newlyAsking, thereWaits } from "./server-page";
 const SEEN_MS = 20_000;
 const HIDDEN_MS = 60_000;
 
-/** The bots on your servers that ask you or wrote to you, for Inbox and the dot on it. */
+/** The bots on your servers that ask you or wrote to you, for Inbox and its name on the rail. */
 export function useThere() {
   const servers = useEngine((s) => s.servers);
   const serverBots = useEngine((s) => s.serverBots);

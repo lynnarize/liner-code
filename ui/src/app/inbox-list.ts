@@ -61,7 +61,7 @@ const stopsOf = (s: InboxState, now: number): Stops => ({ talks: s.botTalks, rou
 const groupAsks = (g: BotGroup, s: InboxState) => !s.bots.find((b) => b.id === g.leadId)?.lives && Boolean(groupLine(g, s.bots, s.chats.find((t) => t.id === g.threadId), s.botTasks, s.threads).asks);
 
 /**
-  How many need you now, the number behind the rail's amber dot: the sessions, the bots and the groups under Needs you, the
+  How many need you now, the number in Inbox's name on the rail: the sessions, the bots and the groups under Needs you, the
   same rows as that tab's. It makes no list, so it is cheap enough to ask on every change. `groupsOn`: group chats are switched
   off (contracts GROUPS_ON), and then no saved one is counted or listed; a test says which way it asks.
 */

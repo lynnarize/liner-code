@@ -317,6 +317,82 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* The same words drawn from their markdown (GhWords.tsx): the renderer's blocks at this text's own size and ink, its
+   headings a step apart as the chat's are, and the line breaks the writer made kept inside a paragraph. */
+.lc-wl-prose[data-md] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  white-space: normal;
+}
+.lc-wl-prose .l-md {
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+}
+.lc-wl-prose .l-md :is(p, ul, ol, h3, h4) {
+  margin: 0;
+}
+.lc-wl-prose .l-md :is(p, li, h3, h4, th, td) {
+  white-space: pre-line;
+}
+.lc-wl-prose .l-md h3 {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+.lc-wl-prose .l-md h4 {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.lc-wl-prose .l-md :is(h3, h4):not(:first-child) {
+  margin-top: 6px;
+}
+/* A table keeps its words whole and scrolls sideways past the card, as the chat's does: an inset on the wash, no ring. */
+.lc-wl-prose .l-md .l-md-table {
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+  box-shadow: none;
+}
+.lc-wl-prose .l-md .l-md-table table {
+  font-size: 13px;
+  line-height: 20px;
+}
+.lc-wl-prose .l-md .l-md-table :is(th, td) {
+  border: 0;
+  background: none;
+  box-shadow: inset 0 -0.5px 0 var(--lc-hair);
+  overflow-wrap: normal;
+}
+.lc-wl-prose .l-md .l-md-table tbody tr:last-child td {
+  box-shadow: none;
+}
+.lc-wl-prose .l-md hr {
+  width: 100%;
+  height: 1px;
+  border: 0;
+  background: none;
+  box-shadow: inset 0 -0.5px 0 var(--lc-hair);
+}
+/* A part GitHub shows folded: its summary, and what it holds once opened. */
+.lc-wl-fold > summary {
+  width: fit-content;
+  max-width: 100%;
+  border-radius: var(--lc-r-row);
+  color: var(--l-ink-2);
+  font-weight: 500;
+}
+.lc-wl-fold[open] > summary {
+  margin-bottom: 8px;
+}
+.lc-wl-fold > :not(summary) {
+  margin-left: 16px;
+}
+.lc-wl-fold > :not(summary) + :not(summary) {
+  margin-top: 12px;
+}
 
 .lc-wl-files {
   display: flex;

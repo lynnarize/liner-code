@@ -30,10 +30,10 @@ import * as os from "../os";
 import { Dialog, type Done } from "../system";
 import { ConfirmRow, Pop, Row as MenuRow, Sep, StillRow, useConfirm } from "../ui";
 import { apartWords, boxLine, boxName, boxState, canSize, deleteLine, elsewhere, ELSEWHERE_FORGET, endsLine, firstForm, fixFor, forgetKeys, freshName, fullLine, halfWay, idleHint, idleLine, isSetUp, keysGiven, lateLine, makeWords, money, otherLine, priceLine, rests, runMode, SHARED_OPEN, sizeWords, sleeps, specWords, TIERS, withStays, yoursLine } from "./instabox-words.ts";
-import { CommandBox } from "./AddEnvironment";
 import { mayUseNames } from "./environments.ts";
 import { BotsFree, useWarnBots } from "./InstaboxParts";
 import { ActionRow, ChoiceRow, FactRow, Row, Section, SmallButton } from "./parts";
+import { CommandBox } from "./RunSteps";
 import { fail } from "./shared";
 import "./instabox.css";
 

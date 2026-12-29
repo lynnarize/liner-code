@@ -33,10 +33,10 @@ test("Settings › Computers and devices has a card for This Mac, then one for e
   assert.match(page, /const machines: Machine\[\] = withBoxes\(oneEach\(list, servers\), boxes\)\.map\(/, "a machine that has both is one card (oneEach)");
   assert.match(map, /onClick=\{\(\) => onOpen\(x\.id\)\}/, "a card opens its computer's page");
   assert.match(map, /\{m\.machines\.length < 2 && \(/, "with three on it the picture is full");
-  assert.match(page, /const dialog = adding && <AddEnvironment start=\{adding\.way\} target=\{adding\.target\} use=\{adding\.use\} onClose=\{\(\) => setAdding\(null\)\} onOpenEnv=\{\(id\) => onOpen\(id\)\} \/>;/);
+  assert.match(page, /const dialog = adding && <AddEnvironment start=\{adding\.way\} target=\{adding\.target\} use=\{adding\.use\} onInstabox=\{\(\) => setInstabox\(true\)\} onClose=\{\(\) => setAdding\(null\)\} onOpenEnv=\{\(id\) => onOpen\(id\)\} \/>;/);
   // The ways to add one, each opening the pop-up on its own way.
   const ways = page.slice(page.indexOf('<Section title="Add a computer" anchor="add">'), page.indexOf("/** One way to add a computer, as a card"));
-  assert.match(ways, /onClick=\{\(\) => setAdding\(\{ way: "ssh" \}\)\}>\s*Add over SSH/);
+  assert.match(ways, /onClick=\{\(\) => setAdding\(\{ way: "ssh" \}\)\}>\s*Add yours/, "your own opens on the question of which kind, so it doesn't say over SSH");
   assert.match(ways, /onClick=\{\(\) => setAdding\(\{ way: "code" \}\)\}>\s*Or pair with a code/);
   // What isn't built is said to be to come, with nothing to press and no request behind it; no phone and no account yet. Liner Cloud never shows as a card in the picture.
   assert.doesNotMatch(ways, /Make me a server/, "Instabox stands there now (instabox-ui.test.ts)");

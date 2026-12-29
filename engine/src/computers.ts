@@ -520,7 +520,7 @@ export class Computers {
     once `allow` says yes (an app at Asks first waits for your Allow on a card that names the mirror). Nothing runs here.
     Refused, the mirror goes. The computer's pushes fill the mirror as for any of its sessions: the ids line up.
   */
-  async startFor(o: { computerId: string; message: string; title: string; folder: string; repo?: string; agent?: string; startedBy?: Thread["startedBy"] }, allow?: (t: Thread) => Promise<boolean>): Promise<Thread | null> {
+  async startFor(o: { computerId: string; message: string; title: string; folder: string; repo?: string; agent?: string; startedBy?: Thread["startedBy"]; /** Lower than the computer's own, for this one. */ access?: Access; /** Nothing is told of it: the caller waits for it and takes it away again. */ hush?: true }, allow?: (t: Thread) => Promise<boolean>): Promise<Thread | null> {
     if (!o.agent && this.get(o.computerId).opencodeGo) await this.goWord(GO_WAIT_MS);
     const c = this.get(o.computerId);
     const store = this.o.store;
@@ -532,6 +532,7 @@ export class Computers {
     const sure = first !== own && tools.some((t) => t.kind !== "signin" && t.models.some((m) => m.ref === first));
     const agent = o.agent ?? (sure ? first : undefined);
     const threadId = `th_${randomBytes(8).toString("hex")}`;
+    if (o.hush) this.hushed.add(mirrorId(c.id, threadId));
     const now = this.now();
     const awake = now - (c.seenAt ?? 0) < 120_000;
     const t = store.putThread({
@@ -541,7 +542,7 @@ export class Computers {
       agent: agent ? `@${agent}` : "@remote:remote",
       status: "running",
       doing: { text: awake ? `Starting on ${c.name}…` : `Waiting for ${c.name} to wake` },
-      access: accessOf(c.access),
+      access: o.access ?? accessOf(c.access),
       turns: 0,
       usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: 0 },
       remote: { computerId: c.id, threadId },
@@ -558,9 +559,12 @@ export class Computers {
       this.removeMirror(t.id);
       throw new Error("That computer isn't paired any more.");
     }
-    this.queue(c, { id: randomUUID(), kind: "start", threadId, text: o.message, title: t.title, folder: o.folder, ...(o.repo ? { repo: o.repo } : {}), ...(agent ? { agent } : {}) });
+    this.queue(c, { id: randomUUID(), kind: "start", threadId, text: o.message, title: t.title, folder: o.folder, ...(o.repo ? { repo: o.repo } : {}), ...(agent ? { agent } : {}), ...(o.access ? { access: o.access } : {}) });
     return store.thread(t.id);
   }
+
+  /** Sessions nothing is told of as they end (startFor's `hush`). */
+  private hushed = new Set<string>();
 
   private folderOf(id: string) {
     return join(this.o.store.home, "computers", id);
@@ -926,7 +930,7 @@ export class Computers {
     if (e.type === "notify") {
       const id = mirrorOf(e.threadId);
       // Named as the computer's, first, so one can't pass itself off as this Mac's own word.
-      if (id && ["waiting", "done", "error"].includes(e.kind)) store.emit(redact({ type: "notify" as const, threadId: id, kind: e.kind, title: `${c.name}: ${cleanName(e.title, "a session")}`.slice(0, 160), body: cleanName(e.body, "").slice(0, 500) }, this.sent.get(c.id) ?? []));
+      if (id && !this.hushed.has(id) && ["waiting", "done", "error"].includes(e.kind)) store.emit(redact({ type: "notify" as const, threadId: id, kind: e.kind, title: `${c.name}: ${cleanName(e.title, "a session")}`.slice(0, 160), body: cleanName(e.body, "").slice(0, 500) }, this.sent.get(c.id) ?? []));
     }
     // Anything else of its engine (its settings, tools, add-ons, streamed text, which it sends as whole items) is its own and stays there.
   }

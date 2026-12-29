@@ -48,7 +48,7 @@ import { handOver, settleAlong, usesOf, type AlongSide } from "./move-along.ts";
 import { onThisComputer } from "./offline.ts";
 import { BUNDLED, enginePath } from "./paths.ts";
 import { WORDS_COPY } from "./say.ts";
-import { fetchNodeScript, lastLine, okTarget, platformOf, problemOf, routeProblem, RUN_KEPT_MS, saidOf, shq, sshArgs, sshHosts, type SshRoute } from "./ssh-env.ts";
+import { ALONE, fetchNodeScript, lastLine, okTarget, type OwnWay, ownProblem, platformOf, problemOf, routeProblem, RUN_KEPT_MS, saidOf, shq, sshArgs, sshHosts, type SshRoute } from "./ssh-env.ts";
 import { VERSION } from "./version.ts";
 
 /** The package a server is given, beside the bundled engine in the app (scripts/build-mac.sh puts it there). */
@@ -179,6 +179,8 @@ export type ServersOptions = {
   waits?: { rpcMs?: number; upMs?: number; idleMs?: number; pollMs?: number; pingMs?: number; carryOn?: number; fetchMs?: number };
   /** Servers reached another way than through the person's SSH config, and `wake`, which the person's own presses use: up and connected, or it fails with why. */
   route?: SshRoute & { wake(target: string): Promise<void> };
+  /** Servers reached with a key and a config of Liner Code's own (vps/). */
+  own?: OwnWay;
 };
 
 /* ---------------------------------------------------------------- what runs there */
@@ -258,6 +260,7 @@ export function serverInstallScript(o: { version: string; sha256: string; ownNod
     SUM,
     "umask 077",
     ...FOLDER,
+    ...ALONE,
     ...(o.ownNode ? [OWN_NODE_PATH] : []),
     `P="$L/pkg/liner-code-server-${o.version}.tgz"`,
     `N=${shq(name)}`,
@@ -774,6 +777,12 @@ class Link {
   }
 
   private spawn(round: number) {
+    const lost = this.s.lost(this.target);
+    if (lost) {
+      this.error = lost;
+      this.s.changed();
+      return this.again();
+    }
     const began = this.s.now();
     const route = this.s.route(this.target);
     if (route) {
@@ -801,7 +810,7 @@ class Link {
       rmSync(this.local, { force: true });
       // ControlPath=none: through a ControlMaster in the person's SSH config the forward would be the shared master's, which
       // stopping this ssh doesn't take down.
-      child = spawn(this.s.sshBin, sshArgs(this.target, [], ["-N", "-L", `${this.local}:${this.far}`, "-o", "ExitOnForwardFailure=yes", "-o", "StreamLocalBindUnlink=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "ControlPath=none"]), { env: this.s.env, stdio: ["ignore", "ignore", "pipe"] });
+      child = spawn(this.s.sshBin, sshArgs(this.target, [], [...this.s.before(this.target), "-N", "-L", `${this.local}:${this.far}`, "-o", "ExitOnForwardFailure=yes", "-o", "StreamLocalBindUnlink=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "ControlPath=none"]), { env: this.s.env, stdio: ["ignore", "ignore", "pipe"] });
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
       this.s.changed();
@@ -972,7 +981,14 @@ export class Servers {
   }
   why(target: string, r: { code: number; stderr: string; missing?: boolean; timedOut?: boolean; why?: string }) {
     const route = this.route(target);
-    return route ? routeProblem(route.nameOf(target), r) : problemOf(target, r);
+    return route ? routeProblem(route.nameOf(target), r) : r.why || this.o.own?.args(target) ? ownProblem(target, r) : problemOf(target, r);
+  }
+  lost(target: string) {
+    return this.o.own?.lost?.(target);
+  }
+  /** What ssh gets in front for a server with a config of Liner Code's own. */
+  before(target: string): string[] {
+    return this.o.own?.args(target) ?? [];
   }
 
   private log(line: string) {
@@ -1574,7 +1590,9 @@ export class Servers {
     const target = o.target ?? live?.run.target ?? "";
     const route = this.route(target);
     if (route) return route.args(target).then((args) => (live?.cancelled ? { code: -1, stdout: "", stderr: "", why: "Stopped." } : this.spawned(live, [...args, ...remote], o)), (e: unknown) => ({ code: -1, stdout: "", stderr: "", why: words(e) }));
-    return this.spawned(live, sshArgs(target, remote), o);
+    const lost = this.lost(target);
+    if (lost) return Promise.resolve({ code: -1, stdout: "", stderr: "", why: lost });
+    return this.spawned(live, sshArgs(target, remote, this.before(target)), o);
   }
   private spawned(live: Live | undefined, args: string[], o: { input?: string | Buffer; ms: number }): Promise<Exec> {
     return new Promise((resolve) => {
@@ -2234,6 +2252,7 @@ export class Servers {
     this.changed(true);
     this.copies?.forgot(s.id);
     this.trips?.forgot(s.id);
+    this.o.own?.left?.(s.target);
     return null;
   }
 

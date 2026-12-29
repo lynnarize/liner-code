@@ -15,7 +15,13 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - A bot you made on a server that is gone from there, after the server was set up afresh say, can be woken on this Mac from its backup, or
   deleted with it. Forgetting that server asks you first.
 - Update Liner Code on your server once before the first backup. Until then the app says so.
+- Add a server of your own with its address, username and password, and no terminal. Liner Code uses the password to set the server up and never
+  saves it: a key of its own takes over, an account just for Liner Code is made there, sessions and bots are both set up, and the server says hello
+  with a real answer. Without a password, one line pasted in your provider's console does the same.
+- Make it safer, on a server you added that way: password sign-in goes off, with an undo that runs by itself if the key doesn't work, and the
+  waiting updates go in.
 
 ### Fixed
 
 - A routine that waits for your plan's week to start afresh no longer runs right after its bot moved to or from a server, days too early.
+- Adding or updating a server again after its connection dropped in the middle of an install no longer fails because the first install still runs there.

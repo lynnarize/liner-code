@@ -90,7 +90,21 @@ export type SshRoute = {
   /** Woken and kept awake, with nothing else of Liner Code's done to it, until what this gives is called: for an update of what runs there. */
   hold?(target: string): Promise<() => Promise<void>>;
 };
-/** Why an ssh call to one of those failed. The person has no key, fingerprint or line in a terminal to put right there. */
+/**
+  Servers added with an address and a password (vps/): SSH computers like any other, whose lines are kept and tried again by themselves, but
+  reached with a config, a key and known hosts of Liner Code's own. `args` are what ssh gets in front for a target of theirs, undefined for any other.
+*/
+export type OwnWay = { args(target: string): string[] | undefined; /** Forgotten, and nothing more goes to it for that: what was kept to reach it may go. */ left?(target: string): void; /** Why a target of theirs can't be reached, in words, where how to is lost. It is then not given to the person's own SSH config either. */ lost?(target: string): string | undefined };
+/** Why an ssh call to one of those failed. Nothing in ~/.ssh has a part in it, so no line to run in a terminal would put it right. */
+export function ownProblem(target: string, r: { code: number; stderr: string; missing?: boolean; timedOut?: boolean; why?: string }): SshProblem {
+  if (r.why) return { kind: "other", message: r.why };
+  const name = target.slice(target.lastIndexOf("@") + 1);
+  const p = problemOf(name, r);
+  if (p.kind === "host-key") return { kind: "host-key", message: `${name}'s fingerprint isn't the one you said yes to, so Liner Code doesn't connect to it. If nobody set that server up afresh, don't go on. If you did, forget it here and add it again.` };
+  if (p.kind === "key") return { kind: "key", message: `${name} doesn't take Liner Code's key any more. Forget it here, then add it again.` };
+  return { kind: p.kind, message: p.message };
+}
+/** Why an ssh call to one of those reached another way (SshRoute) failed. The person has no key, fingerprint or line in a terminal to put right there. */
 export function routeProblem(name: string, r: { code: number; stderr: string; missing?: boolean; timedOut?: boolean; why?: string }): SshProblem {
   if (r.why) return { kind: "unreachable", message: r.why };
   const p = problemOf(name, r);
@@ -310,6 +324,16 @@ const FOLDER = [
   'case "$(ls -ld "$HOME/" | cut -c 1-10)" in ?????w????|????????w?) echo "LINER fail=home"; exit 3;; esac',
 ];
 
+/**
+  One install at a time: one whose line dropped goes on there by itself, in the folder the next try works in, and each took the other's files
+  away. The later one ends it first. Only a shell of ours by the number it left: anything else that has that number by now is left alone.
+*/
+export const ALONE = [
+  'I="$L/installing.pid"; o=$(cat "$I" 2>/dev/null)',
+  'if [ -n "$o" ] && [ "$o" != "$$" ] && [ "$(ps -p "$o" -o args= 2>/dev/null)" = "sh -s" ]; then k=$(pgrep -P "$o" 2>/dev/null); kill -KILL "$o" $k 2>/dev/null; sleep 1; fi',
+  `echo $$ > "$I"; trap 'rm -f "$I"' EXIT`,
+];
+
 /** Fetches the official Node build for `platform` into ~/.liner-headless/node, checked against its pinned SHA-256 before it is unpacked. */
 export function fetchNodeScript(platform: string, o: { dist?: string; sha256?: string } = {}) {
   const sha = o.sha256 ?? NODE_SHA256[platform];
@@ -322,6 +346,7 @@ export function fetchNodeScript(platform: string, o: { dist?: string; sha256?: s
     SUM,
     "umask 077",
     ...FOLDER,
+    ...ALONE,
     't="$L/node-download.tar.gz"',
     'rm -f "$t"',
     `if command -v curl >/dev/null 2>&1; then curl -fsSL -o "$t" ${shq(url)} || { echo "LINER fail=download"; exit 3; }`,
@@ -347,6 +372,7 @@ export function installScript(o: { version: string; sha256: string; ownNode: boo
     SUM,
     "umask 077",
     ...FOLDER,
+    ...ALONE,
     ...(o.ownNode ? [OWN_NODE_PATH] : []),
     `P="$L/pkg/liner-code-headless-${o.version}.tgz"`,
     'mv "$L/pkg/upload.part" "$P" || { echo "LINER fail=upload"; exit 3; }',
@@ -521,6 +547,8 @@ export type SshEnvOptions = {
   nodeDist?: { url: string; sha256: Record<string, string> };
   /** Computers reached another way than through the person's SSH config. */
   route?: SshRoute;
+  /** Servers reached with a key and a config of Liner Code's own. */
+  own?: OwnWay;
 };
 
 /**
@@ -580,6 +608,11 @@ class Link {
   }
 
   private spawn() {
+    const lost = this.envs.lost(this.target);
+    if (lost) {
+      this.error = lost;
+      return this.again();
+    }
     const door = this.envs.doorPort();
     if (!door) {
       this.error = "Liner Code's door for environments isn't open.";
@@ -603,7 +636,7 @@ class Link {
       // StreamLocalBindUnlink is said for any ssh that reads it; sshd goes by its own, so PREPARE has removed a stale socket.
       // ControlPath=none: through a ControlMaster in the person's SSH config the forward would be the shared master's, which
       // stopping this ssh doesn't take down, and a -N client of a master may end at once.
-      child = spawn(this.envs.sshBin, sshArgs(this.target, [], ["-N", "-R", `${this.socket}:127.0.0.1:${door}`, "-o", "ExitOnForwardFailure=yes", "-o", "StreamLocalBindUnlink=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "ControlPath=none"]), { env: this.envs.env, stdio: ["ignore", "ignore", "pipe"] });
+      child = spawn(this.envs.sshBin, sshArgs(this.target, [], [...this.envs.before(this.target), "-N", "-R", `${this.socket}:127.0.0.1:${door}`, "-o", "ExitOnForwardFailure=yes", "-o", "StreamLocalBindUnlink=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "ControlPath=none"]), { env: this.envs.env, stdio: ["ignore", "ignore", "pipe"] });
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
       return this.again();
@@ -681,12 +714,19 @@ export class SshEnv {
   route(target: string): SshRoute | undefined {
     return this.o.route?.owns(target) ? this.o.route : undefined;
   }
+  /** What ssh gets in front for a server with a config of Liner Code's own. */
+  before(target: string): string[] {
+    return this.o.own?.args(target) ?? [];
+  }
+  lost(target: string) {
+    return this.o.own?.lost?.(target);
+  }
   /** What a target is called in a sentence. */
   private called(target: string) {
     return this.route(target)?.nameOf(target) ?? target;
   }
   why(target: string, r: { code: number; stderr: string; missing?: boolean; timedOut?: boolean; why?: string }): SshProblem {
-    return this.route(target) ? routeProblem(this.called(target), r) : problemOf(target, r);
+    return this.route(target) ? routeProblem(this.called(target), r) : r.why || this.o.own?.args(target) ? ownProblem(target, r) : problemOf(target, r);
   }
 
   /** The hosts of the person's SSH config. */
@@ -864,16 +904,26 @@ export class SshEnv {
   forgotten(id: string, via?: SshVia) {
     const l = this.links.get(id);
     if (!l && !via) return;
+    if (via) this.going.set(id, via.target);
     const t = setTimeout(() => {
       this.holds.delete(t);
       void (via ? this.cleanup(via.target, id) : Promise.resolve()).then(() => {
         l?.stop();
         if (l && this.links.get(id) === l) this.links.delete(id);
         this.closeDoorIfIdle();
+        this.going.delete(id);
+        if (via) this.o.own?.left?.(via.target);
       });
     }, this.o.forgetHoldMs ?? FORGET_HOLD_MS);
     t.unref?.();
     this.holds.add(t);
+  }
+
+  /** Computers forgotten that still hear of it, by id: where each is. */
+  private going = new Map<string, string>();
+  /** Whether one that was forgotten is still told so over ssh. */
+  leaving(target: string) {
+    return [...this.going.values()].includes(target);
   }
 
   /** CLEANUP there: what Liner Code started on a server it lets go of. Best effort: a server that doesn't answer keeps it. */
@@ -1008,7 +1058,9 @@ export class SshEnv {
     const target = o.target ?? live?.run.target ?? "";
     const route = this.route(target);
     if (route) return route.args(target).then((args) => (live?.cancelled ? { code: -1, stdout: "", stderr: "", why: "Stopped." } : this.spawned(live, [...args, ...remote], o)), (e: unknown) => ({ code: -1, stdout: "", stderr: "", why: e instanceof Error ? e.message : String(e) }));
-    return this.spawned(live, sshArgs(target, remote), o);
+    const lost = this.lost(target);
+    if (lost) return Promise.resolve({ code: -1, stdout: "", stderr: "", why: lost });
+    return this.spawned(live, sshArgs(target, remote, this.before(target)), o);
   }
   private spawned(live: Live | undefined, args: string[], o: { input?: string | Buffer; ms: number }): Promise<Exec> {
     return new Promise((resolve) => {

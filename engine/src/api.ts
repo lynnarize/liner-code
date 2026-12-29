@@ -74,6 +74,7 @@ import type { ServerApis } from "./server-models.ts";
 import { GO_KEY } from "../../contracts/src/computers.ts";
 import { contextPartsOf, forMeter, instructionFiles } from "./context-parts.ts";
 import type { Instabox } from "./instabox/boxes.ts";
+import type { Vps } from "./vps/vps.ts";
 import type { AlwaysOnKeeper } from "./always-on.ts";
 import type { Phones } from "./phones.ts";
 import type { PhoneListener } from "./phone/door.ts";
@@ -367,7 +368,7 @@ const LOOK_WAIT_MS = 5_000;
 /** A server's own engine (server-mode.ts), by what the api asks of it. */
 export type ServerModeApi = { name: string; zone: string; facts(): ServerFacts; /** A tool was installed or signed in there since this was last asked. */ changed(): boolean; botsNow(): ServerBot[]; restartWhenIdle(): { busy: number }; setKey(p: RpcParams<"server.setKey">): null; /** The API endpoints and Go its bots may use (server-models.ts). */ apis?: Pick<ServerApis, "set" | "look" | "listed"> };
 
-type Extras = { alwaysOn?: AlwaysOnKeeper; phones?: Phones; phoneDoor?: PhoneListener; routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** The backups of a bot made on a server that is nowhere any more, deleted (servers.ts); false where there are none. */ removeBackup?(botId: string): Promise<boolean>; /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi; /** Sessions that go on on a server: the Mac's half (trips.ts), and a server's (trip-guest.ts). */ trips?: Trips; guests?: TripGuests; /** The person's computers at Instabox (instabox/): only the Mac's own engine has them. */ instabox?: Instabox };
+type Extras = { /** A server added with its address and password (vps/): only the Mac's own engine adds one. */ vps?: Vps; alwaysOn?: AlwaysOnKeeper; phones?: Phones; phoneDoor?: PhoneListener; routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** The backups of a bot made on a server that is nowhere any more, deleted (servers.ts); false where there are none. */ removeBackup?(botId: string): Promise<boolean>; /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi; /** Sessions that go on on a server: the Mac's half (trips.ts), and a server's (trip-guest.ts). */ trips?: Trips; guests?: TripGuests; /** The person's computers at Instabox (instabox/): only the Mac's own engine has them. */ instabox?: Instabox };
 
 export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv, x: Extras) {
   syncProviders(store.settings, runtime.keys, runtime.promo, runtime.stuckKeys);
@@ -1266,6 +1267,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   const boxesOf = () => {
     if (!x.instabox) throw new Error("Instabox isn't available here.");
     return x.instabox;
+  };
+  const vpsOf = () => {
+    if (!x.vps) throw new Error("A server can't be added from here.");
+    return x.vps;
   };
   const alwaysOnOf = () => {
     if (!x.alwaysOn) throw new Error("Always on isn't available here.");
@@ -3346,6 +3351,15 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "instabox.terminal": (p) => boxesOf().terminal(p),
     "instabox.forget": (p) => boxesOf().forget(p),
     "instabox.delete": (p) => boxesOf().delete(p),
+    // A server of the person's own added with its address and password (vps/): only the person's presses, here; no agent tool and no other computer reaches these.
+    "vps.look": (p) => vpsOf().look(p),
+    "vps.line": () => vpsOf().line(),
+    "vps.start": (p) => vpsOf().start(p),
+    "vps.again": (p) => vpsOf().again(p),
+    "vps.run": (p) => vpsOf().run(p),
+    "vps.cancel": (p) => vpsOf().cancel(p),
+    "vps.safer": (p) => vpsOf().safer(p),
+    "vps.done": (p) => vpsOf().done(p),
 
     // Bots that stay on with this Mac off (always-on.ts), and the person's phones (phones.ts): only the person's presses, on the Mac.
     "alwaysOn.state": () => alwaysOnOf().state(),

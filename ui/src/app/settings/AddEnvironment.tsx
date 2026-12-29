@@ -1,6 +1,7 @@
 /*
-  Add a computer (Settings › Computers and devices, and Home's place chip for one that has only bots yet): a pop-up of its own with two ways to pick
-  from. Over SSH lists the hosts in your SSH config (or takes user@host) and, once one is picked, shows this Mac setting it up
+  Add a computer (Settings › Computers and devices, and Home's place chip for one that has only bots yet): a pop-up of its own. It asks first where the
+  computer is: one made at Instabox (its own pop-up, Instabox.tsx), or a VPS the person has, added with its address, username and password (AddVps.tsx).
+  Under Other ways are the two there were before, for someone with an SSH config and for a computer SSH can't reach. Over SSH lists the hosts in your SSH config (or takes user@host) and, once one is picked, shows this Mac setting it up
   step by step until it is paired or a problem stops it, with the one fix that problem has. With bots, it first asks what the
   computer is for: your sessions (environments.add and environments.run, read a few times a second), bots, who live there and
   carry on with this Mac closed (bots/BotPlaces.tsx AddServer, the same steps for a whole Liner Code of its own), or both, one
@@ -14,7 +15,7 @@ import type { Computer, ComputerPairing, SshHost, SshRun } from "@contracts";
 import { PACKAGE_PATH, SSH_STEPS } from "@contracts";
 import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
-import { saysGo } from "../bots/always-words";
+import { PLAN_MONTH, saysGo } from "../bots/always-words";
 import { AddServer } from "../bots/BotPlaces";
 import { GoThere } from "../bots/GoThere";
 import { liveBots } from "../bots/words";
@@ -26,7 +27,8 @@ import { closeSheet, openSheet, useSheetParting } from "../sheet";
 import { copyText, saidCopied } from "../ui";
 import { useNow } from "./LinerMcp";
 import { type ComputerFor, commandLine, hostLine, lostRun, pickerHosts, problemWords, reachHow, resumed, stepNote, stepWords, typedTarget, type ProblemAct } from "./environments.ts";
-import { RunFoot, RunSteps } from "./RunSteps";
+import { AddVps, Screen } from "./AddVps";
+import { CommandBox, RunFoot, RunSteps } from "./RunSteps";
 import "./liner-mcp.css";
 import "./environments.css";
 
@@ -36,18 +38,23 @@ const openPlace = (place: string) => window.dispatchEvent(new CustomEvent("lc:op
 /** How often a run is read while it goes. */
 const RUN_EVERY_MS = 400;
 
-/** How it is added, and what a computer added over SSH is for. */
+/** The two under Other ways. */
 export type Way = "ssh" | "code";
+/** What the pop-up shows: which kind of computer, the VPS's own screens, or the other ways. */
+type At = "kind" | "vps" | "others";
 
 /**
   The dialog. `onOpenEnv` opens an environment's own settings on the page (the Done panel's Change); `onClose` runs once it
-  has faded out, and the browser gives the focus back to what opened it (the Add a computer button). `start` is the way it opens on.
+  has faded out, and the browser gives the focus back to what opened it (the Add a computer button). `start` is the way Other ways
+  opens on: with a code asked for, or a `target`, it is there from the start, else it first asks which kind. `onInstabox` opens the pop-up that makes one there, once this one has gone.
   `bots`: opened for a computer whose bots come here (Import bots), so it is for bots unless the person says otherwise.
   `target`: a computer already in the list that gets its other part (`use`), set up at once with nothing to pick.
 */
-export function AddEnvironment({ onClose, onOpenEnv, start = "ssh", bots, target, use: asked }: { onClose: () => void; onOpenEnv: (id: string) => void; start?: Way; bots?: true; target?: string; use?: "sessions" | "bots" }) {
+export function AddEnvironment({ onClose, onOpenEnv, onInstabox, start = "ssh", bots, target, use: asked }: { onClose: () => void; onOpenEnv: (id: string) => void; onInstabox: () => void; start?: Way; bots?: true; target?: string; use?: "sessions" | "bots" }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
+  const straight = Boolean(target || asked || start === "code");
+  const [at, setAt] = useState<At>(straight ? "others" : "kind");
   const [way, setWay] = useState<Way>(start);
   // What it is for is asked only of someone with bots, or with a server already: bots are never pushed on anyone else.
   const canBots = useEngine((x) => liveBots(x.bots).length > 0 || x.servers.length > 0) || bots === true;
@@ -72,6 +79,14 @@ export function AddEnvironment({ onClose, onOpenEnv, start = "ssh", bots, target
     return stop;
   }, []);
   useSheetParting(ref);
+  // The two kinds have no box to type in: the pop-up's name has the keyboard as it opens, and the row pressed has it on the way back.
+  const kinds = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const came = useRef<At>("kind");
+  useEffect(() => {
+    if (at === "kind") (came.current === "vps" ? kinds.current?.querySelector<HTMLElement>("[data-vps]") : heading.current)?.focus({ preventScroll: true });
+    came.current = at;
+  }, [at]);
   // Set while it closes by our own hand, so the close event that follows isn't taken for one the browser made by itself.
   const ours = useRef(false);
   const leave = (then?: () => void) => {
@@ -97,7 +112,31 @@ export function AddEnvironment({ onClose, onOpenEnv, start = "ssh", bots, target
       onClick={(e) => e.target === ref.current && pressedOutside.current && leave()}
     >
       <div className="lc-sheet-frame lc-env-frame">
+        {at === "vps" ? (
+          <AddVps titleId={`${id}-t`} bringing={bots} onBack={() => setAt("kind")} onLeave={() => leave()} />
+        ) : at === "kind" ? (
+          <Screen
+            id={`${id}-t`}
+            title="Add a computer"
+            heading={heading}
+            onClose={() => leave()}
+            foot={
+              <button type="button" className="lc-btn" data-kind="ghost" data-size="lg" onClick={() => setAt("others")}>
+                Other ways
+              </button>
+            }
+          >
+            <p>{canBots ? `A place where your sessions and bots work while ${os.here} is off.` : `A place where your sessions work while ${os.here} is off.`}</p>
+            <Kinds list={kinds} onInstabox={() => leave(onInstabox)} onVps={() => setAt("vps")} />
+          </Screen>
+        ) : (
+        <>
         <div className="lc-env-head">
+          {!straight && (
+            <button type="button" className="lc-ib l-focus lc-vps-back" aria-label="Back" onClick={() => (stop(), setThen(null), setAt("kind"))}>
+              <I.chevL size={16} />
+            </button>
+          )}
           <h2 id={`${id}-t`}>Add a computer</h2>
           <span className="lc-grow" />
           <button type="button" className="lc-ib l-focus" aria-label="Close" onClick={() => leave()}>
@@ -123,8 +162,42 @@ export function AddEnvironment({ onClose, onOpenEnv, start = "ssh", bots, target
             <OverSsh live={live} target={target} onReady={canBots && use === "both" && !target ? setThen : undefined} onOpenEnv={(c) => leave(() => onOpenEnv(c))} onDone={() => leave()} onCancel={() => leave()} />
           )}
         </div>
+        </>
+        )}
       </div>
     </dialog>
+  );
+}
+
+/** The two kinds, each a row that leads to its own way. From Windows a server can't be set up with a password yet, so there it is not offered. */
+function Kinds({ list, onInstabox, onVps }: { list: { current: HTMLDivElement | null }; onInstabox: () => void; onVps: () => void }) {
+  const account = useEngine((s) => s.instabox?.account);
+  const theirs = useEngine((s) => (s.instabox?.others.length ?? 0) > 0);
+  return (
+    <div className="lc-vps-ways" ref={list}>
+      <button type="button" className="lc-vps-way l-focus" onClick={onInstabox}>
+        <span className="lc-vps-ic" aria-hidden>
+          <I.cloud size={20} />
+        </span>
+        <span className="lc-vps-tx">
+          <b>{theirs ? "Use yours at Instabox" : "Make one at Instabox"}</b>
+          <small>{account && account.tier !== "free" ? "Nothing to set up. It's on the plan you have there." : `Nothing to set up. About ${PLAN_MONTH} a month.`}</small>
+        </span>
+        <I.chevR size={14} />
+      </button>
+      {!os.windows && (
+        <button type="button" className="lc-vps-way l-focus" data-vps="" onClick={onVps}>
+          <span className="lc-vps-ic" aria-hidden>
+            <I.server size={20} />
+          </span>
+          <span className="lc-vps-tx">
+            <b>I have a VPS</b>
+            <small>You need its address, username and password.</small>
+          </span>
+          <I.chevR size={14} />
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -264,7 +337,7 @@ function OverSsh({ live, target: first, onReady, onOpenEnv, onDone, onCancel }: 
         ) : (
           <p className="lc-env-none">{query.trim() ? "No host in your SSH config by that name. Press Enter to use it as typed." : "No hosts in your SSH config yet. Type user@host."}</p>
         )}
-        <p className="lc-env-hint">Liner Code signs in with the keys your SSH already uses. It never asks for a server's password, and opens no port on the server. The keys of your API endpoints go to it over SSH; change which on its page.</p>
+        <p className="lc-env-hint">This way Liner Code signs in with the keys your SSH already uses. It never asks for the server's password here, and opens no port on the server. The keys of your API endpoints go to it over SSH; change which on its page.</p>
       </div>
     );
   }
@@ -303,19 +376,6 @@ function OverSsh({ live, target: first, onReady, onOpenEnv, onDone, onCancel }: 
       )}
       {run?.computerId && !onReady && <Ready id={run.computerId} target={shownTarget} list={list} onChange={onOpenEnv} onAnother={back} onDone={onDone} />}
     </>
-  );
-}
-
-/** A command in the mono box, with Copy at its end. */
-export function CommandBox({ text, copies, said }: { text: string; copies?: string; said?: string }) {
-  return (
-    <span className="lc-env-cmd">
-      <code title={text}>{text}</code>
-      <button type="button" className="lc-btn" data-kind="plain" onClick={() => copy(copies ?? text, said)}>
-        <I.copy size={14} />
-        Copy
-      </button>
-    </span>
   );
 }
 

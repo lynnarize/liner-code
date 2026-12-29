@@ -1,9 +1,10 @@
 /*
   The steps of setting another computer up, as they go (Add a computer, and a server's Update in Where bots live): one under
   another on a line, each a circle that is empty until its turn, moves while it works, and is ticked or crossed once it's over,
-  with its name and one quiet line. Its foot says how far it is, beside Cancel.
+  with its name and one quiet line. Its foot says how far it is, beside Cancel. With them the box for a command the person runs themselves.
 */
-import { StepMark } from "../icons";
+import { I, StepMark } from "../icons";
+import { copyText, saidCopied } from "../ui";
 
 export type RunStep = { key: string; state: "waiting" | "working" | "done" | "failed"; title: string; note?: string };
 
@@ -36,5 +37,18 @@ export function RunFoot({ steps, onCancel }: { steps: RunStep[]; onCancel: () =>
         Adding… {at} of {steps.length}
       </span>
     </div>
+  );
+}
+
+/** A command in the mono box, with Copy at its end. */
+export function CommandBox({ text, copies, said }: { text: string; copies?: string; said?: string }) {
+  return (
+    <span className="lc-env-cmd">
+      <code title={text}>{text}</code>
+      <button type="button" className="lc-btn" data-kind="plain" onClick={() => void copyText(copies ?? text).then((ok) => ok && saidCopied(said))}>
+        <I.copy size={14} />
+        Copy
+      </button>
+    </span>
   );
 }

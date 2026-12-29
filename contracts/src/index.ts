@@ -31,6 +31,7 @@ import type { Reacted, ReplyTo } from "./reactions.ts";
 import type { AppItem, AppsEvent, AppsRpc, AppsStatus } from "./apps.ts";
 import type { CustomerItem, TelegramRpc } from "./telegram.ts";
 import type { AwayView, BotRoutine, BotWait, RoutineDraft, WakeRun, WakeWhen } from "./wakes.ts";
+import type { VpsLook, VpsProblem, VpsRun } from "./vps.ts";
 import type { BotBackup, BotCopy, BotCopyMore, BotLives, BotServer, MoveAlong, MoveBundle, MoveCarry, MovePlan, MoveProject, MoveState, MoveTakes, MoveTook, ServerBot, ServerFacts, ServerLink, ServerMayUse, ServerModels, ServerRun, ServerTool } from "./servers.ts";
 import type { InstaboxEvent, InstaboxRpc } from "./instabox.ts";
 import type { AlwaysOnEvent, AlwaysOnRpc } from "./always-on.ts";
@@ -2552,6 +2553,21 @@ export type Rpc = {
   "computers.goSource": [Record<string, never>, GoKeySource];
   "computers.forget": [{ id: string }, null];
   /**
+    A server of the person's own added with its address, username and password (contracts/src/vps.ts; engine/src/vps/). `look` asks what answers
+    at an address and sends it nothing; `start` is the person's yes to its fingerprint, with the password, or without one for a server that was
+    given `line` in its provider's console. `run` reads how it stands (a few times a second), `again` goes on from where it stopped, `cancel` stops it.
+    `safer` turns password sign-in off there and puts the updates in; `done` is the press on Done, `bots` the tick that the bots go to live there.
+    The password is in `start` and `again` alone, and in no answer. A problem of `look` is answered, never thrown.
+  */
+  "vps.look": [{ address: string; user: string }, VpsLook | { problem: VpsProblem }];
+  "vps.line": [Record<string, never>, { line: string }];
+  "vps.start": [{ lookId: string; password?: string }, { runId: string }];
+  "vps.again": [{ runId: string; password?: string }, { runId: string }];
+  "vps.run": [{ runId: string }, VpsRun];
+  "vps.cancel": [{ runId: string }, null];
+  "vps.safer": [{ runId: string }, null];
+  "vps.done": [{ runId: string; bots: boolean }, null];
+  /**
     Environments added over SSH (contracts/src/computers.ts SshRun; engine/src/ssh-env.ts). `hosts` lists the person's SSH
     config. `add` starts a run for a host and answers at once with its id; `run` reads how it stands (the dialog asks a few
     times a second); `cancel` stops one. `add` again with `fetchNode` carries on a run that stopped for want of Node, fetching
@@ -3470,6 +3486,7 @@ export * from "./telegram.ts";
 export * from "./apps.ts";
 export * from "./bot-roles.ts";
 export * from "./servers.ts";
+export * from "./vps.ts";
 export * from "./instabox.ts";
 export * from "./always-on.ts";
 export * from "./phone.ts";

@@ -368,6 +368,20 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   what your agents and bots keep on it: your project's files there, their chats, and the sign-ins you make there. Forget leaves it in your
   account, where it goes on being billed, and takes the keys you gave it off it if it is awake (one that sleeps keeps them, and Liner Code
   says which); Delete removes it and its files for good. Disconnect takes the account off this Mac.
+- **A server you add with its address and password** (Add a computer › I have a VPS). Liner Code first asks that address only for its
+  fingerprint, and nothing else goes there until you say it is yours. The password then goes to that server and nowhere else: once
+  to sign in, over your own `ssh`, and, where your account there needs it to change the system, to its `sudo` in the step after. It is
+  never saved, logged or put on a command line, and is forgotten once the server is ready, or the try ends. What signs in from then on is an SSH key of Liner Code's own;
+  your `~/.ssh` isn't used for it, but for the names in its config, read to see whether the server is in your list. There, Liner Code installs Git, curl
+  and what it needs if they are missing, makes an account called `liner` with no password and no rights over the system for your
+  agents and bots, and puts itself in it, as onto any server of yours; where it may not make one, your own account is used, never root. The server
+  downloads Node from nodejs.org and packages from npm and its own system's sources. At the end one short question goes to the cheapest model it can use there, on your
+  key for it, so you see a real answer: a few tokens. Make it safer, if you press it, turns password sign-in off
+  there, with an undo on the server that runs by itself in five minutes, after a restart of it too, unless the key was seen to work, puts the waiting
+  updates in, and restarts it if they need that. Forget takes this Mac's way in to it away and, where the server
+  answers, takes the API keys you let it use off it and ends the part that runs your sessions. The part your bots lived in goes on running there,
+  with nobody to reach it, as on every server you forget, and so stay the account, its files and the line of Liner Code's key: delete the
+  account there to be rid of all of it. A server that doesn't answer as you forget it keeps the keys it was given, so take those back where you got them.
 - **OpenCode runs as a local server.** Liner Code starts `opencode serve` on 127.0.0.1 and talks
   to it over HTTP; the sessions in Liner Code share that one process, which stops a minute after the
   last one closes. Its model traffic goes to its providers as before.
@@ -933,6 +947,7 @@ docs/BACKEND.md            what the backend needs, now and later
 | Always on: the computer your bots go to, which of them stay or wait and why, and what you wrote to a bot while it moves, with its files, until it was sent | `~/.liner-code/always-on.json`, `~/.liner-code/always-on/`, readable only by you |
 | Your phones, by the computer they come in to: its addresses for them, Instabox's token for its own, and the phones as last heard; which computers were asked about phones, and addresses at Instabox still to be taken away | `~/.liner-code/servers/<id>.phone.json`, `~/.liner-code/servers/phones.json`, readable only by you |
 | On the computer a phone comes in to: who may (each phone's name and only a hash of its cookie), the addresses it answers to, the names and faces of your other bots, and which messages came from a phone in the last 24 hours | `~/.liner-server/phone/`, readable only by your account there |
+| Servers you added with their password: Liner Code's SSH key for them, the fingerprints you said yes to and how each is reached; never a password | `~/.liner-code/vps/`, readable only by you |
 | Your computers at Instabox: the list of them and what was last read of each, and the key and certificates Liner Code reaches them with (your Instabox key itself is in the keychain) | `~/.liner-code/instabox/`, readable only by you |
 | With `LINER_TRIPS=1`: sessions on their way back from a server of yours, until they are in, and under `kept/` what couldn't go into a project's folder, until you delete it; which are away is in `state.json`, with a print of this Mac's hardware id | `~/.liner-code/trips/`, readable only by you |
 | With it, on a server of yours: sessions that go on there, their copies and what goes back, for seven days after, and longer what is nowhere else | `~/.liner-server/trips/`, readable only by your account there; the code in `~/Liner Projects` |

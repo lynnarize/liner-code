@@ -108,7 +108,7 @@ test("The window is this Mac's whatever its address or an old choice says, and o
   assert.equal((await page("?at=srv_1", true, says)).engine.getState().place, "srv_1");
 });
 
-test("From a server's page only servers.*, instabox.*, alwaysOn.*, phones.*, Land here and whether there is internet are asked of this Mac's engine, and only New bot and a message to a bot on its way name another place at a call", () => {
+test("From a server's page only servers.*, vps.*, instabox.*, alwaysOn.*, phones.*, Land here and whether there is internet are asked of this Mac's engine, and only New bot and a message to a bot on its way name another place at a call", () => {
   const mac = new Set<string>();
   const named: string[] = [];
   const walk = (dir: URL) => {
@@ -124,7 +124,7 @@ test("From a server's page only servers.*, instabox.*, alwaysOn.*, phones.*, Lan
   };
   walk(new URL("../../ui/src/app/", import.meta.url));
   // `method` is MoveCard's own choice of retryMove, keepHere and takeBack, and Instabox.tsx's of the calls that change one of its computers.
-  assert.deepEqual([...mac].filter((m) => m !== "method" && !/^"(servers\.\w+|instabox\.\w+|alwaysOn\.\w+|phones\.\w+|net\.online)"$/.test(m)), []);
+  assert.deepEqual([...mac].filter((m) => m !== "method" && !/^"(servers\.\w+|vps\.\w+|instabox\.\w+|alwaysOn\.\w+|phones\.\w+|net\.online)"$/.test(m)), []);
   assert.match(ui("bots/MoveCard.tsx"), /const act = \(method: "servers\.retryMove" \| "servers\.keepHere" \| "servers\.takeBack"\)/);
   // language.ts tells each server the language its bots write to you in.
   assert.deepEqual(named.sort(), ["Moving.tsx", "NewBot.tsx", "ServerTools.tsx", "language.ts"]);

@@ -36,8 +36,8 @@ function strings(blob: Buffer, n: number): Buffer[] {
   return out;
 }
 
-/** A new ed25519 key as ssh keeps one, and its public half. */
-function newKey(): { secret: string; open: string } {
+/** A new ed25519 key as ssh keeps one, and its public half. Also for the servers added with a password (vps/own.ts). */
+export function newKey(): { secret: string; open: string } {
   const { privateKey } = generateKeyPairSync("ed25519");
   const jwk = privateKey.export({ format: "jwk" }) as { d: string };
   const seed = Buffer.from(jwk.d, "base64url");

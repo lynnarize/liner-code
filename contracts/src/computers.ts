@@ -196,7 +196,7 @@ export type InboxCommand =
   | { id: string; kind: "approval"; threadId: string; itemId: string; allow: boolean; always?: boolean; reason?: string; grant?: GrantKind | "turn"; scope?: "all" | "project" }
   | { id: string; kind: "proposal"; threadId: string; itemId: string; approve: boolean; note?: string }
   | { id: string; kind: "question"; threadId: string; itemId: string; answers?: Record<string, string> }
-  | { id: string; kind: "start"; threadId: string; text: string; title?: string; repo?: string; branch?: string; folder?: string; agent?: string }
+  | { id: string; kind: "start"; threadId: string; text: string; title?: string; repo?: string; branch?: string; folder?: string; agent?: string; /** The access it starts at, never above what that computer may. Unset: that. */ access?: Access }
   | { id: string; kind: "config" }
   | { id: string; kind: "forget" };
 /** GET {COMPUTERS_PATH}/inbox?wait=1: answers at once when something waits, else after INBOX_WAIT_MS with none. */

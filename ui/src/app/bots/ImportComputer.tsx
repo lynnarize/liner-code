@@ -23,6 +23,7 @@ import { ConfirmDialog, type DialogAction } from "../system";
 import { BotFace } from "./Face";
 import { ImportRow, type RowPart } from "./ImportRow";
 import { cantShow, computerLine, endedLine, HERE, moveChecks, moveNotes, moveNow, movePartsOf, projectsNote, routineNote, sessionsOnly, toolLacking, unfinished, waitsTurn, waysOut } from "./import-words";
+import { openBotPlaces } from "./places-nav";
 import { joinNames } from "./server-words";
 import { linesIn, plural, sizeWords, type PartKey } from "./settings/kit-words";
 import { whenWords } from "./wake-words";
@@ -250,7 +251,7 @@ function Computers({ moves, onPick }: { moves: MoveState[]; onPick: (id: string)
         <I.lock size={14} />
         They come over your own SSH, never through Liner.
       </p>
-      {adding && <AddEnvironment bots onOpenEnv={() => {}} onClose={() => (setAdding(false), readServers())} />}
+      {adding && <AddEnvironment bots onInstabox={() => openBotPlaces({ add: "instabox" })} onOpenEnv={() => {}} onClose={() => (setAdding(false), readServers())} />}
     </>
   );
 }

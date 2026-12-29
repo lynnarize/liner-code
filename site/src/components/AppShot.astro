@@ -1,0 +1,16 @@
+---
+// A picture of the app at the foot of a card: a wide cut and a narrow one, each in light and dark, of which CSS shows one
+// (styles/home.css). The ones not shown are never fetched. `dark`: the picture comes only in dark, for a card that always is.
+interface Props { name: string; alt: string; dark?: boolean }
+const { name, alt, dark = false } = Astro.props;
+const all = import.meta.glob<{ default: ImageMetadata }>('../assets/home/cards/*.webp', { eager: true });
+const looks = dark ? ['dark'] : ['light', 'dark'];
+const pictures = looks.flatMap((look) => ['w', 'n'].map((cut) => {
+  const found = all[`../assets/home/cards/s-${name}-${cut}-${look}.webp`];
+  if (!found) throw new Error(`No picture s-${name}-${cut}-${look}.webp for the home page`);
+  return { look, cut, img: found.default };
+}));
+---
+<span class:list={['shot', dark && 'shot--dark']} role="img" aria-label={alt}>
+  {pictures.map(({ look, cut, img }) => <img class={`${look}-${cut}`} src={img.src} width={img.width} height={img.height} alt="" loading="lazy" decoding="async" />)}
+</span>

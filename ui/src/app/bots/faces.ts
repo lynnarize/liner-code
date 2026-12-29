@@ -108,9 +108,10 @@ export const FACE_STYLES: readonly FaceStyle[] = ["matrix", "sticker", "flat"];
 
 /**
   How a bot stands, as its face shows it: awake (it blinks), working (it reads across its lines), thinking (it looks up, one way and the
-  other), asleep (shut eyes, leaning over: paused), needs (uneven eyes: it asks you), glad (two arcs: its work came back done).
+  other), asleep (shut eyes, leaning over: paused). There is none for news: a bot that asks you, or whose work came back, once had a
+  face of its own, a still picture that never blinked or saw the pointer, and it read as stuck (the owner, 2026-12-29). Its row says it.
 */
-export type FaceState = "awake" | "working" | "thinking" | "asleep" | "needs" | "glad";
+export type FaceState = "awake" | "working" | "thinking" | "asleep";
 
 /** A face that isn't known (an older record, a hand-edited file) is drawn as the first body in ink, never as nothing. */
 export const shapeOf = (s: string | undefined): BotShape => ((BOT_SHAPES as readonly string[]).includes(s ?? "") ? (s as BotShape) : "round");

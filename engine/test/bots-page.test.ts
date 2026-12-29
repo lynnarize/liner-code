@@ -139,9 +139,9 @@ test("A skipped question keeps every answer to read, and one of several answers 
   assert.equal(questionRows(question({ state: "answered", questions: [parts], answers: { "Which parts?": "Whatever you like" } }))[0].said, "Whatever you like");
 });
 
-test("A bot whose work waits for your yes says so in its row and its face, as a question does", () => {
+test("A bot whose work waits for your yes says so in its row, as a question does", () => {
   const asks = task({ state: "line", ask: { why: "stronger", want: OPUS, usual: SONNET } });
-  assert.equal(botState(bot(), undefined, [asks]), "needs");
+  assert.equal(botState(bot(), undefined, [asks]), "awake");
   assert.deepEqual(botLine(bot(), undefined, [asks]), { text: "A stronger model?", asks: true });
   assert.deepEqual(botLine(bot(), undefined, [task({ state: "line", ask: { why: "first", want: SONNET, usual: SONNET } })]), { text: "Which model should I use?", asks: true });
   assert.equal(botLine(bot(), undefined, [task({ state: "stopped", ask: asks.ask })]).asks, undefined, "work that ended asks nothing");

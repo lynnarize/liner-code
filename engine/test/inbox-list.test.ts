@@ -326,7 +326,7 @@ test("A bot stopped at the message limit, or at its week's part of the plan with
   assert.equal(cardTitle(...at("cove"), [], [], stops(s)), "Cove stopped after 20 messages between bots");
   assert.equal(cardTitle(...at("pilot"), [], [], stops(s)), "Pilot reached its part of your plan");
   for (const id of ["cove", "pilot", "rest"]) {
-    assert.equal(botState(...at(id), [], [], false, [], stops(s)), "needs", `${id}'s face`);
+    assert.equal(botState(...at(id), [], [], false, [], stops(s)), "awake", `${id}'s face`);
     assert.equal(botLine(...at(id), [], stops(s)).asks, true, `${id}'s row`);
   }
   // Answered, or a new week: nothing waits.

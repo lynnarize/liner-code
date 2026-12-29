@@ -43,7 +43,7 @@ export type RailProps = {
   pop: RailPlace | null;
   onPlace: (place: RailPlace) => void;
   bots: number;
-  /** What finished on Home and with your bots and you haven't opened (rail-rules.ts placeNews): a small dot on each icon. */
+  /** What finished on Home and with your bots and you haven't opened (rail-rules.ts placeNews): a small dot on Home's icon, and words for a screen reader on both. */
   done: { code: number; bots: number };
   /** How many sessions and bots need you (inbox-list.ts countNeedsYou). */
   needs: number;
@@ -129,8 +129,8 @@ export function Rail(p: RailProps) {
             key: k,
             name: PLACE_NAME[k],
             say: placeSays(k, k === "code" ? done.code : k === "bots" ? done.bots : 0),
-            // Finished there while you were elsewhere. What asks you something is on Inbox.
-            dot: (k === "code" && done.code) || (k === "bots" && done.bots) ? "new" : undefined,
+            // Finished there while you were elsewhere. What asks you something is on Inbox, and a bot that wrote wears no dot, here or in its list.
+            dot: k === "code" && done.code ? "new" : undefined,
             on: p.at === k,
             icon: PLACE_ICON[k][0],
             lit: PLACE_ICON[k][1],

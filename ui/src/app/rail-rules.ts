@@ -38,8 +38,8 @@ export function placeOfPage(face: "code" | "design" | "security", kind: string, 
 /* ---------- What finished while you were elsewhere ---------- */
 
 /**
-  What finished and you haven't opened, by place, for the blue dot on Home's and Bots' icons (the owner's ask, 2026-12-23): sessions with an
-  answer you haven't read, and bots that answered or brought their work back. What asks you something is Inbox's amber dot, never
+  What finished and you haven't opened, by place, for the blue dot on Home's icon (the owner's ask, 2026-12-23) and the name of both for a screen reader: sessions with an
+  answer you haven't read, and bots that answered or brought their work back, for which no dot shows (the owner, 2026-12-29). What asks you something is Inbox's amber dot, never
   this one; what you are looking at is read as it comes (Thread.unread), so it is no news. Home counts the
   rows that wear a blue dot in its list, a session a bot works in among them, so the icon and the list never disagree. A bot you hid is
   no news either: you put it out of sight, and Inbox has its row. `there`: the bots on your servers that ask you or wrote to you (bots/server-page.ts thereWaits).

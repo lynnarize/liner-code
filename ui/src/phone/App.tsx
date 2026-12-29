@@ -96,7 +96,7 @@ function BotRow({ b, onPress }: { b: PhoneBot; onPress: () => void }) {
   const line = rowLine(b);
   return (
     <button type="button" className="ph-bot" data-bot={b.id} data-away={b.now === "away" || undefined} data-new={b.unread} aria-haspopup={b.now === "away" ? "dialog" : undefined} onClick={onPress}>
-      <PhoneFace face={b.face} who={b.id} size={46} state={b.now === "working" ? "working" : b.now === "needs" ? "needs" : b.now === "paused" || b.now === "away" ? "asleep" : "awake"} />
+      <PhoneFace face={b.face} who={b.id} size={46} state={b.now === "working" ? "working" : b.now === "paused" || b.now === "away" ? "asleep" : "awake"} />
       <span className="ph-bot-t">
         <span className="ph-bot-h">
           <b>{b.name}</b>

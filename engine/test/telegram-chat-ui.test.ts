@@ -389,11 +389,11 @@ test("The bot's row says who waits, in amber and before what it asks for itself,
   assert.equal(viaWords({ ...TG, way: "bot" }), "Through @yourshop_bot");
 });
 
-test("A bot whose customers wait counts once as one that asks: its face, a folded folder, Inbox, the Dock's number and the next that needs you alike", () => {
+test("A bot whose customers wait counts once as one that asks: a folded folder, Inbox, the Dock's number and the next that needs you alike", () => {
   const b = bot({ telegram: TG, customersWait: { count: 2, name: "Rina", ready: true } });
   const s: InboxState = { threads: [], chats: [chat()], bots: [b], botTasks: [], botPlans: [], botTalks: [], botRoutines: [], botGroups: [] };
   const stops = { talks: [], routines: [], now: NOW };
-  assert.equal(botState(b, chat(), []), "needs");
+  assert.equal(botState(b, chat(), []), "awake");
   assert.equal(countNeedsYou(s, NOW), 1);
   assert.deepEqual(inTab(inboxRows(s, {}, NOW), "needs").map((r) => r.key), ["bot:keel"]);
   assert.deepEqual(askingChats(s.chats, s.bots, [], [], [], stops).map((c) => c.id), ["th_keel"]);

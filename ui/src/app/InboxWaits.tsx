@@ -174,7 +174,7 @@ function Far({ row, now }: RowProps) {
   if (!b) return null;
   const open = () => goPlace(b.on, { kind: "bot", id: b.id });
   return (
-    <RowFrame row={row} said={{ mark: <BotFace face={b.face} who={b.id} state={b.asks && !row.gone ? "needs" : "awake"} size={20} />, title: b.asks ? `${b.name} asks you` : `${b.name} wrote to you`, sub: `On ${b.server}` }} now={now} over={row.gone ? "Done" : undefined} onOpen={open}>
+    <RowFrame row={row} said={{ mark: <BotFace face={b.face} who={b.id} size={20} />, title: b.asks ? `${b.name} asks you` : `${b.name} wrote to you`, sub: `On ${b.server}` }} now={now} over={row.gone ? "Done" : undefined} onOpen={open}>
       <div className="lc-iw-acts">
         <button type="button" className="lc-btn l-focus" data-kind="plain" aria-label={`Open ${b.name}`} onClick={open}>
           {b.asks ? "Open" : READ_IT}

@@ -176,6 +176,10 @@ export const bridge = {
   shotUrl(url: string, width: number, height: number, look = false): Promise<{ png: string; looks?: [unknown, unknown] }> {
     return call<{ png: string; looks?: [unknown, unknown] }>("shotUrl", { url, width, height, look });
   },
+  /** A page or a design of the Library as a still picture, a JPEG in base64 at the screen's own pixels. `short`: something it names on the internet didn't come. */
+  still(url: string, width: number, height: number, kind: "page" | "design"): Promise<{ jpg: string; short: boolean }> {
+    return call<{ jpg: string; short: boolean }>("still", { url, width, height, kind });
+  },
   /** A page of this Mac drawn out of sight as tall as it is (a design, for its agent), with the errors it logged. */
   shotPage(url: string, width: number, height: number): Promise<{ png: string; errors: string[]; height: number }> {
     return call<{ png: string; errors: string[]; height: number }>("shotPage", { url, width, height });

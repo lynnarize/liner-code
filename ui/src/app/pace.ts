@@ -12,13 +12,13 @@
 */
 import { paceEnds, paceOf, type PaceKind } from "./pace-rules.ts";
 
-/** The frames that said they are there: when each was last touched, and the pace it was last told. One taken off the page is dropped at the next look. */
-const pages = new Map<HTMLIFrameElement, { touched: number; told: number }>();
+/** The frames that said they are there: when each was last touched and loaded, and the pace it was last told. One taken off the page is dropped at the next look. */
+const pages = new Map<HTMLIFrameElement, { touched: number; loaded: number; told: number }>();
 let touchedAt = Date.now();
 let front = true;
 let timer = 0;
 
-const watchOf = (p: { touched: number }) => ({ app: Date.now() - touchedAt, page: Date.now() - p.touched, front });
+const watchOf = (p: { touched: number; loaded: number }) => ({ app: Date.now() - touchedAt, page: Date.now() - p.touched, loaded: Date.now() - p.loaded, front });
 /** Tells every page whose pace changed, and looks again when one changes by itself. */
 function look() {
   window.clearTimeout(timer);
@@ -82,7 +82,7 @@ export function startPace() {
     if (!f) return;
     if (typeof e.data.__linerHeld === "boolean") return restart(f, e.data.__linerHeld);
     // It says it is there each time it loads, and knows no pace then.
-    if (e.data.__linerPaced === true) held.delete(f), pages.set(f, { touched: pages.get(f)?.touched ?? -Infinity, told: 0 });
+    if (e.data.__linerPaced === true) held.delete(f), pages.set(f, { touched: pages.get(f)?.touched ?? -Infinity, loaded: Date.now(), told: 0 });
     else {
       touchedAt = Date.now();
       const p = pages.get(f);

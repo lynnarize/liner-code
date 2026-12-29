@@ -3,6 +3,7 @@
  "@desktop/src/main.ts": {
   "(line {0})": "(line {0})",
   "Reload": "Muat Ulang",
+ "That page isn't there any more.": "Halaman itu sudah tidak ada.",
   "it is": "tengah jalan",
   "it's": "sesinya",
   "they are": "tengah jalan",

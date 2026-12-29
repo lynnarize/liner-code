@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "./temp.ts";
 import { dirname, join } from "node:path";
@@ -715,5 +715,66 @@ test("A thing a bot's work made says which bot, also once its session is gone an
   s.store.removeThread("w");
   lib.settle();
   assert.equal(bots()["week.md"], "bot_pilot", "who made it goes with its session");
+  lib.close();
+});
+
+const JPG = (n = 8) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(n)]).toString("base64");
+
+test("A page's still picture is kept with where its file is served, and is stale again once the page or the session that made it changes", async () => {
+  const served: string[] = [];
+  // Ahead of the clock the store dates its sessions by, so only what this test changes is newer than a picture.
+  let now = Date.now() + 60_000;
+  const s = setup({ serve: async (root) => (served.push(root), "http://127.0.0.1:5000"), now: () => now });
+  s.thread("a");
+  s.write("my games/index one.html", '<script src="game.js"></script>');
+  utimesSync(join(s.dir, "my games/index one.html"), (now - 9000) / 1000, (now - 9000) / 1000);
+  s.added("a", ["my games/index one.html"], { at: now - 9000 });
+  const lib = s.open();
+  lib.count(true);
+  const [it] = lib.list().items;
+  const none = await lib.picture(it.id);
+  assert.deepEqual(none, { at: now, stale: true, url: "http://127.0.0.1:5000/my%20games/index%20one.html" });
+  assert.deepEqual(served, [s.dir], "served from another folder than the session's");
+  let said = 0;
+  s.store.on((e) => void (e.type === "library" && said++));
+  now += 4000;
+  lib.pictured(it.id, JPG(), none.at);
+  const kept = await lib.picture(it.id);
+  assert.equal(kept.data, JPG());
+  assert.equal(kept.stale, undefined, "taken again though nothing changed");
+  assert.equal(said, 0, "a picture is no news of the list");
+  // The session worked since: it may have changed a script beside the page, which is no change of the page's own.
+  s.store.thread("a").updatedAt = now;
+  assert.equal((await lib.picture(it.id)).stale, true, "a picture from before the session's last work passes for new");
+  assert.equal((await lib.picture(it.id)).data, JPG(), "the last picture goes while a new one is due");
+  // Dated when it was asked for, not when it came: a change made while it was taken makes it stale.
+  lib.pictured(it.id, JPG(9), now);
+  assert.equal((await lib.picture(it.id)).stale, undefined);
+  utimesSync(join(s.dir, "my games/index one.html"), (now + 1000) / 1000, (now + 1000) / 1000);
+  assert.equal((await lib.picture(it.id)).stale, true, "a page changed on disk keeps its old picture");
+  lib.close();
+});
+
+test("Only a JPEG of a page in a file or of a design is kept as a still picture, under a name no id can lead out of, and it goes with its thing", async () => {
+  const s = setup({ serve: async () => "http://127.0.0.1:5000", designs: () => [{ project: s.store.project("p"), files: [{ id: "home", title: "Home", frames: 1, updated: 5 }] }] });
+  s.thread("a");
+  s.write("site.html");
+  s.write("notes.md");
+  s.added("a", ["site.html", "notes.md"]);
+  s.page("a", "Shown", "<p>1</p>");
+  const lib = s.open();
+  lib.count(true);
+  const of = (name: string) => lib.list().items.find((x) => x.name === name)!.id;
+  assert.throws(() => lib.pictured(of("site.html"), Buffer.from("not a jpeg").toString("base64"), 1), /JPEG/);
+  assert.throws(() => lib.pictured(of("notes.md"), JPG(), 1), /Only a page/);
+  await assert.rejects(lib.picture(of("Shown")), /Only a page/, "a page shown in a chat has no file to picture");
+  const id = of("Home");
+  lib.pictured(id, JPG(), Date.now(), "../../../out");
+  lib.pictured(id, JPG(2), Date.now(), "f2");
+  assert.deepEqual([(await lib.picture(id, "../../../out")).data, (await lib.picture(id, "f2")).data, (await lib.picture(id, "f3")).data], [JPG(), JPG(2), undefined]);
+  const shots = join(s.home, "library-shots");
+  assert.ok(readdirSync(shots).length === 2 && readdirSync(shots).every((f) => /^[a-f0-9]{20}-[a-f0-9]{8}\.jpg$/.test(f)), readdirSync(shots).join(" "));
+  s.store.removeProject("p");
+  assert.deepEqual(readdirSync(shots), [], "a project's pictures stay behind it");
   lib.close();
 });

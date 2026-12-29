@@ -10,7 +10,7 @@ import { createServer, get } from "node:http";
 import { join } from "node:path";
 import { PACE, PACE_SLOW, paceName } from "../../contracts/src/index.ts";
 import { Proxies } from "../src/proxy.ts";
-import { paceEnds, paceOf, TOUCHED_MS, WATCHED_MS } from "../../ui/src/app/pace-rules.ts";
+import { PACE_STILL, paceEnds, paceOf, STILL_MS, TOUCHED_MS, WATCHED_MS } from "../../ui/src/app/pace-rules.ts";
 import { designBox } from "../../ui/src/app/browserFrame.ts";
 import { documentOf } from "../../ui/src/app/page-doc.ts";
 
@@ -251,4 +251,18 @@ test("a design is drawn smaller by zoom, never by a transform, wherever one is s
     const text = readFileSync(join(import.meta.dirname, "../../ui/src/app", f), "utf8");
     assert.doesNotMatch(text, /height: [\w.]+, transform: /, `${f}: a page under a transform draws every pixel of its own size`);
   }
+});
+
+test("A preview that stands still draws its first frames and then no more, whatever you touch", () => {
+  const at = { app: 0, page: 0, front: true };
+  assert.equal(paceOf("still", { ...at, loaded: 0 }), PACE_SLOW);
+  assert.equal(paceEnds("still", { ...at, loaded: 500 }), STILL_MS - 500);
+  assert.equal(paceOf("still", { ...at, loaded: STILL_MS }), PACE_STILL);
+  assert.equal(paceEnds("still", { ...at, loaded: STILL_MS }), null);
+  const p = page();
+  const drawn = moving(p);
+  p.refresh(0);
+  p.post({ __linerPace: PACE_STILL });
+  for (let t = 16; t < 600_000; t += 997) p.refresh(t);
+  assert.equal(drawn.length, 1, "it moves on");
 });

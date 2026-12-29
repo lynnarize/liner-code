@@ -139,7 +139,10 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   .key that isn't a zip, looked at again just before, to `open`, `explorer.exe` (never a name with a comma, which it would
   split) or `xdg-open` with no shell. `library.change` goes through `thread.send` (or `thread.create` when the
   session is gone), and `library.start` through the launcher's Run, which keeps its ask. An app's picture is a PNG of at most
-  4 MB in `library-shots/`. Nothing of it goes over the network, and none of it is reachable from Liner MCP, panels or headless.
+  4 MB in `library-shots/`. So are the still pictures (JPEG) of a page in a file and of a design's frames that draw by script:
+  `library.picture` gives the one kept, whether it is stale (the thing, its file or its session changed after it was taken) and where the
+  page's file is served; the app takes a new one out of sight (`desktop/src/main.ts still`, one at a time, `ui/src/app/library-still.ts`)
+  and `library.pictured` keeps it. What a page may load meanwhile is in `desktop/src/still.ts`. Nothing else of it goes over the network, and none of it is reachable from Liner MCP, panels or headless.
   `botId` names the bot whose work made a thing, kept in the index so it outlives the session.
 - **Sessions from other tools** (`imports.ts`, a reader a tool in `imports/`, the list in `imported.ts`, types in `contracts/src/imports.ts`). The sources are Claude Code, OpenCode,
   Codex, T3 Code and Hermes, each read from its own store and never written to (`imports/db.ts` opens a database read-only). `imports.sources` counts what each has, `imports.bring` takes the

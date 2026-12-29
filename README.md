@@ -261,7 +261,10 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   and one from npm is fetched from registry.npmjs.org (with its packages, whose install scripts
   never run). What an add-on reaches once it is here is on its card before you add it: the service a connection is for,
   the one host a panel asks for, or the whole internet where it runs a program of its own. A page or a design drawn in the app loads what it
-  names from the web, a font or a picture, as in any browser; one shown in a chat or the Library loads nothing. On Windows the check of your spelling, Electron's own, fetches the dictionary of
+  names from the web, a font or a picture, as in any browser; one shown in a chat loads nothing. The Library shows a page in a file, and
+  a design that draws itself by script, as a still picture the app takes of it out of sight when it comes into view there. While that is taken, a page
+  loads only from its own folder and from the public hosts of libraries and fonts (unpkg, jsDelivr, cdnjs, esm.sh, Google Fonts and the like; the list
+  is in `desktop/src/still.ts`), and a design what it names from the web. The pictures stay on this computer. On Windows the check of your spelling, Electron's own, fetches the dictionary of
   a language from Chromium's servers (Google's), never what you type; a Mac has its own. It reaches GitHub through your `gh` sign-in for pull requests: when you open one, and once a
   minute in the background for a session's open pull request while its checks run (two hours at
   most), while Settings has sessions settle when it merges, while a snoozed session waits on it, or

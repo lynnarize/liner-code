@@ -25,3 +25,12 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   name and a line on what it wants. Press one and it opens to its answers: Allow once and Deny for a command,
   shown whole, or the choices of a question. Under them is what works now, with Stop as you point at it. A
   right-click still opens the menu, which no longer says "needs you" twice.
+- The Library shows pages and designs as still pictures. Nothing moves or runs there any more, so a three.js
+  scene costs nothing while the Library is open. Open runs the page.
+
+### Fixed
+
+- A page that loads three.js, or any script beside it, showed only its background in the Library, and a
+  design that draws itself by script came out half empty. Both show as they look now, in the list, in the
+  rows and opened.
+

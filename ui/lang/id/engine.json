@@ -1,4 +1,6 @@
 {
+ "Only a page in a file or a design keeps a still picture.": "Hanya halaman dari file atau desain yang menyimpan gambar diam.",
+ "That picture isn't a JPEG.": "Gambar itu bukan JPEG.",
  "\"{0}\" is too long a name for {1} of them: with \"-{2}\" after it, it passes 24 characters. Give a shorter one.": "\"{0}\" terlalu panjang untuk nama {1} agen: dengan \"-{2}\" di belakangnya, jadi lebih dari 24 karakter. Beri nama yang lebih pendek.",
  "\"{0}\" is working in this folder now. Wait for it to finish before changing the stash.": "\"{0}\" sedang bekerja di folder ini. Tunggu sampai selesai sebelum mengubah stash.",
  "\"{0}\" is working in this folder now. Wait for it to finish before pulling.": "\"{0}\" sedang bekerja di folder ini. Tunggu sampai selesai sebelum pull.",

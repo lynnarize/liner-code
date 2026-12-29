@@ -222,6 +222,17 @@ test("An OpenBot bot comes with its job, its own memories first, its own skills,
   }
 });
 
+test("OpenBot's bots come though their skills are more files than an import reads, and the ones left are said", async () => {
+  const { e } = rig(openbot, (h) => {
+    put(join(h, "OpenBot", "Agents", "agent-1"), Object.fromEntries(Array.from({ length: 210 }, (_, i) => [`.agents/skills/s${String(i).padStart(3, "0")}/SKILL.md`, `---\nname: s${i}\n---\nDo ${i}.`])));
+    return h;
+  });
+  const r = await read(e, "openbot");
+  assert.deepEqual(r.bots.map((b) => b.name), ["Atlas", "Quill"]);
+  assert.match(r.bots[0].left.join(" "), /Some of its skills stayed behind/);
+  assert.equal(r.bots[0].chat!.messages > 0, true);
+});
+
 test("An OpenClaw agent comes from its workspace, its jobs and its main conversation, as the person wrote it, and a group's stays", async () => {
   const f = fake();
   try {
@@ -240,7 +251,7 @@ test("An OpenClaw agent comes from its workspace, its jobs and its main conversa
     const old = rig((h) => put(h, {
       ".openclaw/workspace/SOUL.md": "Old one.",
       ".openclaw/cron/jobs.json": JSON.stringify({ version: 1, jobs: [{ name: "Hi", schedule: { kind: "every", everyMs: 3_600_000 }, payload: { kind: "agentTurn", message: "Say hi." } }] }),
-      ".openclaw/agents/main/sessions/sessions.json": JSON.stringify({ "agent:main:main": { sessionId: "abc-1" } }),
+      ".openclaw/agents/main/sessions/sessions.json": JSON.stringify({ ...Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`agent:main:telegram:group:${i}`, { sessionId: `g${i}`, note: "x".repeat(100) }])), "agent:main:main": { sessionId: "abc-1" } }),
       ".openclaw/agents/main/sessions/abc-1.jsonl": [{ type: "session", id: "abc-1" }, { type: "message", timestamp: day(1), message: { role: "user", content: "Hello" } }, { type: "message", timestamp: day(1, 1), message: { role: "assistant", content: [{ type: "text", text: "Hi." }] } }].map((x) => JSON.stringify(x)).join("\n"),
     }));
     const [b] = (await read(old.e, "openclaw")).bots;
@@ -321,6 +332,16 @@ test("A server a bot connected to is for its own work alone: no other session an
   }
 });
 
+test("A connection the person adds by hand is for every session, also where a bot had brought it for its own work", async () => {
+  const { e } = rig(openbot);
+  const r = await read(e, "openbot");
+  await e.call("bots.importMake", { id: r.id, picks: [0], agent });
+  const { manifest } = await e.call<{ manifest: string }>("addons.read", { id: "maps" });
+  assert.equal(addons(e).find((a) => a.id === "maps")!.bots?.length, 1);
+  await e.call("addons.add", { manifest });
+  assert.equal(addons(e).find((a) => a.id === "maps")!.bots, undefined);
+});
+
 test("A connection the person has already is used as it is, and an add-on of the same name that is another one is never written over", () => {
   const a = new Addons(temp());
   const m = (url: string): ConnectionManifest => ({ apiVersion: 1, id: "docs", kind: "connection", name: "docs", server: { http: { url } } });
@@ -347,6 +368,38 @@ test("A server with a key in its command or its address stays behind, and a valu
   assert.equal(m.id, "mcp-liner-thing");
   assert.deepEqual("stdio" in m.server && m.server.stdio.env, { DATABASE_URL: "${DATABASE_URL}", MODE: "read", GH: "${GITHUB_TOKEN}", HOME_KEY: "${HOME_KEY}" });
   assert.deepEqual(m.secrets!.map((s) => [s.name, s.optional ?? false]), [["DATABASE_URL", false], ["GITHUB_TOKEN", false], ["HOME_KEY", true]]);
+});
+
+test("A server that runs a file from a folder of its own stays behind, so a repository's file of that name is never run in its place", () => {
+  const stays = (r: Omit<Parameters<typeof wired>[0], "name">) => {
+    const w = wired({ name: "a", ...r });
+    if (!("why" in w)) return false;
+    assert.match(w.why, /runs a file from a folder of its own/);
+    return true;
+  };
+  for (const r of [
+    { command: "node", args: ["server.js"] },
+    { command: "node", args: ["server.js"], folder: "/home/me/mcp" },
+    { command: "node", args: ["."], folder: "/home/me/mcp" },
+    { command: "node", args: ["dist/index"], folder: "/home/me/mcp" },
+    { command: "./run.sh" },
+    { command: "bin/run" },
+    { command: "tools\\run.exe" },
+    { command: "/usr/bin/python3", args: ["-u", "server.py"] },
+    { command: "uv", args: ["run", "server.py"] },
+    { command: "npm", args: ["start"], folder: "/home/me/mcp" },
+    { command: "python", args: ["-m", "server"], folder: "/home/me/mcp" },
+    { command: "npx", args: ["tsx", "../server.ts"] },
+  ]) assert.equal(stays(r), true, JSON.stringify(r));
+  for (const r of [
+    { command: "npx", args: ["-y", "@scope/mcp.js"] },
+    { command: "npx", args: ["-y", "maps-mcp"], folder: "/home/me" },
+    { command: "node", args: ["/home/me/mcp/server.js"], folder: "/home/me/mcp" },
+    { command: "node", args: ["C:\\mcp\\server.js"] },
+    { command: "uvx", args: ["pg"] },
+    { command: "npx", args: ["mcp-remote", "https://x.example/app.js"] },
+    { command: "/opt/mcp/run" },
+  ]) assert.equal(stays(r), false, JSON.stringify(r));
 });
 
 test("A schedule comes as the same time here or not at all", () => {

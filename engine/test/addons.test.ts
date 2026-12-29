@@ -127,6 +127,27 @@ test("addons: each install keeps a version; the same manifest keeps the one it i
   assert.deepEqual([a.get("linear")!.enabled, a.get("linear")!.removed], [true, undefined]);
 });
 
+test("addons: a connection whose bots are gone is for every session once it is added or restored, never on and with no session to be in", () => {
+  const a = new Addons(home());
+  const by = { agent: "You", at: 1 };
+  const names = (botId?: string) => a.connections("p1", new Map(), botId).map((c) => c.name);
+  a.giveBot(linear(), "bot_1", by);
+  a.botGone("bot_1");
+  a.install(linear(), { by });
+  assert.deepEqual(names(), ["linear"], "added again");
+  a.update("linear", { removed: true });
+  a.giveBot(ping(), "bot_1", by);
+  a.botGone("bot_1");
+  a.update("ping", { removed: false });
+  assert.deepEqual(names(), ["ping"], "restored");
+  // One whose bot is still here comes back for that bot alone.
+  a.update("ping", { removed: true });
+  a.giveBot(linear(), "bot_2", by);
+  a.update("linear-2", { removed: true });
+  a.update("linear-2", { removed: false });
+  assert.deepEqual([names(), names("bot_2")], [[], ["linear-2"]]);
+});
+
 test("addons: a session gets the connections for its project, its keys filled in, and none when started without", () => {
   const dir = home();
   const a = new Addons(dir);

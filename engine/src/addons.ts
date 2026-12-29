@@ -775,7 +775,8 @@ export class Addons {
     }
     const versions = e ? [...e.versions.filter((x) => x.v !== version), { v: version, at: Date.now() }] : [{ v: version, at: Date.now() }];
     // Who first added it stays, unless this one comes from somewhere else. One that is for a bot's work alone stays so: a new version is no wider.
-    const bots = o.bots ?? e?.bots;
+    // Once those bots are gone it is for nobody's, and adding it again would leave it on and with no session to be in.
+    const bots = o.bots ?? (e?.bots?.length ? e.bots : undefined);
     this.index.addons[m.id] = { version, enabled: true, ...(o.project ? { project: o.project } : {}), ...(bots ? { bots } : {}), by: e && e.by.from === o.by.from ? e.by : o.by, versions };
     this.save();
     return version;
@@ -835,7 +836,8 @@ export class Addons {
     if (p.enabled !== undefined) e.enabled = p.enabled;
     // Removed, it stays on disk and off; restored, it's back on where it was.
     if (p.removed === true) Object.assign(e, { removed: Date.now(), enabled: false });
-    if (p.removed === false) Object.assign(e, { removed: undefined, enabled: true });
+    // One whose bots are all gone would come back for no session at all: it is for every one then, as it is for one added anew.
+    if (p.removed === false) Object.assign(e, { removed: undefined, enabled: true, ...(e.bots?.length ? {} : { bots: undefined }) });
     this.save();
     return this.list();
   }

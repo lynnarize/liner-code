@@ -90,21 +90,27 @@ function serversOf(db: Reading): RawServer[] {
 }
 
 /** The skills in a bot's folder that are the person's or the bot's own. */
-function skillsOf(folder: string, c: Count, left: string[], passed: string[]): SkillDraft[] {
+function skillsOf(folder: string, c: Count, passed: string[]): { skills: SkillDraft[]; left: string[] } {
   const t = folderTree(folder, c);
-  const out: SkillDraft[] = [];
+  const skills: SkillDraft[] = [];
+  const left: string[] = [];
   const seen = new Set<string>();
-  for (const at of [".agents/skills", ".claude/skills"])
-    for (const d of t.dirs(at)) {
-      if (seen.has(d) || t.has(`${at}/${d}/.openbot-managed.json`) || !t.has(`${at}/${d}/SKILL.md`)) continue;
-      seen.add(d);
-      const { head, body } = frontmatter(t.read(`${at}/${d}/SKILL.md`) ?? "");
-      if (!body) continue;
-      out.push({ name: head.name || d, when: head.description ?? "", text: body });
-      if (t.dirs(`${at}/${d}`).length) left.push(`“${head.name || d}” comes as its instructions only: the scripts and files beside it stay in OpenBot.`);
-    }
+  try {
+    for (const at of [".agents/skills", ".claude/skills"])
+      for (const d of t.dirs(at)) {
+        if (seen.has(d) || t.has(`${at}/${d}/.openbot-managed.json`) || !t.has(`${at}/${d}/SKILL.md`)) continue;
+        seen.add(d);
+        const { head, body } = frontmatter(t.read(`${at}/${d}/SKILL.md`) ?? "");
+        if (!body) continue;
+        skills.push({ name: head.name || d, when: head.description ?? "", text: body });
+        if (t.dirs(`${at}/${d}`).length) left.push(`“${head.name || d}” comes as its instructions only: the scripts and files beside it stay in OpenBot.`);
+      }
+  } catch {
+    // More than an import reads, or a file that can't be: the bot comes with the skills read by then. Thrown on, it would read as a database that can't be opened.
+    left.push("Some of its skills stayed behind: there are more files than one import reads. Add them on the bot's page.");
+  }
   passed.push(...t.passed);
-  return out;
+  return { skills, left };
 }
 
 /** Every bot OpenBot has here. Null: its database can't be read now. */
@@ -133,7 +139,8 @@ export async function openbotBots(env: NodeJS.ProcessEnv, c: Count): Promise<{ f
         else left.push(`The routine “${title.slice(0, 60)}” can't move: ${script ? "it runs a script there" : "it doesn't run at a time Liner Code has"}. Set it up again on the bot's page.`);
       }
       const folder = words(a.workspacePath) || join(homeOf(env), "OpenBot", "Agents", id);
-      return [{ app: "openbot", name: words(a.name), job: [words(a.title).trim(), words(a.description).trim()].filter(Boolean).join("\n\n"), skills: skillsOf(folder, c, left, passed), memory, routines, servers, chat: chatOf(db, id, words(r.thread) || words(a.threadId)), left }];
+      const own = skillsOf(folder, c, passed);
+      return [{ app: "openbot", name: words(a.name), job: [words(a.title).trim(), words(a.description).trim()].filter(Boolean).join("\n\n"), skills: own.skills, memory, routines, servers, chat: chatOf(db, id, words(r.thread) || words(a.threadId)), left: [...left, ...own.left] }];
     });
   });
   return found && { found, passed };

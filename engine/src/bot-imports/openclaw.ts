@@ -4,7 +4,7 @@
   neither is written to. Its credentials, and the keys in its settings, stay where they are: of the settings only the agents and the
   servers are looked at, and a server's keys only by name (connections.ts).
 */
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { zstdDecompressSync } from "node:zlib";
 import type { KitRoutine, KitWhen, SkillDraft } from "../../../contracts/src/index.ts";
@@ -65,6 +65,8 @@ function lineOf(e: Json | null): ChatLine | undefined {
 
 /** What each packed event may come to, by OpenClaw's own limit on it. */
 const EVENT_MAX = 4_194_304;
+/** What the list of an agent's conversations may come to. */
+const LIST_MAX = 32 * 1024 * 1024;
 /** The agent's main conversation: the one it has with its owner. A group's, a scheduled run's and a sub-agent's are none of it. */
 async function chatOf(dir: string, id: string): Promise<FoundChat | null | undefined> {
   const kept = await reading(join(dir, "agents", id, "agent", "openclaw-agent.sqlite"), (db) => {
@@ -87,7 +89,9 @@ async function chatOf(dir: string, id: string): Promise<FoundChat | null | undef
   if (kept?.length) return { title: "", lines: kept };
   // Before SQLite: a list of the conversations, and a file for each.
   const t = folderTree(join(dir, "agents", id, "sessions"));
-  const main = obj(obj(parse(t.read("sessions.json") ?? ""))[`agent:${id}:main`]).sessionId;
+  // The list keeps a record of every conversation it ever had, so it outgrows what a file of words here may be.
+  const list = join(dir, "agents", id, "sessions", "sessions.json");
+  const main = t.has("sessions.json") && statSync(list).size <= LIST_MAX ? obj(obj(parse(readFileSync(list, "utf8")))[`agent:${id}:main`]).sessionId : undefined;
   if (!plainId(main) || !t.has(`${main}.jsonl`)) return undefined;
   const lines: ChatLine[] = [];
   for await (const l of linesOf(join(dir, "agents", id, "sessions", `${main}.jsonl`), 64 * 1024 * 1024)) {

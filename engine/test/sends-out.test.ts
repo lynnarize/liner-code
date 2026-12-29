@@ -76,6 +76,7 @@ const SAID: Record<string, string> = {
   "surfaces.ts: git push": "Push, and opening a pull request, send your branch with `git push`",
   "trip-guest.ts: git fetch": "brings it up to date before a session goes there (`git fetch origin`)",
   "updates.ts: gh auth token": "it asks again once with the GitHub CLI's sign-in (`gh auth token`)",
+  "watch.ts: gh api user": "asks `gh` once an hour who is signed in",
   "watch.ts: gh pr view": "once a minute in the background for a session's open pull request while its checks run",
   "watch.ts: git pull": "runs `git pull --ff-only` every 15 minutes in each project whose folder is on that branch with nothing changed in it",
   "worklists.ts: gh api user": "`gh api user` to tell which are yours",

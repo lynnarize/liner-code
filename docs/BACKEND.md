@@ -321,6 +321,9 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   session from it use `thread.create`, Merge uses `pr.merge` after a confirm. The Source control scan asks each tool it
   finds for its version and its sign-in, never a token; a Linear key or a Bitbucket app password sits in the keychain as
   `scm.linear` or `scm.bitbucket` (the Bitbucket one is used for nothing yet).
+- **Following a pull request** (`pr-follow.ts`, `watch.ts`). A session with `Thread.follow` (`thread.update` `follow: true`)
+  has its open pull request read by the minute's watch. `lookAt` decides what is news since the last read, `Runtime.tellPr`
+  sends it as a message from Liner Code (Sender `pr`) while the session is at rest, and what was told is kept on the session.
 - **Scans of pull requests and issues** (`security-targets.ts`, `security-watch.ts`). A read-only Liner Security session of
   your own tool (sealed when a Specialist runs it), reading through `gh pr view`, `gh pr diff` or `gh issue view` (a Linear
   issue can't be scanned yet); a head

@@ -304,7 +304,7 @@ export type BotTask = {
 
 /**
   Who a message is from when it isn't the person's: a bot (the brief of its own work), or Liner Code waking a bot (`hello`: it was
-  just made, `result`: work it started has ended). Only the person's message, which has none, settles an open question or lets a
+  just made, `result`: work it started has ended) or telling a session of its pull request (`pr`). Only the person's message, which has none, settles an open question or lets a
   session go on past its spending cap, and messages from different senders are never joined into one.
 */
 export type Sender =
@@ -313,7 +313,9 @@ export type Sender =
   /** In a group: a bot was asked something by another (`ask`), or the answer to its ask came back (`answer`). `botId` is the bot woken. */
   | { kind: "wake"; botId: string; why: "ask" | "answer"; askId: string }
   /** It woke by itself (contracts/src/wakes.ts): a routine's time or check (`routine`), or a wait a local command ended (`wait`). */
-  | { kind: "wake"; botId: string; why: "routine" | "wait"; runId: string; routineId?: string; waitId?: string };
+  | { kind: "wake"; botId: string; why: "routine" | "wait"; runId: string; routineId?: string; waitId?: string }
+  /** News on the pull request a session follows (Thread.follow): Liner Code's own words, in an ordinary session. How many checks failed, whether it stopped merging, how many comments: what the chat says of it. */
+  | { kind: "pr"; number: number; failed?: number; clash?: true; words?: number };
 /** Whether two messages are from the same sender, so waiting ones may go as one. */
 export const sameSender = (a?: Sender, b?: Sender) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 

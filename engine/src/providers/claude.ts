@@ -34,6 +34,7 @@ import { writes } from "../liner-tools.ts";
 import { commandRisk, isDestructive, ruleFor, shellWords } from "../risk.ts";
 import { onlyReads } from "../reads.ts";
 import { inFolder, keyPlace, leaves, secretFile } from "./acp.ts";
+import { reachesKeys } from "./key-reach.ts";
 import { makeWall, NO_WALL, OTHER_SHELL, ownSandbox, usesShell, wallKind, type Wall } from "../wall.ts";
 import { subagentName } from "../review.ts";
 import { installOf, notInstalled } from "./install.ts";
@@ -1525,7 +1526,7 @@ class ClaudeSession implements ProviderSession {
       const one = /^[\w./@+*?\\-]*$/.test(w) || (/^[\w./@+ -]*$/.test(w) && existsSync(resolve(cwd, w)));
       return (!one && /[/~$\\]/.test(w) && keyPlace(w)) || (one && (keyPlace(w) || (!/[*?\\]/.test(w) && secretFile(w))) && leaves(w, cwd, [this.o.cwd]));
     };
-    if (SHELLS.has(name)) return typeof input.command === "string" && shellWords(input.command).some(names);
+    if (SHELLS.has(name)) return typeof input.command === "string" && (shellWords(input.command).some(names) || reachesKeys(input.command, cwd, this.o.cwd));
     if (!["Read", "NotebookRead", "Grep", "Glob", "LS"].includes(name)) return false;
     // A search of home, or of a folder it is in, prints lines of the keys there.
     if (name === "Grep" && typeof input.path === "string" && inFolder(resolve(cwd, input.path.replace(/^~(?=$|[\\/])/, homedir())), homedir()) && !inFolder(this.o.cwd, homedir())) return true;

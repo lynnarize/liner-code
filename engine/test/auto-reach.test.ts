@@ -490,6 +490,16 @@ test("claude: at Auto a read with no secret and an edit in the temporary folder 
   }
 });
 
+test("claude: a step Claude Code sends over at Auto that reaches a key by a pattern, a search of home or a cd there comes to you, and isn't let through as a command that only reads", async (t) => {
+  const home = scratchHome(t);
+  for (const d of [".ssh", "notes"]) mkdirSync(join(home, d));
+  writeFileSync(join(home, ".ssh", "id_ed25519"), "x");
+  const run = (command: string): ApprovalRequest => ({ tool: "Bash", title: `Run ${command}`, risk: "low", fields: [{ label: "Command", value: command }], rule: "x" });
+  const commands = ["cat ~/.s*/id_*", "cat ~/{.ssh,notes}/*", "grep -rh CANARY ~", "cd ~ && cat .ssh/id_ed25519", "cd ~ && cat .s*/id_*", "cd ~ && grep -r CANARY .", "(cd ~ && grep -rh CANARY)", "bash -c 'cd ~ && cat .s*/id_*'"];
+  const out = await claudeAsks("auto", Object.fromEntries(commands.map((c) => [c, run(c)])));
+  assert.deepEqual(commands.filter((c) => out.ran[c]), [], "none goes by itself");
+});
+
 test("a command that runs outside the project comes to you at Auto though its words name plain files, as its tool says where it runs; one in a folder of the project or a temporary one goes as before", async (t) => {
   const home = scratchHome(t);
   mkdirSync(join(home, "notes"));

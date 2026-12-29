@@ -6,8 +6,9 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { CodeDesignInfo, DesignFileInfo, LibraryItem, Project } from "@contracts";
 import { I } from "./icons";
-import { Framed, openEntry, useCodePage, useCover, useDesigns, type Entry } from "./design/Drawer";
+import { Framed, openEntry, useCodePage, useCover, useDesigns, type Entry, type Page } from "./design/Drawer";
 import { coverPlaces } from "./design/Library";
+import { useStill } from "./library-still";
 
 /** The design file or the Code session's page an item stands for, in Liner Design's list. */
 function useEntry(t: LibraryItem): Entry | undefined {
@@ -38,6 +39,13 @@ function useBox() {
   return { el, box };
 }
 
+/** One frame of it: its page with nothing running, or, for a page that draws itself by script, the still picture of it once there is one. */
+function Shown({ item, page, live, width, height }: { item: LibraryItem; page: NonNullable<Page>; live: boolean; width: number; height?: number }) {
+  const { src } = useStill(item, page.runs ? { kind: "design", part: page.id, url: page.runs, w: page.w, h: page.h } : null, live);
+  if (src) return <img className="lc-lib-dzshot" src={src} alt="" decoding="async" draggable={false} />;
+  return <Framed page={page} width={width} height={height} />;
+}
+
 /** A design's cover. `live`: in view, so its frames are read and drawn. `big`: the opened thing, fitted whole into its stage. */
 export function DesignArt({ item, live, big }: { item: LibraryItem; live: boolean; big?: boolean }) {
   const e = useEntry(item);
@@ -58,7 +66,7 @@ export function DesignArt({ item, live, big }: { item: LibraryItem; live: boolea
       <span className="lc-lib-phones" data-big={big || undefined} style={{ gap, paddingTop: big ? 0 : W * 0.15 }}>
         {pages.map((p, i) => (
           <span key={i} className="lc-lib-phone" style={{ width: pw, height: (pw * p.h) / p.w, marginTop: !big && i === 1 ? W * 0.06 : 0 }}>
-            <Framed page={p} width={pw} />
+            <Shown item={item} page={p} live={live} width={pw} />
           </span>
         ))}
       </span>
@@ -74,7 +82,7 @@ export function DesignArt({ item, live, big }: { item: LibraryItem; live: boolea
         {pages.map((p, i) =>
           at[i] ? (
             <span key={i} className="lc-lib-dzframe" style={{ left: at[i].x, top: at[i].y, width: at[i].w, height: at[i].h }}>
-              <Framed page={p} width={at[i].w} height={at[i].h} />
+              <Shown item={item} page={p} live={live} width={at[i].w} height={at[i].h} />
             </span>
           ) : null,
         )}

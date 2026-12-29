@@ -1039,6 +1039,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     // Looked at without writing: a design.json someone removed must not come back because the Library looked.
     designs: x.design ? (only) => start.allDesigns(startHost, true, only) : undefined,
     launcher: x.launch,
+    serve: (root) => x.proxies.files(root),
     send: (id, text, shown, files) => Promise.resolve(own["thread.send"]({ id, text, shown, ...(files ? { files } : {}) })),
     create: (projectId, title) => Promise.resolve(own["thread.create"]({ projectId, title, worktree: Boolean(store.settings.worktrees && store.project(projectId).git) })) as Promise<Thread>,
     // This computer's own turns only: another computer's mirror working there reads nothing here.
@@ -3131,6 +3132,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "library.start": ({ id, allow }) => shelf().start(id, allow),
     "library.stop": ({ id }) => shelf().stop(id),
     "library.shot": ({ id, png }) => shelf().shot(id, png),
+    "library.picture": ({ id, part }) => shelf().picture(id, part),
+    "library.pictured": ({ id, part, jpg, at }) => shelf().pictured(id, jpg, at, part),
     "library.open": ({ id }) => shelf().open(id),
     "library.change": ({ id, text }) => shelf().change(id, text),
     "design.attach": (p) => thenLibrary(() => start.attachDesign(startHost, p)),

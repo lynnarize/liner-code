@@ -25,6 +25,7 @@ import { Engine, loginEnvironment, logFile, previousLogFile, whoami, type Paths 
 import { keepAliveAfterLastGpuFallback } from "./gpu";
 import { Keys } from "./keys";
 import { mac, type Rect } from "./mac";
+import { mayLoad, stillHeaders, type StillKind } from "./still.ts";
 import { holdSleep, tripsOn } from "./sleep";
 import { bootGround, groundOf, materialOf, seeThrough, type Material } from "./material";
 import { oldScripts, writeScript } from "./temp";
@@ -667,8 +668,8 @@ ipcMain.handle("liner:page", async (e, method: unknown, params: unknown) => {
   this Mac; gone once captured. `before` sees the window before it loads, `after` captures it once
   it has; one deadline is over all of it.
 */
-async function offscreen<T>(url: string, width: number, height: number, after: (w: BrowserWindow) => Promise<T>, before?: (w: BrowserWindow) => void) {
-  const w = new BrowserWindow({ show: false, width, height, useContentSize: true, paintWhenInitiallyHidden: true, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, disableDialogs: true } });
+async function offscreen<T>(url: string, width: number, height: number, after: (w: BrowserWindow) => Promise<T>, before?: (w: BrowserWindow) => void, partition?: string) {
+  const w = new BrowserWindow({ show: false, width, height, useContentSize: true, paintWhenInitiallyHidden: true, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, disableDialogs: true, ...(partition ? { partition } : {}) } });
   before?.(w);
   w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   // The page stays on this Mac, and a sealed frame in it (an add-on being checked, with real files) stays put.
@@ -742,6 +743,60 @@ function look(url: string, width: number, height: number) {
         if (e.level === "error" && errors.length < 20) errors.push(`${e.message}${e.lineNumber ? ` (line ${e.lineNumber})` : ""}`);
       }),
   );
+}
+
+/**
+  The still picture of a page for the Library, taken once and shown in the page's place: a three.js scene that ran in every
+  preview kept the graphics busy for as long as the Library was open. One at a time, for the same reason. The page loads in a
+  session of its own, kept in memory, where nothing but what still.ts allows goes out and nothing may be asked of the person.
+  `short`: a library it names didn't come (no internet), so the picture isn't one to keep.
+*/
+let stills: Promise<unknown> = Promise.resolve();
+function still(url: string, width: number, height: number, kind: StillKind): Promise<{ jpg: string; short: boolean }> {
+  const take = () => {
+    const own = session.fromPartition("liner-still");
+    const open = new Set<number>();
+    let short = false;
+    let status = 0;
+    own.setPermissionRequestHandler((_wc, _permission, done) => done(false));
+    own.setPermissionCheckHandler(() => false);
+    own.webRequest.onBeforeRequest((d, done) => {
+      const cancel = !mayLoad(kind, url, d.url, d.method);
+      // A redirect to a place it may not reach comes here again, under the same id.
+      if (cancel) open.delete(d.id);
+      else open.add(d.id);
+      done({ cancel });
+    });
+    own.webRequest.onHeadersReceived((d, done) => {
+      if (d.resourceType === "mainFrame") status = d.statusCode;
+      done(d.resourceType === "mainFrame" ? { responseHeaders: { ...d.responseHeaders, ...stillHeaders(kind, url) } } : {});
+    });
+    own.webRequest.onCompleted((d) => void open.delete(d.id));
+    own.webRequest.onErrorOccurred((d) => {
+      // One refused above isn't in the set.
+      if (open.delete(d.id) && d.error !== "net::ERR_ABORTED") short = true;
+    });
+    return offscreen(
+      url,
+      width,
+      height,
+      async (w) => {
+        if (status >= 400) throw new Error("That page isn't there any more.");
+        // Its first frames and fonts, then what its scripts still ask for (a model, a texture), for so long.
+        await new Promise((r) => setTimeout(r, 1200));
+        for (let i = 0; i < 20 && open.size; i++) await new Promise((r) => setTimeout(r, 250));
+        await new Promise((r) => setTimeout(r, 300));
+        const img = await w.webContents.capturePage();
+        if (img.isEmpty()) throw new Error("The page didn't draw.");
+        return { jpg: img.toJPEG(86).toString("base64"), short };
+      },
+      (w) => w.webContents.setAudioMuted(true),
+      "liner-still",
+    );
+  };
+  const mine = stills.then(take, take);
+  stills = mine.catch(() => {});
+  return mine;
 }
 
 /** A sign-in page of the web inside the window, in the pop-up that connects a bot's apps (signin-page.ts). The app's page is told how it stands, and never its address. */
@@ -937,6 +992,12 @@ async function handle(method: string, p: Record<string, unknown>, from: BrowserW
       const url = str(p.url);
       if (!/^http:/i.test(url) || !isLocal(url)) throw new Error("Only pages on this Mac.");
       return shoot(url, Math.min(2400, Math.max(320, num(p.width) || 1280)), Math.min(2400, Math.max(240, num(p.height) || 800)), p.look === true);
+    }
+    case "still": {
+      // A page or a design of the Library, as a still picture: only what this Mac's engine serves.
+      const url = str(p.url);
+      if (!/^http:/i.test(url) || !isLocal(url)) throw new Error("Only pages on this Mac.");
+      return still(url, Math.min(2400, Math.max(200, Math.round(num(p.width)) || 1280)), Math.min(2400, Math.max(200, Math.round(num(p.height)) || 800)), p.kind === "design" ? "design" : "page");
     }
     case "shotPage": {
       // A design, for its agent: only pages on this Mac.

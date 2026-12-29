@@ -22,7 +22,7 @@ import type { McpApp, McpAppKind, McpAsk, McpEvent, McpLevel, McpNewKey, McpReac
 import type { Restored, RestoredSettings } from "./restore.ts";
 import type { ScmSettings, ScmTool, ScmTokenId } from "./sourcecontrol.ts";
 import type { AppSessionsOn, Computer, ComputerPairing, EnvTools, GoKeySource, RemoteOf, SshHost, SshLink, SshRun } from "./computers.ts";
-import type { LibraryContent, LibraryItem } from "./library.ts";
+import type { LibraryContent, LibraryItem, LibraryPicture } from "./library.ts";
 import type { FileHit, MessageHit } from "./search.ts";
 import type { BotPlan, BotTalk, Bot, BotAsk, BotAsks, BotDefaults, BotDraft, BotFace, BotFolder, BotGroup, BotLimit, BotMemory, BotMemoryChange, BotPick, BotTask, Sender } from "./bots.ts";
 import type { BackupChoice, BotHold, BotSafetyItem, BotsPause, CheckTest, PlanShares } from "./bot-safety.ts";
@@ -2971,6 +2971,10 @@ export type Rpc = {
   "library.stop": [{ id: string }, null];
   /** Keeps an app's picture (a PNG in base64, 1280 by 800), which only the desktop app can take. */
   "library.shot": [{ id: string; png: string }, null];
+  /** The still picture kept of a page or a design's frame, and whether to take it again. */
+  "library.picture": [{ id: string; part?: string }, LibraryPicture];
+  /** Keeps one the desktop app took (a JPEG in base64), with the `at` library.picture gave before it was taken. */
+  "library.pictured": [{ id: string; part?: string; jpg: string; at: number }, null];
   /** Opens a file of it in the app this computer has for it (an .html page in the browser). */
   "library.open": [{ id: string }, null];
   /** Sends what to change to the session that made it, or to a new session in its project when that one is gone; answers with which. */

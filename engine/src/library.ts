@@ -14,12 +14,12 @@
 */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, openSync, closeSync, readFileSync, readSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { basename, isAbsolute, join, resolve, sep } from "node:path";
+import { existsSync, lstatSync, mkdirSync, openSync, closeSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { LaunchServer, Project, Thread, UserShown } from "../../contracts/src/index.ts";
 import type { CodeDesignInfo, DesignFileInfo } from "../../contracts/src/design.ts";
 import type { DesignScope } from "./design-start.ts";
-import type { LibraryContent, LibraryItem, LibraryKind } from "../../contracts/src/library.ts";
+import type { LibraryContent, LibraryItem, LibraryKind, LibraryPicture } from "../../contracts/src/library.ts";
 import { staysOpen } from "./exec.ts";
 import { insideReal } from "./files.ts";
 import { readLaunch } from "./launch.ts";
@@ -35,7 +35,7 @@ const PAGE_MAX = 2 * 1024 * 1024;
 const TEXT_MAX = 200 * 1024;
 /** A picture, at most, in MB. */
 const PICTURE_MB = 10;
-/** An app's picture, at most. */
+/** An app's picture, or a page's, at most. */
 const SHOT_MAX = 4 * 1024 * 1024;
 /** What you ask to change, at most: what the chat shows of a message (runtime.ts shownOf) keeps this much. */
 export const CHANGE_MAX = 2000;
@@ -152,6 +152,8 @@ export type LibraryHost = {
   designs?: (only?: DesignScope) => { project: Project; files: DesignFileInfo[]; code?: CodeDesignInfo[] }[];
   /** The folders' servers (launch.ts Launcher). */
   launcher?: { ran(root: string): LibraryRun[]; press(threadId: string, name: string, o: { allow?: string }): Promise<LaunchServer>; stop(threadId: string, name?: string): Promise<unknown> };
+  /** Where a folder's files are served on this computer (proxy.ts files), for taking a page's picture. */
+  serve?: (root: string) => Promise<string>;
   /** A message to a session, through thread.send, so queueing, a worktree put back and the mirror rules hold. */
   send: (threadId: string, text: string, shown: UserShown, files?: { name: string; data: string }[]) => Promise<unknown>;
   /** A plain new session in a project, through thread.create. */
@@ -465,6 +467,7 @@ export class Library {
     this.items.delete(id);
     this.present.delete(id);
     if (k.shot) rmSync(this.shotFile(id), { force: true });
+    if (k.kind === "page" || k.kind === "design") for (const f of this.pictures()) if (f.startsWith(`${id}-`)) rmSync(join(this.shots, f), { force: true });
   }
   private bound() {
     if (this.items.size <= LIBRARY_MAX) return;
@@ -802,6 +805,62 @@ export class Library {
     writeFileSync(this.shotFile(k.id), data);
     k.shot = this.now();
     this.changed();
+    return null;
+  }
+
+  /** The pictures kept, by file name. */
+  private pictures(): string[] {
+    try {
+      return readdirSync(this.shots);
+    } catch {
+      return [];
+    }
+  }
+  /** A page's picture, or a design's frame's, by a hash of the frame's id: an id is a file's word, never a path here. */
+  private pictureFile(k: Kept, part: unknown) {
+    if ((k.kind !== "page" || k.shown) && k.kind !== "design") throw new Error("Only a page in a file or a design keeps a still picture.");
+    return join(this.shots, `${k.id}-${hash(typeof part === "string" ? part : "").slice(0, 8)}.jpg`);
+  }
+  /**
+    library.picture: the still picture kept of a page or a design's frame. Its file's time is when it was taken, so it is stale
+    once the thing changed after it, on disk too, or the session that made it did anything since: a page's scripts and styles
+    are files of their own, and a change to one of those is no change of the page's.
+  */
+  async picture(id: string, part?: string): Promise<LibraryPicture> {
+    const k = this.kept(id);
+    const file = this.pictureFile(k, part);
+    const at = this.now();
+    let changed = Math.max(when(k), (k.thread && this.host.store.threads.find((t) => t.id === k.thread)?.updatedAt) || 0);
+    let url: string | undefined;
+    if (k.kind === "page") {
+      const real = this.real(k, Infinity);
+      changed = Math.max(changed, statSync(real.real).mtimeMs);
+      const here = this.where(k);
+      // The folder by its own spelling, not its real path: the engine closes a folder's server by that name when its project goes.
+      const root = here && [k.cwd, this.host.store.projects.find((p) => p.id === k.projectId)?.path].find((r) => r && this.realOf(r) === here.root);
+      if (here && root && this.host.serve) url = `${await this.host.serve(root)}/${relative(here.root, here.abs).split(sep).map(encodeURIComponent).join("/")}`;
+    }
+    let taken = -1;
+    let data: string | undefined;
+    try {
+      taken = statSync(file).mtimeMs;
+      data = readFileSync(file).toString("base64");
+    } catch {
+      // none yet
+    }
+    return { at, ...(data ? { data } : {}), ...(!data || taken < changed ? { stale: true as const } : {}), ...(url ? { url } : {}) };
+  }
+  /** library.pictured: keeps one, dated when it was asked for. The list is as it was, so nothing is said. */
+  pictured(id: string, jpg: string, at: number, part?: string) {
+    const file = this.pictureFile(this.kept(id), part);
+    if (typeof jpg !== "string" || jpg.length > Math.ceil((SHOT_MAX * 4) / 3) + 4) throw new Error("That picture is over 4 MB.");
+    const data = Buffer.from(jpg, "base64");
+    if (data.length > SHOT_MAX) throw new Error("That picture is over 4 MB.");
+    if (data.length < 3 || !data.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) throw new Error("That picture isn't a JPEG.");
+    mkdirSync(this.shots, { recursive: true });
+    writeFileSync(file, data);
+    const s = Math.min(typeof at === "number" && at > 0 ? at : this.now(), this.now()) / 1000;
+    utimesSync(file, s, s);
     return null;
   }
 

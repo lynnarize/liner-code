@@ -21,4 +21,12 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   row still says what it asks.
 - Bots no longer wear a blue dot, in their list or on the Bots icon. One that wrote to you has its name
   in bold until you look, and its row in Inbox.
+- The Library shows pages and designs as still pictures. Nothing moves or runs there any more, so a three.js
+  scene costs nothing while the Library is open. Open runs the page.
+
+### Fixed
+
+- A page that loads three.js, or any script beside it, showed only its background in the Library, and a
+  design that draws itself by script came out half empty. Both show as they look now, in the list, in the
+  rows and opened.
 

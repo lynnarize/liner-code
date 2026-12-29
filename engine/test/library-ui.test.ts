@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { LibraryContent, LibraryItem } from "../../contracts/src/library.ts";
-import { actionsOf, changeAt, changeWords, CHANGE_GRACE, csvRows, extWords, framed, freshCount, goesWords, headWords, ideasShown, MOST_FRAMES, newWords, nothingWords, partTabs, pick, plateWords, projectsWith, rowSub, split, stageSays, stateOf, toolsShown, wantsShot, whenWords } from "../../ui/src/app/library-ui.ts";
+import { actionsOf, bringsAll, changeAt, changeWords, CHANGE_GRACE, csvRows, extWords, framed, freshCount, goesWords, headWords, ideasShown, MOST_FRAMES, newWords, nothingWords, partTabs, pick, plateWords, projectsWith, rowSub, split, stageSays, stateOf, toolsShown, wantsShot, whenWords } from "../../ui/src/app/library-ui.ts";
 
 const app = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
 const item = (o: Partial<LibraryItem> & { id: string }): LibraryItem => ({ kind: "document", name: o.id, projectId: "p1", at: 0, ...o });
@@ -244,4 +244,24 @@ test("The Library holds what agents made and the add-ons, each with how many, an
   // A place kept from when Add-ons was a page of its own.
   assert.match(shell, /if \(old\.kind === "addons"\) return \{ kind: "library", part: "addons" \};/);
   assert.doesNotMatch(shell, /go\(\{ kind: "addons"/);
+});
+
+test("A page that needs a script or a style from another file or address is known from one that has it all in it", () => {
+  const three = '<script type="importmap">{"imports":{"three":"https://unpkg.com/three/build/three.module.js"}}</script>';
+  const needs = ['<script src="game.js"></script>', '<script defer src=https://unpkg.com/three></script>', '<link rel="stylesheet" href="style.css">', '<link href="main.js" rel=modulepreload>', `${three}<script type="module">\nimport * as THREE from "three";\n</script>`, '<script type="module">import{a}from"./a.js"</script>', "<script>import('./a.js')</script>", '<style>@import "a.css";</style>', '<script>const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/three";</script>'];
+  for (const html of needs) assert.equal(bringsAll(html), false, html);
+  const whole = ["<p>Hello</p>", "<script>const important = 1; draw(important)</script>", '<!-- <script src="old.js"></script> --><b>1</b>', '<script src="data:text/javascript,1"></script>', '<link rel="icon" href="a.png">', "<p>import x from 'y'</p>"];
+  for (const html of whole) assert.equal(bringsAll(html), true, html);
+});
+
+test("A page in a file and a design drawn by script are still pictures in the Library, and a page that must show its frame there stands still", () => {
+  const page = app("LibraryPage.tsx");
+  const part = (name: string) => page.slice(page.indexOf(`function ${name}(`), page.indexOf("\n}\n", page.indexOf(`function ${name}(`)));
+  assert.match(part("PlateArt"), /const still = useStill\(t, stillOf\(t\), live\);/);
+  assert.match(part("PlateArt"), /\{src \? <img [^\n]*: t\.kind === "page" \? frame/, "a plate's frame comes before its picture");
+  assert.match(part("ThumbArt"), /useStill\(t, stillOf\(t\), live\)/);
+  assert.match(part("SealedPage"), /data-pace=\{live \? undefined : "still"\}/, "a page moves on its plate");
+  assert.match(app("library-design.tsx"), /useStill\(item, page\.runs \? /);
+  // One picture at a time, and only for a place still in view when its turn comes.
+  assert.match(app("library-still.ts"), /last\.then\(\(\) => \(wanted\(\) \? f\(\) : undefined\)\)/);
 });

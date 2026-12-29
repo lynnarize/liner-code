@@ -125,11 +125,12 @@ type LineProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   words?: string;
   tone?: string;
   /**
-    How it stands (SideList.tsx SideSign), or the face of the bot that is on it: in the column its folder's icon is in, where a small
-    grey dot stands when there is nothing to say, so a row has one mark and not two. Where that column has its own icon, or there is
-    none, it stands right before the words.
+    How it stands (SideList.tsx SideSign), or the face of the bot that is on it: right before the words, since the column its folder's
+    icon is in is kept for a dot or the icon you gave it (the owner, 2026-12-29). With no line of words it stands in that column.
   */
   state?: ReactNode;
+  /** `state` is a dot itself (SideList.tsx isDot), so it takes the small grey dot's place in that column, unless an icon you gave it is there. */
+  dot?: boolean;
   /** Right before the words: where it is, a computer or a folder. */
   sign?: ReactNode;
   /** Ends the last line: the logo of whose model works on it (SideList.tsx MakerMark). */
@@ -163,7 +164,7 @@ const WHOLE: RowLook = { compact: false, hid: [] };
   never inside another control; a press anywhere else on the row opens it as a press on its words does (the pick opens its own
   presses, and a button keeps its).
 */
-export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ project, icon, title, ago, words, tone, state, sign, by, third, look = WHOLE, pinned, current, acts, pick, far, children, className, ...rest }, ref) {
+export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ project, icon, title, ago, words, tone, state, dot, sign, by, third, look = WHOLE, pinned, current, acts, pick, far, children, className, ...rest }, ref) {
   /*
     New words fade in where the old were, but on the open row, whose words the page says too. Set going from here as the words change
     and not by a rule on them: a rule plays again whenever the row stops being the open one, is moved in the list, or the list is opened.
@@ -178,7 +179,8 @@ export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ 
   const { lines, bare } = rowLines(look, { project: Boolean(project), asks: Boolean(third) });
   // With no line of words its mark is in the column its folder's icon is in, and before the title where an icon you gave it is there.
   const wordless = lines === 1 || bare;
-  const before = sign || ((icon || project) && state);
+  const inColumn = wordless || dot;
+  const before = sign || ((icon || project || !inColumn) && state);
   const at = ago !== undefined && shows(look, "when") ? ago : undefined;
   const logo = shows(look, "maker") ? by : undefined;
   return (
@@ -192,7 +194,7 @@ export const LineRow = forwardRef<HTMLDivElement, LineProps>(function LineRow({ 
             </span>
           </span>
         )}
-        {(icon || !project || wordless) && !far && <span className="lc-sb-ln-ic">{icon || state || <i className="lc-sb-dot" aria-hidden />}</span>}
+        {(icon || !project || wordless) && !far && <span className="lc-sb-ln-ic">{icon || (inColumn && state) || <i className="lc-sb-dot" aria-hidden />}</span>}
         {far ? (
           title
         ) : (

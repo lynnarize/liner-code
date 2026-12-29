@@ -35,7 +35,7 @@ import { RetitleRow, SessionName } from "./Retitle";
 import { TripRows } from "./TripCard";
 import { awayWords, tripOf, waitsBeside } from "./trip-card";
 import type { Box } from "./menu-place";
-import { listArrows, MakerMark, rowWords, saysWhere, SideSign, useWindowFocused } from "./SideList";
+import { isDot, listArrows, MakerMark, rowWords, saysWhere, SideSign, useWindowFocused } from "./SideList";
 import { asleepNow, asksYou, markLabelOf, markStateOf, needsYou, prSaid, seenAsk, statusKind, waitsOnYou, worksNow, type StatusKind } from "./session-state";
 import { CardLive, FolderLabel, LineRow, ProjectTile, StepSquares, takeAnswered } from "./SideCards";
 import { agentsWorking, cardState, flatOrder, flipFolder, folderOrder, folderShown, folderSort, foldedMark, forksKept, heldOrder, hereIs, lastUsed, liveNow, listedProjects, nameOrder, plainOrder, rowAgo, rowLine, seedFromBefore, shownRows, withoutForks } from "./side-folders.ts";
@@ -1852,7 +1852,7 @@ const SessionRow = memo(function SessionRow({ t, shelf, where, whereId, ago, now
   // Something to answer here: it asks you, seen or not, or an app does for it.
   const asksNow = Boolean(appAsk) || (!busy && !t.archived && waitsOnYou(t, now) && t.status === "waiting");
   const onIt = worker && !appAsk && (busy || (t.turns === 0 && !t.archived));
-  // Where it is stands by its words; how it stands, or the bot on it, before its title (LineRow).
+  // Where it is, how it stands or the bot on it: by its words, but for the blue dot, which stands before its title (LineRow).
   const resting = !onIt && saysWhere(line.sign);
   const sign = onIt ? (
     <span className="lc-sb-who" role="img" aria-label={`${worker.name} is on it`} title={`${worker.name} is on it`}>
@@ -1968,6 +1968,7 @@ const SessionRow = memo(function SessionRow({ t, shelf, where, whereId, ago, now
       words={line.text}
       tone={line.tone}
       state={resting ? undefined : sign}
+      dot={!onIt && isDot(line.sign)}
       sign={resting ? sign : undefined}
       by={<MakerMark model={model} />}
       third={asksNow ? <CardLive t={t} appAsk={appAsk} title={t.title || "New session"} arrives={wasHere.current} /> : undefined}

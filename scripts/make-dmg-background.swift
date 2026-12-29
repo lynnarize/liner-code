@@ -1,13 +1,15 @@
 // Draws the disk image's window: what to drag where, an arrow between the two icons, and how to
-// open Liner Code the first time, since macOS stops an app it can't check until you say so in
-// Privacy & Security. At 1x and 2x; tiffutil puts them in one TIFF that Finder shows sharp.
+// open Liner Code the first time: macOS stops an app it can't check until you say so in Privacy &
+// Security, and asks once about one Apple notarized. At 1x and 2x; tiffutil puts them in one TIFF that Finder shows sharp.
 // The icons go at (170, 152) and (490, 152) in a 660 × 400 window (scripts/dmg-layout.applescript).
 // Finder counts the title bar in those 400, which leaves 368 for the picture: the card ends at 346.
-// Usage: swift scripts/make-dmg-background.swift <out folder>
+// Usage: swift scripts/make-dmg-background.swift <out folder> [notarized]
 import AppKit
 
 let out = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : ".")
 try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+
+let notarized = CommandLine.arguments.dropFirst(2).contains("notarized")
 
 let W: CGFloat = 660, H: CGFloat = 400
 let ink = NSColor(srgbRed: 0.12, green: 0.13, blue: 0.16, alpha: 1)
@@ -90,7 +92,8 @@ func draw(scale: CGFloat) -> Data? {
     ctx.strokePath()
 
     text("The first time you open it", size: 13, weight: .semibold, color: ink, in: CGRect(x: 92, y: 266, width: card.maxX - 112, height: 18))
-    text("macOS can't check Liner Code yet, so it won't open it at first. Open System Settings › Privacy & Security, scroll down to Security, and press Open Anyway beside Liner Code. Once is enough.",
+    text(notarized ? "macOS says Liner Code was downloaded from the internet, and asks if you want to open it. Press Open. It asks once."
+         : "macOS can't check Liner Code yet, so it won't open it at first. Open System Settings › Privacy & Security, scroll down to Security, and press Open Anyway beside Liner Code. Once is enough.",
          size: 12, weight: .regular, color: ink2, in: CGRect(x: 92, y: 286, width: card.maxX - 112, height: 54), leading: 1.5)
 
     NSGraphicsContext.restoreGraphicsState()

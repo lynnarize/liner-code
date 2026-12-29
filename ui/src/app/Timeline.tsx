@@ -39,7 +39,7 @@ import { useGrow } from "./bots/leaving";
 import { Late } from "./Late";
 import { MOTION } from "./motion";
 import { agentName, agentNow, agentSent, CrewCard, Fanout, isSidekick, LoneStop, SentButton, useCardFold } from "./Crew";
-import { newsIn, planCount, planLine, shownWords, turnDesigns } from "./chat-cards";
+import { newsIn, planCount, planLine, prNews, shownWords, turnDesigns } from "./chat-cards";
 import { SentBack } from "./SentBack";
 import { toast } from "@liner/components/toast/toast";
 import { Boundary } from "./Boundary";
@@ -2973,11 +2973,17 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
       </div>
     );
   return (
-    <div ref={me} className="lc-you" data-fresh={fresh || undefined} data-from={asker ? "bot" : undefined}>
+    <div ref={me} className="lc-you" data-fresh={fresh || undefined} data-from={asker ? "bot" : it.from?.kind === "pr" ? "liner" : undefined}>
       {asker && (
         <span className="lc-you-asker">
           <BotFace face={asker.face} size={16} />
           {askedWords(it.from, asker)}
+        </span>
+      )}
+      {it.from?.kind === "pr" && (
+        <span className="lc-you-asker">
+          <I.pr size={14} />
+          From Liner Code
         </span>
       )}
       {it.steer && <span className="lc-you-tag">Steered</span>}
@@ -3010,7 +3016,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
                 </span>
               );
             })}
-            {shownWords(it)}
+            {it.from?.kind === "pr" ? prNews(it.from) : shownWords(it)}
           </p>
           {/* Words you typed as they went (a message with a selection) have nothing more to unfold. */}
           {typed.trim() !== it.shown.text.trim() && (

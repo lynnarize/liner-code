@@ -3,7 +3,7 @@
   kept apart from React so plain Node can test it (engine/test/chat-cards.test.ts): which plan is the Plan card and when
   its finished steps fold, each card's folded line, and what agents sent back to their lead. What a team's card says is team-list.ts's. No React and no alias imports here.
 */
-import type { Item, PlanEntry, ReportHow, TeamReport } from "../../../contracts/src/index.ts";
+import type { Item, PlanEntry, ReportHow, Sender, TeamReport } from "../../../contracts/src/index.ts";
 import type { SwarmMember, SwarmSnapshot } from "../../../contracts/src/swarm.ts";
 import { roleSaid } from "./agent-rows.ts";
 import { tr } from "./lang.ts";
@@ -47,6 +47,16 @@ export function shownWords(it: Pick<Extract<Item, { kind: "user" }>, "text" | "s
   if (it.text.includes(said.trim())) return said;
   const posts = it.shown?.reports && /^The team reported: (\d+) posts?$/.exec(said)?.[1];
   return posts ? `The team reported: ${posts} ${posts === "1" ? "post" : "posts"}` : tr(said);
+}
+
+/** What a message about the pull request a session follows says in the chat (engine/src/pr-follow.ts newsFrom), a line for each thing. */
+export function prNews(from: Extract<Sender, { kind: "pr" }>): string {
+  const lines = [
+    from.failed ? `${from.failed} ${from.failed === 1 ? "check" : "checks"} failed on #${from.number}` : "",
+    from.clash ? `#${from.number} no longer merges cleanly` : "",
+    from.words ? `${from.words} new ${from.words === 1 ? "comment" : "comments"} on #${from.number}` : "",
+  ];
+  return lines.filter(Boolean).join("\n");
 }
 
 type TeamRow = Extract<Item, { kind: "tool" }>;

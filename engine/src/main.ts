@@ -151,7 +151,7 @@ const terms = new Terminals(store, env);
 const logs = new DeviceLogs(store, env);
 const routines = new Routines(store, runtime, env);
 // Keeping the default branch pulled waits while a session works in that checkout (one in its own worktree doesn't count).
-const watch = new Watch(store, env, (path) => routines.busy || store.threads.some((t) => !t.worktree && (runtime.inFolder(t.id) || t.status === "running" || t.status === "waiting") && store.projects.some((p) => p.id === t.projectId && p.path === path)));
+const watch = new Watch(store, env, (path) => routines.busy || store.threads.some((t) => !t.worktree && (runtime.inFolder(t.id) || t.status === "running" || t.status === "waiting") && store.projects.some((p) => p.id === t.projectId && p.path === path)), (id, from, text, line) => runtime.tellPr(id, from, text, line));
 const proxies = new Proxies(() => store.settings.language);
 // A login the person said yes to waits there for its page, for one fetch.
 vault.logins.holds = proxies;

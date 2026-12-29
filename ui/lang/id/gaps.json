@@ -3963,8 +3963,22 @@
    "Checks finished on #{0}": [
     ["#"]
    ],
+   "Checks passed on #{0}": [
+    ["#"]
+   ],
    "Someone replied on #{0}": [
     ["#"]
+   ],
+   "Stopped following #{0}": [
+    ["#"]
+   ],
+   "The agent only answered comments for {0} turns in a row. Have a look at {1}.": [
+    ["#"],
+    []
+   ],
+   "The agent tried {0} times in a row and it still isn't ready. Have a look at {1}.": [
+    ["#"],
+    []
    ]
   },
   "engine/src/worklists.ts": {

@@ -31,7 +31,7 @@ import type { Reacted, ReplyTo } from "./reactions.ts";
 import type { AppItem, AppsEvent, AppsRpc, AppsStatus } from "./apps.ts";
 import type { CustomerItem, TelegramRpc } from "./telegram.ts";
 import type { AwayView, BotRoutine, BotWait, RoutineDraft, WakeRun, WakeWhen } from "./wakes.ts";
-import type { BotLives, BotServer, MoveAlong, MoveBundle, MoveCarry, MovePlan, MoveProject, MoveState, MoveTakes, MoveTook, ServerBot, ServerFacts, ServerLink, ServerMayUse, ServerModels, ServerRun, ServerTool } from "./servers.ts";
+import type { BotBackup, BotCopy, BotCopyMore, BotLives, BotServer, MoveAlong, MoveBundle, MoveCarry, MovePlan, MoveProject, MoveState, MoveTakes, MoveTook, ServerBot, ServerFacts, ServerLink, ServerMayUse, ServerModels, ServerRun, ServerTool } from "./servers.ts";
 import type { InstaboxEvent, InstaboxRpc } from "./instabox.ts";
 import type { AlwaysOnEvent, AlwaysOnRpc } from "./always-on.ts";
 import type { ImportsEvent, ImportSource, ImportsRpc } from "./imports.ts";
@@ -2390,6 +2390,8 @@ export type EngineEvent =
   | AlwaysOnEvent
   /** A move between the Mac and a server, saved before each step. */
   | { type: "server.move"; move: MoveState }
+  /** The backups on this Mac of bots that live on a server, whole, as any of it changes. */
+  | { type: "server.backups"; backups: BotBackup[] }
   /** A session's trip to a server or back moved on, saved before each step. */
   | { type: "trip"; trip: Trip }
   | { type: "trip.strays"; strays: TripStray[] }
@@ -3151,7 +3153,7 @@ export type Rpc = {
   "bots.update": [{ id: string; name?: string; face?: BotFace; agent?: string; effort?: Effort; job?: string; limit?: BotLimit; paused?: boolean; /** Tokens all its wakes may use in a week (Bot.wakeCap). */ wakeCap?: number; /** What its sessions run on and when it asks (Bot.work, strong, asks): null goes back to Settings › Bots. */ work?: BotPick | null; strong?: BotPick | null; asks?: BotAsks | null; /** The projects it may start work in; null: all of yours. */ folders?: string[] | null } & BotKitFields, Bot];
   /** The job as it was before its last change; `item`: the row in its chat the change was shown on. */
   "bots.undoJob": [{ id: string; item?: string }, Bot];
-  /** Deletes a bot: its chat, job and memory go for good, work still going stops, and the work it did stays under Sessions with its name. */
+  /** Deletes a bot: its chat, job and memory go for good, work still going stops, and the work it did stays under Sessions with its name. For one this Mac has only a backup of, whose server has it no more: that backup. */
   "bots.remove": [{ id: string }, null];
   /**
     Your Bots list (contracts/src/bots.ts BotFolder, Bot.hidden): the person's own sorting, which no agent tool reaches and which
@@ -3286,12 +3288,16 @@ export type Rpc = {
   "servers.cancel": [{ runId: string }, null];
   /** Sends this Liner Code's server package and switches over once no bot turn runs there (server.restartWhenIdle). */
   "servers.update": [{ id: string }, { runId: string }];
-  /** Forgets a server: refused while a bot lives there or a move with it is under way. Leaves the server's own files alone. */
-  "servers.forget": [{ id: string; /** One that can't be reached, let go of all the same, with what becomes here of each bot of this Mac's that went there: its copy here awake again, or deleted. */ anyway?: true; bots?: Record<string, "here" | "delete"> }, null];
+  /** Forgets a server: refused while a bot lives there, a move with it is under way, or this Mac has a backup of a bot made there (`anyway` then says what becomes of it). Leaves the server's own files alone. */
+  "servers.forget": [{ id: string; /** One that can't be reached, or that answers and runs no bot at all, let go of with what becomes here of each bot that went there, or was made there and is in this Mac's backups: awake here, or deleted. */ anyway?: true; bots?: Record<string, "here" | "delete"> }, null];
   /** A copy of one bot on a server newer than this Mac's (BotServer.twice): which one stays. */
   "servers.settle": [{ id: string; botId: string; use: "there" | "here" }, null];
-  /** The frozen copy here of a bot whose server has it no more, or is in the list no more, awake again. */
+  /** The frozen copy here of a bot whose server has it no more, or is in the list no more, awake again, from its backup where there is one. The same for a bot made there of which this Mac has only a backup. */
   "servers.wakeHere": [{ botId: string }, null];
+  /** What this Mac has of the bots that live on servers, and how the last try went (engine/src/bot-backups.ts). */
+  "servers.backups": [Record<string, never>, BotBackup[]];
+  /** Back up now: every bot of a server that changed is copied, one after the other. It answers once all were tried; what failed is in the list. */
+  "servers.backUp": [{ id: string }, BotBackup[]];
   /**
     Which of the person's API endpoints a server's bots may use, whether Go is on for them and whether it keeps the keys. One that sessions run on too is switched by its Computer (computers.update).
     `bot`, and nothing else: the model a bot is about to be made on there. What it runs on is switched on if it isn't, answered once that server has it; refused in words, with
@@ -3331,9 +3337,13 @@ export type Rpc = {
   "move.carry": [{ moveId: string; give: MoveTakes; after?: string }, MoveCarry | null];
   /** Takes it in for bots that arrive under a move. Given the same move again it changes nothing. Answers what it has, once it has all of it. Only from one engine to another. */
   "move.take": [{ moveId: string; carry: MoveCarry }, MoveTook];
-  /** Whether this engine holds live the bots of a move (adopted and not moved on), or holds them frozen. */
+  /** A bot as it is now, for a backup on the Mac, while it goes on working here: nothing freezes. `have`: the mark of the copy the Mac has. */
+  "move.copy": [{ botId: string; have?: string }, BotCopy];
+  /** Its customers' chats on Telegram, for the same backup. */
+  "move.copyChats": [{ botId: string; after?: string }, BotCopyMore];
   /** The move's last step, on the target once the source marked them gone: the arriving bots wake. The same moveId again does nothing. */
   "move.live": [{ moveId: string; /** What the Mac calls this computer, for the line in the bot's chat. Unset: its own name. */ name?: string }, null];
+  /** Whether this engine holds live the bots of a move (adopted and not moved on), or holds them frozen. */
   "move.holds": [{ moveId: string }, { holds: boolean; state?: BotLives["state"] }];
   /** Unfreezes bots this engine froze for a move that never reached the other side. Refused once they are gone. */
   "move.keep": [{ moveId: string }, null];

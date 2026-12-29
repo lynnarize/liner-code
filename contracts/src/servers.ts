@@ -30,6 +30,11 @@ export const MOVE_RUNS_DAYS = 30;
 /** The most a move's chats and memory may hold: the bundle goes in one call, and an engine takes a call's body up to 64 MiB. */
 export const MOVE_BUNDLE_MAX = 48_000_000;
 
+/** How often the Mac copies a bot that lives on a server and changed, how soon one that failed is tried again by itself, and how many copies of each it keeps. */
+export const BACKUP_EVERY_MS = 24 * 3_600_000;
+export const BACKUP_RETRY_MS = 3_600_000;
+export const BACKUPS_KEPT = 3;
+
 /** The steps of adding a server, in the order the pop-up lists them. */
 export const SERVER_STEPS = ["reach", "node", "send", "install", "start", "link"] as const;
 export type ServerStepKey = (typeof SERVER_STEPS)[number];
@@ -314,3 +319,19 @@ export type MoveBundle = {
   plans?: BotPlan[];
   work: MoveProject[];
 };
+
+/**
+  A bot on a server as move.copy gives it for a backup on the Mac (engine/src/bot-backups.ts): what a move would take, read while the bot goes
+  on working there, so nothing is frozen and nothing of it changes. `mark`: of what is in it, the same as long as nothing of the bot changed;
+  the Mac sends the one it has, and gets `same` in place of the bundle. `chats`: it has customers on Telegram, whose chats come in calls of their own (BotCopyMore).
+*/
+export type BotCopy = { same: true; mark: string } | { same?: undefined; mark: string; bundle: MoveBundle; chats?: true };
+/** The customers' chats beside it (move.copyChats), some at a time as MoveCarry has them, and on the last their cards and how the Telegram bot stood. Never its token. `next`: what to ask for after; unset on the last. */
+export type BotCopyMore = Pick<MoveCarry, "chats" | "telegram" | "next">;
+
+/**
+  What this Mac has of one bot that lives on a server (servers.backups), for the window: never what is in it. `at`: when its newest copy that can
+  be read was last known to be all of the bot, as a bot that didn't change isn't copied again; unset: there is none, and only the copy from before
+  it moved is here, if it ever was (Bot.lives.at). `error`: why the last try came to nothing, in a sentence, and `errorAt` when; unset once one works.
+*/
+export type BotBackup = { serverId: string; botId: string; name: string; face: BotFace; at?: number; /** Its customers' chats are in it, and it needs its Telegram token again. */ telegram?: true; error?: string; errorAt?: number; /** It is being copied now. */ copying?: true };

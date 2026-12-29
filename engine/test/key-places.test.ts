@@ -78,24 +78,24 @@ test("A process's environment and memory under /proc ask at Auto, and the rest o
   });
 });
 
-test("Your servers' tokens and the bundles of moves going, a server's own token and keys, and who may come in there by phone, are key places to every tool", () => {
+test("Your servers' tokens, the bundles of moves going and the backups of bots, a server's own token and keys, and who may come in there by phone, are key places to every tool", () => {
   withHome((home, proj) => {
     const app = join(home, ".liner-code");
     const server = join(home, ".liner-server");
-    const all = [...[app, server].flatMap((h) => ["servers/s_ab12cd34ef.token", "servers/moves/mv_aaaaaaaaaaaa.json", "token", "vault/vault.key", "server-keys.json", "phone/door.json", "phone/sent.json"].map((f) => join(h, f)))];
+    const all = [...[app, server].flatMap((h) => ["servers/s_ab12cd34ef.token", "servers/moves/mv_aaaaaaaaaaaa.json", "backups/bot_1/00000001.backup", "token", "vault/vault.key", "server-keys.json", "phone/door.json", "phone/sent.json"].map((f) => join(h, f)))];
     for (const f of all) {
       assert.equal(secretPlace(f, "linux"), true, f);
       assert.equal(namesKeys(`cat ${f}`), true, f);
     }
     assert.equal(keyPlace(join(server, "worktrees", "app", "src", "a.ts")), false, "the bots' work there is no key");
     const closed = keyPlaces({ cwd: proj, env: { HOME: home } });
-    for (const h of [app, server]) for (const f of ["servers", "token", "server-keys.json", "vault", "phone"]) assert.equal(closed[join(h, f)], "deny", join(h, f));
+    for (const h of [app, server]) for (const f of ["servers", "backups", "token", "server-keys.json", "vault", "phone"]) assert.equal(closed[join(h, f)], "deny", join(h, f));
     // Where LINER_HOME moved it, on a server whose bots' worktrees are beside them.
     const moved = join(home, "elsewhere");
     mkdirSync(moved);
     writeFileSync(join(moved, "server-keys.json"), "{}");
     process.env.LINER_HOME = moved;
-    for (const f of ["servers/s_ab12cd34ef.token", "servers/moves/mv_aaaaaaaaaaaa.json", "token", "server-keys.json", "phone/door.json"]) assert.equal(namesKeys(`cat ${join(moved, f)}`), true, f);
+    for (const f of ["servers/s_ab12cd34ef.token", "servers/moves/mv_aaaaaaaaaaaa.json", "backups/bot_1/00000001.backup", "token", "server-keys.json", "phone/door.json"]) assert.equal(namesKeys(`cat ${join(moved, f)}`), true, f);
     assert.equal(keyPlace(join(moved, "worktrees", "app", "a.ts")), false, "keys for a server's tools don't close the whole home, as a headless one's do");
     assert.equal(keyPlaces({ cwd: proj, env: { HOME: home, LINER_HOME: moved } })[join(moved, "servers")], "deny");
   });

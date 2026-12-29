@@ -355,7 +355,7 @@ test("Forget it anyway says the server's bots may go on there and that the copie
   assert.equal(livesLine("Pilot", { on: "srv9", name: "harbor", state: "gone", moveId: "", at: 0 }, false), "Pilot went to harbor, which isn't in Liner Code any more");
   const app = (f: string) => readFileSync(fileURLToPath(new URL(`../../ui/src/app/bots/${f}`, import.meta.url)), "utf8");
   // Offered only while it can't be reached, and each press settles what its words say.
-  assert.match(app("BotPlaces.tsx"), /\{forgetting && link !== "connected" && <ForgetServer/);
+  assert.match(app("BotPlaces.tsx"), /\{\(forgetting === "picks" \|\| forgetting === "emptied"\) && <ForgetServer/);
   assert.match(app("ForgetServer.tsx"), /rpcMac\("servers\.forget", \{ id: server\.id, anyway: true, bots:/);
   assert.match(app("BotChat.tsx"), /<TwiceCard bot=\{bot\} \/>/);
   for (const f of ["Places.tsx", "ServerPage.tsx"]) assert.match(app(f), /rpcMac\("servers\.wakeHere"/, f);

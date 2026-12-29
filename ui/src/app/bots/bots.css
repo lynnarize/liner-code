@@ -1957,6 +1957,15 @@ button.lc-aw-row:hover {
   font-size: var(--lc-t-ui);
   color: var(--l-ink-3);
 }
+/* Its server is gone: the words say which copy is here, which takes a line or two, and what wakes it stands under them. */
+.lc-bc-lives[data-two] {
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 12px;
+  line-height: 19px;
+  text-align: center;
+  text-wrap: balance;
+}
 .lc-bc-lives-b {
   padding: 0;
   border: 0;

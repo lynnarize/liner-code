@@ -107,6 +107,10 @@
 .lc-tg-token > .lc-tg-err {
   margin-inline: 0;
 }
+/* Under what is wrong with it: the way on, all the same. */
+.lc-tg-token > .lc-btn {
+  margin-top: 8px;
+}
 .lc-tg-told {
   display: flex;
   flex-direction: column;

@@ -13,6 +13,7 @@ import { herePlace, rpcAt, rpcMac, useEngine } from "../engine";
 import { ColourMark } from "../colour-logos";
 import { I } from "../icons";
 import { andList } from "../list-words";
+import { oneAsk } from "../one-ask.ts";
 import * as os from "../os";
 import { Select } from "../Select";
 import { useBox } from "../settings/InstaboxParts";
@@ -40,7 +41,9 @@ export type ServerSaid = { facts?: ServerFacts; at?: number; stale: boolean };
 export function useServerSaid(id: string, link?: string) {
   const [said, setSaid] = useState<ServerSaid | null>(null);
   const [until, setUntil] = useState(() => waitEnds(id));
-  const again = useCallback(() => void rpcMac("servers.facts", { id }).then(setSaid, () => {}), [id]);
+  // One question at a time. The ticks of a sign-in that is waited for let go of theirs while one is due; anything else is asked again after it.
+  const ask = useMemo(() => oneAsk(() => rpcMac("servers.facts", { id }).then(setSaid)), [id]);
+  const again = useCallback(() => ask("after"), [ask]);
   useEffect(again, [again, link]);
   // Back from the Terminal the window has the focus again: the likeliest moment something changed.
   useEffect(() => {
@@ -49,9 +52,9 @@ export function useServerSaid(id: string, link?: string) {
   }, [again]);
   useEffect(() => {
     if (!until) return;
-    const t = window.setInterval(() => (Date.now() > until ? setUntil(0) : again()), AGAIN_MS);
+    const t = window.setInterval(() => (Date.now() > until ? setUntil(0) : ask()), AGAIN_MS);
     return () => clearInterval(t);
-  }, [until, again]);
+  }, [until, ask]);
   return { said, again, watch: (tool: string) => (opened.set(`${id} ${tool}`, Date.now() + AGAIN_FOR_MS), setUntil(Date.now() + AGAIN_FOR_MS)) };
 }
 

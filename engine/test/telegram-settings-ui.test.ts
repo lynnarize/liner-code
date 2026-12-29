@@ -6,10 +6,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import type { BotAnswer, BotTelegram, CustomerTry, KnownFile, TelegramNeeds } from "../../contracts/src/index.ts";
+import type { BotAnswer, BotTelegram, CustomerTry, KnownFile, TelegramHad, TelegramNeeds } from "../../contracts/src/index.ts";
 import { addedWords, knowledgeLine, knownLine, tryWords } from "../../ui/src/app/bots/settings/kit-words.ts";
 import { onBotPart, onConnect, openBotPart, openConnect, takePart } from "../../ui/src/app/bots/telegram/open-part.ts";
-import { answersLine, asLink, canGoOn, isWhole, MODES, needWords, offersConnect, SAFE_SKILL, seenBy, stepAt, stepHead, stillWords, telegramRow, todos, told, tokenIn, troubleIn, wayWords, wrongWith } from "../../ui/src/app/bots/telegram/telegram-words.ts";
+import { answersLine, asBefore, asLink, endsAs, toFinish, canGoOn, connectWords, isWhole, MODES, needWords, offersConnect, SAFE_SKILL, seenBy, stepAt, stepHead, stillWords, telegramRow, todos, told, tokenIn, troubleIn, wayWords, wrongWith } from "../../ui/src/app/bots/telegram/telegram-words.ts";
 import { helloSaver, typedHello } from "../../ui/src/app/bots/telegram/hello.ts";
 import { phoneOff } from "../src/telegram/phone.ts";
 import { BOT_ROLES, roleSkills } from "../../contracts/src/index.ts";
@@ -24,7 +24,7 @@ const trouble = (why: NonNullable<BotTelegram["trouble"]>["why"]) => ({ why, tex
 /* ---------- The steps ---------- */
 
 test("Connecting closed halfway is taken up at the first step with something left to do, and from the beginning once it is all done", () => {
-  assert.deepEqual([undefined, waits("secretary", "start", "account"), waits("start", "account"), waits("reply"), waits()].map(stepAt), [1, 2, 3, 3, 1]);
+  assert.deepEqual([undefined, waits("secretary", "start", "account"), waits("start", "account"), waits("reply"), waits()].map((t) => stepAt(t)), [1, 2, 3, 3, 1]);
 });
 
 test("Next waits for what its step asks: the bot found the way that was picked, Secretary Mode on, and then all of Telegram's part done", () => {
@@ -55,7 +55,7 @@ test("The link for customers is given only once you pressed Start, as nobody who
   const [, share] = todos(3, "bot", "yourshop_bot", "", false);
   assert.deepEqual(share, { name: "Share its link with customers", line: "Once you pressed Start", off: true }, "read, with nothing to copy and no address to type off");
   assert.equal(todos(3, "bot", "yourshop_bot", "", true)[1].line, "t.me/yourshop_bot");
-  assert.match(ui("bots/telegram/Connect.tsx"), /`Kept in Vault on \$\{os\.here\}`, !starting\)/);
+  assert.match(ui("bots/telegram/Connect.tsx"), /`Kept in Vault on \$\{os\.here\}`, !starting, /);
 });
 
 test("What still comes to you is said of what is on alone, in the agreed words while all of it is", () => {
@@ -199,8 +199,60 @@ test("The card in the chat stays until all is connected or you say Not now, and 
   assert.match(card, /\{offersConnect\(bot\) \? <Offer/);
   assert.match(card, /\{open && <Connect bot=\{bot\} onClose=\{shut\} \/>\}/, "beside the card, not in it");
   assert.match(card, /rpc\("telegram\.later", \{ botId: bot\.id \}\)/);
-  assert.match(card, /needWords\(t\.needs\[0\], t\.username\)/, "halfway, it says what is next");
+  assert.match(card, /<p className="lc-sko-w">\{connectWords\(bot\)\}<\/p>/);
+  assert.equal(connectWords({ telegram: { way: "bot", username: "shop_bot", needs: ["start"] } as unknown as BotTelegram, customersAt: 1 }), `Not finished yet. ${needWords("start", "shop_bot")}`, "halfway, it says what is next");
+  assert.match(connectWords({}), /^Customers can keep writing to your own account, or to a separate bot\./);
+  assert.equal(connectWords({ customersAt: 1 }), "Paste its token again and it goes on with the same customers. It answers nobody until then.", "one that came back without its token has its customers already");
   assert.doesNotMatch(card, /data-asking|warn/, "no orange edge on a card that waits");
+});
+
+test("One that answered by itself before its backup keeps its card until the person ends connecting, and another Telegram bot never takes that over", () => {
+  const had = { way: "bot", username: "reef_bot", name: "Reef", answers: true, mode: "self", phone: true, always: { refunds: true, complaints: true, discounts: false }, more: [] } as TelegramHad;
+  const t = (o: Partial<BotTelegram> = {}) => ({ way: "bot", username: "reef_bot", needs: [], mode: "show", ...o }) as BotTelegram;
+  const back = { telegram: t(), telegramHad: had };
+  assert.equal(toFinish(back), true);
+  assert.equal(offersConnect(back), true, "though nothing is left to do in Telegram");
+  assert.match(connectWords(back), /shows you each reply first until you finish/);
+  assert.equal(endsAs(back), "self");
+  assert.equal(endsAs(back, "show"), "show", "what was picked goes first");
+  for (const b of [{ telegram: t({ username: "other_bot" }), telegramHad: had }, { telegram: t({ way: "account" }), telegramHad: had }, { telegram: t(), telegramHad: { ...had, mode: "show" as const } }]) assert.deepEqual([toFinish(b), offersConnect(b), endsAs(b)], [false, false, "show"]);
+  assert.deepEqual([toFinish({ telegram: t() }), toFinish({ telegramHad: had }), toFinish({ telegram: t({ needs: ["start"] }), telegramHad: had })], [false, false, false]);
+  assert.match(ui("bots/telegram/Connect.tsx"), /toFinish\(bot\) \? STEPS : stepAt\(/, "Go on opens at the step that is left");
+  assert.match(ui("bots/telegram/Connect.tsx"), /const had = asBefore\(bot, t\.way\);/, "and that step offers it only for the same Telegram bot");
+  assert.match(ui("bots/telegram/ConnectCard.tsx"), /rpc\("telegram\.update", \{ botId: bot\.id, mode: "show" \}\)/, "Not now would take away nothing here");
+  // Its token in, it isn't asked for any more.
+  assert.deepEqual(stepHead(2, "bot", had, true), { title: "Its token is back", line: "@reef_bot goes on with the same customers." });
+  assert.doesNotMatch(JSON.stringify([stepHead(2, "bot", had, true), todos(2, "bot", "reef_bot", "Kept in Vault on this Mac", true, had, true)]), /BotFather|come along|again/);
+});
+
+test("The token of another Telegram bot than it had is asked about by its code, and stays in the field alone meanwhile", () => {
+  const field = ui("bots/telegram/TokenField.tsx");
+  assert.match(field, /e instanceof RpcError && e\.code === "CONFLICT"/);
+  assert.doesNotMatch(field, /message (?:===|\.includes|\.startsWith)/);
+  assert.match(field, /\{ botId, way, token, \.\.\.\(anyway \? \{ other: true as const \} : \{\}\) \}/);
+  assert.match(field, /"Use it anyway" : "Use it"/);
+  assert.match(field, /If you use it, customers who wait now are left for you to answer\./);
+  assert.doesNotMatch(field, /use(?:State|Ref)[^\n]*token\b/i);
+});
+
+test("A bot back from its backup is connected again at its token, as it was before, and answers by itself only once the person ends there", () => {
+  const had = { way: "bot", username: "reef_bot", name: "Reef", answers: true, mode: "self", phone: true, always: { refunds: true, complaints: true, discounts: false }, more: [] } as TelegramHad;
+  assert.equal(stepAt(undefined, had), 2);
+  assert.equal(stepAt(undefined), 1);
+  assert.equal(stepAt({ needs: ["start"] }, had), 3, "once its token is in, it goes on where it stands");
+  assert.deepEqual(stepHead(2, "bot", had), { title: "Paste its token again", line: "@reef_bot is still there in Telegram, with the same customers. Only its token didn’t come along." });
+  const rows = todos(2, "bot", "", "Kept in Vault on this Mac", true, had);
+  assert.equal(rows.length, 2);
+  assert.match(rows[0].name, /@reef_bot/);
+  assert.doesNotMatch(rows.map((r) => r.name + r.line).join(), /Make a bot|newbot|photo/);
+  assert.equal(asBefore({ telegramHad: had }, "bot"), had);
+  assert.equal(asBefore({ telegramHad: had }, "account"), undefined, "the other way is a new start");
+  assert.equal(asBefore({ telegramHad: had, telegram: { username: "other_bot" } as BotTelegram }, "bot"), undefined, "another bot's token was pasted");
+  assert.match(connectWords({ telegramHad: had }), /^Paste its token again/);
+  const pop = ui("bots/telegram/Connect.tsx");
+  assert.match(pop, /rpc\("telegram\.update", \{ botId: bot\.id, mode: endsAs\(bot, picked\.current\) \}\)/);
+  assert.match(pop, /step === STEPS \? finish\(done\) : next\(\)/);
+  assert.match(pop, /value=\{had\?\.mode \?\? t\.mode\}/);
 });
 
 test("The chat offers to connect while that isn't done and wasn't put off, and not beside the card for a token that stopped working", () => {

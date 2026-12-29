@@ -42,6 +42,7 @@ import { HOME_HELD, onlyOpened, ROUTINES_ON, SERVER_HOME, tripsSwitch } from "..
 import { NO_BROWSER, ServerMode, serverSocket, serverToken } from "./server-mode.ts";
 import { ServerApis } from "./server-models.ts";
 import { serverPackage, Servers } from "./servers.ts";
+import { BotBackups } from "./bot-backups.ts";
 import { AlwaysOnKeeper } from "./always-on.ts";
 import { Phones } from "./phones.ts";
 import { PhoneListener } from "./phone/door.ts";
@@ -332,6 +333,12 @@ if (servers && trips) {
 const guests = serverMode ? new TripGuests({ store, runtime, prepare: (p) => bots.move.prepare(p), facts: () => serverMode.facts(), env, on: tripsSwitch(process.env) }) : undefined;
 if (guests) extras.guests = guests;
 if (servers) bots.move.listed = (id) => servers.has(id);
+// The backups on this Mac of the bots that live on servers (bot-backups.ts). None on a server's own engine.
+const backups = servers ? new BotBackups({ store, servers, move: bots.move, emit: (e) => store.emit(e), log: (line) => console.error(line) }) : undefined;
+if (servers && backups) {
+  servers.copies = backups;
+  bots.move.deleted = (id) => backups.drop([id]);
+}
 
 // In dev the token is written where the Vite dev server can read it; the shell passes its own. A server's is its 0600 file.
 const token = serving ? serverToken(store.home) : secrets.token || (dev ? "liner-dev" : randomBytes(24).toString("hex"));
@@ -423,6 +430,8 @@ void Promise.all([api.ready, swept]).then(() => {
   ahead.start();
   computers.start();
   void environments.start().catch((e) => console.error("[environments]", e));
+  // Before any server is asked: a bot the last engine stopped in the middle of waking from its backup sleeps again.
+  void backups?.start();
   servers?.start();
   boxes?.start();
   trips?.start();
@@ -446,7 +455,7 @@ const quit = () => {
   // Each on its own, so one that fails (the last save, on a full disk) doesn't leave the rest undone
   // and the engine running with nothing to stop it: its signal has been sent, and its stdin has closed.
   const waits: Promise<void>[] = [];
-  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => boxes?.stop(), () => environments.stop(), () => alwaysOn?.stop(), () => phones?.stop(), () => trips?.stop(), () => guests?.stop(), () => phoneDoor && waits.push(phoneDoor.stop()), () => servers?.stop(), () => awake.stop(), () => ahead.stop(), () => routines.stop(), () => bots.wakes.stop(), () => waits.push(bots.telegram.stop()), () => waits.push(bots.apps.stop()), () => vault.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => apis?.stop(), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
+  const steps = [() => waits.push(dsh.stopAll(QUIT_WAIT)), () => waits.push(mcp.stop()), () => computers.stop(), () => boxes?.stop(), () => environments.stop(), () => alwaysOn?.stop(), () => phones?.stop(), () => trips?.stop(), () => guests?.stop(), () => phoneDoor && waits.push(phoneDoor.stop()), () => backups?.stop(), () => servers?.stop(), () => awake.stop(), () => ahead.stop(), () => routines.stop(), () => bots.wakes.stop(), () => waits.push(bots.telegram.stop()), () => waits.push(bots.apps.stop()), () => vault.stop(), () => watch.stop(), () => api.updates.stop(), () => api.maintenance.stop(), () => terms.closeAll(), () => waits.push(launch.quit(QUIT_WAIT)), () => design.close(), () => proxies.closeAll(), () => logs.stopAll(), () => waits.push(runtime.shutdown()), () => apis?.stop(), () => api.library?.close(), () => store.keepStreaming(), () => store.flush(), () => server.close()];
   for (const step of steps) {
     try {
       step();

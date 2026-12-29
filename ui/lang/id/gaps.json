@@ -393,6 +393,23 @@
     ["#"]
    ]
   },
+  "engine/src/bot-backups.ts": {
+   "The newest backup of {0} is damaged, so it was set aside and nothing else was changed. The next one is of {1} at {2}: press again to use that.": [
+    [],
+    ["*", "@"],
+    ["*", "@"]
+   ],
+   "The newest backup of {0} is damaged, so it was set aside and nothing else was changed. What is left is the copy from before it moved, of {1} at {2}: press again to use that.": [
+    [],
+    ["*", "@"],
+    ["*", "@"]
+   ]
+  },
+  "engine/src/bot-copy.ts": {
+   "“{0}” isn't on this Mac. Add that project, pick it for this routine, then turn it on.": [
+    ["*", "Its project"]
+   ]
+  },
   "engine/src/bot-files.ts": {
    "A bot has {0} files at most. Remove one first.": [
     ["#"]
@@ -744,6 +761,11 @@
     ["*", "a bot"],
     ["*", "a bot"]
    ],
+   "{0} is back on this Mac, from its backup of {1} at {2}.": [
+    [],
+    ["*", "@"],
+    ["*", "@"]
+   ],
    "{0} is waking now.": [
     ["*", "A bot"]
    ],
@@ -778,6 +800,16 @@
    "{0} thinks with {1}, which runs on this Mac itself, where a server can't reach it. Give it another model first, then move it.": [
     [],
     ["*", "Liner Code's test model", "Promo"]
+   ],
+   "{0}'s chat and files are too big to back up (about {1} MB, at most {2} MB).": [
+    [],
+    ["#"],
+    ["#"]
+   ],
+   "{0}'s chat and files are too big to back up (about {1} MB, at most {2} MB). Remove some files on the bot's page.": [
+    [],
+    ["#"],
+    ["#"]
    ],
    "{0}'s chat waits for its {1}.": [
     [],
@@ -3118,6 +3150,14 @@
     ["*", "this Mac"],
     ["*", "them"]
    ],
+   "{0} doesn't have {1} bots any more that this Mac has backups of.": [
+    [],
+    ["#"]
+   ],
+   "{0} doesn't have {1} bots any more that this Mac has backups of. Forget it anyway, and say what becomes of each here.": [
+    [],
+    ["#"]
+   ],
    "{0} gave other bots than the move named, so nothing was taken.": [
     ["*", "this Mac"]
    ],
@@ -3231,6 +3271,12 @@
    "{0} wouldn't switch over: {1}": [
     ["*", "Server", "That computer"],
     ["!", "*"]
+   ],
+   "{0} {1} on {2}. It can't be reached: forget it anyway, and say what becomes of {3} here.": [
+    ["{0} {1}{2:|s}~2"],
+    ["live", "lives"],
+    [],
+    ["each", "it"]
    ],
    "{0} {1} on {2}. Move {3} to this Mac or delete {4} there first.": [
     ["{0} {1}{2:|s}~2"],

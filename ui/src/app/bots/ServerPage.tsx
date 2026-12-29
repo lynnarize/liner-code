@@ -17,12 +17,15 @@ import { createPortal, flushSync } from "react-dom";
 import type { Bot, BotServer } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
+import { ConfirmDialog } from "../system";
 import { keepShown, rereadDraft } from "../Composer";
 import { getState, GO_PLACE, readServerBots, readServers, rpc, rpcMac, takeAlwaysOn, useEngine } from "../engine";
 import { tr } from "../lang.ts";
 import { askTitle } from "./apps/tool-title.ts";
+import * as os from "../os";
 import { AWAY_SAY_MS, awayWords } from "../place";
 import { comesUp } from "./always-words";
+import { copyHere, goesForGood } from "./backup-words";
 import { BotFace } from "./Face";
 import { tintColour } from "./faces";
 import { atItsEnd, pageGoes } from "./at-its-end";
@@ -124,7 +127,7 @@ export function ServerPage({ server, show, bot, before, sidebar, onShow, onGo }:
   // Its row in the list follows what is done here: read more often while its page is up (server-bots.ts reads every server now and then).
   useEffect(() => {
     if (!at.ready) return;
-    const t = window.setInterval(() => document.visibilityState === "visible" && readServerBots(server.id), ROW_MS);
+    const t = window.setInterval(() => document.visibilityState === "visible" && readServerBots(server.id, true), ROW_MS);
     return () => clearInterval(t);
   }, [at.ready, server.id]);
   // While the lists dim, the page stands over the dim (server-page.css). Taken off as the page goes too, with a dialog still open in it.
@@ -306,7 +309,10 @@ function Asleep({ name, serverId, why }: { name: string; serverId: string; why?:
 
 /** The server answered and has no such bot: it was deleted there. This Mac's row of it goes on your press. */
 function Gone({ name, server, botId, known, onRead }: { name: string; server: string; botId: string; known: boolean; onRead?: () => void }) {
+  const moved = useEngine((s) => s.bots.find((b) => b.id === botId)?.lives?.at);
+  const at = useEngine((s) => s.backups?.find((b) => b.botId === botId)?.at);
   const [busy, setBusy] = useState(false);
+  const [sure, setSure] = useState(false);
   const act = (work: () => Promise<unknown>) => () => {
     setBusy(true);
     void work()
@@ -316,22 +322,23 @@ function Gone({ name, server, botId, known, onRead }: { name: string; server: st
   return (
     <div className="lc-srvp-say" role="status">
       <b>{`${name} isn't on ${server} any more`}</b>
-      <p>{known ? `It was deleted there, or ${server} was set up afresh. This Mac still has it as it was before it moved.` : "It was deleted there."}</p>
-      {known && (
+      <p>{known || at !== undefined ? `It was deleted there, or ${server} was set up afresh. ${copyHere({ at, moved }, os.Here, Date.now())}.` : "It was deleted there."}</p>
+      {(known || at !== undefined) && (
         <span className="lc-srvp-acts">
           {onRead && (
             <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" onClick={onRead}>
-              Read that chat
+              {at === undefined ? "Read that chat" : "Read the chat from before it moved"}
             </button>
           )}
-          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={act(() => rpc("bots.remove", { id: botId }))}>
+          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => setSure(true)}>
             Take it off the list
           </button>
           <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={busy} onClick={act(() => rpcMac("servers.wakeHere", { botId }))}>
-            Wake it on this Mac
+            {`Wake it on ${os.here}`}
           </button>
         </span>
       )}
+      {sure && <ConfirmDialog title={`Take ${name} off the list?`} description={goesForGood({ chat: known, backups: at !== undefined }, os.here)} confirm="Take it off" onConfirm={(done) => (done(), act(() => rpc("bots.remove", { id: botId }))())} onClose={() => setSure(false)} />}
     </div>
   );
 }

@@ -1858,8 +1858,9 @@ export class Instabox {
       if (p.wake === true && b.state !== "deleted") await this.wakeUp(b, "person");
       if (b.state !== "deleted") await this.empty(b);
       // servers.ts says why not, where bots or a session of theirs are there.
+      // One that has none any more (empty) may still have been where a bot was made that this Mac has a backup of: said for that one then, too.
       // Gone there, nothing can be moved off it any more: the person says what becomes of each bot that went, and servers.ts settles it here.
-      if (s) await this.o.servers().forget({ id: s, ...(b.state === "deleted" ? { anyway: true, bots: p.bots } : {}) });
+      if (s) await this.o.servers().forget({ id: s, ...(b.state === "deleted" || p.bots ? { anyway: true, bots: p.bots } : {}) });
       if (c && b.apart !== "taken" && b.state !== "deleted") {
         // What Liner Code runs there for sessions, and the keys it was given, while there is a way to it: they would stay on a computer nobody here looks after.
         const keys = this.o.given?.(c) ?? [];

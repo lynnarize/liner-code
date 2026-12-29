@@ -367,7 +367,7 @@ const LOOK_WAIT_MS = 5_000;
 /** A server's own engine (server-mode.ts), by what the api asks of it. */
 export type ServerModeApi = { name: string; zone: string; facts(): ServerFacts; /** A tool was installed or signed in there since this was last asked. */ changed(): boolean; botsNow(): ServerBot[]; restartWhenIdle(): { busy: number }; setKey(p: RpcParams<"server.setKey">): null; /** The API endpoints and Go its bots may use (server-models.ts). */ apis?: Pick<ServerApis, "set" | "look" | "listed"> };
 
-type Extras = { alwaysOn?: AlwaysOnKeeper; phones?: Phones; phoneDoor?: PhoneListener; routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi; /** Sessions that go on on a server: the Mac's half (trips.ts), and a server's (trip-guest.ts). */ trips?: Trips; guests?: TripGuests; /** The person's computers at Instabox (instabox/): only the Mac's own engine has them. */ instabox?: Instabox };
+type Extras = { alwaysOn?: AlwaysOnKeeper; phones?: Phones; phoneDoor?: PhoneListener; routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** The backups of a bot made on a server that is nowhere any more, deleted (servers.ts); false where there are none. */ removeBackup?(botId: string): Promise<boolean>; /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi; /** Sessions that go on on a server: the Mac's half (trips.ts), and a server's (trip-guest.ts). */ trips?: Trips; guests?: TripGuests; /** The person's computers at Instabox (instabox/): only the Mac's own engine has them. */ instabox?: Instabox };
 
 export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv, x: Extras) {
   syncProviders(store.settings, runtime.keys, runtime.promo, runtime.stuckKeys);
@@ -3178,6 +3178,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     // One that moved to a server is that server's to delete. Once it is gone there, its frozen copy here goes with the same press.
     "bots.remove": async (p) => {
       const b = store.bots.find((y) => y.id === p.id && !y.retired);
+      // One that was made on a server, and is in this Mac's backups alone.
+      if (!b && (await x.servers?.removeBackup?.(String(p.id)))) return null;
       if (b?.lives?.state !== "gone" || !x.servers) return botsOf().remove(p);
       const on = b.lives;
       // Its server is in the list no more: nobody is left to ask.
@@ -3322,6 +3324,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "servers.takeBack": (p) => serversOf().takeBack(p),
     "servers.settle": (p) => serversOf().settle(p),
     "servers.wakeHere": (p) => serversOf().wakeHere(p),
+    "servers.backups": () => serversOf().backups({}),
+    "servers.backUp": (p) => serversOf().backUp(p),
     "servers.mayUse": (p) => serversOf().mayUse(p),
     // Computers at Instabox (contracts/src/instabox.ts): only the person's presses, here; no agent tool and no other computer reaches these.
     "instabox.state": (p) => boxesOf().asked(p),
@@ -3405,6 +3409,9 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "move.takes": (p) => botsOf().move.takes(p),
     "move.carry": (p) => botsOf().move.carry(p),
     "move.take": (p) => botsOf().move.take(p),
+    // For a backup on the Mac (bot-backups.ts), only from a server's engine to the Mac's.
+    "move.copy": (p) => botsOf().move.copy(p),
+    "move.copyChats": (p) => botsOf().move.copyChats(p),
     // A tool the person installed or signed in there since the last look is looked at again now, by whoever asks: its card, or the
     // minute's ping with no window open. Nothing else on a server would, and the bots would go on being told it isn't there. Answered
     // in a few seconds whatever the tools do, as the caller stops waiting after ten.

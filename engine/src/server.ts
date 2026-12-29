@@ -59,7 +59,7 @@ export type Remote = (req: IncomingMessage, res: ServerResponse, id: string, res
 /** A Host a request through a server's socket may name: the Mac's engine passes 127.0.0.1 on, with its own port or none. */
 const SOCKET_HOST = /^(?:127\.0\.0\.1|localhost)(?::\d{1,5})?$/;
 /** What goes beside a move's bundle holds a Telegram token and customers' words (move-along.ts): given and taken only between two engines. */
-const BETWEEN = new Set(["move.carry", "move.take"]);
+const BETWEEN = new Set(["move.carry", "move.take", "move.copy", "move.copyChats"]);
 
 /** How long the stream gathers lines before one write to each app: a token streamed is an event, and twenty sessions streaming are a thousand a second. */
 export const BATCH_MS = 16;

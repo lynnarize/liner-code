@@ -213,8 +213,8 @@ export type InstaboxRpc = {
   /**
     Takes it off the lists here. It goes on being in the account, and on being billed. Refused while bots live there, but for one that stands
     `gone`: for each bot of this Mac's that went there (Bot.lives.on is its serverId), `bots` then says what becomes of it, as with
-    "servers.forget": its copy here awake again, or deleted. One that was made there (BotServer.bots with no bot of that id here) was only
-    there, and is lost with it. Left out while there are any, it fails with their names and changes nothing.
+    "servers.forget": its copy here awake again, or deleted. One that was made there (BotServer.bots with no bot of that id here) is asked for the same way
+    where this Mac has a backup of it (servers.backups), also of one that isn't `gone` and has no bots any more; without a backup it was only there, and is lost with it. Left out while there are any, it fails with their names and changes nothing.
     What Liner Code runs there for your sessions, and the keys it was given, are taken off it first where it is awake. One that sleeps keeps them (InstaboxOther.keys).
   */
   "instabox.forget": [{ id: string; bots?: Record<string, "here" | "delete">; /** This press may wake it, to take what it was given off it. */ wake?: true }, null];

@@ -1,6 +1,6 @@
 /*
-  Two things a bot's chat works out from all it holds, at every frame of a reply: where its time lines go, and which of your messages are
-  an answer its question's card shows already. Kept to a look or two at each item, since the chat never ends. No React and no words, so
+  Three things a bot's chat works out from all it holds, at every frame of a reply: where its time lines go, which of your messages are
+  an answer its question's card shows already, and what a turn holds that came after it ended. Kept to a look or two at each item, since the chat never ends. No React and no words, so
   the tests run them (engine/test/bots-drawn-turns.test.ts).
 */
 import type { Item } from "../../../../contracts/src/index.ts";
@@ -55,6 +55,23 @@ export function echoesOf(items: readonly Item[]): Map<string, string | null> {
     if (!echo) continue;
     const own = questionRows(it).flatMap((r) => (r.said ? [r.said] : []));
     out.set(echo.id, it.questions.length === 1 && own.length ? own.join("\n") : null);
+  }
+  return out;
+}
+
+/**
+  What stands at the foot of a turn and came after it ended, by id: a line of Liner's own is written into the bot's newest turn, however long
+  that one is over (it lives on harbor now, it is back from its backup), and stands under how that turn ended. When it ended isn't always known
+  (one cut by a crash or read back from a backup says no length): then such a line at the very foot counts, as nothing a turn does writes one.
+*/
+export function afterEnd(items: readonly Item[]): Set<string> {
+  const end = items.findLast((x) => x.kind === "turn");
+  const over = end?.kind === "turn" && end.seconds !== undefined ? end.at + end.seconds * 1000 : undefined;
+  const out = new Set<string>();
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (it.kind !== "botline" || it.what !== "note" || (over !== undefined && it.at < over)) break;
+    out.add(it.id);
   }
   return out;
 }

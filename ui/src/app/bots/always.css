@@ -344,6 +344,75 @@ button.lc-pl-hr > svg:last-child {
 .lc-pl-say {
   padding: 0 14px 12px 66px;
 }
+/* The page behind Backups on this Mac (Backups.tsx): the bots in one card, what is in a backup under it, and the one button. */
+.lc-bkp {
+  display: grid;
+  gap: 12px;
+  font-size: var(--lc-t-ui);
+  line-height: 20px;
+  color: var(--l-ink-2);
+}
+.lc-bkp > p {
+  margin: 0;
+}
+.lc-bkp-l {
+  margin: 0;
+  padding: 0;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+  list-style: none;
+}
+.lc-bkp-l li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  box-sizing: border-box;
+  padding: 10px 14px;
+}
+.lc-bkp-l li + li {
+  background: linear-gradient(var(--lc-hair) 0 0) center top / 100% 0.5px no-repeat;
+}
+.lc-bkp > dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 24px;
+  margin: 2px 0 0;
+  padding: 0 2px;
+  font-size: var(--lc-t-meta);
+  line-height: 18px;
+}
+.lc-bkp dt {
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-bkp dd {
+  margin: 0;
+}
+/* Why it can't be pressed stands before the button. */
+.lc-bkp-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+}
+.lc-bkp-foot > span {
+  flex: 1;
+  font-size: var(--lc-t-meta);
+  line-height: 17px;
+  color: var(--l-ink-3);
+}
+.lc-bkp-foot > .lc-btn {
+  flex: none;
+}
+/* While it copies it looks off, and keeps the keyboard. */
+.lc-bkp :is(.lc-btn, .lc-ib)[aria-disabled]:not(:disabled) {
+  opacity: 0.45;
+  cursor: default;
+}
+.lc-bkp-l li > :is(.lc-btn, .lc-ib) {
+  flex: none;
+}
 /* As a computer is added: that bots go there by themselves, with its tick. */
 .lc-gothere .l-check__label {
   font-size: var(--lc-t-ui);

@@ -47,7 +47,7 @@ export function SecretAskCard({ threadId, it, secret, who }: { threadId: string;
     <section className="lc-dask lc-vask" aria-label={`${name} asks for ${secret.name}`} tabIndex={-1}>
       <div className="lc-dask-top">
         <span className="l-sr-only">Waiting for you: </span>
-        {bot && <BotFace face={bot.face} who={bot.id} state="needs" size={18} />}
+        {bot && <BotFace face={bot.face} who={bot.id} size={18} />}
         <h3 className="lc-dask-h">
           {w.title} <code>{secret.name}</code>
         </h3>

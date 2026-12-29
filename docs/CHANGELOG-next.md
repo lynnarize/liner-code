@@ -10,3 +10,11 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   stops merging cleanly. It pushes the fix and never merges. You hear when the checks pass, and when it
   has tried five times in a row and needs you.
 
+### Changed
+
+- A bot that asks you something, or whose work came back, keeps its usual face: it blinks and its eyes
+  follow the pointer. The uneven eyes and the smile it had for those never moved and looked stuck. Its
+  row still says what it asks.
+- Bots no longer wear a blue dot, in their list or on the Bots icon. One that wrote to you has its name
+  in bold until you look, and its row in Inbox.
+

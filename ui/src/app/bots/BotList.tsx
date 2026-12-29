@@ -3,9 +3,9 @@
   main one wearing a star; then your own folders, each drawn as a project's folder is in Sessions, its icon and name in a colour of
   its own on the same two columns; then No folder; and those you hid, folded
   at the end (list-rules.ts botList has the order, and every bot is in it once). A row is 54 high: a face of 36, its name, and the
-  line under it from words.ts botLine, which says it when it asks you something; a blue dot at its end when it wrote and you haven't
-  looked. One that asks, or whose plan needs you, wears no mark at all, not even that one (the owner, 2026-12-27): its line says it, and
-  Inbox and the rail count it. The open bot stands on the plate the open session has. View on the title (ViewMenu.tsx) sorts them, says when
+  line under it from words.ts botLine, which says it when it asks you something; its name is heavier when it wrote and you haven't
+  looked. No bot wears a mark for what it wrote or asks (the owner, 2026-12-27, and the blue dot went on 2026-12-29): its line says it,
+  and Inbox has its row. The open bot stands on the plate the open session has. View on the title (ViewMenu.tsx) sorts them, says when
   each last wrote, and makes a row one line of 36 with a face of 24; a bot that asks keeps its line there too.
   A right-click on a bot, the menu key (Shift F10) or a long press opens what you can do with it: pin it, move it to a folder, mark
   it unread, open it in a window of its own, copy its chat's id, hide it, delete it. The same on a folder of yours renames it,
@@ -384,7 +384,7 @@ function PartMark({ part }: { part: Pick<ListPart, "id" | "name" | "own" | "fold
   return <ProjectTile id={part.own ? part.id : undefined} name={part.name} open={!part.folded} />;
 }
 
-/** A part's name: a press folds it, and at its end, folded, a dot when a bot in it wrote, then the small arrow a project's folder has. A folder of yours is renamed in its place. */
+/** A part's name: a press folds it, and at its end, folded, the small arrow a project's folder has. A folder of yours is renamed in its place. */
 function PartName({ part, naming, onNamed, held, ctl }: { part: ListPart; naming: boolean; /** The typed name, or null to leave it as it was. */ onNamed: (name: string | null) => void; held: boolean; ctl: CtlRef }) {
   const m = useRowMenu(ctl, "folder", part.id);
   if (naming)
@@ -412,7 +412,6 @@ function PartName({ part, naming, onNamed, held, ctl }: { part: ListPart; naming
     >
       <PartMark part={part} />
       <span className="lc-bl-hn">{part.name}</span>
-      {part.wrote && <i className="lc-bl-new" aria-hidden />}
       {part.folded && <I.chevR size={12} className="lc-bl-hc" />}
     </button>
   );
@@ -451,7 +450,7 @@ function FolderName({ name, onDone }: { name: string; onDone: (name: string | nu
   );
 }
 
-/** What a screen reader hears of a row: its name, that it is the main one, its line, and what the dots say. */
+/** What a screen reader hears of a row: its name, that it is the main one, its line, and that it asks or wrote. */
 const said = (v: View) => `${v.name}${v.main ? ", your main bot" : ""}, ${v.text}${v.asks ? ", asks you" : v.unread ? ", unread" : ""}${v.there ? `. Lives on ${v.there}` : ""}`;
 const tip = (v: View) => v.text;
 
@@ -472,7 +471,6 @@ const BotRow = memo(function BotRow({ held, ctl, worded, compact, ...v }: View &
           </span>
         )}
       </span>
-      {v.unread && <i className="lc-bl-new" aria-hidden />}
       {v.ago && <span className="lc-bl-at">{v.ago}</span>}
     </button>
   );
@@ -492,7 +490,6 @@ const BotPin = memo(function BotPin({ held, ctl, ...v }: View & { held: boolean;
       <span className="lc-bl-pf">
         <BotFace face={v.face} who={v.id} state={v.state} size={54} />
         {v.main && <Star />}
-        {v.unread && <i className="lc-bl-new" aria-hidden />}
       </span>
       <span className="lc-bl-pn">{v.name}</span>
     </button>

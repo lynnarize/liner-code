@@ -31,7 +31,7 @@ test("A bot that lives on a server keeps its row here, saying where and what it 
   assert.match(ui("bots/BotList.tsx"), /frozenLine\(b\.lives, at, [^\n]*, moveStopped\(moving, ofRow\(b\.id\)\.id\), isHome\(always, b\.lives\.on\) \? jobLine\(b\.job\) \|\| "Always on" : undefined\)/);
   assert.deepEqual(frozenLine({ on: "mac", name: "this Mac", state: "gone", moveId: "m2", at: 1 }, undefined, undefined), { text: "On this Mac" }, "on a server's window, one that went back");
   assert.equal(nowWords(undefined), "");
-  assert.equal(nowFace("needs"), "needs");
+  assert.equal(nowFace("needs"), "awake");
   assert.equal(nowFace("paused"), "asleep");
   assert.equal(nowFace("waking"), "working");
   assert.equal(nowFace(undefined), "awake");

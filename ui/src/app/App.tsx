@@ -750,7 +750,7 @@ export function App() {
   // The Dock says the same number (statusKind: asking you something; a finished one you haven't read is news, not a need), a bot on a
   // server of yours that asks among them; notifications say which, while you're elsewhere.
   useEffect(() => bridge.badge(badgeOn ? railNeeds : 0), [railNeeds, badgeOn]);
-  // What finished and you haven't opened, for the blue dots on Home and Bots.
+  // What finished and you haven't opened, for the blue dot on Home and what a screen reader hears of both.
   const railDone = useMemo(() => placeNews({ threads, chats, bots, there, asking: new Set(askingBots.map((c) => c.id)) }), [threads, chats, bots, there, railNeeds]);
   // The menu bar item says the same, with which sessions, while the window is out of sight.
   const menuBar = useEngine((s) => s.settings.menuBar !== false);

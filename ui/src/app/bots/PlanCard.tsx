@@ -142,7 +142,7 @@ function Row({ plan, r, lead, busy, run }: { plan: BotPlan; r: PlanRowView; lead
   const body = (
     <>
       {r.bot ? (
-        <BotFace face={r.bot.face} who={r.bot.id} state={r.bot.paused ? "asleep" : working ? "working" : r.tone && r.mark === "needs" ? "needs" : "awake"} size={30} />
+        <BotFace face={r.bot.face} who={r.bot.id} state={r.bot.paused ? "asleep" : working ? "working" : "awake"} size={30} />
       ) : (
         <span className="lc-tm-help" aria-hidden>
           <ColourMark kind={helperMark(lead)} size={16} />

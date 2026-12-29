@@ -52,7 +52,7 @@ export function LoginAskCard({ threadId, it, login, who }: { threadId: string; i
     <section className="lc-dask lc-vask" aria-label={`${name} wants to sign in to ${site}`} tabIndex={-1}>
       <div className="lc-dask-top">
         <span className="l-sr-only">Waiting for you: </span>
-        {bot && <BotFace face={bot.face} who={bot.id} state="needs" size={18} />}
+        {bot && <BotFace face={bot.face} who={bot.id} size={18} />}
         <h3 className="lc-dask-h">
           {w.title} {site}
         </h3>

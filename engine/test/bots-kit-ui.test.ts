@@ -68,11 +68,11 @@ test("Shuffle gives another body and another colour that no bot of yours has, wh
   assert.ok(shuffled(["ghost"], ["red"], [], at, 0.5), "with one face there is, that one");
 });
 
-test("A skill offer waiting for you shows on the bot's row as a question it asks, on its face too", () => {
+test("A skill offer waiting for you shows on the bot's row as a question it asks, and its face stays as it was", () => {
   const bot = { id: "b", name: "Pilot", job: "Lead.", skillAsk: "Release checklist" } as Bot;
   const chat = { status: "idle" } as Thread;
   assert.deepEqual(botLine(bot, chat, []), { text: "Make “Release checklist” a skill?", asks: true });
-  assert.equal(botState(bot, chat, []), "needs");
+  assert.equal(botState(bot, chat, []), "awake");
   assert.equal(botState({ ...bot, skillAsk: undefined }, chat, []), "awake");
 });
 

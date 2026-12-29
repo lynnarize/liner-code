@@ -20,7 +20,7 @@ import { keptCanvas } from "../../ui/src/app/canvas.ts";
 import { findPlaces } from "../../ui/src/app/settings/places.ts";
 
 const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
-const STATES: FaceState[] = ["awake", "working", "thinking", "asleep", "needs", "glad"];
+const STATES: FaceState[] = ["awake", "working", "thinking", "asleep"];
 /** The sizes faces are shown at, as their pictures: a sign at a row's end, a row's, a chat's and New bot's. */
 const SIZES = [16, 24, 36, 80].map((n) => n * 1.525);
 
@@ -102,7 +102,7 @@ test("Eyes turned to the pointer stay inside the body, whichever way they look, 
   }
 });
 
-test("Only an awake face looks at the pointer: one that sleeps, works or waits for you takes no notice", () => {
+test("Only an awake face looks at the pointer: one that sleeps or works takes no notice", () => {
   for (const state of STATES) if (state !== "awake") {
     const play = playFace({ shape: "ghost", state }, 0);
     play.look({ x: 1, y: 0 });
@@ -140,7 +140,7 @@ test("A picture's address holds nothing that would cut it short in a mask, and t
   assert.doesNotMatch(ui("bots/Face.tsx"), /<svg|\sid=/);
 });
 
-test("Only a bot at work goes on moving: one that is awake, asleep, waits for you or is glad has nothing to draw, and the same picture an hour later", () => {
+test("Only a bot at work goes on moving: one that is awake or asleep has nothing to draw, and the same picture an hour later", () => {
   for (const state of STATES) {
     const play = playFace({ shape: "squircle", state }, 0);
     assert.equal(play.moving(3600), state === "working" || state === "thinking", state);
@@ -157,7 +157,7 @@ test("A blink closes the eyes and is over in a fifth of a second, only an awake 
   assert.ok(!play.moving(1 + BLINK_MS / 1000) && BLINK_MS < 250);
   assert.deepEqual(play.frame(1.3, 110), open);
   for (const state of STATES) if (state !== "awake") assert.equal(playFace({ shape: "ghost", state }, 0).blink(1), false, state);
-  play.be({ shape: "ghost", state: "needs" }, 2);
+  play.be({ shape: "ghost", state: "asleep" }, 2);
   play.be({ shape: "ghost", state: "awake" }, 2.1);
   assert.equal(play.blink(2.2), false, "it blinks while its eyes change");
 });
@@ -198,13 +198,8 @@ test("With Faces move off, or under the system's reduced motion, a face is one s
   assert.doesNotMatch(ui("bots/bots.css").replace(/\/\*[\s\S]*?\*\//g, ""), /lc-face[^{}]*\{[^}]*(?:animation|transition):|@keyframes lc-face/);
 });
 
-test("A face that needs you wears no mark: its body stands as an awake one's, and only its eyes are uneven", () => {
+test("Nothing is drawn over a face: a bot that needs you has no mark on it", () => {
   // A sparkle once stood past the top right of every body (the owner, 2026-12-27: no marks on faces).
-  for (const shape of BOT_SHAPES) {
-    const [needs, awake] = [stillFrame(shape, "needs", 50), stillFrame(shape, "awake", 50)];
-    assert.deepEqual([needs.transform, needs.body], [awake.transform, awake.body], shape);
-    assert.ok(needs.eyes[0].width > needs.eyes[1].width * 1.4 && Math.abs(awake.eyes[0].width - awake.eyes[1].width) < 0.01, `${shape}: its eyes don't say it`);
-  }
   assert.match(ui("bots/Face.tsx"), /<i style=[^\n]*\n\s*<span ref=\{box\} className="lc-face-pic" \/>\n\s*<\/span>/, "something else is drawn over a face");
 });
 

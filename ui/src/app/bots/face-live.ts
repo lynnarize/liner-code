@@ -1,6 +1,6 @@
 /*
   The faces on the page and how each is drawn, always the way that costs least and always the same dots:
-  - a sign too small to read as a face, a bot that sleeps, waits for you or is glad, and every face with "Faces move" off (Settings,
+  - a sign too small to read as a face, a bot that sleeps, and every face with "Faces move" off (Settings,
     Appearance) or reduced motion, is an image, drawn once for all that look alike;
   - an awake face is still until it blinks, and a blink is ready pictures of its lids (face-strip.ts) that the graphics process moves by;
   - a bot at work is drawn about 30 times a second while its loop is made ready beside it, and then goes on from those pictures alone;

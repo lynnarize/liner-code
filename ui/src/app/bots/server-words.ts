@@ -34,7 +34,6 @@ export function nowWords(now: ServerBotNow | undefined): string {
 
 /** The face a bot on a server shows in this side's list, from what it is doing there. */
 export function nowFace(now: ServerBotNow | undefined): FaceState {
-  if (now === "needs") return "needs";
   if (now === "paused") return "asleep";
   if (now === "working" || now === "waking") return "working";
   return "awake";

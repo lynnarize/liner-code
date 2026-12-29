@@ -177,21 +177,6 @@
   --lc-bl-on: var(--lc-plate);
 }
 
-/* It wrote to you and you haven't looked, in the accent: the only mark a bot wears here beside the main one's star. */
-.lc-bl-new {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--l-accent);
-}
-.lc-bl-pf > .lc-bl-new {
-  position: absolute;
-  top: 2px;
-  right: -1px;
-  box-shadow: 0 0 0 2px var(--lc-bl-on, var(--lc-ground));
-}
-
 /* ---------- A folder's name, as a project's folder in Sessions (app.css .lc-sb-fd-b) ---------- */
 .lc-bl-h {
   display: flex;
@@ -281,9 +266,6 @@
 }
 
 /* ---------- The keys, while ⌘ is held ---------- */
-.lc-app .lc-sb-bot[data-jump] > .lc-bl-new {
-  visibility: hidden;
-}
 .lc-app .lc-bl-pin[data-jump]::after {
   top: 14px;
   right: 6px;

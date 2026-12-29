@@ -34,9 +34,6 @@ const PLAYS: Record<FaceState, { clip: Clip; face: Face }> = {
   working: { clip: work, face: findExpression("natural") },
   thinking: { clip: think, face: findExpression("natural") },
   asleep: { clip: asleep, face: findExpression("natural") },
-  // Uneven eyes: it asks you something.
-  needs: { clip: rest, face: findExpression("curious") },
-  glad: { clip: rest, face: findExpression("smile") },
 };
 /** A face that goes on moving for as long as it stands so. */
 export const loops = (state: FaceState) => state === "working" || state === "thinking";

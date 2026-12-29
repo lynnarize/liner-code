@@ -79,8 +79,8 @@ const put = (state: string, more: object = {}, px = 110) => {
 /** How far a run is from the moment of its loop that the clock says, in ms, for a loop that began at `from`. */
 const late = (r: Run, from: number) => { const d = (((clock - r.startTime - (clock - from)) % r.ms) + r.ms * 1.5) % r.ms; return d - r.ms / 2; };
 
-test("A face at rest draws nothing: a bot that sleeps, waits for you or is glad is an image, and an awake one draws its lids once and blinks from those", () => {
-  for (const state of ["asleep", "needs", "glad"]) {
+test("A face at rest draws nothing: a bot that sleeps is an image, and an awake one draws its lids once and blinks from those", () => {
+  for (const state of ["asleep"]) {
     const f = put(state);
     f.during(100);
     assert.equal(f.shown().tag, "img", `${state}: a canvas is a layer of its own, all day`);
@@ -102,7 +102,7 @@ test("A face at rest draws nothing: a bot that sleeps, waits for you or is glad 
 });
 
 test("A blink the pointer comes into, or that another state ends, is drawn on from where it was", () => {
-  for (const act of [(f: ReturnType<typeof put>) => f.as.look({ x: 1, y: 0 }), (f: ReturnType<typeof put>) => f.wear({ state: "needs" }), (f: ReturnType<typeof put>) => f.as.hop()]) {
+  for (const act of [(f: ReturnType<typeof put>) => f.as.look({ x: 1, y: 0 }), (f: ReturnType<typeof put>) => f.wear({ state: "asleep" }), (f: ReturnType<typeof put>) => f.as.hop()]) {
     const f = put("awake");
     while (!f.shown().run) run(1000 / 60);
     const lids = f.shown().run!;
@@ -257,9 +257,9 @@ test("Another state, body or look is drawn at once, and a face that left the pag
     assert.equal(counted, was + 1, JSON.stringify(now));
     run(100);
   }
-  f.wear({ state: "needs" });
+  f.wear({ state: "awake" });
   assert.ok(f.during(600) > 10, "it changes in one jump");
-  assert.equal(f.during(5000), 0);
+  assert.ok(f.during(5000) <= 1, "it draws more than its lids, once");
   f.face.end();
   assert.equal(f.box.inside.length, 0);
 });

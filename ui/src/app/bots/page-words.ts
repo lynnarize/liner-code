@@ -4,7 +4,7 @@
   profile lists. No React and no alias imports, so plain Node can test it (engine/test/bots-page.test.ts).
 */
 import type { Bot, BotPick, BotPlan, BotTalk, BotTask, Item, ProviderInfo, Settings, Thread } from "../../../../contracts/src/index.ts";
-import { alwaysOffered, hasOrder, isEndpoint, pickWords, runsBots, SKIPPED, strongerThan, strongPick, toolWord, yourPick } from "../../../../contracts/src/index.ts";
+import { alwaysOffered, hasOrder, isEndpoint, pickWords, runsBots, SKIPPED, strongerThan, strongPick, toolWord, usualPick, yourPick } from "../../../../contracts/src/index.ts";
 import type { RowAsk } from "../inbox-list.ts";
 import { andList } from "../list-words.ts";
 import { LANG } from "../lang.ts";
@@ -246,6 +246,15 @@ export function profileParts(bot: Bot, o: { bots: readonly Bot[]; tasks: readonl
 export function whoLine(bot: Pick<Bot, "main" | "agent" | "onBackup">, providers: readonly ProviderInfo[] = []): string {
   if (bot.main) return "Your main bot";
   return bot.onBackup ? `${toolWord({ agent: bot.onBackup.model }, providers)} for now` : toolWord({ agent: bot.agent }, providers);
+}
+
+/** The shut Models row of its profile: the model it thinks with now, its backup's while it is on that, and what its sessions start on. */
+export function modelsLine(bot: Pick<Bot, "agent" | "effort" | "onBackup" | "work" | "askOnce">, settings: Settings, providers: readonly ProviderInfo[]): { model: string; line: string } {
+  const now: BotPick = bot.onBackup ? { agent: bot.onBackup.model } : { agent: bot.agent, ...(bot.effort ? { effort: bot.effort } : {}) };
+  const model = pickSaid(now, providers);
+  // A new bot asks which model its sessions run on before the first one: until then none is set.
+  if (bot.askOnce && !bot.work) return { model, line: "Sessions: model not set yet" };
+  return { model, line: `Sessions start on ${pickSaid(usualPick(bot, settings, providers), providers)}` };
 }
 
 /**

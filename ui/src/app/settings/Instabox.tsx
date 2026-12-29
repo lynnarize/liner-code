@@ -11,6 +11,7 @@ import type { BotServer, Computer, InstaboxAccount, InstaboxBox, InstaboxOther, 
 import { INSTABOX_HOME, INSTABOX_KEY, INSTABOX_KEYS, INSTABOX_SIZES, INSTABOX_STEPS } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { ServerTools, useServerSaid } from "../bots/ServerTools";
+import { useWhoIsThere } from "../bots/Backups";
 import { ForgetServer } from "../bots/ForgetServer";
 import { saysGo } from "../bots/always-words";
 import { GoThere } from "../bots/GoThere";
@@ -687,8 +688,11 @@ export function BoxBots({ box, server, lives, onOwn }: { box: InstaboxBox; serve
   there. One that was deleted at Instabox has only Forget, which asks what becomes here of each bot that lived there, as for any server
   that is gone (ForgetServer.tsx). Forget takes the person's keys off one that is awake. One that sleeps keeps them, so it says which, and offers to wake it for that.
 */
-export function BoxLeaving({ box: b, computer, server, lives }: { box: InstaboxBox; computer?: Computer; server?: BotServer; lives: string[] }) {
+export function BoxLeaving({ box: b, computer, server, lives: listed }: { box: InstaboxBox; computer?: Computer; server?: BotServer; lives: string[] }) {
   const [asking, setAsking] = useState(false);
+  // Those it doesn't have any more don't hold it: each is picked for as it is forgotten, as at any other server (ForgetServer.tsx).
+  const { live, gone } = useWhoIsThere(server?.id ?? "");
+  const lives = gone.length ? live.map((x) => x.name) : listed;
   const forget = useConfirm();
   const [sure, setSure] = useState<number | null>(null);
   const del = useConfirm();
@@ -714,6 +718,7 @@ export function BoxLeaving({ box: b, computer, server, lives }: { box: InstaboxB
         {asking && <ForgetServer server={server} box={b} onClose={() => setAsking(false)} />}
       </Section>
     );
+  const stays = elsewhere(b) ? "It stays in that account, and is still billed." : "It stays in your Instabox account, and is still billed.";
   // With keys to say, it waits for as long as they take to read, as the Forget of any other computer does.
   const sured = (act: () => void) => () => confirmPress(sure, performance.now(), undefined, Infinity) === "do" && (setSure(null), act());
   return (
@@ -731,8 +736,9 @@ export function BoxLeaving({ box: b, computer, server, lives }: { box: InstaboxB
           )}
         </Row>
       ) : (
-        <ActionRow title="Forget it here" note={<span className="lc-st-whole">{b.stands === "gone" ? "Nothing is left of it there." : elsewhere(b) && lives.length ? ELSEWHERE_FORGET : elsewhere(b) ? "It stays in that account, and is still billed." : "It stays in your Instabox account, and is still billed."}</span>} action={forget.asked ? "Forget it" : "Forget"} danger={forget.asked} disabled={lives.length > 0 || Boolean(doing)} busy={doing === "instabox.forget"} onBlur={forget.reset} onAct={() => (keys.length ? setSure(performance.now()) : forget.press(() => drop()))} />
+        <ActionRow title="Forget it here" note={<span className="lc-st-whole">{b.stands === "gone" ? "Nothing is left of it there." : elsewhere(b) && lives.length ? ELSEWHERE_FORGET : stays}</span>} action={forget.asked ? "Forget it" : "Forget"} danger={forget.asked} disabled={lives.length > 0 || Boolean(doing)} busy={doing === "instabox.forget"} onBlur={forget.reset} onAct={() => (gone.length && !live.length ? setAsking(true) : keys.length ? setSure(performance.now()) : forget.press(() => drop()))} />
       )}
+      {asking && server && <ForgetServer server={server} box={b} answers also={[stays, keys.length ? forgetKeys(keys, kept, false) : ""].filter(Boolean).join(" ")} onClose={() => setAsking(false)} />}
       {b.stands !== "gone" && !elsewhere(b) && <ActionRow title="Delete the computer" note={<span className="lc-st-whole">{deleteLine(lives, b.yours)}</span>} words="instabox remove" action={del.asked ? "Delete it for good" : "Delete"} danger disabled={lives.length > 0 || Boolean(doing)} busy={doing === "instabox.delete"} onBlur={del.reset} onAct={() => del.press(() => run("instabox.delete", () => rpcMac("instabox.delete", { id: b.id, name: b.name }).then(() => toast(`${b.name} is deleted`))))} />}
     </Section>
   );

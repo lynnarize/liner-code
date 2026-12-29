@@ -96,7 +96,7 @@ test("Each page keeps the events and the chat of its own engine under an id both
   assert.deepEqual(streams(win), [`${BASE}/events`]);
   assert.deepEqual(streams(frame), [`${BASE}/remote/srv_1/events?opened=1`], "a server's page says once that the person opened it");
   // What a server's page asks this Mac's engine for by itself is the list of servers, their moves, how its Instabox computers stand (one that sleeps can't say so itself) and how its bots stand with the computer that keeps them on, with what was written to one on its way, and no more.
-  assert.deepEqual([...new Set(frame.calls.filter((c) => c.url === `${BASE}/rpc`).map((c) => c.method))].sort(), ["alwaysOn.state", "instabox.state", "servers.list", "servers.moves"]);
+  assert.deepEqual([...new Set(frame.calls.filter((c) => c.url === `${BASE}/rpc`).map((c) => c.method))].sort(), ["alwaysOn.state", "instabox.state", "servers.backups", "servers.list", "servers.moves"]);
   assert.ok(!win.calls.some((c) => c.url.includes("/remote/")), "the window asks no server's engine for anything");
 });
 

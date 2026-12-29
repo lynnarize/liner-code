@@ -12,7 +12,7 @@ import { appendFileSync, closeSync, copyFileSync, existsSync, fchmodSync, fsyncS
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { APP_CHANGES, APP_SLUG, endpointRef, NO_PROJECT, sameChecks, SWARM_MAX_DEFAULT, swarmMaxOf, tripOpen, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
-import type { BotPlan, BotTalk, ConnectedApp, Access, AgentProfile, Bot, BotAsk, BotFolder, BotGroup, BotRoutine, BotTask, BotWait, EngineEvent, Item, LimitWindow, ModelPicks, MoveTook, Project, ProviderId, Settings, SidebarGroup, Thread, Trip, UsageRecord, WakeRun } from "../../contracts/src/index.ts";
+import type { BotPlan, BotTalk, ConnectedApp, Access, AgentProfile, Bot, BotAsk, BotFolder, BotGroup, BotLives, BotRoutine, BotTask, BotWait, EngineEvent, Item, LimitWindow, ModelPicks, MoveTook, Project, ProviderId, Settings, SidebarGroup, Thread, Trip, UsageRecord, WakeRun } from "../../contracts/src/index.ts";
 import { readFile } from "node:fs/promises";
 import { Streams, UNCHECKED, type Hider } from "./vault-hide.ts";
 import { askingOf } from "../../contracts/src/doing.ts";
@@ -63,9 +63,21 @@ function botsBack(home: string, saved: Partial<Pick<State, "projects" | "threads
   "in" took them. Kept so the same move asked again is the same answer, and so this engine can say whether it holds the bots
   a move took in (the newest "in" of a bot is the move it lives here under).
 */
-export type BotMoveRecord = { id: string; side: "out" | "in"; botIds: string[]; groupIds: string[]; other: { id: string; name: string }; at: number; /** "in": the ownership number of the frozen copy each bot had here before, for one that had one (bot-move.ts letGo). */ was?: Record<string, number>; /** What went beside the bundle (move-along.ts). "in": what was taken, once all of it was. "out": what the other side has, to be let go of here: at once, or with `held` once the bots are awake there. */ along?: MoveTook; held?: true; /** "in": the bots that had customers here before any of that came, those of them whose chats were kept as they left, and those whose line to Telegram has begun to be written. */ own?: string[]; left?: string[]; came?: string[] };
+export type BotMoveRecord = { id: string; side: "out" | "in"; botIds: string[]; groupIds: string[]; other: { id: string; name: string }; at: number; /** "in": the ownership number of the frozen copy each bot had here before, for one that had one (bot-move.ts letGo). */ was?: Record<string, number>; /** What went beside the bundle (move-along.ts). "in": what was taken, once all of it was. "out": what the other side has, to be let go of here: at once, or with `held` once the bots are awake there. */ along?: MoveTook; held?: true; /** "in": the bots that had customers here before any of that came, those of them whose chats were kept as they left, and those whose line to Telegram has begun to be written. */ own?: string[]; left?: string[]; came?: string[]; /** "in": no move but a bot woken from its backup on this Mac (bot-move.ts restore), and where its frozen copy here lived until then: undone as the engine starts, if it never woke. */ backup?: { lives?: BotLives } };
 /** The most moves kept: older ones go first. */
 export const MOVES_KEPT = 100;
+
+/** An item as it reads once nothing works on it any more: the engine that did has stopped, or what is read is a copy of a bot that goes on elsewhere (bot-copy.ts). Changed in place. */
+export function settleItem(it: Item) {
+  if ((it.kind === "text" || it.kind === "reasoning") && it.streaming) it.streaming = false;
+  if (it.kind === "tool" && it.status === "running") it.status = "failed";
+  // An agent still at work in the background went with the engine's tool process.
+  if (it.kind === "tool" && it.agent?.state === "running") it.agent = { ...it.agent, state: "stopped", now: undefined };
+  if (it.kind === "approval" && it.state === "asking") it.state = "expired";
+  if (it.kind === "proposal" && it.state === "asking") it.state = "expired";
+  if (it.kind === "turn" && it.status === "running") it.status = "stopped";
+  if (it.kind === "review" && it.status === "running") it.status = "error";
+}
 
 /** The most trips of sessions kept once they are over (trips.ts). */
 export const TRIPS_KEPT = 200;
@@ -1275,16 +1287,7 @@ export class Store {
     // to answer to any more: its turn waited on it, a planner's plan from before pairs included.
     // Not in another computer's mirror: its asks wait there, on that computer, whatever this engine did.
     const remote = this.state.threads.some((t) => t.id === threadId && t.remote);
-    for (const it of remote ? [] : list) {
-      if ((it.kind === "text" || it.kind === "reasoning") && it.streaming) it.streaming = false;
-      if (it.kind === "tool" && it.status === "running") it.status = "failed";
-      // An agent still at work in the background went with the engine's tool process.
-      if (it.kind === "tool" && it.agent?.state === "running") it.agent = { ...it.agent, state: "stopped", now: undefined };
-      if (it.kind === "approval" && it.state === "asking") it.state = "expired";
-      if (it.kind === "proposal" && it.state === "asking") it.state = "expired";
-      if (it.kind === "turn" && it.status === "running") it.status = "stopped";
-      if (it.kind === "review" && it.status === "running") it.status = "error";
-    }
+    if (!remote) for (const it of list) settleItem(it);
     this.items.set(threadId, list);
     // Rewrite the log once it holds many more lines than items.
     if (lines > list.length * 3 + 50) this.rewrite(threadId);

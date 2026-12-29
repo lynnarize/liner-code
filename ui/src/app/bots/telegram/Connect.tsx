@@ -3,10 +3,11 @@
   bot @BotFather makes and its token, what is left to do in Telegram, and how it starts. Every step reads where it stands from the
   bot's own record (Bot.telegram), so closed halfway and opened again it carries on there, on any window. What Telegram says, the
   engine asks: this page only asks the engine to look again, when you come back from Telegram and while something is awaited.
+  A bot that came back from its backup starts at its token, the one thing that wasn't in it, and the last step offers how it answered before (Bot.telegramHad).
   Opened once all is connected, it starts at the first step, to change who customers write to with the token it has.
 */
 import { useEffect, useRef, useState, type RefObject } from "react";
-import type { Bot, KnownFile, TelegramSetup, TelegramWay } from "@contracts";
+import type { Bot, KnownFile, TelegramHad, TelegramSetup, TelegramWay } from "@contracts";
 import { TELEGRAM_WELCOME, TELEGRAM_WELCOME_MAX } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../../bridge";
@@ -22,7 +23,7 @@ import { addedWords } from "../settings/kit-words";
 import { letterOf } from "./customer-words";
 import { helloSaver, typedHello } from "./hello";
 import { TelegramMark } from "./TelegramMark";
-import { asLink, BOTFATHER, canGoOn, MODES, needsToken, seenBy, stepAt, stepHead, STEPS, stillWords, todos, told, type Step, type Todo } from "./telegram-words";
+import { asBefore, asLink, BOTFATHER, canGoOn, endsAs, MODES, needsToken, seenBy, stepAt, stepHead, STEPS, stillWords, todos, told, toFinish, type Step, type Todo } from "./telegram-words";
 import { TokenField } from "./TokenField";
 import { Ways } from "./Ways";
 import "../bots.css";
@@ -32,11 +33,12 @@ const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String
 /** How often Telegram is asked again while Secretary Mode is off, and how often the Start link is kept from running out on screen. */
 const LOOK_MS = 3_000;
 const LINK_MS = 60_000;
+type Mode = TelegramHad["mode"];
 
 export function Connect({ bot, onClose }: { bot: Bot; onClose: () => void }) {
   const t = bot.telegram;
-  const [step, setStep] = useState<Step>(() => stepAt(t));
-  const [way, setWay] = useState<TelegramWay>(t?.way ?? "account");
+  const [step, setStep] = useState<Step>(() => (toFinish(bot) ? STEPS : stepAt(t, bot.telegramHad)));
+  const [way, setWay] = useState<TelegramWay>(t?.way ?? bot.telegramHad?.way ?? "account");
   // The owner's own Start link: from the engine alone, asked again whenever this opens, and in no record of the bot's.
   const [start, setStart] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -89,7 +91,15 @@ export function Connect({ bot, onClose }: { bot: Bot; onClose: () => void }) {
       (e: Error) => (setBusy(false), setError(e.message)),
     );
   };
-  const { title, line } = stepHead(step, way);
+  const had = asBefore(bot, way);
+  // It shows everything first until the person ends here with how it answered before still picked, or picks another. What was picked is known here before the bot's record says so.
+  const picked = useRef<Mode>(undefined);
+  const finish = (done: () => void) => {
+    if (!bot.telegramHad) return done();
+    setBusy(true);
+    void rpc("telegram.update", { botId: bot.id, mode: endsAs(bot, picked.current) }).then(() => (setBusy(false), done()), (e: Error) => (setBusy(false), setError(e.message)));
+  };
+  const { title, line } = stepHead(step, way, noToken && t ? undefined : had, !noToken);
   return (
     <Dialog
       open={shown}
@@ -108,7 +118,7 @@ export function Connect({ bot, onClose }: { bot: Bot; onClose: () => void }) {
           <button type="button" className="lc-btn" data-kind="ghost" data-size="lg" disabled={busy} onClick={() => (setError(null), step === 1 ? done() : void left().then((ok) => ok && setStep((step - 1) as Step)))}>
             {step === 1 ? "Cancel" : "Back"}
           </button>
-          <button type="button" className="lc-btn" data-kind="accent" data-size="lg" disabled={busy || !canGoOn(step, way, t)} onClick={() => (step === STEPS ? done() : next())}>
+          <button type="button" className="lc-btn" data-kind="accent" data-size="lg" disabled={busy || !canGoOn(step, way, t)} onClick={() => (step === STEPS ? finish(done) : next())}>
             {step === STEPS ? "Done" : "Next"}
           </button>
         </>
@@ -116,12 +126,12 @@ export function Connect({ bot, onClose }: { bot: Bot; onClose: () => void }) {
     >
       <div ref={box} className="lc-nb">
         <p className="l-sr-only" role="status">{`Step ${step} of ${STEPS}. ${title}`}</p>
-        {step === 1 && <Who way={way} t={t} onWay={(w) => (setWay(w), setError(null))} changes={changes && !t?.needs.length} />}
+        {step === 1 && <Who way={way} t={t ?? bot.telegramHad} onWay={(w) => (setWay(w), setError(null))} changes={changes && !t?.needs.length} />}
         {step === 2 && (
           <ol className="lc-nb-box lc-tg-list">
             <Todos step={2} way={way} bot={bot} />
             <li className="lc-tg-in">
-              <TokenField botId={bot.id} way={way} had={t?.way === way && !noToken} words={noToken && t ? "Paste a new token" : undefined} describedBy="lc-tg-told" onDone={take} onBusy={setBusy} />
+              <TokenField botId={bot.id} way={way} had={t?.way === way && !noToken} words={noToken && t ? "Paste a new token" : had && !t ? "Paste its token again" : undefined} describedBy="lc-tg-told" onDone={take} onBusy={setBusy} />
             </li>
           </ol>
         )}
@@ -140,7 +150,7 @@ export function Connect({ bot, onClose }: { bot: Bot; onClose: () => void }) {
             ))}
           </div>
         )}
-        {step === 4 && t && <Starts bot={bot} hello={hello} />}
+        {step === 4 && t && <Starts bot={bot} hello={hello} onMode={(m) => (picked.current = m)} />}
         {error && (
           <p className="lc-bs-err" role="alert">
             {error}
@@ -152,7 +162,7 @@ export function Connect({ bot, onClose }: { bot: Bot; onClose: () => void }) {
 }
 
 /** Step 1: the two ways, and what a customer meets with the one picked, drawn small. */
-function Who({ way, t, onWay, changes }: { way: TelegramWay; t: Bot["telegram"]; onWay: (w: TelegramWay) => void; /** Another than the one that answers customers now. */ changes: boolean }) {
+function Who({ way, t, onWay, changes }: { way: TelegramWay; t: Bot["telegram"] | TelegramHad; onWay: (w: TelegramWay) => void; /** Another than the one that answers customers now. */ changes: boolean }) {
   const bot = way === "bot";
   const seen = seenBy(way, t);
   return (
@@ -193,7 +203,7 @@ function Todos({ step, way, bot, start }: { step: 2 | 3; way: TelegramWay; bot: 
   const username = bot.telegram?.username ?? "";
   const starting = bot.telegram?.needs.includes("start") ?? false;
   // On a server there is no Vault: the token is kept in a file of its own there.
-  return todos(step, way, username, onServer ? `Kept on ${onServer}` : `Kept in Vault on ${os.here}`, !starting).map((x, i) => (
+  return todos(step, way, username, onServer ? `Kept on ${onServer}` : `Kept in Vault on ${os.here}`, !starting, needsToken(bot.telegram) ? undefined : asBefore(bot, way), Boolean(bot.telegram)).map((x, i) => (
     <li key={x.name} className="lc-nb-row lc-tg-todo" data-off={x.off}>
       <span className="lc-tg-n" aria-hidden>
         {i + 1}
@@ -242,8 +252,9 @@ function CopyIt({ label, text }: { label: string; text: string }) {
 }
 
 /** Step 4: how it answers, whether your phone is asked too, and the first files it answers from. Each is saved as it is picked. */
-function Starts({ bot, hello }: { bot: Bot; hello: Leaves }) {
+function Starts({ bot, hello, onMode }: { bot: Bot; hello: Leaves; onMode: (m: Mode) => void }) {
   const t = bot.telegram!;
+  const had = asBefore(bot, t.way);
   const onServer = useEngine((s) => serverName(s));
   const [added, setAdded] = useState<string[]>([]);
   // How those stand for customers: a price list a reply can't read is said here, where it can still be put right.
@@ -257,7 +268,7 @@ function Starts({ bot, hello }: { bot: Bot; hello: Leaves }) {
       </span>
       <div className="lc-nb-box lc-tg-tight">
         <div role="radiogroup" aria-labelledby="lc-tg-when">
-          <Ways name="lc-tg-mode" first value={t.mode} onPick={(mode) => set({ mode })} options={MODES.map((m) => ({ ...m, line: m.id === "self" ? stillWords(t.always) : m.line, icon: m.id === "show" ? <I.hand size={16} /> : <I.bolt size={16} /> }))} />
+          <Ways name="lc-tg-mode" first value={had?.mode ?? t.mode} onPick={(mode) => (onMode(mode), set({ mode }))} options={MODES.map((m) => ({ ...m, line: m.id === "self" ? stillWords(t.always) : m.line, icon: m.id === "show" ? <I.hand size={16} /> : <I.bolt size={16} /> }))} />
         </div>
         {t.way === "bot" && <Hello bot={bot} now={t.welcome ?? TELEGRAM_WELCOME} leaves={hello} />}
         <div className="lc-nb-row lc-tg-todo">
@@ -269,6 +280,7 @@ function Starts({ bot, hello }: { bot: Bot; hello: Leaves }) {
           <NamedSwitch name="Ask me on my phone too" checked={t.phone} onCheckedChange={(phone) => set({ phone })} />
         </div>
       </div>
+      {had?.mode === "self" && <p className="lc-nb-hint">As it was before. It answers by itself again once you press Done.</p>}
       {/* At the bot itself the person has no chat of their own to find a customer in who wrote meanwhile. */}
       {t.way === "bot" && !onServer && <p className="lc-nb-hint">While {os.here} is off or asleep nobody is answered, and Telegram keeps what customers write for one day.</p>}
       <span className="lc-nb-l">What it answers from</span>

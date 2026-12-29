@@ -174,7 +174,7 @@ test("A computer deleted at Instabox while bots of yours lived there is forgotte
   // From its page, whether bots lived there or not, and from its card in Where bots live.
   assert.match(ui("settings/Instabox.tsx"), /if \(b\.stands === "gone" && server\)\s*return \([\s\S]{0,420}<ForgetServer server=\{server\} box=\{b\}/);
   assert.match(ui("bots/BotPlaces.tsx"), /box\?\.stands === "gone" \? <Row title=\{`Forget \$\{server\.name\}`\}/);
-  assert.match(ui("bots/BotPlaces.tsx"), /\{forgetting && link !== "connected" && <ForgetServer server=\{server\} box=\{box\}/);
+  assert.match(ui("bots/BotPlaces.tsx"), /<ForgetServer server=\{server\} box=\{box\} answers=\{forgetting === "emptied" \|\| undefined\}/);
 });
 
 test("Stop, pressed while the computer was still being asked for, says that it may be made all the same before the pop-up goes.", () => {
@@ -326,7 +326,7 @@ test("Forget says which keys the computer was given and what becomes of them, an
   assert.match(leaving, /const wakes = kept && sleeps\(b\) && !rests\(b\);/);
   assert.match(leaving, /onClick=\{sured\(\(\) => drop\(true\)\)\}>\s*Wake it and remove them/);
   assert.equal(leaving.match(/drop\(true\)/g)?.length, 1);
-  assert.match(leaving, /onAct=\{\(\) => \(keys\.length \? setSure\(performance\.now\(\)\) : forget\.press\(\(\) => drop\(\)\)\)\}/);
+  assert.match(leaving, /onAct=\{\(\) => \(gone\.length && !live\.length \? setAsking\(true\) : keys\.length \? setSure\(performance\.now\(\)\) : forget\.press\(\(\) => drop\(\)\)\)\}/);
   assert.match(ui("settings/Instabox.tsx"), /o\.keys && <small data-tone="warn">Your keys are still on it: /);
 });
 

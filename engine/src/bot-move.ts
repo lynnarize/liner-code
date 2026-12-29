@@ -30,10 +30,11 @@
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { AddonInfo, AppsStatus, Bot, BotAsk, BotGroup, BotPlan, BotRoutine, BotTask, Item, MoveAlong, MoveBundle, MoveCarry, MoveParts, MovePlan, MoveProject, MoveTakes, MoveTook, Project, ProviderInfo, Thread, WakeRun } from "../../contracts/src/index.ts";
+import type { AddonInfo, AppsStatus, Bot, BotAsk, BotCopy, BotCopyMore, BotGroup, BotPlan, BotRoutine, BotTask, Item, MoveAlong, MoveBundle, MoveCarry, MoveParts, MovePlan, MoveProject, MoveTakes, MoveTook, Project, ProviderInfo, Thread, WakeRun } from "../../contracts/src/index.ts";
 import { addonFor, emptyUsage, ENDPOINT_TOOL, GROUP_BOTS_MAX, isEndpoint, isOwnProject, membersOf, MOVE_BUNDLE_MAX, MOVE_RUNS_DAYS, planWord, rowKey, SERVER_PROJECTS, splitModel, toolWord } from "../../contracts/src/index.ts";
 import { GO_KEY } from "../../contracts/src/computers.ts";
 import { AddonUse, USED_MS } from "./addon-use.ts";
+import { comesBack, COPY_ID, copyMark, copyShaped, endedItem, endedThread } from "./bot-copy.ts";
 import { botDir, botHome, putRawBotMemory, rawBotMemory } from "./bot-memory.ts";
 import { checkWhen, engineZone, nextAt } from "./bot-wakes.ts";
 import { BotMain } from "./bot-main.ts";
@@ -46,7 +47,8 @@ import { usesOf } from "./move-along.ts";
 import { onThisComputer } from "./offline.ts";
 import { plainWords } from "./plain-words.ts";
 import { uid, type BotMoveRecord, type Store } from "./store.ts";
-import { plainError } from "./telegram/private-file.ts";
+import { DiskError, isDisk, plainError } from "./telegram/private-file.ts";
+import { telegramHad } from "./telegram/telegram.ts";
 
 const DAY_MS = 24 * 3_600_000;
 /** How long a clone may take before it is given up. */
@@ -66,6 +68,20 @@ export const CHECK_OFF = "It moved here. Turn it on to let its command run on th
 const PAUSED = "All bots are paused. Resume them first, then move.";
 /** Why a project can't go with a move: it has no remote the other computer could clone. */
 export const noRemote = (name: string) => `“${name}” has no remote the server can clone. Push it first.`;
+
+/**
+  Why a bot didn't come back from its backup, as the person reads it: a sentence of this engine's own as it is, and never a program's, which
+  names folders or a line of the code.
+*/
+export function restoreError(e: unknown): Error {
+  const from = e instanceof Error && e.cause !== undefined ? e.cause : e;
+  const code = String((from as NodeJS.ErrnoException)?.code ?? "");
+  if (code === "ENOSPC" || code === "EDQUOT" || (from instanceof DiskError && from.full)) return new Error("This Mac's disk is full, so nothing came back from the backup.");
+  if (isDisk(from)) return new Error("What is in the backup couldn't be read or written on this Mac, so nothing came back from it.");
+  if (from instanceof Error && from.constructor === Error && from.message && !code) return e as Error;
+  console.error("[bots] a bot couldn't come back from its backup:", from instanceof Error ? from.name : "unknown");
+  return new Error("Something in the backup couldn't be taken in on this Mac, so nothing came back from it.");
+}
 
 export class BotMove {
   private bots: Bots;
@@ -409,13 +425,17 @@ export class BotMove {
 
   /** The bundle of bots frozen for a move, as they are now: nothing of them changes while they are frozen, so it is the same each time. */
   private async bundle(moveId: string, botIds: string[]): Promise<MoveBundle> {
+    const { groupIds } = this.closure(botIds[0]);
+    return this.pack(moveId, botIds, groupIds, await this.projectsOf(botIds, groupIds));
+  }
+  /** The same with nothing waited for, so what is in it is of one moment. `work`: their projects, looked at before. */
+  private pack(moveId: string, botIds: string[], groupIds: string[], work: MoveProject[]): MoveBundle {
     const self = this.self();
     // Hidden and pinned are this computer's own list's (bot-folders.ts): neither goes along. Nor does whether it stays on this Mac.
     // Nothing of its customers on Telegram is in here: the token, who the owner is and their chats go in calls of their own (carry), or stay
     // with this computer where the other can't take them. Then it offers to connect again there, and goes on with them when it comes back (adopt).
     // So with the account that opens its apps: which ones it may use goes along by name.
     const bots = botIds.map((id) => this.store.bot(id)).map(({ lives: _l, hidden: _h, staysHere: _y, telegram, customersWait: _w, customersWriting: _g, customersOpen: _o, customersLate: _t, customersAt: _c, appAsk: _p, appsHad: _i, ...b }) => ({ ...b, ...(telegram ? { telegramAsk: true as const } : {}), ...((apps) => (apps ? { appsHad: apps } : {}))(this.bots.apps.packed(b.id)) }) as Bot);
-    const { groupIds } = this.closure(botIds[0]);
     const groups = this.store.botGroups.filter((g) => groupIds.includes(g.id));
     const homes = this.store.projects.filter((x) => bots.some((b) => b.projectId === x.id));
     const threadIds = new Set<string>([...bots.map((b) => b.threadId), ...groups.map((g) => g.threadId)]);
@@ -435,13 +455,56 @@ export class BotMove {
     const asks = this.store.botAsks.filter((a) => a.groupId !== undefined && groupIds.includes(a.groupId));
     // Work of a group that stays here (it ended, or groups are off) stays with it: the other side has no such group and refuses it.
     const tasks = this.store.botTasks.filter((x) => (x.groupId === undefined ? botIds.includes(x.botId) : groupIds.includes(x.groupId)));
-    const work = await this.projectsOf(botIds, groupIds);
     const kit: Record<string, unknown> = {};
     for (const b of bots) {
       const k = this.bots.kit.packed(b.id);
       if (k !== undefined) kit[b.id] = k;
     }
     return { v: 1, moveId, from: self, bots, groups, homes, threads, items, memory, kit, routines, runs, asks, tasks, work, plans: this.plansAlong(botIds) };
+  }
+
+  /* On a server: a copy for the Mac's backups (bot-backups.ts). */
+
+  /**
+    move.copy: a bot that lives and works here, whole, for a backup of it on the Mac: what a move would take of it alone, with no group and nobody
+    else's chat, ask or work. Nothing freezes and nothing is written. Whatever has to be waited for is waited for first, and then all of it is read
+    in one go, so it is of one moment, maybe in the middle of a turn: that reads as ended in the copy. Work in line or going is in no copy that is
+    taken in (vet), and what waits in its queue isn't either. `have`: the mark of the copy the Mac has.
+  */
+  async copy(p: { botId: string; have?: string }): Promise<BotCopy> {
+    if (!this.bots.server) throw new Error("Only a bot on a server is backed up.");
+    const { id } = this.bots.live(String(p?.botId ?? ""));
+    const beside = await this.bots.telegram.chatsPrint(id);
+    const at = () => JSON.stringify([this.store.bot(id).folders, this.store.botRoutines.filter((r) => r.botId === id).map((r) => r.projectId), this.plansAlong([id]).map((x) => x.projectId)]);
+    let work: MoveProject[] = [];
+    for (let tries = 0, was = ""; tries < 5 && was !== at(); tries++) {
+      was = at();
+      work = await this.projectsOf([id], []);
+    }
+    // It may have been moved or deleted while that was looked at.
+    const b = this.bots.live(id);
+    const tooBig = (size: number) => new Error(`${b.name}'s chat and files are too big to back up (about ${Math.ceil(size / 1_000_000)} MB, at most ${Math.floor(this.bundleMax / 1_000_000)} MB). Remove some files on the bot's page.`);
+    const files = this.bots.kit.packedSize(id);
+    if (files > this.bundleMax) throw tooBig(files);
+    const whole = this.pack(COPY_ID, [id], [], work);
+    // How it is connected goes in the copy, for the person to connect it as it was. Never its token.
+    const had = telegramHad(b.telegram);
+    const as = (now?: number): MoveBundle => ({ ...whole, bots: whole.bots.map((x) => (had ? { ...x, telegramHad: had } : x)), threads: whole.threads.map(endedThread), items: Object.fromEntries(Object.entries(whole.items).map(([k, l]) => [k, l.map((x) => endedItem(x, now))])) });
+    const bundle = as(this.now());
+    // Without how long the turn that goes has gone on: that alone is no change.
+    const mark = copyMark(as(), this.store.wakeRuns.filter((r) => r.botId === id), [beside, this.bots.telegram.cardsOf(id).map((c) => c.item)]);
+    if (p.have === mark) return { same: true, mark };
+    const size = Buffer.byteLength(JSON.stringify(bundle));
+    if (size > this.bundleMax) throw tooBig(size);
+    return { mark, bundle, ...(b.telegram || this.bots.telegram.hasChats(id) ? { chats: true as const } : {}) };
+  }
+  /** move.copyChats: its customers' chats for the same backup, some at a time as carry gives them, and last their cards and how its Telegram bot stood. The token isn't in it, nor read for it. */
+  copyChats(p: { botId: string; after?: string }): BotCopyMore {
+    if (!this.bots.server) throw new Error("Only a bot on a server is backed up.");
+    const { id, telegram } = this.bots.live(String(p?.botId ?? ""));
+    if (!telegram && !this.bots.telegram.hasChats(id)) return {};
+    const { list, last } = this.bots.telegram.packChats(id, String(p.after ?? ""));
+    return last ? { chats: { bot: id, list }, next: last } : { telegram: [this.bots.telegram.copyLine(id)] };
   }
 
   /* The target: taking the bundle. */
@@ -457,16 +520,12 @@ export class BotMove {
     nothing, every schedule is checked as the person's own would be, a check (a command that runs here) comes in switched off,
     and only ended work comes along, as history.
   */
-  async adopt(p: { moveId: string; bundle: MoveBundle; projects: Record<string, string>; from: { id: string; name: string } }): Promise<{ adopted: string[] }> {
+  async adopt(p: { moveId: string; bundle: MoveBundle; projects: Record<string, string>; from: { id: string; name: string } }, /** On the Mac alone: it is its backup that comes (restore). */ backup?: BotMoveRecord["backup"]): Promise<{ adopted: string[] }> {
     const moveId = String(p.moveId ?? "");
     const had = this.store.botMoves.find((m) => m.id === moveId && m.side === "in");
     if (had) return { adopted: had.botIds };
     const b = p.bundle;
-    if (!b || b.v !== 1 || b.moveId !== moveId || !Array.isArray(b.bots) || !b.bots.length) throw new Error("That isn't a move's bundle.");
-    const arrays = [b.bots, b.groups, b.homes, b.threads, b.routines, b.runs, b.asks, b.tasks] as unknown[];
-    if (arrays.some((x) => !Array.isArray(x)) || !b.items || typeof b.items !== "object") throw new Error("That isn't a move's bundle.");
-    const named = [...b.bots, ...b.groups, ...b.homes, ...b.threads, ...b.routines, ...b.runs, ...b.asks, ...b.tasks] as { id?: unknown }[];
-    if (named.some((x) => !x || typeof x.id !== "string" || !ID.test(x.id))) throw new Error("That bundle names something in a way this engine won't take.");
+    this.shaped(b, moveId);
     const map = p.projects && typeof p.projects === "object" ? p.projects : {};
     const from = { id: String(p.from?.id ?? ""), name: String(p.from?.name ?? b.from?.name ?? "") || "another computer" };
     const self = this.self();
@@ -480,6 +539,7 @@ export class BotMove {
       if (here?.lives?.state === "gone" && here.lives.on !== from.id && this.listed(here.lives.on)) throw new Error(`${here.name} lives on ${here.lives.name}, not on ${from.name}, so it isn't taken from there.`);
       // One still arriving from there under another move never woke, and that move was undone: whatever its owner has now is as new.
       const undone = here?.lives?.state === "arriving" && here.lives.on === from.id;
+      if (here && this.waking(here)) throw new Error(`${here.name} is being woken from its backup now. Look again in a moment.`);
       if (here && !undone && (here.epoch ?? 0) >= (bot.epoch ?? 0)) throw new Error(`The ${here.name} here is newer than the one ${String(p.from?.name ?? b.from?.name ?? "") || "the other computer"} has, so that one isn't taken.`);
       const same = this.store.bots.find((x) => x.id !== bot.id && !x.retired && x.name.toLowerCase() === bot.name.toLowerCase());
       if (same) throw new Error(`A bot here is called ${same.name} already. Rename one of them first.`);
@@ -545,7 +605,7 @@ export class BotMove {
       // caught up as a missed one once they wake (live). A check looks again at the first tick after that.
       if (next.on && next.nextAt !== undefined) {
         if (next.when.kind === "check") next.nextAt = Math.min(next.nextAt, now);
-        else if (next.when.kind !== "once" && next.nextAt > now) next.nextAt = nextAt(next.when, now, next.nextAt) ?? next.nextAt;
+        else if (next.when.kind !== "once" && next.when.kind !== "reset" && next.nextAt > now) next.nextAt = nextAt(next.when, now, next.nextAt) ?? next.nextAt;
       }
       this.store.putRoutine(next);
     }
@@ -568,7 +628,7 @@ export class BotMove {
     const was = Object.fromEntries(botIds.flatMap((id) => ((h) => (h ? [[id, h.lives?.state === "arriving" ? 0 : (h.epoch ?? 0)]] : []))(this.store.bots.find((x) => x.id === id && !x.retired))));
     // The bots last, arriving, each a version on (its chats' next turns open fresh, runtime.ts botFresh) and a number on.
     for (const bot of b.bots) {
-      const { lives: _l, hidden: _h, staysHere: _y, telegram: _t, customersWait: _w, customersWriting: _g, customersOpen: _o, customersLate: _e, customersAt: _c, appAsk: _p, appsHad, ...rest } = bot;
+      const { lives: _l, hidden: _h, staysHere: _y, telegram: _t, customersWait: _w, customersWriting: _g, customersOpen: _o, customersLate: _e, customersAt: _c, appAsk: _p, telegramHad: tgHad, appsHad, ...rest } = bot;
       const was = this.store.bots.find((x) => x.id === bot.id);
       const hidden = was?.hidden;
       const folders = this.foldersHere(bot.folders, was, map);
@@ -580,12 +640,22 @@ export class BotMove {
       const undone = was?.lives?.state === "arriving" && this.record(was.lives.moveId, "in")?.came?.includes(bot.id);
       const telegram = was && !was.retired && !undone ? was.telegram : undefined;
       if (telegram) delete rest.telegramAsk;
-      this.store.putBot({ ...rest, folders, ...(was?.staysHere ? { staysHere: true as const } : {}), ...(telegram ? { telegram } : {}), ...(had ? { appsHad: had } : {}), ...(hidden ? { hidden } : {}), lives: { on: from.id, name: from.name, state: "arriving", moveId, at: now }, version: (bot.version ?? 1) + 1, epoch: (bot.epoch ?? 0) + 1, updatedAt: now } as Bot);
+      const connectedAs = telegram ? undefined : telegramHad(tgHad);
+      this.store.putBot({ ...rest, folders, ...(was?.staysHere ? { staysHere: true as const } : {}), ...(telegram ? { telegram } : {}), ...(connectedAs ? { telegramHad: connectedAs } : {}), ...(had ? { appsHad: had } : {}), ...(hidden ? { hidden } : {}), lives: { on: from.id, name: from.name, state: "arriving", moveId, at: now }, version: (bot.version ?? 1) + 1, epoch: (bot.epoch ?? 0) + 1, updatedAt: now } as Bot);
     }
     // One main bot here: the one that comes is main only while there is none. What was kept here of its cards about apps is over.
     for (const id of botIds) (this.bots.main.arrived(id), this.bots.apps.forget(id));
-    this.store.putMove({ id: moveId, side: "in", botIds, groupIds, other: from, at: now, ...(Object.keys(was).length ? { was } : {}) });
+    this.store.putMove({ id: moveId, side: "in", botIds, groupIds, other: from, at: now, ...(Object.keys(was).length ? { was } : {}), ...(backup ? { backup } : {}) });
     return { adopted: botIds };
+  }
+
+  /** Whether a bundle is one at all, of the move it says: refused in words otherwise. */
+  private shaped(b: MoveBundle, moveId: string) {
+    if (!b || b.v !== 1 || b.moveId !== moveId || !Array.isArray(b.bots) || !b.bots.length) throw new Error("That isn't a move's bundle.");
+    const arrays = [b.bots, b.groups, b.homes, b.threads, b.routines, b.runs, b.asks, b.tasks] as unknown[];
+    if (arrays.some((x) => !Array.isArray(x)) || !b.items || typeof b.items !== "object") throw new Error("That isn't a move's bundle.");
+    const named = [...b.bots, ...b.groups, ...b.homes, ...b.threads, ...b.routines, ...b.runs, ...b.asks, ...b.tasks] as { id?: unknown }[];
+    if (named.some((x) => !x || typeof x.id !== "string" || !ID.test(x.id))) throw new Error("That bundle names something in a way this engine won't take.");
   }
 
   /**
@@ -700,7 +770,7 @@ export class BotMove {
       note({ along });
       return along;
     } catch (e) {
-      throw new Error(plainError(e, "It couldn't be kept here."));
+      throw new Error(plainError(e, "It couldn't be kept here."), { cause: e });
     }
   }
 
@@ -970,6 +1040,9 @@ export class BotMove {
   own(p: { bots: { id: string; above: number }[] }) {
     const now = this.now();
     const woke: string[] = [];
+    // One in the middle of coming back from its backup isn't whole yet, and is woken by that alone.
+    const half = this.store.bots.find((b) => p.bots.some((x) => x.id === b.id) && this.waking(b));
+    if (half) throw new Error(`${half.name} is being woken from its backup now. Look again in a moment.`);
     for (const { id, above } of p.bots) {
       const b = this.store.bots.find((x) => x.id === id && !x.retired);
       if (!b) continue;
@@ -983,10 +1056,104 @@ export class BotMove {
     return null;
   }
 
+  /* On the Mac: a bot woken from its backup (bot-backups.ts). */
+
+  /** Whether this Mac would take a bot from this copy of it, which is told as the copy is made: one that couldn't be taken in is no backup. Throws why not. */
+  sound(b: MoveBundle) {
+    this.shaped(b, COPY_ID);
+    if (!copyShaped(b)) throw new Error("That bundle names something in a way this engine won't take.");
+    this.vet(b, {});
+  }
+
+  /**
+    A bot whose server is gone, awake here from its backup: taken in as from a move of its own, with every check of one (adopt, take), and awake only
+    once all of it is here. `at`: when the backup was last known to be all of it; `above`: the highest ownership number the server may have given it.
+    Nothing is cloned: a routine whose project has no folder here comes back off. Nothing that was due since is run, and nobody is written to: who
+    waited may have had an answer since, and the bot offers to connect to Telegram again. Whatever fails before it is awake and saved undoes all of
+    it, so that it sleeps here as it did.
+  */
+  async restore(p: { bundle: MoveBundle; more: () => AsyncIterable<BotCopyMore>; from: { id: string; name: string }; at: number; above: number }): Promise<void> {
+    const moveId = uid("bk");
+    const id = String(p.bundle?.bots?.[0]?.id ?? "");
+    this.shaped(p.bundle, COPY_ID);
+    if (p.bundle.bots.length !== 1) throw new Error("That isn't a move's bundle.");
+    const { map } = await this.prepare({ projects: p.bundle.work.map((w) => ({ ...w, ticked: true as const })) });
+    const lives = this.store.bots.find((b) => b.id === id && !b.retired)?.lives;
+    try {
+      await this.adopt({ moveId, bundle: { ...comesBack(p.bundle, map, this.now()), moveId }, projects: map, from: p.from }, { ...(lives ? { lives } : {}) });
+      let came = false;
+      for await (const carry of p.more()) {
+        await this.take({ moveId, carry });
+        came = true;
+      }
+      // A connection this Mac kept from before the bot went would read and answer at once, beside the server's if that still runs.
+      if (came && this.store.bot(id).telegram) {
+        this.bots.telegram.letGo(id, "token");
+        const had = telegramHad(p.bundle.bots[0].telegramHad);
+        if (had) this.store.putBot({ ...this.store.bot(id), telegramHad: had });
+      }
+      if (came) this.bots.telegram.asOf(id, p.at);
+      this.wakeFrom(id, moveId, { ...p, came });
+    } catch (e) {
+      await this.undone(moveId).catch((x) => console.error("[bots] a bot that couldn't come back from its backup:", plainError(x, "it couldn't be put back whole")));
+      throw restoreError(e);
+    }
+  }
+  /** The last step of that, with nothing waited for: awake, on the disk, and only then told of and given what waits for it. */
+  private wakeFrom(id: string, moveId: string, p: { at: number; above: number; came: boolean }) {
+    const now = this.now();
+    const b = this.store.bot(id);
+    if (b.lives?.state !== "arriving" || b.lives.moveId !== moveId) throw new Error("That was settled meanwhile.");
+    const { lives: _l, ...rest } = b;
+    this.store.putBot({ ...rest, epoch: Math.max(b.epoch ?? 0, p.above) + 1, updatedAt: now } as Bot);
+    try {
+      if (!p.came) this.bots.telegram.cameWithout(id);
+      this.bots.telegram.wokeAlone(id);
+      this.store.flush();
+    } catch (e) {
+      this.store.putBot(b);
+      throw e;
+    }
+    // It is awake whatever becomes of its line.
+    try {
+      const day = new Date(p.at).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+      const time = new Date(p.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+      const t = this.store.threads.find((x) => x.id === b.threadId);
+      if (t) this.store.putItem(t.id, { kind: "botline", id: uid("it"), turn: t.turns, at: now, what: "note", text: `${b.name} is back on this Mac, from its backup of ${day} at ${time}.` });
+    } catch (e) {
+      console.error("[bots] the line of a bot that is back:", plainError(e, "it couldn't be written"));
+    }
+    this.wake([id], now);
+  }
+  /** One that never woke sleeps here again as it did, on the server it lived on and since when, or is gone from here if it never was here (letGo). */
+  private async undone(moveId: string) {
+    const m = this.record(moveId, "in");
+    const ids = this.store.bots.filter((b) => b.lives?.state === "arriving" && b.lives.moveId === moveId).map((b) => b.id);
+    try {
+      await this.letGo({ moveId });
+    } finally {
+      for (const b of this.store.bots.filter((x) => ids.includes(x.id) && !x.retired && x.lives)) if (m?.backup?.lives) this.store.putBot({ ...b, lives: m.backup.lives });
+    }
+  }
+  /** As the engine starts: a bot that was coming back from its backup as the last engine went, and never woke. */
+  async undoHalf() {
+    for (const m of this.store.botMoves.filter((x) => x.side === "in" && x.backup)) if (this.store.bots.some((b) => b.lives?.state === "arriving" && b.lives.moveId === m.id)) await this.undone(m.id);
+  }
+
+  /** Whether a bot is in the middle of that. */
+  waking(b: Bot): boolean {
+    return !b.retired && b.lives?.state === "arriving" && this.record(b.lives.moveId, "in")?.backup !== undefined;
+  }
+  /** Bots a press wakes here or deletes now (servers.ts hold): the next one waits. */
+  settling = new Set<string>();
+
+  /** Told as the person deletes the copy here of a bot that went to a server: its backups go with it. */
+  deleted: (id: string) => void = () => {};
   /** On the Mac: the frozen copies here of bots that went to a server that is forgotten, deleted. */
   async remove(p: { ids: string[] }) {
     for (const id of p.ids) await this.bots.letGo(id);
     this.store.flush();
+    for (const id of p.ids) this.deleted(id);
     return null;
   }
 

@@ -625,7 +625,10 @@ export class Bots {
   async removeCopy(id: string) {
     const b = this.store.bots.find((x) => x.id === id && !x.retired);
     if (b?.lives?.state !== "gone") throw new Error("There's no copy of that bot here.");
-    return this.drop(b);
+    if (this.move.settling.has(id)) throw new Error("That bot is being woken or deleted already. Look again in a moment.");
+    await this.drop(b);
+    this.move.deleted(id);
+    return null;
   }
   /** A frozen copy here that is nobody's any more, whatever state it is frozen in (bot-move.ts letGo and remove): never one that lives here. */
   async letGo(id: string) {
@@ -1324,7 +1327,8 @@ export class Bots {
   */
   wentNowhere(chatId: string, turn: number): boolean {
     const items = this.store.bots.some((b) => b.threadId === chatId) && this.store.threads.some((t) => t.id === chatId) ? this.store.timeline(chatId) : [];
-    const nowhere = items.filter((x) => x.kind === "turn" && x.status === "stopped" && !begun(items, x.turn));
+    // One with a length was ended by someone, or by a copy of the bot that was made in the middle of it (bot-copy.ts).
+    const nowhere = items.filter((x) => x.kind === "turn" && x.status === "stopped" && x.seconds === undefined && !begun(items, x.turn));
     if (nowhere.at(-1)?.turn !== turn || items.findLast((x) => x.kind === "turn")?.turn !== turn) return false;
     return !this.asks.stopHeard(chatId, turn) && !this.pause.cutTurn(chatId, turn) && nowhere.filter((x) => Date.now() - x.at < 5 * 60_000).length < 3;
   }

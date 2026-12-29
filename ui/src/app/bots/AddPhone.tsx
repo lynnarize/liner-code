@@ -17,6 +17,7 @@ import { Dialog } from "../system";
 import { CopyIcon } from "../ui";
 import { QUIET, qr, qrPath } from "../../phone/qr";
 import { andList } from "../list-words";
+import { oneAsk } from "../one-ask.ts";
 import { anewIn, asAddress, cameIn, LOOK_MS, mayOwn, newOnes, phoneNote, readSeen, rowNote, SEEN_KEY, withSeen } from "./phone-add";
 import "../settings/environments.css";
 import "./settings/settings.css";
@@ -51,7 +52,8 @@ export function PhoneRow() {
     let on = true;
     setState((s) => (s?.serverId === id ? s : null));
     // Asking wakes no computer and keeps none awake: one that sleeps answers with what was heard last. A phone can come in while this shows.
-    const read = () => void (document.visibilityState === "visible" && rpcMac("phones.state", { serverId: id }).then((s) => on && setState(s), () => {}));
+    const ask = oneAsk(() => rpcMac("phones.state", { serverId: id }).then((s) => void (on && setState(s))));
+    const read = () => void (document.visibilityState === "visible" && ask());
     read();
     const t = window.setInterval(read, 2 * LOOK_MS);
     return () => ((on = false), window.clearInterval(t));
@@ -153,9 +155,10 @@ export function AddPhone({ serverId, name, known = [], onClose }: { serverId: st
   // While a picture shows: a phone that comes in with it, and a new one before its code is over. Without one the list is still looked at: a code that was shown before can be used for ten minutes.
   const picture = top.is === "picture" ? top : undefined;
   useEffect(() => {
+    const ask = oneAsk(() => rpcMac("phones.state", { serverId }).then((s) => void (live.current && (setState(s), picture && came(s)))));
     const look = window.setInterval(() => {
       if (picture && Date.now() >= picture.until) return void make({ quiet: true });
-      void rpcMac("phones.state", { serverId }).then((s) => live.current && (setState(s), picture && came(s)), () => {});
+      ask();
     }, LOOK_MS);
     const anew = picture && window.setTimeout(() => void make({ quiet: true }), anewIn(picture.until, Date.now()));
     return () => (window.clearInterval(look), window.clearTimeout(anew));

@@ -819,6 +819,26 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   `move.carry` gives it, the customers' chats some at a time, and `move.take` takes it in, the same again for the same move id. Both are answered only from engine to engine
   (`server.ts` `BETWEEN`). `move.gone {took, hold}` has the source let go: a server of all of it at once, the Mac of the Telegram token and the apps' cards once the bots are awake there (`handed`); what a stop
   left undone `tidy` finishes at the next start. A refusal in words undoes the move. As a bot wakes, its chat gets one line that says where it lives now (`move.live {name}`).
+- **Backups of bots on servers** (`bot-backups.ts`, only on the Mac's own engine; `Servers.copies`). As a server answers its ping and has said which bots live
+  there (`pingLink`, `met`), each bot this Mac doesn't hold live and that isn't in a move is copied when it has no backup or its newest was last known whole
+  `BACKUP_EVERY_MS` ago: one at a time over all servers, waited for by no ping, move or list, and no computer at Instabox is woken or kept awake for it. One
+  that failed is tried again after `BACKUP_RETRY_MS`, or at once by `servers.backUp {id}` or once Liner Code there is another version. `move.copy {botId, have?}` on the server gives a
+  bundle of that bot alone, read in one go while it works on (`bot-copy.ts`: a turn that goes reads as ended, the queue stays out), with a `mark` over all a
+  restore uses but what the clock alone changes; the same `mark` is answered with `same` and only the time is noted. `move.copyChats {botId, after?}` gives its customers' chats a page
+  at a time and last their cards and `KeptLink`, never the token. Both only from engine to engine (`BETWEEN`). A backup is `<home>/backups/<bot>/<number>.backup`: a line that
+  says whose and from when, the rest with gzip (a line for the bundle, one for each page), and its SHA-256 at the end; written beside, flushed, and renamed once
+  all of it is here, looked through (`BotMove.sound`) and the bot is still one to back up. The newest is the highest number, whatever the clock said; `BACKUPS_KEPT` stay, and one made within an hour of the last takes that one's place and not the oldest's, so presses don't push the days before out. `state.json`
+  beside them has when one was last known whole and the last error, and may be lost.
+  `servers.backups` (and the event `server.backups`) lists every bot on a server with `at`, `error`, `copying` and `telegram`; `at` only of a backup above the frozen copy's epoch. `servers.forget` with `anyway` and `servers.wakeHere`
+  wake a bot from its newest backup where there is one (`sure` first: a damaged one is set aside, nothing is forgotten and the error names the next one's date), else as before from the copy from before
+  it moved; bots made on the server with a backup have to be picked for too, and a plain `servers.forget` is refused while there are any. With `anyway`, a server
+  that answers is let go of only by its own word that no bot at all runs there. `servers.wakeHere` also takes a bot known by its backup alone (`madeOn`), and `bots.remove` deletes that backup, each once its server says it doesn't run it.
+  One press at a time for a server (`letting`) and for a bot (`BotMove.settling`), and nothing but `restore` wakes a bot that is coming back (`waking`). `BotMove.restore` is an adopt and a take
+  under an id of its own (`BotMoveRecord.backup`), undone by `letGo` if anything fails before the bot is awake and saved, or at the next start (`undoHalf`). Routines wait for their next time from now, a `once` whose time passed and
+  one whose project has no folder here come back off with why (`comesBack`). A reset its tool named is kept while it is ahead. The copy has `Bot.telegramHad`, how the bot was connected; `telegram.connect` takes all of it but the mode, which
+  stays `show` until `telegram.update` says one, as the person finishes. Until it is connected, another Telegram bot's token (by its number)
+  is refused with `CONFLICT` before anything changes, and taken only with `other: true`. `sound` looks at every field an adopt reads (`copyShaped`), and `restoreError` puts what fails in words.
+  Backups go once the bot is awake here or deleted here, and those of a bot made on a server by the presses above or once that server answered without it on `GONE_DAYS` different days; never by what the list of servers says as the engine starts, as that may be what was lost.
 - **Always on** (`always-on.ts`, types in `contracts/src/always-on.ts`; only on the Mac's own engine). Keeps the person's bots on a computer that stays on, by the moves above asked for with `Servers.bySelf`:
   that wakes no server and takes none without `BotServer.told`, and `against` has the last word on the plan, asked again right before the freeze. The home (`where`) is the person's pick (`Settings.alwaysOn.serverId`), else the
   one bots went to by themselves before, else the first that suits, one with bots before the others: a server of their own, or one at Instabox on a paid plan. `AlwaysOn.lacks` says what is missing (`none`, `plan`, `told`, `off`).

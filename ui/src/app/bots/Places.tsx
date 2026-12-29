@@ -15,6 +15,7 @@ import * as os from "../os";
 import { useBox } from "../settings/InstaboxParts";
 import { NamedSwitch, Pop, Row, Sep } from "../ui";
 import { asThere, byHand, switchNow, type SwitchNow } from "./always-words";
+import { copyHere } from "./backup-words";
 import { KeepOn } from "./KeepOn";
 import { Opening } from "./Opening";
 import { livesLine, serverName, signInHow } from "./server-words";
@@ -31,13 +32,16 @@ const fail = (e: unknown) => void toast.error(e instanceof Error ? e.message : S
 export function LivesBar({ name, lives, open }: { name: string; lives: BotLives; open: { kind: "bot" | "group"; id: string } }) {
   // Its server is in the list no more: nobody runs it, and the copy here can.
   const listed = useEngine((s) => lives.on === "mac" || Boolean(s.place) || s.servers.some((x) => x.id === lives.on));
+  // Which copy Wake it here would wake: the newest backup, or the one from before it moved.
+  const at = useEngine((s) => (listed ? undefined : s.backups?.find((b) => b.botId === open.id)?.at));
+  const line = livesLine(name, lives, listed);
   return (
     <div className="lc-compose">
-      <p className="lc-bc-lives" data-moving={lives.state !== "gone" || undefined} role="status">
-        <span>{livesLine(name, lives, listed)}</span>
+      <p className="lc-bc-lives" data-moving={lives.state !== "gone" || undefined} data-two={!listed || undefined} role="status">
+        <span>{listed || open.kind === "group" || lives.state !== "gone" ? line : `${line}. ${copyHere({ at, moved: lives.at }, os.Here, Date.now())}.`}</span>
         {lives.state === "gone" && open.kind === "bot" && (
           <>
-            <span aria-hidden>·</span>
+            {listed && <span aria-hidden>·</span>}
             {!listed && (
               <button type="button" className="lc-bc-lives-b l-focus" onClick={() => void rpcMac("servers.wakeHere", { botId: open.id }).catch((e: unknown) => toast.error(e instanceof Error ? e.message : String(e)))}>
                 Wake it here

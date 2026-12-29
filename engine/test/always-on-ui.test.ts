@@ -164,7 +164,7 @@ test("Forgetting a computer that doesn't answer says that a phone added there st
   assert.equal(phonesLeftWords([]), "");
   assert.equal(phonesLeftWords([{ name: "iPhone" }]), "iPhone can still get in there until you add that computer here again. Turn it off if it is lost.");
   assert.match(phonesLeftWords([{ name: "iPhone" }, { name: "Pixel" }]), /^Phones you added can still get in there/);
-  assert.match(ui("bots/ForgetServer.tsx"), /if \(box\) return;[\s\S]{0,80}rpcMac\("phones\.state"/);
+  assert.match(ui("bots/ForgetServer.tsx"), /if \(box \|\| answers\) return;[\s\S]{0,80}rpcMac\("phones\.state"/);
 });
 
 test("The Move pop-up says why something stays and what would mend it, under what it says of it", () => {

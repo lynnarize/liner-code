@@ -1,13 +1,13 @@
 /*
   What a bot's routines, waits and wakes say on its page and in its chat, worked out from the engine's state alone: when a
-  routine runs and how its last run went, in plain words, a wait's line, token counts, the check commands the New routine
-  pop-up offers, the turns a quiet run leaves out of the chat, and the While you were away card's time and hour scale. No
+  routine runs and how its last run went, in plain words, a wait's line, token counts, what an offer
+  changes, the turns a quiet run leaves out of the chat, and the While you were away card's time and hour scale. No
   React and no alias imports here, so plain Node can test it (engine/test/bots-wakes-ui.test.ts).
 */
-import type { Bot, BotRoutine, BotWait, Item, LimitWindow, ToolLimits, WakeRun, WakeWhen } from "../../../../contracts/src/index.ts";
+import type { Bot, BotRoutine, BotWait, Item, LimitWindow, RoutineDraft, ToolLimits, WakeRun, WakeWhen } from "../../../../contracts/src/index.ts";
 import { UNREAD_POSTS_MAX } from "../../../../contracts/src/bot-safety.ts";
 import type { AwayView } from "../../../../contracts/src/wakes.ts";
-import { sameWeek, WAKE_BOT_WEEK, WAKE_FAILS_MAX, WAKE_SIZE_TIMES, weekFrom } from "../../../../contracts/src/wakes.ts";
+import { sameWeek, WAKE_BOT_WEEK, WAKE_FAILS_MAX, WAKE_ROUTINE_WEEK, WAKE_SIZE_TIMES, weekFrom } from "../../../../contracts/src/wakes.ts";
 import { limitsFor } from "../worklists-logic.ts";
 import { otherZone, zoneShort } from "./zone.ts";
 import { LANG, locale, short, tr } from "../lang.ts";
@@ -135,6 +135,28 @@ export function lastWords(r: BotRoutine, runs: readonly WakeRun[], now = Date.no
   if (r.nextAt) return { text: `${r.when.kind === "check" ? "Next check" : "Next"}: ${whenAt(r.nextAt, now)}` };
   return { text: "Not run yet" };
 }
+/** The last row of a routine's card (RoutineCard.tsx): when it runs next, or what it waits for or stopped at. Nothing for one that is off. */
+export function nextWords(r: BotRoutine, runs: readonly WakeRun[], held: boolean, now = Date.now()): { label: string; text: string; tone?: "warn" } | undefined {
+  if (r.stopped) return { label: "Status", ...lastWords(r, runs, now) };
+  if (!r.on) return undefined;
+  if (held) return { label: "Status", text: "Waits for Resume" };
+  if (r.waiting || !r.nextAt || r.when.kind === "reset") return { label: "Status", ...lastWords(r, runs, now) };
+  return { label: r.when.kind === "check" ? "Next check" : "Next run", text: cap(whenAt(r.nextAt, now)) };
+}
+/**
+  What an offer card says under its time of the choices nobody sees otherwise: at a limit, a time missed, its week, and its project
+  as a change moves it. Of a new routine only what isn't as every routine is; of a change only what it changes. `named`: a project's name by its id.
+*/
+export function offerLines(d: RoutineDraft, named: (id: string) => string | undefined): string[] {
+  const was = d.changes?.was;
+  const from = was ?? { atLimit: "wait", missed: "once", weekCap: WAKE_ROUTINE_WEEK, projectId: d.projectId };
+  return [
+    d.projectId !== from.projectId ? (d.projectId ? `In ${named(d.projectId) ?? "another project"}` : "In no project") : "",
+    d.atLimit !== from.atLimit ? (d.atLimit === "skip" ? "Skips a run at a plan limit" : "Waits at a plan limit") : "",
+    d.missed !== from.missed ? (d.missed === "skip" ? "Skips a time it missed" : "Makes up a time it missed") : "",
+    d.weekCap !== undefined && d.weekCap !== from.weekCap ? `Uses at most ${tokenWords(d.weekCap)} tokens a week` : "",
+  ].filter(Boolean);
+}
 /** Whether Liner paused a routine for how its runs went, which Turn on again starts afresh: not a week's cap, which Monday ends by itself. */
 export const pausedItself = (by: NonNullable<BotRoutine["stopped"]>["by"]) => by === "failures" || by === "unread" || by === "size";
 /** Why a routine paused, short for its row; its whole reason is under See why (BotRoutines.tsx). */
@@ -175,14 +197,8 @@ export function botWeek(bot: Pick<Bot, "wakeCap" | "wakeWeek">, now = Date.now()
   const cap = bot.wakeCap ?? WAKE_BOT_WEEK;
   return { used, cap, words: `Wakes this week: ${tokenWords(used)} of ${tokenWords(cap)} tokens`, pct: cap > 0 ? Math.min(100, (used / cap) * 100) : 0 };
 }
-/** The same for one routine (BotRoutine.week), said in its pop-up. */
-export function routineWeek(r: Pick<BotRoutine, "week" | "weekCap">, now = Date.now()) {
-  const used = sameWeek(r.week.from, weekFrom(now)) ? r.week.tokens : 0;
-  return `This week: ${tokenWords(used)} of ${tokenWords(r.weekCap)} tokens`;
-}
-/** The caps the page offers for all of a bot's wakes, and for one routine in its pop-up. */
+/** The caps the page offers for all of a bot's wakes. */
 export const BOT_CAPS = [1_000_000, 3_000_000, 10_000_000];
-export const ROUTINE_CAPS = [250_000, 1_000_000, 3_000_000];
 
 /** The plan windows of a bot's tool, as its Limits card lists them, when the tool reported any. */
 export const botWindows = (limits: ToolLimits[], agent: string): LimitWindow[] => limitsFor(limits, agent.replace(/^@/, ""))?.windows ?? [];
@@ -192,14 +208,6 @@ export function windowWords(w: LimitWindow, now = Date.now()): string {
   return w.resetsAt !== undefined && w.resetsAt > now ? `${w.label} ${used}%, resets ${whenShort(w.resetsAt, now)}` : `${tr(w.label)} ${used}%`;
 }
 
-/** The commands behind "When a build fails" and "When a pull request opens": GitHub's own CLI, newest one only, as JSON. */
-export const BUILD_FAILS = ["gh", "run", "list", "--status", "failure", "--limit", "1", "--json", "databaseId,displayTitle,url,createdAt"];
-export const PR_OPENS = ["gh", "pr", "list", "--state", "open", "--limit", "1", "--json", "number,title,url,createdAt"];
-/** "When a pull request merges": one pull request by its number, quiet while it is open; merged or closed, it says which. Looked at less and less often, until it reports. */
-const MERGED_JQ = 'if .state == "OPEN" then {wakeAgent: false, number, title, state} else {number, title, state, url} end';
-export const prMerges = (n: number) => ["gh", "pr", "view", String(n), "--json", "number,title,state,url", "--jq", MERGED_JQ];
-/** The pull request a "merges" watch looks at, or nothing for any other command. */
-export const mergesOf = (command: readonly string[]) => (/^\d+$/.test(command[3] ?? "") && sameArgs(command, prMerges(Number(command[3]))) ? command[3] : undefined);
 /**
   Which of several asks an answer is for: one asked again since, or dropped as what it was asked of changed, is no longer the latest,
   and what comes back for it isn't shown.
@@ -208,151 +216,9 @@ export function latest() {
   let n = 0;
   return { start: () => ++n, drop: () => void n++, is: (one: number) => one === n };
 }
-/** How often a check may run, in minutes, as the pop-up offers. */
-export const CHECK_MINUTES = [5, 15, 30, 60, 240];
-export const EVERY_HOURS = [2, 3, 4, 6, 8, 12];
-
-/**
-  A command typed as words, as it will run with no shell: split on spaces, with what is in quotes ("…" or '…') kept as one
-  word and the quotes taken off. A backslash keeps the next character as it is.
-*/
-export function splitCommand(line: string): string[] {
-  const out: string[] = [];
-  let word = "";
-  let has = false;
-  let quote: '"' | "'" | null = null;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (c === "\\" && quote !== "'" && i + 1 < line.length) {
-      word += line[++i];
-      has = true;
-    } else if (quote) {
-      if (c === quote) quote = null;
-      else word += c;
-    } else if (c === '"' || c === "'") {
-      quote = c;
-      has = true;
-    } else if (/\s/.test(c)) {
-      if (has) out.push(word);
-      word = "";
-      has = false;
-    } else {
-      word += c;
-      has = true;
-    }
-  }
-  if (has) out.push(word);
-  return out;
-}
 /** A command as it will run, one line to read back: a word with a space or a quote in it shows in quotes. */
 export function commandLine(argv: readonly string[]): string {
   return argv.map((a) => (a === "" ? '""' : /[\s"'\\]/.test(a) ? (a.includes("'") ? `"${a.replace(/(["\\])/g, "\\$1")}"` : `'${a}'`) : a)).join(" ");
-}
-
-/** A routine's title from what it does, until the person writes their own: its first words, at most five, starting in capitals. */
-export function titleFrom(what: string): string {
-  const first = what.trim().split(/\n|(?<=[.!?])\s/)[0]?.trim() ?? "";
-  const words = first.split(/\s+/).filter(Boolean);
-  const cut = words.slice(0, 5).join(" ").replace(/[.,;:!?]+$/, "");
-  return cap(cut.length > 48 ? `${cut.slice(0, 47).trimEnd()}…` : cut);
-}
-
-/** The When choices of the New routine pop-up. `keep`: a time the choices can't say (made by the bot), kept as it is. */
-export type WhenPick = "daily" | "weekdays" | "weekly" | "hours" | "once" | "build" | "pr" | "merged" | "own" | "reset" | "keep";
-export type RoutineForm = {
-  pick: WhenPick;
-  /** "07:00", for every day, every weekday and every week. */
-  time: string;
-  /** 0 Sunday to 6 Saturday, for every week. */
-  day: number;
-  hours: number;
-  /** The date and time of a once, as a datetime-local field holds it: "2026-12-19T09:00". */
-  onceAt: string;
-  /** A check's own command, as typed. */
-  command: string;
-  minutes: number;
-  /** The pull request a "merges" watch looks at, as typed: "42". */
-  pr?: string;
-  /** What `keep` keeps. */
-  kept?: WakeWhen;
-};
-export const isCheck = (pick: WhenPick, kept?: WakeWhen) => pick === "build" || pick === "pr" || pick === "merged" || pick === "own" || (pick === "keep" && kept?.kind === "check");
-/** A check that needs a project to look at: GitHub's lists are of one repository. */
-export const needsProject = (pick: WhenPick, kept?: WakeWhen) => pick === "build" || pick === "pr" || pick === "merged" || (pick === "keep" && kept?.kind === "check" && (sameArgs(kept.command, BUILD_FAILS) || sameArgs(kept.command, PR_OPENS)));
-const sameArgs = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
-const pad = (n: number) => String(n).padStart(2, "0");
-/** A moment as a datetime-local field holds it. */
-export const localInput = (ms: number) => {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
-
-/** A fresh form: every weekday at 7:00, a once tomorrow at 9:00. */
-export function newForm(now = Date.now()): RoutineForm {
-  const t = new Date(now);
-  t.setDate(t.getDate() + 1);
-  t.setHours(9, 0, 0, 0);
-  return { pick: "weekdays", time: "07:00", day: 1, hours: 3, onceAt: localInput(t.getTime()), command: "", minutes: 15 };
-}
-
-/** The form a routine's time opens as, to change it. */
-export function formOf(when: WakeWhen, now = Date.now()): RoutineForm {
-  const f = newForm(now);
-  // The choices have no last day: one that has it is kept as it is.
-  if (lastDay(when) !== undefined) return { ...f, pick: "keep", kept: when };
-  if (when.kind === "once") return { ...f, pick: "once", onceAt: localInput(when.at) };
-  if (when.kind === "every") return EVERY_HOURS.includes(when.minutes / 60) ? { ...f, pick: "hours", hours: when.minutes / 60 } : { ...f, pick: "keep", kept: when };
-  if (when.kind === "reset") return { ...f, pick: "reset" };
-  if (when.kind === "check") {
-    const pr = when.once ? mergesOf(when.command) : undefined;
-    if (pr) return { ...f, pick: "merged", pr };
-    if (when.once) return { ...f, pick: "keep", kept: when };
-    if (sameArgs(when.command, BUILD_FAILS) && when.minutes === 15) return { ...f, pick: "build" };
-    if (sameArgs(when.command, PR_OPENS) && when.minutes === 15) return { ...f, pick: "pr" };
-    return { ...f, pick: "own", command: commandLine(when.command), minutes: when.minutes };
-  }
-  const days = [...new Set(when.days ?? [])].sort();
-  const time = /^\d{1,2}:\d{2}$/.test(when.at) ? when.at.padStart(5, "0") : f.time;
-  if (days.length === 0 || days.length === 7) return { ...f, pick: "daily", time };
-  if (days.join() === "1,2,3,4,5") return { ...f, pick: "weekdays", time };
-  if (days.length === 1) return { ...f, pick: "weekly", time, day: days[0] };
-  return { ...f, pick: "keep", kept: when, time };
-}
-
-/** What the form says, as a routine's time, or what is missing in words the pop-up shows. */
-export function whenOf(f: RoutineForm, now = Date.now()): WakeWhen | { missing: string } {
-  const time = /^\d{1,2}:\d{2}$/.test(f.time) ? f.time : "";
-  switch (f.pick) {
-    case "daily":
-      return time ? { kind: "daily", at: time } : { missing: "Pick a time." };
-    case "weekdays":
-      return time ? { kind: "daily", at: time, days: [1, 2, 3, 4, 5] } : { missing: "Pick a time." };
-    case "weekly":
-      return time ? { kind: "daily", at: time, days: [f.day] } : { missing: "Pick a time." };
-    case "hours":
-      return { kind: "every", minutes: f.hours * 60 };
-    case "once": {
-      const at = new Date(f.onceAt).getTime();
-      if (!Number.isFinite(at)) return { missing: "Pick a date and time." };
-      return at > now ? { kind: "once", at } : { missing: "Pick a time that hasn't passed." };
-    }
-    case "build":
-      return { kind: "check", command: BUILD_FAILS, minutes: 15 };
-    case "pr":
-      return { kind: "check", command: PR_OPENS, minutes: 15 };
-    case "merged": {
-      const n = Number((f.pr ?? "").trim().replace(/^#/, ""));
-      return Number.isInteger(n) && n > 0 ? { kind: "check", command: prMerges(n), minutes: 15, once: true } : { missing: "Write the pull request's number." };
-    }
-    case "reset":
-      return { kind: "reset" };
-    case "own": {
-      const command = splitCommand(f.command);
-      return command.length ? { kind: "check", command, minutes: f.minutes } : { missing: "Write the command to run." };
-    }
-    case "keep":
-      return f.kept ?? { missing: "Pick when it runs." };
-  }
 }
 
 /**

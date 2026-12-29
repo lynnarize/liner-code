@@ -63,6 +63,13 @@ html[data-framed] .lc-framed > .lc-paper {
   background: transparent;
   box-shadow: none;
 }
+/*
+  A dialog there stands in the middle of the window, as the window's own do, not in the middle of the sheet the page covers (--lc-mid-x,
+  ServerFrame.tsx useMiddle). A wide one goes only as far as the page's edge, which would cut it.
+*/
+html[data-framed] dialog.lc-sheet {
+  translate: calc(-1 * clamp(min(0px, 50% + 16px - 50vw), var(--lc-mid-x, 0px), max(0px, 50vw - 50% - 16px))) 0;
+}
 /* Over the page's top row, where a press moves the window (the shell reads it from the window's page alone). It takes no press of the page's. */
 .lc-srvp-bar {
   position: absolute;
@@ -175,7 +182,9 @@ html[data-shell="electron"] .lc-srvp-bar[data-hole] {
 /* A bot's move, a card in its chat (MoveCard.tsx): its steps on their line, and what settles one that stuck. */
 .lc-mvc {
   display: grid;
-  gap: 10px;
+  gap: 12px;
+  max-width: 440px;
+  box-sizing: border-box;
   margin: 12px 0 4px;
   padding: 12px 14px;
   border-radius: var(--lc-r-card);

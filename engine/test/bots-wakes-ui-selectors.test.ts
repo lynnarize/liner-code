@@ -1,7 +1,7 @@
 /*
   The app reads the engine's state through useEngine, whose selector must hand back the same value while nothing changed: one that
   builds a new list on every read (a filter, a map, a list of the person's projects) makes React draw again and again until it gives
-  up, which is how the New routine pop-up first broke its chat.
+  up, which is how the first pop-up for a routine broke its chat.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";

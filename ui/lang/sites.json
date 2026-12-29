@@ -151,15 +151,16 @@
   "ui/src/app/bots/MoveCard.tsx": [
    "f2c5892 m.error 1"
   ],
-  "ui/src/app/bots/NewRoutine.tsx": [
-   "1e47c78 run.note 1\tWakeRun.note"
-  ],
   "ui/src/app/bots/PickChip.tsx": [
    "48cf9a7 level.label 1"
   ],
   "ui/src/app/bots/PlanCard.tsx": [
    "6e3b2aa facts[t.id].note 1",
    "bd13967 facts[t.id].why 1"
+  ],
+  "ui/src/app/bots/RoutineCard.tsx": [
+   "3656bc4 paused.why 1\tBotRoutine.stopped.why",
+   "3b5d3c7 run.note 1\tWakeRun.note"
   ],
   "ui/src/app/bots/Safety.tsx": [
    "fbcefc6 it.title 1"
@@ -731,6 +732,11 @@
   ]
  },
  "lone": {
+  "contracts/src/bot-kit.ts": [
+   "f5f335f gh 1",
+   "f5f335f pr 1",
+   "f5f335f view 1"
+  ],
   "contracts/src/icon-sets.ts": [
    "55291c5 bevel 1",
    "55291c5 round 2"
@@ -970,9 +976,6 @@
   "ui/src/app/bots/GroupChat.tsx": [
    "016ed53 helper 1",
    "3edc68c helper 1"
-  ],
-  "ui/src/app/bots/NewRoutine.tsx": [
-   "2c8fc8a keep 2"
   ],
   "ui/src/app/bots/always-words.ts": [
    "dfeabc1 a 1"

@@ -141,7 +141,12 @@ export type WakeRun = {
 };
 
 /** What a bot's offer card holds: a routine as the bot proposed it (bot_routine). It becomes a BotRoutine only on the person's Add. */
-export type RoutineDraft = Pick<BotRoutine, "title" | "what" | "when" | "projectId" | "atLimit" | "missed">;
+export type RoutineDraft = Pick<BotRoutine, "title" | "what" | "when" | "projectId" | "atLimit" | "missed"> & {
+  /** The most tokens it may use in a week, when the person said one. Unset: WAKE_ROUTINE_WEEK, or as it was for a change. */
+  weekCap?: number;
+  /** It changes this routine of the bot's, which read `was` as the card was made: Add takes over only what differs from that. */
+  changes?: { id: string; was: Pick<BotRoutine, "title" | "what" | "when" | "projectId" | "atLimit" | "missed" | "weekCap"> };
+};
 
 /**
   "While you were away": what the bots did since the person was last here, gathered into one view. `lanes`: each bot's wakes

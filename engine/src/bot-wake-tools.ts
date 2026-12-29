@@ -19,18 +19,19 @@ export const WAKE_TOOLS: ToolDef[] = [
   {
     name: "bot_routine",
     description:
-      "Offers the person a routine as a card: something you do by yourself at a time, on a rhythm, or when a check says so. It runs only if they press Add. when.kind: once (once_at, an ISO time), daily (at HH:MM, days 0-6 with 0 Sunday, all if left out), every (minutes, 60-1440) or check (command: a program and its arguments, no shell, run every minutes, 5-240; it wakes you when it prints something new). when.until: its last day, YYYY-MM-DD, if it should end. After it, end your turn.",
+      "Offers the person a routine as a card; it runs only if they press Add. change: the title of one of yours: alone it reads you that one, with what is to differ it offers the change. when.kind: once (once_at, ISO time), daily (at HH:MM, days 0-6 from Sunday), every (minutes, 60-1440), event (event: build, pr or merged, with pr its number; needs project), check (command: a program and its arguments, no shell, every 5-240 minutes; wakes you when it prints something new) or reset (their plan's new week). when.until: its last day, YYYY-MM-DD, if it should end. After a card, end your turn.",
     inputSchema: {
       type: "object",
       properties: {
-        title: { type: "string", description: "A few words" },
-        what: { type: "string", description: "What you do each time, as the person will read it" },
+        change: { type: "string" },
+        title: { type: "string" },
+        what: { type: "string", description: "What you do each time" },
         when: { type: "object" },
-        project: { type: "string", description: "A project's name, if it is about one" },
+        project: { type: "string" },
         at_limit: { type: "string", enum: ["wait", "skip"] },
         if_missed: { type: "string", enum: ["once", "skip"] },
+        week_tokens: { type: "number" },
       },
-      required: ["title", "what", "when"],
     },
   },
   {

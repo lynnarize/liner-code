@@ -662,8 +662,8 @@ button.lc-bc-wrow:hover {
   margin-top: 11px;
 }
 .lc-bc-pick {
-  height: 30px;
-  padding: 0 13px;
+  height: 32px;
+  padding: 0 14px;
   border: 0;
   border-radius: 999px;
   background: var(--lc-pill);
@@ -1607,7 +1607,7 @@ button.lc-bp-task:hover .lc-gf {
   color: var(--l-ink-3);
 }
 
-/* ---------- Waking up: routines, waits, wakes and While you were away (BotRoutines.tsx, NewRoutine.tsx, ChatItems.tsx, AwayCard.tsx) ---------- */
+/* ---------- Waking up: routines, waits, wakes and While you were away (BotRoutines.tsx, RoutineCard.tsx, ChatItems.tsx, AwayCard.tsx) ---------- */
 
 /* A routine's row on the page: the row opens it, its switch sits apart at the right so a press on one never does the other. */
 .lc-wr-row {
@@ -1659,88 +1659,109 @@ button.lc-bp-task:hover .lc-gf {
   background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
 }
 
-/* New routine: NewBot's fields and box, with a compact picker at each row's end. */
-.lc-wr-first {
+/* A routine's card (RoutineCard.tsx): NewBot's box and rows, each row's value at its end, and what it does under them. */
+.lc-rcd > .lc-nb-l + .lc-nb-box {
   margin-top: 0;
 }
-/* A time, a date or a number typed: the box the choices beside it are drawn in (app.css .lc-sel). */
-.lc-wr-sel {
-  width: 180px;
-  height: 30px;
-  box-sizing: border-box;
-  padding: 0 11px;
-  border: 0;
-  border-radius: var(--lc-r-field);
-  background: var(--lc-card);
-  box-shadow: inset 0 0 0 1px var(--lc-line2), 0 1px 2px rgba(0, 0, 0, 0.04);
-  font: inherit;
-  font-size: 14px;
-  color: var(--l-ink);
+/* A pixel for its ring, which the pop-up's scrolling body would cut. */
+.lc-rcd > .lc-nb-box:first-child {
+  margin-top: 1px;
 }
-.lc-wr-cmd {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 14px;
-  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+/* Longer than the window, the card scrolls: its boxes keep their height rather than give way to each other. */
+.lc-rcd > * {
+  flex: none;
 }
-.lc-wr-cmd .lc-nb-hint {
+.lc-rcd > .lc-nb-l {
+  margin-top: 18px;
+}
+.lc-rcd-v {
+  min-width: 0;
+  padding-right: 4px;
+  font-size: var(--lc-t-ui);
+  text-align: right;
+  color: var(--l-ink-3);
+}
+.lc-rcd-v[data-tone="warn"] {
+  color: color-mix(in oklab, var(--l-warn) 62%, var(--l-ink));
+}
+.lc-rcd-what > .lc-cut {
+  padding: 12px 14px;
+}
+/* Words cut to their first lines (Cut.tsx), the last ones fading out until Show more. */
+.lc-cut > p {
   margin: 0;
-  line-height: 1.45;
-}
-.lc-wr-cmd code {
-  color: var(--l-ink);
+  overflow: hidden;
+  font-size: var(--lc-t-ui);
+  line-height: 19px;
+  color: var(--l-ink-2);
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.lc-wr-more {
-  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
+.lc-cut > p[data-cut] {
+  mask-image: linear-gradient(#000 calc(100% - 22px), rgb(0 0 0 / 0.2));
 }
-.lc-wr-used {
-  margin: 0;
-  padding: 0 14px 12px;
+.lc-cut-more {
+  display: block;
+  margin: 2px 0 -3px -6px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink-3);
+  cursor: pointer;
 }
-.lc-wr-aside {
-  display: inline-flex;
-  gap: 6px;
+.lc-cut-more:hover {
+  color: var(--l-ink);
+}
+.lc-rcd-del:not([data-armed]) {
+  color: var(--l-danger-text, var(--l-danger));
 }
 
-/* A routine the bot offers: what it is, when, what it does and the command a check runs, then Add and No. */
-.lc-bc-offer,
 .lc-bc-bw {
   margin: 0;
   max-width: 560px;
 }
+/* A routine the bot offers, on the shape of its other asks (SkillOffer.tsx): its title and its lines beside the icon. */
 .lc-bc-ob {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 14px;
-  background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
-}
-.lc-bc-ot {
+  position: relative;
+  padding-left: 26px;
   font-size: var(--lc-t-ui);
+  line-height: 19px;
+  overflow-wrap: anywhere;
+}
+.lc-bc-ob > svg {
+  position: absolute;
+  top: 1px;
+  left: 0;
+  color: var(--l-ink-3);
+}
+.lc-bc-ob > h3 {
+  margin: 0;
+  font: inherit;
   font-weight: 500;
   color: var(--l-ink);
 }
-.lc-bc-ow {
-  font-size: var(--lc-t-meta);
-  color: var(--l-ink-3);
-}
-.lc-bc-ox {
-  margin: 6px 0 0;
-  font-size: var(--lc-t-read);
-  line-height: 1.5;
+.lc-bc-ob > p {
+  margin: 0;
   color: var(--l-ink-2);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+}
+.lc-bc-ob s {
+  margin-left: 4px;
+  font-weight: 400;
+  color: var(--l-ink-3);
 }
 .lc-bc-ocmd {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin: 8px 0 0;
+  margin: 0;
   font-size: var(--lc-t-meta);
   color: var(--l-ink-3);
+}
+.lc-rcd > .lc-bc-ocmd {
+  margin-top: 8px;
 }
 .lc-bc-ocmd > code,
 .lc-bc-wcmd > code {
@@ -1751,7 +1772,6 @@ button.lc-bp-task:hover .lc-gf {
   color: var(--l-ink);
   overflow-wrap: anywhere;
 }
-.lc-bc-offer > .lc-bc-rf,
 .lc-bc-bw > .lc-bc-rf {
   background: linear-gradient(var(--lc-hair) 0 0) center top / calc(100% - 16px) 0.5px no-repeat;
 }
@@ -2107,9 +2127,8 @@ button.lc-aw-row:hover {
   white-space: nowrap;
 }
 
-/* The main button of New routine and Move is ink with paper words, light and dark, as in the bots' other pop-ups (newbot.css) and
+/* The main button of Move is ink with paper words, light and dark, as in the bots' other pop-ups (newbot.css) and
    settings (settings/settings.css): the action red is for Send. */
-.lc-newroutine,
 .lc-movebot {
   --lc-act: var(--l-ink);
   --lc-act-ink: var(--lc-paper);

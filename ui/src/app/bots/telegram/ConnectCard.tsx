@@ -69,15 +69,15 @@ function Offer({ bot, onOpen }: { bot: Bot; onOpen: () => void }) {
         </p>
       )}
       <div className="lc-sko-a">
-        <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" aria-haspopup="dialog" onClick={onOpen}>
+        <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="lg" aria-haspopup="dialog" onClick={onOpen}>
           {t ? "Go on" : "Connect"}
         </button>
         {toFinish(bot) ? (
-          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" onClick={() => void rpc("telegram.update", { botId: bot.id, mode: "show" }).catch((e: Error) => setError(e.message))}>
+          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" onClick={() => void rpc("telegram.update", { botId: bot.id, mode: "show" }).catch((e: Error) => setError(e.message))}>
             Keep showing me first
           </button>
         ) : (
-          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" onClick={() => void rpc("telegram.later", { botId: bot.id }).catch((e: Error) => setError(e.message))}>
+          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" onClick={() => void rpc("telegram.later", { botId: bot.id }).catch((e: Error) => setError(e.message))}>
             Not now
           </button>
         )}
@@ -98,7 +98,7 @@ function Teach({ bot }: { bot: Bot }) {
       </div>
       <p className="lc-sko-w">It knows nothing to tell customers yet. Give it your prices, shipping times and common questions.</p>
       <div className="lc-sko-a">
-        <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" onClick={() => openBotPart(bot.id, "files")}>
+        <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="lg" onClick={() => openBotPart(bot.id, "files")}>
           Add what it knows
         </button>
       </div>

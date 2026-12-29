@@ -396,6 +396,19 @@ export function seedComposer(key: string, text: string) {
 }
 
 /**
+  Words put in a box for you to send or go on with, by a press elsewhere in the same page (bots/ask-bot.ts): `make` makes them out of
+  what the box holds. The keyboard is the box's then, with the caret after the last of them.
+*/
+export function writeFor(key: string, make: (had: string) => string) {
+  const at = draftPlace(key);
+  const words = make(at.words());
+  flushSync(() => at.set(words, [...at.files()]));
+  const el = [...document.querySelectorAll<HTMLTextAreaElement>(".lc-composer textarea.lc-field")].find((x) => x.value === words);
+  el?.focus();
+  el?.setSelectionRange(words.length, words.length);
+}
+
+/**
   The box on screen takes its draft as it is kept now: what was being written in this window's own copy of a bot's chat, whose place this
   page takes once the bot is there (bots/ServerPage.tsx). Two pages, one storage: this box read it as it was made, a moment before, and
   its caret goes after the last of the words.

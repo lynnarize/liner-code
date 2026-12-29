@@ -146,7 +146,7 @@ export function linerTitle(tool: string, input: unknown): string {
     case "bot_ask":
       return `Ask: ${s(raw.question)}`;
     case "bot_routine":
-      return `Offer a routine: ${s(raw.title) || "a routine"}`;
+      return s(raw.change) ? `Change a routine: ${s(raw.change)}` : `Offer a routine: ${s(raw.title) || "a routine"}`;
     case "bot_name":
       return "Take its name";
     case "bot_make":

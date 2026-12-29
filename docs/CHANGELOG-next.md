@@ -23,9 +23,16 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - A bot's question you haven't answered is notified again after 15 minutes, and once more after 4 hours.
 - A routine can have a last day. Tell the bot "every morning for five days", and its card says until when. After that day it turns itself off.
 - When Claude Code blocks a step and stops there, the session says what was blocked and shows as needing you, instead of looking done.
+- Set up a bot's routine by talking to it. Create a routine puts the ask in the chat, and the bot asks what it should do and when, with a few
+  ideas to start from. Edit works the same way: say what should differ, and the bot shows the change as a card. The long form is gone.
+- A routine opens as a small card: whether it is on, when it runs and when next, and its instructions, with Run now, Edit and Delete.
+- What a bot asks you in its chat (a routine, a skill, something in an app, a reply on Telegram) is a smaller card with bigger buttons. Long
+  words are cut to their first lines, with the rest one press or a scroll away, and an answered routine is one line.
+- Help with meetings, in a bot's profile, asks it what it can do before and after your meetings with the apps you connected.
 
 ### Fixed
 
+- Pop-ups of a bot that lives on your server open in the middle of the window, not off to the right.
 - A routine that waits for your plan's week to start afresh no longer runs right after its bot moved to or from a server, days too early.
 - Adding or updating a server again after its connection dropped in the middle of an install no longer fails because the first install still runs there.
 - Undo no longer deletes a file that git ignored, such as `.env`, when the turn took it out of `.gitignore` or added it to git.

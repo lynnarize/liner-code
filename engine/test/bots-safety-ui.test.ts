@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import type { Bot, BotHold, BotTask, Thread } from "../../contracts/src/index.ts";
 import { weekFrom } from "../../contracts/src/index.ts";
 import { backWords, capCard, capLine, holdCard, holdLine, longWords, movedWords, pausedBox, pauseWords, saidPlain, sharesHead, stuckCard, testWords, usageRow } from "../../ui/src/app/bots/safety-words.ts";
-import { formOf, mergesOf, prMerges, whenOf, whenWords } from "../../ui/src/app/bots/wake-words.ts";
+import { whenWords } from "../../ui/src/app/bots/wake-words.ts";
 import { botLine, botState } from "../../ui/src/app/bots/words.ts";
 
 const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
@@ -89,14 +89,9 @@ test("Test now says what a check saw in a person's words, and what the bot would
   assert.equal(testWords({ ok: false, said: "gh: not logged in", wakes: false, seconds: 1 }, "Pilot", true), "Test: it failed. gh: not logged in");
 });
 
-test("A watch for a pull request to merge and a routine for the plan's new week open again on the choice they were made with", () => {
-  const w = whenOf({ ...formOf({ kind: "reset" }), pick: "merged", pr: "#42" });
-  assert.deepEqual(w, { kind: "check", command: prMerges(42), minutes: 15, once: true });
-  assert.equal(mergesOf(prMerges(42)), "42");
-  assert.ok(!("missing" in w) && formOf(w).pick === "merged" && formOf(w).pr === "42");
-  assert.ok("missing" in whenOf({ ...formOf({ kind: "reset" }), pick: "merged", pr: "week view" }));
-  assert.deepEqual(whenOf(formOf({ kind: "reset" })), { kind: "reset" });
+test("A routine for the plan's new week and a watch for one thing say so in place of a time", () => {
   assert.equal(whenWords({ kind: "reset" }), "When your plan starts a new week");
+  assert.equal(whenWords({ kind: "check", command: ["x"], minutes: 15, once: true }), "Watches until it happens");
 });
 
 test("Pause all bots has a shortcut that is no other command's, a row in Search, and one strip in a bot's chat with Resume", () => {

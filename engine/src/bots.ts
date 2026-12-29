@@ -43,6 +43,7 @@ import { BotPlans } from "./bot-plan.ts";
 import { BotGroups, clockOf, GO_ON, ownJobFirst } from "./bot-groups.ts";
 import { BotFolders } from "./bot-folders.ts";
 import { GROUPS_OFF, OFF_ENDED } from "./groups-off.ts";
+import { routineLine } from "./bot-wake-words.ts";
 import { BotWakes } from "./bot-wakes.ts";
 import { BotPause, PAUSED_AFTER } from "./bot-pause.ts";
 import { BotRemind } from "./bot-remind.ts";
@@ -2142,13 +2143,14 @@ export class Bots {
     return `“${task.title}”${task.groupId || task.planIn ? "" : ` (${task.key})`} in ${project}${whose}: ${state}${landed}.`;
   }
 
-  /** bot_status: its work, newest first, and the projects it may work in. */
+  /** bot_status: its work, newest first, the projects it may work in, and its routines. */
   private status(b: Bot) {
     // With groups off, group work that never ended isn't the bot's to wait for.
     const tasks = this.store.botTasks.filter((x) => x.botId === b.id && (this.groupsOn || !x.groupId || isEnd(x.state))).sort((x, y) => y.createdAt - x.createdAt).slice(0, 12);
     const projects = this.projects(b).map((p) => p.name);
+    const mine = this.store.botRoutines.filter((x) => x.botId === b.id).map((x) => ({ ...x, on: x.on && !x.stopped }));
     const others = this.store.bots.filter((x) => !x.retired && x.id !== b.id).map((x) => `- ${x.name}, ${x.limit === "reads" ? "only reads" : "shows the person first"}: ${x.job.trim() ? clip(x.job.trim().replace(/\s+/g, " "), 300) : "no job yet"}${x.lives ? ` (${livesWords(x)})` : x.paused ? " (paused by the person: its work and messages to it wait)" : ""}`);
-    return [tasks.length ? `Your work:\n${tasks.map((t) => `- ${this.line(t)}`).join("\n")}` : "You have no work yet.", projects.length ? `The person's projects${b.folders ? " you may work in" : ""}: ${projects.join(", ")}.` : b.folders && this.projects().length ? "The person hasn't let you work in any project yet." : "The person has no projects yet.", this.plans.status(b.id), this.asks.status(b.id), others.length ? `The person's other bots:\n${others.join("\n")}` : ""].filter(Boolean).join("\n\n");
+    return [tasks.length ? `Your work:\n${tasks.map((t) => `- ${this.line(t)}`).join("\n")}` : "You have no work yet.", projects.length ? `The person's projects${b.folders ? " you may work in" : ""}: ${projects.join(", ")}.` : b.folders && this.projects().length ? "The person hasn't let you work in any project yet." : "The person has no projects yet.", mine.length ? `Your routines:\n${mine.map(routineLine).join("\n")}` : "", this.plans.status(b.id), this.asks.status(b.id), others.length ? `The person's other bots:\n${others.join("\n")}` : ""].filter(Boolean).join("\n\n");
   }
 }
 

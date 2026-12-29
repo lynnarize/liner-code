@@ -78,12 +78,12 @@ export function StuckCard({ it, bot }: { it: Extract<Item, { kind: "botstuck" }>
       {it.again ? (
         <span className="lc-sf-side">You had it try again.</span>
       ) : (
-        <button type="button" className="lc-btn l-focus" data-kind={open ? "ink" : "plain"} data-size="sm" disabled={busy} onClick={() => press(rpc("bots.tryAgain", { botId: bot.id, item: it.id }))}>
+        <button type="button" className="lc-btn l-focus" data-kind={open ? "ink" : "plain"} data-size="lg" disabled={busy} onClick={() => press(rpc("bots.tryAgain", { botId: bot.id, item: it.id }))}>
           Try again
         </button>
       )}
       {it.title && there && (
-        <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" onClick={() => openSession(it.threadId)}>
+        <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" onClick={() => openSession(it.threadId)}>
           Open the session
         </button>
       )}
@@ -111,11 +111,11 @@ export function HoldCards({ bot }: { bot: Bot }) {
         return (
           <Card key={h.id} icon={h.what === "browser" ? <I.page size={16} /> : <I.folder size={16} />} head={w.head} side={w.side} text={w.text}>
             {w.first && (
-              <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => press(rpc("bots.hold", { id: h.id, do: "first" }))}>
+              <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} onClick={() => press(rpc("bots.hold", { id: h.id, do: "first" }))}>
                 {w.first}
               </button>
             )}
-            <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => press(rpc("bots.hold", { id: h.id, do: "stop" }))}>
+            <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} onClick={() => press(rpc("bots.hold", { id: h.id, do: "stop" }))}>
               Stop waiting
             </button>
           </Card>
@@ -174,10 +174,10 @@ export function CapCard({ bot }: { bot: Bot }) {
   const say = (goOn: boolean) => press(rpc("bots.capAnswer", { id: bot.id, goOn }));
   return (
     <Card icon={<I.effort size={16} />} head={w.head} side={w.side} text={w.text} ask>
-      <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={busy} onClick={() => say(false)}>
+      <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="lg" disabled={busy} onClick={() => say(false)}>
         Wait until Monday
       </button>
-      <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => say(true)}>
+      <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} onClick={() => say(true)}>
         Let it go on this week
       </button>
     </Card>

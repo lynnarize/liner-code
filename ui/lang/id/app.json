@@ -198,10 +198,6 @@
  "@ui/src/app/bots/BotCards.tsx": {
   "{0} on {1}": "{0} di {1}"
  },
- "@ui/src/app/bots/NewRoutine.tsx": {
-  "On": "Hari",
-  "Remove": "Hapus"
- },
  "@ui/src/app/bots/ServerTools.tsx": {
   "Remove": "Hapus"
  },

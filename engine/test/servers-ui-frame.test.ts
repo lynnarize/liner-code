@@ -13,7 +13,7 @@ import { build } from "esbuild";
 import type { Bot, BotServer, ServerBot } from "../../contracts/src/index.ts";
 import { countNeedsYou, inboxRows } from "../../ui/src/app/inbox-list.ts";
 import { NO_BROWSER, onThisComputer, placeOf, startsIn } from "../../ui/src/app/place.ts";
-import { botRows, heardFrom, newlyAsking, ofRow, readShow, readToPage, readToWindow, serverShows, thereOnly, thereWaits, whereLives, windowsKey } from "../../ui/src/app/bots/server-page.ts";
+import { botRows, heardFrom, newlyAsking, offMiddle, ofRow, readShow, readToPage, readToWindow, serverShows, thereOnly, thereWaits, whereLives, windowsKey } from "../../ui/src/app/bots/server-page.ts";
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const ui = (f: string) => readFileSync(at(`../../ui/src/app/${f}`), "utf8");
@@ -269,6 +269,17 @@ test("A server's engine that asks for the Browser or for a picture of a page hea
   for (const u of ["http://localhost:7317/", "javascript:alert(1)", "file:///etc/passwd", "https://example.com/", "mailto:a@b.c"]) a.bridge.openExternal(u);
   assert.deepEqual(opened, ["https://example.com/", "mailto:a@b.c"]);
   assert.deepEqual(shell, [], "no picture, no address, nothing asked of the shell");
+});
+
+test("A pop-up in a server's page stands in the middle of the window, not of the sheet that page covers beside the lists", () => {
+  // Lists of 300 beside a page of 1100, in a window of 1410 with 10 past the page: its middle is 145 right of the window's.
+  assert.equal(offMiddle({ left: 300, width: 1100 }, 1410), 145);
+  assert.equal(offMiddle({ left: 0, width: 1410 }, 1410), 0, "with the lists hidden");
+  const css = ui("bots/server-page.css");
+  assert.match(css, /html\[data-framed\] dialog\.lc-sheet \{\s*translate: calc\(-1 \* clamp\([^;]*var\(--lc-mid-x, 0px\)[^;]*\)\) 0;/);
+  const frame = ui("bots/ServerFrame.tsx");
+  assert.match(frame, /setProperty\("--lc-mid-x", `\$\{offMiddle\(f, window\.parent\.innerWidth\)\}px`\)/);
+  assert.match(frame, /useMiddle\(show\);/, "read again as the page is shown, since it may rest somewhere else");
 });
 
 test("Read that chat shows the chat from before the move, also for a bot its server answered it doesn't have any more", () => {

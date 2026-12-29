@@ -140,16 +140,16 @@ function WorkLine({ it, task, bot, chips, note }: { it: Of<"work">; task: BotTas
           )}
           {ask!.why === "gone" && <p className="lc-bk-s">{goneNote(ask!, providers)}</p>}
           <div className="lc-bk-acts">
-            <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={busy} onClick={() => answer({ pick: want })}>
+            <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="lg" disabled={busy} onClick={() => answer({ pick: want })}>
               {b.yes}
             </button>
             {b.no && (
-              <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => answer({})}>
+              <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} onClick={() => answer({})}>
                 {b.no}
               </button>
             )}
             {b.always && (
-              <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={busy} title={b.always.note} onClick={() => answer({ pick: want, always: true })}>
+              <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="lg" disabled={busy} title={b.always.note} onClick={() => answer({ pick: want, always: true })}>
                 {b.always.label}
               </button>
             )}

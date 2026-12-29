@@ -571,7 +571,8 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   routine, as a card; it runs only once you press Add, as one ordinary turn of its tool in its own chat,
   on your plan. A check is the command the card showed, run by Liner Code every few minutes with no
   shell and no model, so watching costs nothing; it wakes the bot only when the command prints
-  something new. Routines have weekly token caps, and leave the last tenth of each plan window for you.
+  something new. A change to a routine is a card too, and nothing of it is so until you press Change.
+  Routines have weekly token caps, and leave the last tenth of each plan window for you.
   A wait is woken by a small script in `~/.liner-code/wakes` that posts to the engine on 127.0.0.1
   with that wait's own key, kept in a file only you can read; it wakes that one wait once. If Liner Code
   is closed then, the script keeps its words in that folder and the bot wakes when you open it. Nothing

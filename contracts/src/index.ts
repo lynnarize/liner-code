@@ -1337,7 +1337,7 @@ export type Item =
   */
   | (Base & { kind: "groupsay"; by: string; to?: string; text: string; askId?: string; ask?: true })
   /**
-    In a bot's chat: a routine the bot offers (bot_routine), as a card with Add and No. Nothing runs until the person presses Add,
+    In a bot's chat: a routine the bot offers (bot_routine), as a card with Add routine and Not now. Nothing runs until the person presses the first,
     which makes the routine (`routineId`); `state` says how it was answered.
   */
   | (Base & { kind: "routineoffer"; draft: RoutineDraft; state: "asking" | "added" | "declined"; routineId?: string; /** The bot was told the answer, with its next turn. */ heard?: true })
@@ -3265,7 +3265,7 @@ export type Rpc = {
   "botGroups.undoEnd": [{ id: string }, BotGroup];
   /**
     A bot's routines (contracts/src/wakes.ts), all the person's own presses: the bot can only offer one (bot_routine), which
-    becomes a routine on `answerRoutine` with yes. `addRoutine` is the New routine pop-up.
+    becomes a routine, or changes one, on `answerRoutine` with yes. The app has no form for one: it is set up in the bot's chat.
   */
   "bots.addRoutine": [{ botId: string; title: string; what: string; when: WakeWhen; projectId?: string; atLimit?: "wait" | "skip"; missed?: "skip" | "once"; weekCap?: number }, BotRoutine];
   /** Its switch, words, time or policies; turning it on clears what stopped it (BotRoutine.stopped) and its failures. */
@@ -3273,7 +3273,7 @@ export type Rpc = {
   "bots.removeRoutine": [{ id: string }, null];
   /** Run now: one run, through the same gate as any wake (it waits for the bot's turn, and the person first); its caps still hold. */
   "bots.runRoutine": [{ id: string }, WakeRun];
-  /** The person's answer on a bot's offer card (`item` in the bot's chat): Add makes the routine, No declines it. */
+  /** The person's answer on a bot's offer card (`item` in the bot's chat): Add makes the routine, or changes the one it names (RoutineDraft.changes), No declines it. */
   "bots.answerRoutine": [{ threadId: string; item: string; yes: boolean; /** The app's time zone (IANA), put on a daily routine made from the offer. */ zone?: string }, BotRoutine | null];
   /** Drops a wait: its command wakes nothing any more. */
   "bots.dropWait": [{ id: string }, BotWait];

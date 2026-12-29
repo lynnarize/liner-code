@@ -200,6 +200,9 @@ export function newlyAsking(was: Record<string, ServerBot[]>, now: Record<string
   return Object.entries(now).flatMap(([server, list]) => (was[server] ? list.filter((b) => b.now === "needs" && was[server].find((x) => x.id === b.id)?.now !== "needs").map((bot) => ({ server, bot })) : []));
 }
 
+/** How far the middle of a server's page is from the middle of the window it stands in, in whole pixels: its dialogs move back by as much (server-page.css). */
+export const offMiddle = (frame: { left: number; width: number }, windowWidth: number) => Math.round(frame.left + frame.width / 2 - windowWidth / 2);
+
 /**
   Which presses of the keyboard in a server's page the window hears as well: its own shortcuts (a key with Command, Ctrl or Alt,
   the F keys), and Command or Ctrl by itself, held to see them. Typing isn't, nor what a text field does with such a press.

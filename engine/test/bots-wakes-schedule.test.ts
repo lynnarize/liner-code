@@ -532,7 +532,7 @@ test("After such a limit a plan that still reads full holds the routine back pas
 
 /** A week's window that starts again at `resetsAt`, with room in it. */
 const week = (resetsAt: number): ToolLimits => ({ provider: "claude", label: "Claude Code", at: 1, windows: [{ label: "Weekly", kind: "weekly", usedPercent: 10, resetsAt }] });
-/** A routine as the New routine pop-up saves it, its time included, whatever was changed. */
+/** A routine saved whole, its time included, whatever was changed. */
 const saveAsIs = (e: Awaited<ReturnType<typeof rig>>["e"], id: string, title: string) => {
   const r = routineOf(e, id);
   return e.call("bots.updateRoutine", { id, title, what: r.what, when: { ...r.when }, atLimit: r.atLimit, missed: r.missed, weekCap: r.weekCap, projectId: r.projectId ?? null });

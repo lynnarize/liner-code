@@ -26,7 +26,7 @@ import "../telegram/customers.css";
 import "./apps.css";
 
 /** Past this many lines or letters the words stand in a box of their own that scrolls and says how much there is. */
-const LONG = { lines: 14, chars: 1200 };
+const LONG = { lines: 7, chars: 440 };
 
 /** After a press the engine took, how long the card waits to be told what came of it before it asks. */
 const TOLD_MS = 1500;
@@ -133,11 +133,11 @@ export function AppAskCard({ it, threadId, who, away }: { it: Ask; threadId: str
             <p className="lc-sko-w">{who} lives on another computer now, and is answered there.</p>
           ) : (
             <div className="lc-sko-a">
-              <button type="button" className="lc-btn l-focus" data-kind={unknown ? "plain" : "ink"} data-size="sm" disabled={going} aria-label={!going && !unknown && it.verb === "send" && to ? `Send to ${to}` : undefined} onClick={() => press(true)}>
+              <button type="button" className="lc-btn l-focus" data-kind={unknown ? "plain" : "ink"} data-size="lg" disabled={going} aria-label={!going && !unknown && it.verb === "send" && to ? `Send to ${to}` : undefined} onClick={() => press(true)}>
                 {going ? verb.going : unknown ? "Try again" : verb.yes}
               </button>
               {!going && (
-                <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" onClick={() => press(false)}>
+                <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" onClick={() => press(false)}>
                   {unknown ? "Leave it" : verb.no}
                 </button>
               )}
@@ -220,12 +220,12 @@ export function AppOfferCard({ it, threadId, bot, away }: { it: Offer; threadId:
               <small>{waits ? `Waiting for ${wait}…` : now.use ? `${DOES[changes]}.` : inside ? "Takes a minute, right here" : "Takes a minute, in your browser"}</small>
             </div>
             {!away && !waits && (
-              <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={busy} onClick={() => answer(false)}>
+              <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="lg" disabled={busy} onClick={() => answer(false)}>
                 Not now
               </button>
             )}
             {!away && (
-              <button type="button" className="lc-btn l-focus" data-kind={waits ? "plain" : "accent"} disabled={busy} aria-haspopup={now.use ? undefined : "dialog"} onClick={() => (now.use ? answer(true) : openApps(bot.id, { app: it.app, go: true }))}>
+              <button type="button" className="lc-btn l-focus" data-kind={waits ? "plain" : "accent"} data-size="lg" disabled={busy} aria-haspopup={now.use ? undefined : "dialog"} onClick={() => (now.use ? answer(true) : openApps(bot.id, { app: it.app, go: true }))}>
                 {now.use ? "Allow" : waits ? "Go on" : "Connect"}
               </button>
             )}

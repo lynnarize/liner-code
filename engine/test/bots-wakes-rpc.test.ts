@@ -1,5 +1,5 @@
 /*
-  The person's presses on a bot's routines (api.ts bots.addRoutine and the rest, answered by bot-wakes.ts): New routine checked
+  The person's presses on a bot's routines (api.ts bots.addRoutine and the rest, answered by bot-wakes.ts): a routine checked
   as given, its switch and words changed, Remove, Run now through the gate with its caps, Add and No on the bot's offer card (the
   bot hears which with its next turn, and no turn starts only to tell it), and "While you were away". Claude Code is faked.
   Run with `node --test engine/test/bots-wakes-rpc.test.ts`.
@@ -7,11 +7,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AwayView, BotRoutine, EngineEvent, Snapshot, WakeRun } from "../../contracts/src/index.ts";
-import { WAKE_ROUTINE_WEEK, weekFrom } from "../../contracts/src/index.ts";
+import { EVENT_COMMANDS, mergeCommand, WAKE_ROUTINE_WEEK, weekFrom } from "../../contracts/src/index.ts";
 import { addProject, Gates, repo, tick, until } from "./bots-stand-in.ts";
 import { addRoutine, dueNow, ended, HOUR, MIN, rig, ROUTINE, routineOf, runsOf, wakesSent } from "./bots-wakes-rig.ts";
 
-test("New routine is checked as given: words, when, and only one of the person's own projects", async () => {
+test("A new routine is checked as given: words, when, and only one of the person's own projects", async () => {
   const r = await rig();
   try {
     const dir = await repo();
@@ -161,7 +161,7 @@ test("A once routine whose time has passed isn't turned on again without a new t
     await r.e.bots.wakes.tick((r.clock.now += 2 * MIN));
     await ended(r.e, rt.id);
     assert.equal(routineOf(r.e, rt.id).on, false);
-    await assert.rejects(r.e.call("bots.updateRoutine", { id: rt.id, on: true }), /Its time has passed\. Pick a new one first/);
+    await assert.rejects(r.e.call("bots.updateRoutine", { id: rt.id, on: true }), /Its time has passed\. Ask for a new one with Edit/);
     assert.equal(routineOf(r.e, rt.id).on, false);
     // Its words can still be changed, with the time it has.
     assert.equal((await r.e.call<BotRoutine>("bots.updateRoutine", { id: rt.id, title: "Another name", when: routineOf(r.e, rt.id).when })).title, "Another name");
@@ -201,6 +201,83 @@ test("Add on a bot's offer makes the routine as the card showed it, No declines 
     await r.e.call("thread.send", { id: r.bot.threadId, text: "And?" });
     await until(() => r.f.texts.length === 2 && !r.e.runtime.isRunning(r.bot.threadId), "the turn after");
     assert.doesNotMatch(r.f.texts[1].text, /pressed/, "heard once");
+  } finally {
+    r.f.restore();
+  }
+});
+
+const offers = (r: Awaited<ReturnType<typeof rig>>) => r.e.store.timeline(r.bot.threadId).filter((x) => x.kind === "routineoffer");
+
+test("A bot named one of its routines reads it whole first, and its change is a card that alters only what it says, once the person presses Change", async () => {
+  const r = await rig(async (_t, sink) => sink.text("OK."));
+  try {
+    const bot = (args: Record<string, unknown>) => r.e.bots.call(r.bot.threadId, "bot_routine", args);
+    const rt = await addRoutine(r.e, r.bot.id, { title: "Morning note", what: "Write me a morning note.", when: { kind: "daily", at: "09:00", days: [1, 2, 3, 4, 5], zone: "Asia/Jakarta" }, atLimit: "skip" });
+    const read = await bot({ change: "morning  Note" });
+    assert.match(JSON.stringify(read.content), /Your routine “Morning note” runs weekdays at 09:00\. At a plan limit it skips that run[\s\S]*Write me a morning note\./);
+    assert.equal(offers(r).length, 0, "reading it puts no card");
+    await bot({ change: "Morning note", when: { kind: "daily", at: "07:30", days: [1, 2, 3, 4, 5] } });
+    const [card] = offers(r);
+    assert.ok(card.kind === "routineoffer" && card.draft.changes?.id === rt.id);
+    assert.deepEqual([card.draft.what, card.draft.atLimit, card.draft.changes.was.when], [rt.what, "skip", rt.when], "the rest is as it was, and the card has what it was");
+    assert.deepEqual(routineOf(r.e, rt.id).when, rt.when, "nothing changes before the press");
+    // What the person changed while the card stood there stays theirs.
+    await r.e.call("bots.updateRoutine", { id: rt.id, title: "First thing" });
+    const done = await r.e.call<BotRoutine>("bots.answerRoutine", { threadId: r.bot.threadId, item: card.id, yes: true });
+    assert.equal(done.id, rt.id);
+    assert.equal(r.e.store.botRoutines.length, 1, "no second routine");
+    assert.deepEqual([done.title, done.on, done.when], ["First thing", true, { kind: "daily", at: "07:30", days: [1, 2, 3, 4, 5], zone: "Asia/Jakarta" }]);
+    assert.notEqual(done.nextAt, rt.nextAt);
+    await r.e.call("thread.send", { id: r.bot.threadId, text: "Thanks" });
+    await until(() => r.f.texts.length === 1 && !r.e.runtime.isRunning(r.bot.threadId), "its next turn");
+    assert.match(r.f.texts[0].text, /pressed Change on your routine “Morning note”, so it runs weekdays at 07:30 now/);
+  } finally {
+    r.f.restore();
+  }
+});
+
+test("A change the person says No to leaves the routine as it was, one of a deleted routine changes nothing, and a second routine by the same name is refused", async () => {
+  const r = await rig(async (_t, sink) => sink.text("OK."));
+  try {
+    const bot = (args: Record<string, unknown>) => r.e.bots.call(r.bot.threadId, "bot_routine", args);
+    const said = async (args: Record<string, unknown>) => bot(args).then((x) => (x.isError ? JSON.stringify(x.content) : ""), (e: Error) => e.message);
+    const rt = await addRoutine(r.e, r.bot.id, { title: "Morning note" });
+    assert.match(await said({ change: "Evening note", title: "x" }), /no routine called “Evening note”\. Yours are: “Morning note”/);
+    assert.match(await said({ title: "morning note", what: "Other work.", when: { kind: "every", minutes: 60 } }), /called “Morning note” already\. To change that one, name it in change/);
+    assert.match(await said({ change: rt.id, title: "Morning note" }), /nothing to change/);
+    await bot({ change: rt.id, what: "Something else.", week_tokens: 250_000 });
+    await bot({ change: rt.id, title: "Later" });
+    const [no, gone] = offers(r);
+    await r.e.call("bots.answerRoutine", { threadId: r.bot.threadId, item: no.id, yes: false });
+    assert.deepEqual(routineOf(r.e, rt.id), rt);
+    await r.e.call("bots.removeRoutine", { id: rt.id });
+    await assert.rejects(r.e.call("bots.answerRoutine", { threadId: r.bot.threadId, item: gone.id, yes: true }), /was deleted, so there is nothing to change/);
+    assert.equal(r.e.store.botRoutines.length, 0);
+    await r.e.call("thread.send", { id: r.bot.threadId, text: "And?" });
+    await until(() => r.f.texts.length === 1 && !r.e.runtime.isRunning(r.bot.threadId), "its next turn");
+    assert.match(r.f.texts[0].text, /pressed No on the change to your routine “Morning note”, so it stays as it was/);
+  } finally {
+    r.f.restore();
+  }
+});
+
+test("A bot offers what a form once had: a build that fails, a pull request that merges and the plan's new week, by name and with Liner's own commands", async () => {
+  const r = await rig();
+  try {
+    const p = await addProject(r.e, await repo());
+    const bot = (args: Record<string, unknown>) => r.e.bots.call(r.bot.threadId, "bot_routine", { what: "Tell me.", ...args });
+    await assert.rejects(async () => { const x = await bot({ title: "Builds", when: { kind: "event", event: "build" } }); if (x.isError) throw new Error(JSON.stringify(x.content)); }, /say which one in project/);
+    await bot({ title: "Builds", when: { kind: "event", event: "build" }, project: p.name });
+    await bot({ title: "Merged", when: { kind: "event", event: "merged", pr: 42 }, project: p.name });
+    await bot({ title: "Big job", when: { kind: "reset" } });
+    assert.deepEqual(offers(r).map((x) => x.kind === "routineoffer" && x.draft.when), [{ kind: "check", command: EVENT_COMMANDS.build, minutes: 15 }, { kind: "check", command: mergeCommand(42), minutes: 15, once: true }, { kind: "reset" }]);
+    // One that ran once and is over runs again at the new time it is given.
+    const once = await addRoutine(r.e, r.bot.id, { title: "Once", when: { kind: "once", at: r.clock.now + MIN } });
+    r.clock.now += HOUR;
+    await r.e.call("bots.updateRoutine", { id: once.id, on: false });
+    await bot({ change: "Once", what: undefined, when: { kind: "once", once_at: new Date(r.clock.now + HOUR).toISOString() } });
+    const again = await r.e.call<BotRoutine>("bots.answerRoutine", { threadId: r.bot.threadId, item: offers(r).at(-1)!.id, yes: true });
+    assert.deepEqual([again.on, again.nextAt], [true, r.clock.now + HOUR]);
   } finally {
     r.f.restore();
   }

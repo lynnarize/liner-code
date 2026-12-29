@@ -809,7 +809,6 @@ label.lc-bk-own:is(:hover, :focus-within) {
 }
 /* What came back stands as wide as the cards of what was started. */
 .lc-onebot .lc-bc-res,
-.lc-onebot .lc-bc-offer,
 .lc-onebot .lc-bc-bw {
   max-width: 92%;
 }

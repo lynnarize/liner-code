@@ -8,8 +8,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Bot, BotFile, BotSkill, Item } from "../../contracts/src/index.ts";
-import { BOT_FILE_MAX, BOT_JOB_MAX, BOT_ROLES, BOT_SHAPES, BOT_SKILLS_MAX, BOT_TINTS, EVENT_COMMANDS, findRoles, ROLES_FIRST, roleSkills, SKILL_TEXT_MAX, skillKey } from "../../contracts/src/index.ts";
-import { BUILD_FAILS, PR_OPENS } from "../../ui/src/app/bots/wake-words.ts";
+import { BOT_FILE_MAX, BOT_JOB_MAX, BOT_ROLES, BOT_SHAPES, BOT_SKILLS_MAX, BOT_TINTS, findRoles, ROLES_FIRST, roleSkills, SKILL_TEXT_MAX, skillKey } from "../../contracts/src/index.ts";
 import { addBotLine, botDir, botMemory, holdsSecret } from "../src/bot-memory.ts";
 import { addBotFile, botFiles, checkFileName, readBotFile } from "../src/bot-files.ts";
 import { KIT_TOOLS } from "../src/bot-kit-tools.ts";
@@ -464,7 +463,7 @@ test("A new bot from a role comes with its job, its skill and its routine, and t
     const [r] = e.store.botRoutines.filter((x) => x.botId === b.id);
     assert.deepEqual([r.title, r.on, r.nextAt], [role.routine.title, false, undefined]);
     assert.equal(e.store.thread(b.threadId).turns, 0, "it has a job, so no turn is spent asking for one");
-    await assert.rejects(e.call("bots.updateRoutine", { id: r.id, on: true }), /Pick the project/);
+    await assert.rejects(e.call("bots.updateRoutine", { id: r.id, on: true }), /no project to look at yet/);
     assert.equal(e.store.botRoutines.find((x) => x.id === r.id)?.on, false);
     const before = e.store.bots.length;
     await assert.rejects(e.call("bots.create", { name: "X", face: role.face, agent: "@claude:claude-opus-5-5", role: "nobody" }), /no such role/);
@@ -544,10 +543,6 @@ test("Telegram support is always told its safety rules, in its job and not only 
   } finally {
     f.restore();
   }
-});
-
-test("The two events a role or a bot file may name run the same commands New routine offers", () => {
-  assert.deepEqual(EVENT_COMMANDS, { build: BUILD_FAILS, pr: PR_OPENS });
 });
 
 test("A bot's tools for its skills and files each stay under a kilobyte", () => {

@@ -207,6 +207,7 @@ function bodyOf(it: Item, about: About, look: Look): Body | undefined {
     }
     case "routineoffer": {
       const title = row(it.draft.title, about, 120);
+      if (it.draft.changes) return it.state === "asking" ? mac(t`Change the routine “${row(it.draft.changes.was.title, about, 120)}”?`) : it.state === "added" ? line(t`Changed the routine “${title}”`) : undefined;
       return it.state === "asking" ? mac(t`Add the routine “${title}”?`) : it.state === "added" ? line(t`Added the routine “${title}”`) : undefined;
     }
     case "skilloffer": {

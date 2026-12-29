@@ -207,15 +207,15 @@ function LearnCard({ it, learn, botId }: { it: Ask; learn: NonNullable<Ask["lear
         </p>
       )}
       <div className="lc-sko-a lc-cu-acts">
-        <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={!can} onClick={() => press("add")}>
+        <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="lg" disabled={!can} onClick={() => press("add")}>
           Add
         </button>
         {!mine && (
-          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => (change({ q: learn.q, a: learn.a }), setEdit(true))}>
+          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} onClick={() => (change({ q: learn.q, a: learn.a }), setEdit(true))}>
             Edit
           </button>
         )}
-        <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => press("skip")}>
+        <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} onClick={() => press("skip")}>
           Not now
         </button>
       </div>
@@ -403,42 +403,42 @@ function Asking({ it, card, typed, held, put, onType, threadId, botId, onOpen, o
       <div className="lc-sko-a lc-cu-acts">
         {unsure ? (
           <>
-            <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={(e) => press("send", e)}>
+            <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} onClick={(e) => press("send", e)}>
               {going ? "Sending…" : "Send again"}
             </button>
             {!going && (
-              <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={(e) => press("mine", e)}>
+              <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} onClick={(e) => press("mine", e)}>
                 Don’t send again
               </button>
             )}
           </>
         ) : going ? (
-          <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled>
+          <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="lg" disabled>
             Sending…
           </button>
         ) : (
           <>
             {!it.tookBack && (
-              <button ref={send} type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={!sends} aria-label={`Send to ${who}`} onClick={(e) => press("send", e)}>
+              <button ref={send} type="button" className="lc-btn l-focus" data-kind="ink" data-size="lg" disabled={!sends} aria-label={`Send to ${who}`} onClick={(e) => press("send", e)}>
                 Send
               </button>
             )}
             {canAgain(it) && !it.tookBack && (
-              <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={(e) => press("again", e)}>
+              <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} onClick={(e) => press("again", e)}>
                 {writes || pressed === "again" ? "Writing…" : "Write it again"}
               </button>
             )}
             {it.draft !== undefined && !open && !it.tookBack && (
-              <button ref={edit} type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={startEdit}>
+              <button ref={edit} type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} onClick={startEdit}>
                 Edit
               </button>
             )}
             {it.draft !== undefined && open && text !== it.draft && !held && (
-              <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} title="Your words are kept: Edit brings them back" onClick={stopEdit}>
+              <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} title="Your words are kept: Edit brings them back" onClick={stopEdit}>
                 Back to its words
               </button>
             )}
-            <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} title={leave.tip} onClick={(e) => press("mine", e)}>
+            <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} title={leave.tip} onClick={(e) => press("mine", e)}>
               {leave.name}
             </button>
           </>

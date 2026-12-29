@@ -523,7 +523,10 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   here stay, and the move's plan says so (`MovePlan.kitStays`).
 - **Bots waking by themselves** (`bot-wakes.ts`, `bot-wake-words.ts`, `bot-wake-tools.ts`, types in `contracts/src/wakes.ts`,
   kept as `botRoutines`, `botWaits` and `wakeRuns` in `state.json`, the newest 500 runs and about 300 waits). A routine is made only by the
-  person (`bots.addRoutine`, or `bots.answerRoutine` yes on the bot's `routineoffer` card from `bot_routine`). A 30-second
+  person (`bots.addRoutine`, or `bots.answerRoutine` yes on the bot's `routineoffer` card from `bot_routine`), and the app has no form
+  for one: Create a routine and Edit put words in the chat's box (`ui/src/app/bots/ask-bot.ts`) and the bot asks for the rest. With `change`
+  `bot_routine` reads one of the bot's own, or offers a change (`RoutineDraft.changes`), of which yes takes over only what differs from
+  how the routine read as the card was made. A 30-second
   tick finds what is due: a routine's next time is saved (and written at once) before its run starts; a check runs its
   command with no shell for 60 seconds and makes a run only when it printed something new. Before a run: the routine's and
   the bot's weekly caps, then the tool's plan windows (read through `askLimits`, paced: one at a time, good for 4 minutes, a

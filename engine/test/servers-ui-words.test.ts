@@ -217,7 +217,7 @@ test("On a server's window checks and waits say they run there, and a wait can b
   const items = ui("bots/ChatItems.tsx");
   assert.match(items, /runsOn \? `Its command runs on \$\{runsOn\}\.` : "Running it on this Mac wakes it once\."/);
   assert.match(items, /\{runsOn \? `Runs on \$\{runsOn\}` : "It runs"\}/);
-  assert.match(ui("bots/NewRoutine.tsx"), /Runs on \{runsOn\}: checks run there without a model/);
+  assert.match(ui("bots/RoutineCard.tsx"), /\{runsOn \? `Runs on \$\{runsOn\}` : "It runs"\}/);
 });
 
 test("A moved bot's row opens its place, its chat here is read only, and its page offers a move only while it lives here", () => {

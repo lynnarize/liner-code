@@ -8,7 +8,7 @@
 
 /* ---------- A long text ---------- */
 
-/** Past either a text is folded, as on the Mac's card (AppCards.tsx LONG). */
+/** Past either a text is folded. The Mac's card, where the whole of it scrolls in its box, puts it in one sooner (AppCards.tsx LONG). */
 export const LONG = { lines: 14, chars: 1200 };
 /** What of it shows then. */
 const HEAD = { lines: 8, chars: 500 };

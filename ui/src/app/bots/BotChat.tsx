@@ -23,7 +23,7 @@ import { useStickToBottom } from "@liner/pro/agents/agents";
 import { EngineAway, herePlace, loadItems, rpc, useEngine, useItems } from "../engine";
 import { askSpot } from "../message-spot.ts";
 import { useSpot } from "../use-spot";
-import { Composer, rereadDraft, type Outgoing } from "../Composer";
+import { Composer, rereadDraft, writeFor, type Outgoing } from "../Composer";
 import { AskDock, useDockAsk } from "../Ask";
 import { StopCard, useStopCard } from "../StopCard";
 import { I, MARK_WORD, StateMark } from "../icons";
@@ -49,6 +49,7 @@ import { planNeeds } from "./plan-words";
 import { asleepWords, limitWords, needsSignIn } from "./first-run";
 import { tintColour } from "./faces";
 import { BotChange, DayLine, RoutineOffer, WaitRow, WakeLabel, YouBubble } from "./ChatItems";
+import { onAskBot, withAsk } from "./ask-bot.ts";
 import { BotPage } from "./BotPage";
 import { BotSettings, canTake } from "./BotSettings";
 import { AwayCard } from "./AwayCard";
@@ -311,6 +312,16 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
   // The message the next one answers, picked beside it (MessageActions.tsx). The engine reads its words itself: only its id goes.
   const replying = useReplying(chat.id, items);
   const toBox = () => requestAnimationFrame(() => root.current?.querySelector<HTMLTextAreaElement>(".lc-composer textarea.lc-field")?.focus());
+  // Asked for on its profile or in its settings: the words stand in the box, with nothing over it, and go once you send them.
+  const asked = useRef<string>(undefined);
+  const askFor = useSteady((words: string) => {
+    if (settings) setSettings(false);
+    if (sheet) setPageOpen(false);
+    replying.set(undefined);
+    // Once what stood over the box is gone from it: under a dialog or the settings it takes no keyboard.
+    requestAnimationFrame(() => (writeFor(chat.id, (had) => withAsk(had, words, asked.current)), (asked.current = words)));
+  });
+  useEffect(() => onAskBot(bot.id, askFor), [bot.id]);
   const send = async (m: { text: string; files: { name: string; data: string }[]; mode: "queue" | "steer"; reply?: string }) => {
     // Said your way while a card asks one question: your words are its answer, said by naming the card. A reply says itself what it answers.
     const answers = question && question.questions.length === 1 && !asking && m.text.trim() && !m.files.length ? question.id : undefined;

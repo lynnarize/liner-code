@@ -151,6 +151,33 @@ test("A bot offers a routine with a last day, its card says it, and Add keeps th
   }
 });
 
+test("Asked for a later last day, a routine that ended goes on again, and the same time said again changes nothing", async () => {
+  const r = await rig();
+  try {
+    const bot = (when: Record<string, unknown>) => r.e.bots.call(r.bot.threadId, "bot_routine", { change: "Morning note", when }).then((x) => (x.isError ? said(x) : ""), (e: Error) => e.message);
+    const press = async () => {
+      const card = r.e.store.timeline(r.bot.threadId).findLast((x) => x.kind === "routineoffer")!;
+      await r.e.call("bots.answerRoutine", { threadId: r.bot.threadId, item: card.id, yes: true, zone: "Asia/Jakarta" });
+    };
+    const rt = await addRoutine(r.e, r.bot.id, { when: { kind: "daily", at: "11:00", zone: "Asia/Jakarta", until: "2026-12-18" } });
+    assert.match(await bot({ kind: "daily", at: "11:00", until: "2026-12-18" }), /nothing to change/);
+    r.e.store.putRoutine({ ...routineOf(r.e, rt.id), on: false, ended: true, nextAt: undefined });
+    r.clock.now += 5 * DAY;
+    assert.equal(await bot({ kind: "daily", at: "11:00", until: "2026-12-30" }), "");
+    await press();
+    const it = () => routineOf(r.e, rt.id);
+    assert.deepEqual([it().on, it().ended, it().when], [true, undefined, { kind: "daily", at: "11:00", zone: "Asia/Jakarta", until: "2026-12-30" }]);
+    assert.ok(it().nextAt! > r.clock.now);
+    // A rhythm that gets a last day ends at the person's own midnight too, not the engine's.
+    const every = await addRoutine(r.e, r.bot.id, { title: "Check in", when: { kind: "every", minutes: 120 } });
+    await r.e.bots.call(r.bot.threadId, "bot_routine", { change: "Check in", when: { kind: "every", minutes: 120, until: "2026-12-30" } });
+    await press();
+    assert.deepEqual(routineOf(r.e, every.id).when, { kind: "every", minutes: 120, zone: "Asia/Jakarta", until: "2026-12-30" });
+  } finally {
+    close(r);
+  }
+});
+
 test("Times missed after a routine's last day aren't counted as missed", () => {
   const every = checkWhen({ kind: "every", minutes: 60, zone: "UTC", until: "2026-12-16" }, 0);
   const first = Date.UTC(2026, 11, 16, 20);

@@ -1,13 +1,12 @@
 /*
   A bot's profile, beside its chat: its face and name, what it is to you, then Work and Library, and before them Customers while it
   answers on Telegram (telegram/CustomersTab.tsx). Work: About, its whole job as it is told it, and where it lives right under it, as
-  what follows grows with what the bot does (the owner, 2026-12-29: the computer lay buried at the bottom). Then the sessions it runs or ran and every bot's part of a plan it leads (each opening its session), what you could set up next, its routines and waits
-  (BotRoutines.tsx), and Models, one row that unfolds what it thinks with (ThinksWith.tsx) and what its sessions run on (SessionModels.tsx).
+  what follows grows with what the bot does (the owner, 2026-12-29: the computer lay buried at the bottom). Then the sessions it runs or ran and every bot's part of a plan it leads (each opening its session), its routines and waits
+  (BotRoutines.tsx), what you could ask it for next (ask-bot.ts), and Models, one row that unfolds what it thinks with (ThinksWith.tsx) and what its sessions run on (SessionModels.tsx).
   Library: what its sessions made that you can open. The gear opens the bot's settings over the chat (BotSettings.tsx).
 */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Bot, Thread } from "@contracts";
-import { NewRoutine } from "./NewRoutine";
 import { rpc, useEngine } from "../engine";
 import { I, StateMark } from "../icons";
 import { toolMarkOn } from "../model";
@@ -19,6 +18,7 @@ import { BotFace } from "./Face";
 import { FoldsAway, useGrow } from "./leaving";
 import { botState, liveBots } from "./words";
 import { modelsLine, profileParts, SESSIONS_SHOWN, whoLine, type ProfilePart } from "./page-words";
+import { askBot, meetingsAsk, routineAsk } from "./ask-bot.ts";
 import { RoutinesCard } from "./BotRoutines";
 import { ComputerCard } from "./Places";
 import { LockedNote } from "./Opening";
@@ -174,11 +174,10 @@ function WorkTab({ bot }: { bot: Bot }) {
   const talk = useEngine((s) => s.botTalks.find((t) => t.botId === bot.id));
   const tasks = useMemo(() => profileParts(bot, { bots, tasks: all, plans, threads, talk }), [bot, bots, all, plans, threads, talk]);
   const [more, setMore] = useState(false);
-  // What your main bot could do next, until you hide it: kept, as one choice.
+  // What you could ask of a bot next, until you hide it: kept, as one choice for all of them.
   const [hidden, setHidden] = useState(() => wordRead(localStorage, "lc:bot-suggested", ["0", "1"], "1") === "0");
   const hid = useRef(false);
-  const [adding, setAdding] = useState(false);
-  const suggests = Boolean(bot.main) && !hidden && !bot.lives && (alone || !routines);
+  const suggests = !hidden && !bot.lives;
   return (
     <>
       <AboutPart key={bot.id} bot={bot} />
@@ -226,6 +225,12 @@ function WorkTab({ bot }: { bot: Bot }) {
           </div>
         </Part>
       )}
+      {/* One that lives on another computer is changed there: here its routines and models are only read, as its settings are (BotSettings.tsx). */}
+      <fieldset className="lc-pf-locked" disabled={Boolean(bot.lives)} aria-label="Routines">
+        <LockedNote bot={bot} />
+        {/* Its own card and its own words (BotRoutines.tsx), in the profile's look (bot-page.css). Left out while Suggested offers the first one. */}
+        {(routines || !suggests) && <RoutinesCard bot={bot} short />}
+      </fieldset>
       {suggests && (
         <Part
           name="Suggested"
@@ -237,29 +242,26 @@ function WorkTab({ bot }: { bot: Bot }) {
           }
         >
           <div className="lc-pf-card">
-            {alone && (
+            {bot.main && alone && (
               <button type="button" className="lc-pf-row l-focus" onClick={() => window.dispatchEvent(new CustomEvent("lc:new-bot"))}>
                 <I.agents size={16} className="lc-pf-ic" />
                 <span className="lc-pf-t">Make a teammate</span>
               </button>
             )}
             {!routines && (
-              <button type="button" className="lc-pf-row l-focus" onClick={() => setAdding(true)}>
+              <button type="button" className="lc-pf-row l-focus" onClick={() => askBot(bot.id, routineAsk())}>
                 <I.clock size={16} className="lc-pf-ic" />
                 <span className="lc-pf-t">Create a routine</span>
               </button>
             )}
+            <button type="button" className="lc-pf-row l-focus" onClick={() => askBot(bot.id, meetingsAsk())}>
+              <I.calendar size={16} className="lc-pf-ic" />
+              <span className="lc-pf-t">Help with meetings</span>
+            </button>
           </div>
         </Part>
       )}
-      {/* One that lives on another computer is changed there: here its routines and models are only read, as its settings are (BotSettings.tsx). */}
-      <fieldset className="lc-pf-locked" disabled={Boolean(bot.lives)} aria-label="Routines">
-        <LockedNote bot={bot} />
-        {/* Its own card and its own words (BotRoutines.tsx), in the profile's look (bot-page.css). Left out while Suggested offers the first one. */}
-        {(routines || !suggests) && <RoutinesCard bot={bot} short />}
-      </fieldset>
       <ModelsPart bot={bot} />
-      {adding && <NewRoutine bot={bot} onClose={() => setAdding(false)} />}
     </>
   );
 }

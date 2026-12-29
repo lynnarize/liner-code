@@ -27,7 +27,7 @@ import { endWords, markStateOf, type MarkState } from "./session-state";
 import { READ_IT } from "./same-words";
 import { age } from "./worklists-logic";
 import { listKeys } from "./worklists-parts";
-import { askTitle, awayWords, cardTitle, denyOf, finishedWords, heldRows, lastWords, pressCounts, rowAskOf, type HeldRow, type RowAsk, type RowChoice, type WaitRow } from "./inbox-list.ts";
+import { askLine, askTitle, awayWords, cardWords, denyOf, finishedWords, heldRows, lastWords, pressCounts, rowAskOf, type HeldRow, type RowAsk, type RowChoice, type WaitRow } from "./inbox-list.ts";
 import { awayFor, claim, hereNow, setHere, subscribeHere } from "./bots/away-time";
 import { BotFace, GroupFaces, helperMark } from "./bots/Face";
 import { tintColour } from "./bots/faces";
@@ -75,9 +75,17 @@ export function markWaitsRead(rows: readonly WaitRow[]) {
 
 /* ---------- The list ---------- */
 
-export function WaitList({ rows, view, bar, onItem }: { rows: WaitRow[]; /** In the panel under the menu bar item (tray/TrayPanel.tsx): an approval has Deny too, a row with answers is opened by its title alone, and where it is stands beside them, so a row takes one line less. */ bar?: boolean; /** What the bots did while you were away, for its row. */ view?: AwayView; /** Opens a pull request or an issue in its own tab. */ onItem: (key: string, kind: "pr" | "issue") => void }) {
+export function WaitList({ rows, view, bar, onItem }: { rows: WaitRow[]; /** In the panel under the menu bar item (tray/TrayPanel.tsx): a row is a name and what it wants, and a press on it shows the ask whole with its answers, one row at a time; an approval has Deny too. */ bar?: boolean; /** What the bots did while you were away, for its row. */ view?: AwayView; /** Opens a pull request or an issue in its own tab. */ onItem: (key: string, kind: "pr" | "issue") => void }) {
   const now = useEvery(30_000);
   const [holding, setHolding] = useState(false);
+  // The panel's open row: none until you press one, or the only one there is. Put away and opened again, it starts over.
+  const [picked, setPicked] = useState<string | null>();
+  useEffect(() => {
+    if (!bar) return;
+    const over = () => document.visibilityState === "hidden" && setPicked(undefined);
+    document.addEventListener("visibilitychange", over);
+    return () => document.removeEventListener("visibilitychange", over);
+  }, [bar]);
   const shown = useRef<HeldRow[]>(rows);
   const { rows: drawn, fresh } = holding && shown.current.length ? heldRows(shown.current, rows) : { rows: rows as HeldRow[], fresh: 0 };
   shown.current = drawn;
@@ -115,7 +123,9 @@ export function WaitList({ rows, view, bar, onItem }: { rows: WaitRow[]; /** In 
   }, [keys]);
   const main = drawn.filter((r) => !r.seen);
   const seen = drawn.filter((r) => r.seen);
-  const row = (r: HeldRow) => <Waiting key={r.key} row={r} view={view} bar={bar} now={now} stood={stood} onItem={onItem} />;
+  const opened = picked === undefined ? (drawn.length === 1 ? drawn[0].key : null) : picked;
+  const toggle = useCallback((key: string, open: boolean) => setPicked(open ? key : null), []);
+  const row = (r: HeldRow) => <Waiting key={r.key} row={r} view={view} bar={bar} opened={bar && r.key === opened} onToggle={toggle} now={now} stood={stood} onItem={onItem} />;
   return (
     <div
       ref={box}
@@ -157,8 +167,8 @@ const ledger = answerLedger();
 const sendCall = (call: CardCall) => (call.method === "approval.answer" ? rpc("approval.answer", call.params) : call.method === "question.answer" ? rpc("question.answer", call.params) : rpc("proposal.answer", call.params));
 
 /** What a row says, kept as it was once it no longer waits, so an answered row keeps its height and its words. */
-type Said = { mark: ReactNode; title: string; code?: string; sub?: string; tone?: "warn" | "danger"; /** Where it is, said beside the answers (`bar`). */ place?: string; ask?: RowAsk; landing?: boolean };
-type RowProps = { row: HeldRow; view?: AwayView; bar?: boolean; now: number; /** Nothing moved under the pointer just now, so a press is meant. */ stood: () => boolean; onItem: (key: string, kind: "pr" | "issue") => void };
+type Said = { mark: ReactNode; title: string; code?: string; sub?: string; tone?: "warn" | "danger"; /** The panel's two lines (`bar`): whose it is, and what it wants. */ name?: string; line?: ReturnType<typeof askLine>; ask?: RowAsk; landing?: boolean };
+type RowProps = { row: HeldRow; view?: AwayView; bar?: boolean; /** This row shows its ask and its answers (`bar`). */ opened?: boolean; onToggle: (key: string, open: boolean) => void; now: number; /** Nothing moved under the pointer just now, so a press is meant. */ stood: () => boolean; onItem: (key: string, kind: "pr" | "issue") => void };
 
 const Waiting = memo(function Waiting(p: RowProps) {
   const { row } = p;
@@ -169,10 +179,11 @@ const Waiting = memo(function Waiting(p: RowProps) {
 });
 
 /** A bot on one of your servers: what it asks is read and answered in its chat there, which this row opens. */
-function Far({ row, now }: RowProps) {
+function Far({ row, bar, now }: RowProps) {
   const b = row.far;
   if (!b) return null;
   const open = () => goPlace(b.on, { kind: "bot", id: b.id });
+  if (bar) return <BarFrame row={row} said={{ mark: <BotFace face={b.face} who={b.id} size={16} />, title: b.name, name: b.name, line: { text: `On ${b.server}` } }} now={now} over={row.gone ? "Done" : undefined} onPress={open} />;
   return (
     <RowFrame row={row} said={{ mark: <BotFace face={b.face} who={b.id} size={20} />, title: b.asks ? `${b.name} asks you` : `${b.name} wrote to you`, sub: `On ${b.server}` }} now={now} over={row.gone ? "Done" : undefined} onOpen={open}>
       <div className="lc-iw-acts">
@@ -185,7 +196,7 @@ function Far({ row, now }: RowProps) {
 }
 
 /** A session's row, a bot's or a group's: they are all a session underneath, opened and answered the same way. */
-function Session({ row, bar, now, stood }: RowProps) {
+function Session({ row, bar, opened, onToggle, now, stood }: RowProps) {
   const t = useEngine((s) => (row.threadId ? threadOf(s, row.threadId) : undefined));
   const bots = useEngine((s) => s.bots);
   const tasks = useEngine((s) => s.botTasks);
@@ -216,16 +227,16 @@ function Session({ row, bar, now, stood }: RowProps) {
   const between = asking && !ask && kept.current?.ask !== undefined && ledger.held(kept.current.ask.itemId);
   if (t && !row.gone && !between) {
     const name = chat ? (group?.name ?? bot?.name ?? t.title) : t.title;
-    const face = group ? <GroupFaces faces={groupFaceList(group, bots)} helper={helperMark(botById(bots, group.leadId))} size={15} /> : <BotFace face={bot?.face} who={bot?.id} state={bot ? botState(bot, t, tasks, undefined, undefined, plans, stops) : "awake"} size={20} />;
+    const face = group ? <GroupFaces faces={groupFaceList(group, bots)} helper={helperMark(botById(bots, group.leadId))} size={15} /> : <BotFace face={bot?.face} who={bot?.id} state={bot ? botState(bot, t, tasks, undefined, undefined, plans, stops) : "awake"} size={bar ? 16 : 20} />;
     // The sign its row in the list of sessions ends with, so one session never reads two ways.
     const mark = (state: MarkState, label?: string) => <SideSign state={state} label={label} />;
     const where = [t.remote ? computerOf(t)?.name : undefined, chat ? undefined : project, chat ? (group ? "Group chat" : jobLine(bot?.job ?? "") || "Getting to know its job") : bot ? `${bot.name}'s work` : undefined].filter(Boolean).join(" · ");
     if (row.tab === "needs") {
       const ended = endWords(t, (at) => clock(at, now));
       const line = group && t.status !== "waiting" ? groupLine(group, bots, t, tasks, getState().threads).text : undefined;
-      const card = bot && chat && !group ? cardTitle(bot, t, tasks, plans, stops) : undefined;
-      const said = line ? { text: `${name} asks: ${line}` } : card ? { text: card } : askTitle(name, t, ask);
-      kept.current = { mark: chat ? face : mark(t.status === "error" ? "problem" : t.status === "limited" ? "limit" : "needs", "Needs you"), title: said.text, code: "code" in said ? said.code : undefined, sub: bar ? ended?.text : [where, ended?.text].filter(Boolean).join(" · "), tone: ended?.tone ?? "warn", place: bar ? (chat ? (t.remote ? computerOf(t)?.name : undefined) : where) : undefined, ask: ask ?? undefined };
+      const card = bot && chat && !group ? cardWords(bot, t, tasks, plans, stops) : undefined;
+      const said = line ? { text: `${name} asks: ${line}` } : card ? { text: card.title } : askTitle(name, t, ask);
+      kept.current = { mark: chat ? face : mark(t.status === "error" ? "problem" : t.status === "limited" ? "limit" : "needs", "Needs you"), title: said.text, code: "code" in said ? said.code : undefined, sub: [where, ended?.text].filter(Boolean).join(" · "), tone: ended?.tone ?? "warn", name, line: line ? { text: line } : card ? { text: card.line } : askLine(t, ask), ask: ask ?? undefined };
     } else if (row.tab === "ready") {
       const pr = markStateOf({ ...t, unread: false }) === "ready";
       kept.current = { mark: mark("ready", "Ready"), title: `${t.title} is ready to ${pr ? "merge" : "land"}`, sub: [where, pr && t.pr ? `#${t.pr.number}, checks passed` : t.toReview ? plural(t.toReview, "file") : undefined].filter(Boolean).join(" · "), landing: !pr };
@@ -240,27 +251,57 @@ function Session({ row, bar, now, stood }: RowProps) {
   const open = () => row.threadId && openSession(row.threadId);
   const over = row.gone ? (done ?? "Done") : done && between ? done : undefined;
   const answers = said.ask ? [...said.ask.choices, ...(bar && row.threadId ? denyOf(row.threadId, said.ask) : [])] : [];
+  if (bar) {
+    // With nothing to answer here, a press goes straight to the session.
+    const more = said.ask && answers.length > 0;
+    const body = said.ask && { ...said.ask, ...(said.ask.usual ? { why: undefined } : {}), ...(said.line?.says ? { says: undefined } : {}) };
+    return (
+      <BarFrame row={row} said={said} now={now} over={over} opened={more ? Boolean(opened) : undefined} onPress={() => (more ? onToggle(row.key, !opened) : open())}>
+        {body && <AskBody ask={body} />}
+        <div className="lc-iw-acts">
+          {said.ask && <Choices ask={said.ask} choices={answers} off={Boolean(over)} stood={stood} title={said.title} onSent={setDone} />}
+          <button type="button" className="lc-btn lc-iw-go l-focus" data-kind="ghost" aria-label={`Open ${t?.title ?? said.title}`} onClick={open}>
+            Open
+          </button>
+        </div>
+      </BarFrame>
+    );
+  }
   return (
     <RowFrame row={row} said={said} now={now} over={over} onOpen={open}>
       {/* Let go, an answered row says what it is now, and what it asked folds away. */}
-      <Unfold open={Boolean(said.ask)}>{said.ask && <AskBody ask={bar && said.ask.usual ? { ...said.ask, why: undefined } : said.ask} />}</Unfold>
+      <Unfold open={Boolean(said.ask)}>{said.ask && <AskBody ask={said.ask} />}</Unfold>
       {!row.seen && (
         <div className="lc-iw-acts">
           {said.ask && answers.length > 0 && <Choices ask={said.ask} choices={answers} tint={bot && chat ? tintColour(bot.face.tint) : undefined} off={Boolean(over)} stood={stood} title={said.title} onSent={setDone} />}
           {said.landing && t && <Land t={t} off={Boolean(row.gone)} stood={stood} onLanded={setDone} />}
-          {!(bar && said.ask?.choices.length) && (
-            <button type="button" className="lc-btn l-focus" data-kind="plain" aria-label={`Open ${t?.title ?? said.title}`} onClick={open}>
-              {said.landing ? "Look" : row.tab === "bots" ? READ_IT : said.ask?.kind === "plan" ? "Read the plan" : "Open"}
-            </button>
-          )}
-          {said.place && (
-            <span className="lc-iw-at" title={said.place}>
-              {said.place}
-            </span>
-          )}
+          <button type="button" className="lc-btn l-focus" data-kind="plain" aria-label={`Open ${t?.title ?? said.title}`} onClick={open}>
+            {said.landing ? "Look" : row.tab === "bots" ? READ_IT : said.ask?.kind === "plan" ? "Read the plan" : "Open"}
+          </button>
         </div>
       )}
     </RowFrame>
+  );
+}
+
+/** A row of the panel under the menu bar item: a name and what it wants, all of it one button, and what it holds once open. `opened` undefined: it has nothing to open, and a press goes to it. */
+function BarFrame({ row, said, now, over, opened, onPress, children }: { row: HeldRow; said: Said; now: number; over?: string; opened?: boolean; onPress: () => void; children?: ReactNode }) {
+  return (
+    <li className="lc-iw-row" data-row={row.key} data-over={over ? "" : undefined} data-open={opened || undefined}>
+      <button type="button" className="lc-iw-head l-focus" data-pick aria-expanded={opened} title={opened ? undefined : [said.title, said.sub].filter(Boolean).join("\n")} onClick={onPress}>
+        <span className="lc-iw-mark">{said.mark}</span>
+        <span className="lc-iw-two">
+          <span className="lc-iw-n">{said.name}</span>
+          <span className="lc-iw-l" data-code={said.line?.code}>
+            {said.line?.text}
+          </span>
+        </span>
+        <span className="lc-iw-w" role={over ? "status" : undefined}>
+          {over ?? (row.at ? age(row.at, now) : null)}
+        </span>
+      </button>
+      {opened && <div className="lc-iw-more">{children}</div>}
+    </li>
   );
 }
 

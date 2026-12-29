@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Bot, Item, Thread } from "../../contracts/src/index.ts";
-import { countNeedsYou, denyOf, rowAskOf, type InboxState } from "../../ui/src/app/inbox-list.ts";
+import { askLine, countNeedsYou, denyOf, rowAskOf, type InboxState } from "../../ui/src/app/inbox-list.ts";
 import type { ThereRow } from "../../ui/src/app/bots/server-page.ts";
 import { farChat, isTray, trayHead, trayLists } from "../../ui/src/app/tray/tray-window.ts";
 
@@ -29,8 +29,8 @@ test("The panel lists what needs you and what works, sessions and bots alike, an
   assert.equal(needs.length, countNeedsYou(s, NOW), "the number beside the icon and the rows under it disagree");
 });
 
-test("The panel's first line says how many need you, else that nothing does", () => {
-  assert.deepEqual([trayHead(4, 2), trayHead(1, 0), trayHead(0, 2), trayHead(0, 0)], ["4 need you", "1 needs you", "Nothing needs you", "All quiet"]);
+test("The panel's first line says how many need you, else how many work", () => {
+  assert.deepEqual([trayHead(4, 2), trayHead(1, 0), trayHead(0, 2), trayHead(0, 0)], ["4 need you", "1 needs you", "2 working", "All quiet"]);
 });
 
 test("An approval can be denied from the panel, one too long to be allowed there too, and a question has only its own answers", () => {
@@ -55,7 +55,22 @@ test("The panel leaves out a reason that is only how the session is set, and kee
   assert.equal(asks([{ kind: "level", text: "it prints the shell's variables, keys among them" }, set]).usual, undefined);
   assert.equal(asks([set], { access: "auto" }).usual, undefined, "Auto asks only for a reason");
   assert.equal(asks([set], {}, { risk: "high" }).usual, undefined);
-  assert.match(ui("InboxWaits.tsx"), /bar && said\.ask\.usual/);
+  assert.match(ui("InboxWaits.tsx"), /said\.ask\.usual \? \{ why: undefined \}/);
+});
+
+test("A shut row says what is wanted in one line, without the name above it and without the agent's words twice", () => {
+  const t = thread("asks", { status: "waiting" });
+  const run = (command: string, more = {}) => rowAskOf(t, approval(command).map((i) => ({ ...i, ...more })) as Item[]);
+  assert.deepEqual(askLine(t, run("npm install")), { text: "npm install", code: true });
+  assert.deepEqual(askLine(t, run("rm -rf keys", { risk: "high" })), { text: "Wants to run a command" }, "one that can't be undone is read in the open row");
+  assert.deepEqual(askLine(t, run("rm -rf keys", { risk: "high", says: "Removes the test key" })), { text: "Removes the test key", says: true });
+  assert.deepEqual(askLine(t, rowAskOf(t, [{ id: "q", turn: 2, at: NOW, kind: "question", state: "asking", questions: [{ question: "Now?", options: [{ label: "Yes" }] }] }] as unknown as Item[])), { text: "Now?" });
+  assert.deepEqual(askLine(thread("bad", { status: "error" }), null), { text: "Ran into a problem" });
+});
+
+test("An answer shows only in the open row, where its ask is whole", () => {
+  assert.match(ui("InboxWaits.tsx"), /\{opened && <div className="lc-iw-more">\{children\}<\/div>\}/);
+  assert.match(ui("tray/tray.css"), /\.lc-iw-row\[data-open\] \.lc-iw-l \{\s*overflow-wrap: anywhere;\s*white-space: pre-wrap;/);
 });
 
 test("A window is the panel by its address alone, and a server's bot opens by its chat there", () => {

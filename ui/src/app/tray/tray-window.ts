@@ -26,7 +26,7 @@ export function trayLists(s: InboxState, now = Date.now()): { needs: WaitRow[]; 
 }
 
 /** The panel's first line. */
-export const trayHead = (needs: number, working: number): string => (needs > 0 ? `${needs} ${needs === 1 ? "needs" : "need"} you` : working > 0 ? "Nothing needs you" : "All quiet");
+export const trayHead = (needs: number, working: number): string => (needs > 0 ? `${needs} ${needs === 1 ? "needs" : "need"} you` : working > 0 ? `${working} working` : "All quiet");
 
 /** The chat a server's bot is opened by in the app's window, which knows it by its chat there. */
 export const farChat = (there: readonly ThereRow[], place: string, id: string) => there.find((b) => b.on === place && b.id === id)?.threadId;

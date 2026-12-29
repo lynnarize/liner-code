@@ -281,13 +281,32 @@ export function askTitle(who: string, t: Thread, ask: RowAsk | null): { text: st
   card has the answers. Undefined when it asks in a turn, or asks nothing.
 */
 export function cardTitle(b: Bot, chat: Thread | undefined, tasks: readonly BotTask[], plans: readonly BotPlan[], stops: Stops): string | undefined {
+  return cardWords(b, chat, tasks, plans, stops)?.title;
+}
+/** The same, with what it says apart from the bot's name, for a row that has the name on a line of its own (askLine). */
+export function cardWords(b: Bot, chat: Thread | undefined, tasks: readonly BotTask[], plans: readonly BotPlan[], stops: Stops): { title: string; line: string } | undefined {
   if (chat?.status === "waiting" || !botWaits(b, chat, tasks, plans, stops)) return undefined;
   const line = botLine(b, chat, tasks, { plans, ...stops });
   // Not a question of its own: Liner stopped it, and the card in its chat has Go on, or whether it may go on this week.
-  if (line.stop) return `${b.name} ${line.stop === "limit" ? `stopped after ${stoppedAt(stops.talks.find((t) => t.botId === b.id) ?? { between: 0 })} messages between bots` : capWords(b.agent)}`;
+  if (line.stop) return { title: `${b.name} ${line.stop === "limit" ? `stopped after ${stoppedAt(stops.talks.find((t) => t.botId === b.id) ?? { between: 0 })} messages between bots` : capWords(b.agent)}`, line: line.text };
   // A customer waits, not the bot: their name, and never their words, which are read on the card.
-  if (line.customers) return `${b.name}: ${line.text}`;
-  return line.plan ? `${b.name} has a plan: who does what` : `${b.name} asks: ${line.text}`;
+  if (line.customers) return { title: `${b.name}: ${line.text}`, line: line.text };
+  return { title: line.plan ? `${b.name} has a plan: who does what` : `${b.name} asks: ${line.text}`, line: line.text };
+}
+
+/**
+  What a session or a bot wants, under its name in the panel under the menu bar item, where the row is shut until you press it: the
+  question itself, a short command, or what the agent says a longer one does. `says` when that is the agent's own words, so an open
+  row doesn't say them twice.
+*/
+export function askLine(t: Thread, ask: RowAsk | null): { text: string; code?: true; says?: true } {
+  if (t.status === "error") return { text: "Ran into a problem" };
+  if (t.status === "limited") return { text: !t.agent || planWord(t.agent) ? "Hit its plan's limit" : "Hit its model's limit" };
+  if (ask?.kind === "question" && ask.question) return { text: ask.question };
+  if (ask?.kind === "plan") return { text: "Has a plan for you to read" };
+  if (ask?.command !== undefined && ask.inline) return { text: ask.command, code: true };
+  if (ask?.says) return { text: ask.says, says: true };
+  return { text: ask?.command !== undefined ? "Wants to run a command" : askWords(t) };
 }
 
 /** The bot whose chat While you were away opens: the one that did the newest thing in it, else the first that woke. */

@@ -1,14 +1,13 @@
 /*
-  The panel under the menu bar item (TrayPanel.tsx): one sheet, the window's own edge and shadow round it. Its rows are Inbox's
-  (inbox.css, "What waits"), without a card round them, since the panel is the card, and
-  tighter than there: small words, small buttons, and nothing said twice.
+  The panel under the menu bar item (TrayPanel.tsx): one sheet, the window's own edge and shadow round it. Quiet by default: a row
+  is a name and one grey line, with no rules between, and only the row you press shows more. What waits is InboxWaits.tsx's (BarFrame).
 */
 .lc-mbar {
   height: 100vh;
   overflow: hidden;
   background: var(--l-surface);
-  font-size: var(--lc-t-meta);
-  line-height: var(--lc-lh-meta);
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
   color: var(--l-ink);
   user-select: none;
 }
@@ -18,22 +17,19 @@
   height: 100%;
 }
 .lc-mbar-head {
-  display: flex;
   flex: none;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px 4px;
+  padding: 12px 14px 4px;
 }
-.lc-mbar-head > h1 {
+.lc-mbar-head > h1,
+.lc-mbar-rows h2 {
   margin: 0;
-  font-size: inherit;
-  font-weight: 600;
-  line-height: inherit;
-}
-.lc-mbar-head > span {
+  font-size: var(--lc-t-tag);
+  font-weight: 500;
+  line-height: var(--lc-lh-tag);
   color: var(--l-ink-3);
-  font-variant-numeric: tabular-nums;
+}
+.lc-mbar-rows h2 {
+  padding: 10px 8px 4px;
 }
 .lc-mbar-list {
   flex: 1;
@@ -43,193 +39,162 @@
 }
 .lc-mbar-rows {
   display: flow-root;
-  padding: 0 6px 4px;
+  padding: 0 6px 6px;
 }
 .lc-mbar .lc-iw-card {
   border-radius: 0;
   background: none;
   box-shadow: none;
 }
+.lc-mbar .lc-iw-card > * + * {
+  box-shadow: none;
+}
 .lc-mbar .lc-iw-row {
-  position: relative;
-  gap: 6px;
-  padding: 5px 6px;
-}
-.lc-mbar .lc-iw-mark,
-.lc-mbar-mark {
-  width: 18px;
-  height: 16px;
-}
-/* A face is drawn for Inbox's rows, a little larger than a line of these. */
-.lc-mbar .lc-iw-mark > * {
-  zoom: 0.8;
-}
-.lc-mbar .lc-iw-t {
-  font-size: inherit;
-  font-weight: 500;
-  line-height: 16px;
-}
-.lc-mbar .lc-iw-t > .lc-code {
-  font-size: 11px;
-}
-.lc-mbar .lc-iw-s,
-.lc-mbar .lc-iw-w,
-.lc-mbar .lc-iw-says,
-.lc-mbar .lc-iw-facts,
-.lc-mbar .lc-iw-why {
-  font-size: 11px;
-  line-height: 16px;
-}
-.lc-mbar .lc-iw-ask {
-  gap: 3px;
-  margin-top: 2px;
-}
-.lc-mbar .lc-iw-cmd {
-  padding: 4px 6px;
-  border-radius: var(--lc-r-tag);
-  font-size: 11px;
-  line-height: 15px;
-}
-.lc-mbar .lc-iw-acts {
-  gap: 4px;
-  margin-top: 4px;
-}
-.lc-mbar .lc-iw-acts .lc-btn {
-  height: auto;
-  min-height: 22px;
-  padding: 2px 9px;
-  font-size: 11px;
-  line-height: 16px;
-}
-.lc-mbar .lc-iw-choices > .lc-btn:has(> .lc-iw-ltr) {
-  gap: 4px;
-  padding: 2px 7px 2px 4px;
-}
-.lc-mbar .lc-iw-choices[data-stacked] {
-  gap: 4px;
-}
-.lc-mbar .lc-iw-ltr {
-  width: 14px;
-  height: 14px;
-  margin: 1px 0;
-  font-size: 9px;
-  line-height: 14px;
-}
-.lc-mbar .lc-iw-choices small {
-  font-size: 11px;
-}
-/* Where it is, at the end of the answers' line. */
-.lc-mbar .lc-iw-at {
-  flex: 1;
-  overflow: hidden;
-  min-width: 48px;
-  font-size: 11px;
-  line-height: 16px;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--l-ink-4);
-}
-/* Its age has the end of the first line alone, so a command and the answers have the row's whole width. */
-.lc-mbar .lc-iw-w {
-  position: absolute;
-  top: 5px;
-  right: 6px;
-}
-.lc-mbar .lc-iw-t {
-  margin-right: 24px;
-}
-/* How it was answered stands on the answers' own line, where its place was, so the title keeps its lines and nothing moves. */
-.lc-mbar .lc-iw-row[data-over] .lc-iw-w {
-  top: auto;
-  bottom: 8px;
-  padding-left: 6px;
-  background: var(--l-surface);
-}
-.lc-mbar .lc-iw-row[data-over] .lc-iw-at {
-  visibility: hidden;
-}
-/* The hand and the count say that it waits: only a plan's limit keeps its colour. */
-.lc-mbar .lc-iw-row:not(:has(.lc-sign[data-s="limit"])) .lc-iw-s[data-tone="warn"] {
-  color: var(--l-ink-3);
-}
-/* What unrolls or folds away is there at once: the window follows the list's height, and would be sized again at every step. */
-.lc-mbar .lc-fold {
-  transition: none;
-}
-.lc-mbar-none {
-  margin: 0;
-  padding: 0 6px 6px;
-  color: var(--l-ink-3);
-}
-.lc-mbar-work {
-  margin: 0;
+  display: block;
   padding: 0;
-  list-style: none;
+  border-radius: var(--lc-r-row);
 }
-.lc-iw-list + .lc-mbar-work {
-  padding-top: 3px;
-  box-shadow: inset 0 0.5px 0 var(--lc-hair);
+.lc-mbar .lc-iw-row[data-open] {
+  background: var(--l-wash);
 }
-.lc-mbar-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  border-radius: var(--lc-r-tag);
-}
+.lc-iw-head,
 .lc-mbar-go {
   display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
   min-width: 0;
-  padding: 4px 6px;
+  padding: 6px 8px;
   border: 0;
-  border-radius: inherit;
+  border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
   text-align: left;
   color: inherit;
   cursor: pointer;
 }
+.lc-mbar .lc-iw-mark,
 .lc-mbar-mark {
   display: grid;
   flex: none;
   place-items: center;
+  width: 18px;
+  height: 18px;
 }
-/* One line: its name, and what it does now in what room is left. */
-.lc-mbar-words {
+.lc-iw-two {
   display: flex;
   flex: 1;
-  align-items: baseline;
-  gap: 6px;
+  flex-direction: column;
   min-width: 0;
 }
-.lc-mbar-t,
-.lc-mbar-s {
+.lc-iw-n,
+.lc-iw-l,
+.lc-mbar-t {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lc-mbar-t {
-  flex: 0 1 auto;
-  max-width: 70%;
-  font-weight: 500;
-}
-.lc-mbar-s {
-  flex: 1;
-  min-width: 0;
-  font-size: 11px;
+.lc-iw-l {
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
   color: var(--l-ink-3);
 }
+.lc-iw-l[data-code] {
+  font-family: var(--l-font-mono);
+  font-size: 11px;
+}
+/* Open, what it asks is whole: nothing is answered here that isn't all on screen. */
+.lc-iw-row[data-open] .lc-iw-n,
+.lc-iw-row[data-open] .lc-iw-l {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.lc-iw-row[data-open] .lc-iw-l {
+  color: var(--l-ink-2);
+}
+.lc-mbar .lc-iw-w {
+  font-size: var(--lc-t-tag);
+  line-height: 18px;
+}
+.lc-iw-more {
+  padding: 0 8px 8px 34px;
+}
+.lc-mbar .lc-iw-ask {
+  gap: 4px;
+  margin-top: 0;
+  padding-top: 2px;
+}
+.lc-mbar .lc-iw-says,
+.lc-mbar .lc-iw-facts,
+.lc-mbar .lc-iw-why {
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
+}
+.lc-mbar .lc-iw-cmd {
+  padding: 6px 8px;
+  font-size: 11px;
+  line-height: 16px;
+}
+.lc-mbar .lc-iw-acts {
+  margin-top: 6px;
+}
+.lc-mbar .lc-iw-acts .lc-btn {
+  height: auto;
+  min-height: 24px;
+  padding: 4px 10px;
+  font-size: var(--lc-t-meta);
+  line-height: 16px;
+}
+/* The words are the answer: the letters are for a keyboard at the message box. */
+.lc-mbar .lc-iw-ltr {
+  display: none;
+}
+.lc-mbar .lc-iw-acts .lc-iw-go {
+  margin-left: auto;
+  padding: 4px 8px;
+  color: var(--l-ink-3);
+}
+.lc-mbar .lc-iw-row[data-over] .lc-iw-more,
+.lc-mbar .lc-iw-row[data-over] .lc-iw-two {
+  opacity: 0.6;
+}
+/* What unrolls or folds away is there at once: the window follows the list's height, and would be sized again at every step. */
+.lc-mbar .lc-fold {
+  transition: none;
+}
+.lc-mbar-work {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc-mbar-row {
+  position: relative;
+  border-radius: var(--lc-r-row);
+}
+.lc-mbar-go {
+  padding: 5px 8px;
+  color: var(--l-ink-2);
+}
+.lc-mbar-t {
+  flex: 1;
+}
+/* Stop shows for the row you point at or reach with the keyboard, over the end of its name. */
 .lc-ib.lc-mbar-stop {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  margin-right: 1px;
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 24px;
+  height: 24px;
 }
 @media (hover: hover) {
-  .lc-mbar-row:hover {
+  .lc-mbar-row:not(:hover, :focus-within) > .lc-mbar-stop {
+    opacity: 0;
+  }
+  .lc-mbar-row:is(:hover, :focus-within) > .lc-mbar-go {
+    padding-right: 30px;
+  }
+  .lc-mbar-row:hover,
+  .lc-iw-row:not([data-open]) > .lc-iw-head:hover {
     background: var(--l-wash);
   }
 }
@@ -237,23 +202,25 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 2px;
-  padding: 4px 4px 4px 12px;
+  padding: 6px 6px 6px 14px;
   box-shadow: inset 0 0.5px 0 var(--lc-hair);
 }
 .lc-mbar-awake {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
+  font-size: var(--lc-t-meta);
   color: var(--l-ink-2);
 }
+/* Grey when on: it is on for most, and would be the panel's one loud colour. */
 .lc-mbar-awake .l-switch {
   --w: 24px;
   --h: 14px;
   --stretch: 3px;
 }
-.lc-mbar-foot > .lc-btn {
-  color: var(--l-ink-2);
+.lc-mbar-awake .l-switch[data-on] {
+  background: var(--l-ink-3);
+  box-shadow: none;
 }

@@ -32,7 +32,7 @@ test("While all bots are paused the strip says when, whose turn stopped, and whi
   assert.equal(botState(bot(), undefined, [], [], true), "asleep");
   const asks = { id: "t", status: "waiting", asking: { text: "Which one?" } } as unknown as Thread;
   assert.equal(botLine(bot(), asks, [], { pause }).asks, true, "what it asked stays");
-  assert.equal(botState(bot(), asks, [], [], true), "needs");
+  assert.equal(botState(bot(), asks, [], [], true), "awake", "it sleeps while it asks");
   const answers = { id: "t", status: "running" } as Thread;
   assert.equal(botState(bot(), answers, [], [], true), "working", "a paused bot the person wrote to answers");
 });

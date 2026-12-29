@@ -75,12 +75,12 @@ export const planDot = (bot: Bot, chat: Thread | undefined, tasks: readonly BotT
 export const CAME_BACK_MS = 24 * 3600_000;
 
 /**
-  The face's state: it asks you (needs), you paused it (asleep), its chat or its work is at it (working), work it started came
-  back done and you haven't read its chat since (glad), else awake.
+  The face's state: you paused it (asleep), its chat or its work is at it (working), else awake. One that asks you is awake too, also
+  when it is paused or has work going: it is up, and waits for you.
 */
 export function botState(bot: Bot, chat: Thread | undefined, tasks: readonly BotTask[], threads: readonly Thread[] = [], allPaused = false, plans: readonly BotPlan[] = [], stops = NO_STOPS): FaceState {
   // A skill it offers, the bots it makes and a plan wait for your yes, as a question does (their cards in the chat).
-  if (botWaits(bot, chat, tasks, plans, stops)) return "needs";
+  if (botWaits(bot, chat, tasks, plans, stops)) return "awake";
   // Paused with all, it sleeps, unless it answers the person now.
   if (bot.paused || (allPaused && chat?.status !== "running")) return "asleep";
   if (chat?.status === "running") return "working";
@@ -91,8 +91,6 @@ export function botState(bot: Bot, chat: Thread | undefined, tasks: readonly Bot
     // Work that waits on you in its own session is the session's to say; the bot itself is still at it.
     if (!t || t.status === "running" || t.status === "idle" || asksYou(t) || stillGoes(t)) return "working";
   }
-  const last = lastEnded(bot, tasks);
-  if (chat?.unread && last?.state === "done") return "glad";
   return "awake";
 }
 

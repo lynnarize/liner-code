@@ -84,7 +84,7 @@ export function ChatPage({ phone, v, bot, onBack }: { phone: Phone; v: View; bot
         <button type="button" className="ph-ib" aria-label="Back to your bots" onClick={onBack}>
           <P.back size={22} />
         </button>
-        <PhoneFace face={bot.face} who={bot.id} size={30} state={bot.now === "working" ? "working" : bot.now === "needs" ? "needs" : bot.now === "paused" ? "asleep" : "awake"} />
+        <PhoneFace face={bot.face} who={bot.id} size={30} state={bot.now === "working" ? "working" : bot.now === "paused" ? "asleep" : "awake"} />
         <div className="ph-who">
           <h1 ref={name} tabIndex={-1}>
             {bot.name}

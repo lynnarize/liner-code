@@ -10,6 +10,8 @@ import type { Bot, BotTask, Project, Thread } from "../../contracts/src/index.ts
 import { BOT_LIMITS, BOT_NAME_TAKEN, BOT_TINTS, botNamed } from "../../contracts/src/bots.ts";
 import { botAsks, botLine, botState, copyNote, dayWords, jobEdit, liveBots, memoryFrom, saidWords, sendBlock, taskWords } from "../../ui/src/app/bots/words.ts";
 import { TINT_COLOUR } from "../../ui/src/app/bots/faces.ts";
+import { playFace } from "../../ui/src/app/bots/face-play.ts";
+import { nowFace } from "../../ui/src/app/bots/server-words.ts";
 import { moveTargets } from "../../ui/src/app/move-project.ts";
 
 const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
@@ -25,11 +27,10 @@ test("A bot's row says its question first, even when it is paused or has work go
   assert.equal(botAsks(asking), true);
 });
 
-test("A bot that is making others asks which model for them, in its row and its face, while the card in its chat waits, also when it is paused", () => {
+test("A bot that is making others asks which model for them, in its row, while the card in its chat waits, also when it is paused", () => {
   assert.deepEqual(botLine(bot({ makeAsk: "Threads X Scout" }), chat(), [task()], { now: NOW }), { text: "Which model for Threads X Scout?", asks: true });
   assert.equal(botLine(bot({ makeAsk: "Pilot, Keel, Quill", paused: true }), chat(), [], { now: NOW }).text, "Which model for Pilot, Keel and Quill?");
-  assert.equal(botState(bot({ makeAsk: "Quill" }), chat(), []), "needs");
-  assert.equal(botState(bot(), chat(), []), "awake");
+  assert.equal(botState(bot({ makeAsk: "Quill" }), chat(), []), "awake");
   // Its question in the chat goes first, and one that lives on a server is asked there.
   assert.equal(botLine(bot({ makeAsk: "Quill" }), chat({ status: "waiting", asking: { text: "Which day?" } } as Partial<Thread>), [], { now: NOW }).text, "Which day?");
   const away = bot({ makeAsk: "Quill", lives: { on: "s", name: "harbor", state: "gone" } as unknown as Bot["lives"] });
@@ -53,10 +54,21 @@ test("A deleted bot leaves the lists and the pickers", () => {
   assert.deepEqual(liveBots([bot(), bot({ id: "mast", retired: NOW } as Partial<Bot>)]).map((b) => b.id), ["keel"]);
 });
 
-test("A bot's face asks before anything else, sleeps when paused and works while its work runs", () => {
-  assert.equal(botState(bot({ paused: true }), chat({ status: "waiting" }), [task()]), "needs");
+test("A bot's face is awake while it asks, also when it is paused, sleeps when paused and works while its work runs", () => {
+  assert.equal(botState(bot({ paused: true }), chat({ status: "waiting" }), [task()]), "awake");
   assert.equal(botState(bot({ paused: true }), chat(), [task()]), "asleep");
   assert.equal(botState(bot(), chat(), [task()]), "working");
+});
+
+test("A bot that asks you, or whose work came back while you were away, keeps a face that blinks and follows the pointer", () => {
+  // Each had a face of its own, a still picture that never moved: it read as a face that got stuck (the owner, 2026-12-29).
+  const back = task({ state: "done", endedAt: NOW } as Partial<BotTask>);
+  for (const [why, state] of [["asks", botState(bot(), chat({ status: "waiting" }), [])], ["work came back", botState(bot(), chat({ unread: true }), [back])], ["asks on a server", nowFace("needs")]] as const) {
+    const play = playFace({ shape: "squircle", state }, 0);
+    assert.ok(play.blink(1), `${why}: it never blinks`);
+    play.look({ x: 1, y: 0 });
+    assert.ok(play.quick(2), `${why}: its eyes stay where they are`);
+  }
 });
 
 test("A piece of work says how it stands in plain words, and read-only work that finished is Done, not waiting to land", () => {

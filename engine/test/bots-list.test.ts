@@ -91,7 +91,7 @@ test("A bot whose plan waits for Start asks as one with a question does, and one
   const start = botLine(cove, chat("cove"), [], { plans: [plan("cove")] });
   assert.deepEqual(start, { text: "Start like this?", plan: "start", asks: true });
   assert.equal(rowSays(start), "Start like this?", "a plan's words say it themselves");
-  assert.equal(botState(cove, chat("cove"), [], [], false, [plan("cove")]), "needs");
+  assert.equal(botState(cove, chat("cove"), [], [], false, [plan("cove")]), "awake");
   const done = plan("cove", { state: "started", started: 1, ended: 2 });
   assert.deepEqual(botLine(cove, chat("cove"), [piece()], { plans: [done], threads: [work] }), { text: "Done, ready to land", plan: "land" });
   assert.equal(botState(cove, chat("cove"), [piece()], [work], false, [done]), "awake");

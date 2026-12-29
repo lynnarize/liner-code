@@ -12,6 +12,9 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 
 ### Changed
 
+- In the lists at the left, how a session stands (at work, asks you, a pull request, a problem) is a sign on
+  its second line, right before the words. The place before its name is for the dot, blue for a new answer,
+  or the icon you gave it.
 - A bot's panel beside its chat is much shorter. Computer, with Always on, stands right under About, its
   models are one row that opens, and a long About shows five lines first. It no longer lists your other
   bots, which are in the list beside it. Sessions shows once there is one, and when routines pause

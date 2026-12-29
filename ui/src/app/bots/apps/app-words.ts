@@ -313,9 +313,11 @@ export function readWords(it: Pick<Use, "app" | "title" | "level" | "ok" | "note
 export const appsOf = (rows: readonly Pick<Use, "app">[]): App[] => rows.map((r) => r.app).filter((a, i, all) => all.findIndex((x) => x.slug === a.slug) === i);
 /** Past this many apps the rest are counted. */
 const APPS_SAID = 3;
-/** What the row of it says: one read by its own words, more by where it looked. How often it went there is nothing to anybody. */
+/** Whether there is more to a row than it says: several reads, or one that says what it was about. A change says that on its row. */
+export const opens = (rows: readonly Use[]) => rows.length > 1 || (rows[0].ok && rows[0].level === "reads" && aboutWords(rows[0]) !== undefined);
+/** What the row of it says: where it looked, and never how often, which is nothing to anybody. What has nothing more to show says it all. */
 export function lookedWords(rows: readonly Use[]): string {
-  if (rows.length === 1) return readWords(rows[0]);
+  if (!opens(rows)) return readWords(rows[0]);
   const apps = appsOf(rows).map((a) => a.name);
   return apps.length > APPS_SAID ? `Looked in ${apps.slice(0, APPS_SAID - 1).join(", ")} and ${apps.length - APPS_SAID + 1} more apps` : `Looked in ${names(apps)}`;
 }

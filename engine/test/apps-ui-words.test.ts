@@ -11,7 +11,7 @@ import { build as esbuild } from "esbuild";
 import type { AppAskItem, AppField, AppsStatus, AppUseItem, Bot, ConnectedApp, Item } from "../../contracts/src/index.ts";
 import { APP_SLUG, NO_APPS } from "../../contracts/src/index.ts";
 import { APP_KINDS, APP_SITES, FIRST_APPS, KNOWN_APPS } from "../../ui/src/app/bots/apps/app-list.ts";
-import { accountWords, appAskLine, appLine, askDone, askWords, botsFor, cardWaits, DOES, fieldsOf, flipBot, hadWords, headOf, leftWords, letterOf, listFor, lookedLines, lookedWords, newOf, offerDone, offerNow, offersLook, pageNote, pillOf, popRows, readGroups, readWords, signOutWords, sinceWords, stepOf, toWords, useWords, viaGoogle, waitName, waitNote, whoWords, type Ask, type Offer, type Use } from "../../ui/src/app/bots/apps/app-words.ts";
+import { accountWords, appAskLine, appLine, askDone, askWords, botsFor, cardWaits, DOES, fieldsOf, flipBot, hadWords, headOf, leftWords, letterOf, listFor, lookedLines, lookedWords, newOf, offerDone, offerNow, offersLook, opens, pageNote, pillOf, popRows, readGroups, readWords, signOutWords, sinceWords, stepOf, toWords, useWords, viaGoogle, waitName, waitNote, whoWords, type Ask, type Offer, type Use } from "../../ui/src/app/bots/apps/app-words.ts";
 import { aboutOf, fieldsFor } from "../src/apps-composio/words.ts";
 import { ROOT, shelve, type Dictionary } from "../../ui/lang/dictionary.ts";
 import { wrap } from "../../ui/lang/transform.ts";
@@ -373,7 +373,10 @@ test("The row of several reads says where it looked and never how often, and ope
   assert.equal(lookedWords([use(), use(), use()]), "Looked in Gmail");
   assert.equal(lookedWords([use(), inApp("Slack"), use(), inApp("Notion")]), "Looked in Gmail, Slack and Notion");
   assert.equal(lookedWords([use(), inApp("Slack"), inApp("Notion"), inApp("Linear")]), "Looked in Gmail, Slack and 2 more apps");
-  assert.equal(lookedWords([use({ title: "Read 1 email", sought: "lease" })]), "Read 1 email in Gmail");
+  // One that has more to show says where it looked too; one with nothing more, and a change, say it all on the row.
+  assert.deepEqual([opens([use({ sought: "lease" })]), lookedWords([use({ title: "Read 1 email", sought: "lease" })])], [true, "Looked in Gmail"]);
+  assert.deepEqual([opens([use()]), lookedWords([use({ title: "Read 1 email" })])], [false, "Read 1 email in Gmail"]);
+  assert.deepEqual([opens([use({ level: "changes", thing: "Bills" })]), lookedWords([use({ level: "changes", title: "Create label", thing: "Bills" })])], [false, "Done in Gmail · Create label"]);
   const lines = lookedLines([use({ title: "Read 3 emails", sought: "studio move" }), use(), use({ thing: "Keys and door codes" }), use(), use({ title: "Read 3 emails", sought: "lease" }), inApp("Slack")]);
   assert.deepEqual(lines.map((l) => [l.app.name, l.did, l.about, l.times]), [["Gmail", "Read 3 emails", "“studio move”", 1], ["Gmail", "Read message", undefined, 2], ["Gmail", "Read message", "Keys and door codes", 1], ["Gmail", "Read 3 emails", "“lease”", 1], ["Slack", "Read message", undefined, 1]]);
 });

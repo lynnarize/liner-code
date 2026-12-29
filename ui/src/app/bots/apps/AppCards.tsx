@@ -17,7 +17,7 @@ import { linesIn } from "../settings/kit-words";
 import { Whole } from "../settings/Whole";
 import { AppLogo } from "./AppLogo";
 import { onward } from "./AppsPopUp";
-import { aboutWords, appsOf, askDone, DOES, fieldsOf, lookedLines, lookedWords, offerDone, offerNow, toWords, VERB, viaGoogle, waitName, waitNote, type App, type Ask, type Offer, type Use } from "./app-words";
+import { aboutWords, appsOf, askDone, DOES, fieldsOf, lookedLines, lookedWords, offerDone, offerNow, opens, toWords, VERB, viaGoogle, waitName, waitNote, type App, type Ask, type Offer, type Use } from "./app-words";
 import { openApps } from "./open-apps";
 import { toolTitle } from "./tool-title";
 import { wordsOf } from "./use-apps";
@@ -91,9 +91,9 @@ export function AppAskCard({ it, threadId, who, away }: { it: Ask; threadId: str
         </p>
       )}
       {done ? (
-        <AppRow apps={[it.app]} words={done.text} tone={it.state === "failed" ? "warn" : undefined} came={asked}>
+        <AppRow app={it.app} words={done.text} came={asked}>
           {it.fields.length > 0 && (
-            <div className="lc-ccard lc-app-was">
+            <div className="lc-app-was">
               <Fields fields={it.fields} />
             </div>
           )}
@@ -210,7 +210,7 @@ export function AppOfferCard({ it, threadId, bot, away }: { it: Offer; threadId:
         </p>
       )}
       {line ? (
-        <AppRow apps={[it.app]} words={line} came={asked} />
+        <AppRow app={it.app} words={line} came={asked} />
       ) : (
         <section ref={card} {...fresh} className="lc-ccard lc-app-card lc-app-offer" data-asking={!waits || undefined} tabIndex={-1} aria-label={title}>
           <div className="lc-app-o">
@@ -248,53 +248,47 @@ export function AppOfferCard({ it, threadId, bot, away }: { it: Offer; threadId:
 
 /**
   The one row of whatever happened in an app: the app's logo, what happened, and, where there is more to see, a chevron that opens it
-  right under. Every app is said this way, one with no logo here by its letter.
+  right under. Every app is said this way, one with no logo here by its letter. One logo at most, so the words of all rows start in one line.
 */
-function AppRow({ apps, words, about, tone, came, children }: { apps: App[]; words: string; /** What it was about, cut where the row ends. */ about?: string; /** It didn't work. */ tone?: "warn"; /** In the place of a card that was answered just now. */ came?: boolean; children?: ReactNode }) {
+function AppRow({ app, words, about, came, children }: { app: App; words: string; /** What it was about, cut where the row ends. */ about?: string; /** In the place of a card that was answered just now. */ came?: boolean; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const row = (
     <>
-      <span className="lc-app-marks">
-        {apps.slice(0, MARKS).map((a) => (
-          <AppLogo key={a.slug} app={a} size={14} />
-        ))}
-      </span>
+      <AppLogo app={app} size={14} />
       <span className="lc-app-did">{words}</span>
       {about && (
         <span className="lc-app-about" dir="auto" title={about}>
           {about}
         </span>
       )}
-      {tone && <I.alert size={13} />}
     </>
   );
   return (
     <div className="lc-app-row" data-came={came || undefined}>
       {children ? (
-        <button type="button" className="lc-app-chip l-focus" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" className="lc-app-say l-focus" aria-expanded={open} onClick={() => setOpen(!open)}>
           {row}
-          <I.chevR size={11} className="lc-sum-chev" />
+          <I.chevR size={10} className="lc-sum-chev" />
         </button>
       ) : (
-        <p className="lc-app-chip">{row}</p>
+        <p className="lc-app-say">{row}</p>
       )}
       {children && <Unfold open={open}>{children}</Unfold>}
     </div>
   );
 }
-/** How many logos stand on a row, at most. */
-const MARKS = 4;
 
 /** What it read or did by itself, one row, which says what it was about. Reads one after the other are one, which opens to that of each. */
 export function AppUses({ rows }: { rows: Use[] }) {
   const apps = appsOf(rows);
+  const more = opens(rows);
   return (
-    <AppRow apps={apps} words={lookedWords(rows)} about={rows.length > 1 ? undefined : aboutWords(rows[0])} tone={rows[0].ok ? undefined : "warn"}>
-      {rows.length > 1 && (
+    <AppRow app={apps[0]} words={lookedWords(rows)} about={more ? undefined : aboutWords(rows[0])}>
+      {more && (
         <ul className="lc-app-each">
           {lookedLines(rows).map((r) => (
             <li key={r.id}>
-              {apps.length > 1 && <AppLogo app={r.app} size={13} />}
+              {apps.length > 1 && <AppLogo app={r.app} size={14} />}
               <span className="lc-app-what">{r.did}</span>
               {r.about ? (
                 <span className="lc-app-about" dir="auto" title={r.about}>

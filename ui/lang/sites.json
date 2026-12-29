@@ -1637,6 +1637,10 @@
    "0f38a70 once 2",
    "11452be once 1"
   ],
+  "ui/src/app/settings/vps-words.ts": [
+   "9c41ede {0} GB 1",
+   "9c41ede {0} MB 2"
+  ],
   "ui/src/app/shelf.tsx": [
    "6899eee older 1"
   ],

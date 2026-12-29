@@ -140,7 +140,7 @@ export function ComputersPlace() {
     sessionStorage.removeItem(ADD_ENV_KEY);
     setAdding({ way: "ssh", target: asked, use: "sessions" });
   }, []);
-  const dialog = adding && <AddEnvironment start={adding.way} target={adding.target} use={adding.use} onClose={() => setAdding(null)} onOpenEnv={(id) => onOpen(id)} />;
+  const dialog = adding && <AddEnvironment start={adding.way} target={adding.target} use={adding.use} onInstabox={() => setInstabox(true)} onClose={() => setAdding(null)} onOpenEnv={(id) => onOpen(id)} />;
   const toOwn = () => setAdding({ way: "ssh" });
   const making = instabox && <InstaboxDialog onClose={() => setInstabox(false)} onOwn={toOwn} onOpenBox={(id) => onOpen(id)} />;
   // One whose set-up stopped is gone on with where making one is shown, and so is one that has to be linked again. Its page said that another computer's sessions there end by it.
@@ -184,7 +184,7 @@ export function ComputersPlace() {
           <WayCard
             icon={<I.server size={24} />}
             name="Your own server"
-            note="One you already have, over SSH"
+            note="One you already have"
             link={
               <button type="button" className="lc-ways-l l-focus" title={`For one you can’t reach over SSH, such as the computer a cloud bot runs on: it calls ${os.here} with a one-time code`} onClick={() => setAdding({ way: "code" })}>
                 Or pair with a code
@@ -192,7 +192,7 @@ export function ComputersPlace() {
             }
           >
             <SmallButton onClick={() => setAdding({ way: "ssh" })}>
-              Add over SSH
+              Add yours
             </SmallButton>
           </WayCard>
           <WayCard

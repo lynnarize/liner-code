@@ -631,6 +631,28 @@ test("A computer's notification is named as that computer's, and the computers e
   }
 });
 
+test("A session started hushed carries its lower access, and nothing is told of it as it ends", async () => {
+  const r = await rig({});
+  try {
+    const { key, computerId } = await r.pairOne();
+    const seen: EngineEvent[] = [];
+    r.store.on((e) => seen.push(e));
+    const ends = async (o: { hush?: true; access?: "read" }, seq: number) => {
+      const t = (await r.computers.startFor({ computerId, message: "Say hello", title: "Hello", folder: "hello", ...o }))!;
+      const threadId = t.remote!.threadId;
+      await r.call("/events", { key, body: { threads: [remoteThread(threadId, { status: "done" })], events: [{ seq, event: { type: "notify", threadId, kind: "done", title: "It is done", body: "" } }] } });
+      return { t, told: seen.some((e) => e.type === "notify" && e.threadId === t.id) };
+    };
+    const hushed = await ends({ hush: true, access: "read" }, 1);
+    assert.deepEqual([hushed.t.access, hushed.told], ["read", false]);
+    assert.equal((await ends({}, 2)).told, true);
+    const { commands } = (await r.call("/inbox", { key })).json as { commands: { kind: string; access?: string }[] };
+    assert.deepEqual(commands.filter((c) => c.kind === "start").map((c) => c.access), ["read", undefined]);
+  } finally {
+    await r.close();
+  }
+});
+
 test("A plan's answer, and an approval's grant and scope, go to the computer as they were given", async () => {
   const r = await rig();
   try {

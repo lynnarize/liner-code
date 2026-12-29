@@ -782,6 +782,21 @@ test("A session an app starts through the Mac is made here under the Mac's id, o
   }
 });
 
+test("A session the Mac asks to start lower than its own level starts there, and never one above it", async () => {
+  const w = await paired("start-lower", { ...GO, access: "edits" }, undefined, { opencode: GO_OPENCODE });
+  try {
+    const d = w.daemons[0];
+    await until(() => d.runners.states.get("opencode")?.state === "ready", 5000, "OpenCode found");
+    for (const [access, starts] of [["read", "read"], ["full", "edits"], ["anything", "edits"]]) {
+      await sent(w, { kind: "start", threadId: `th_${access}`, text: "Say hello", agent: "@opencode:opencode-go/kimi-k3", access });
+      assert.equal(d.store.thread(`th_${access}`).access, starts, access);
+      assert.ok(!d.store.timeline(`th_${access}`).some((x) => x.kind === "error"), access);
+    }
+  } finally {
+    await w.down();
+  }
+});
+
 test("A session the Mac starts on a repository works in its copy under work/, on the branch asked for", async () => {
   const w = await paired("start-repo", { endpoints: [ENDPOINT] });
   try {

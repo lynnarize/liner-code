@@ -710,6 +710,23 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   `repoKey`), fetches into `refs/liner/landing/<b>`, refuses unless its tip is the commit the server pushed (`sha`, kept in
   `BotTask.pushed.sha`) and merges with Land's guards. A server engine clones no project whose remote is a folder unless
   `LINER_ALLOW_LOCAL_ORIGIN=1` is set on it (only the tests' stand-in server, which shares the test's disk).
+- **A server added with its address and password** (`vps/`, types in `contracts/src/vps.ts`, `vps.*`; only on the Mac's own engine, and not on Windows, whose `servers.cant` it says).
+  `own.ts` keeps `<home>/vps` (key, known hosts, a config for each account, `list.json`) and answers `OwnWay.args` for `ssh-env.ts` and `servers.ts`,
+  which put it in front of such a target; unlike an `SshRoute` its line is kept and tried again as any. `ask.ts` hands ssh the password,
+  `scripts.ts` is what runs there, `vps.ts` the runs.
+  - `vps.look` scans, `vps.start` is the yes. Steps: `signin` and `key` are one connection with the password and one without; `ready` makes the account
+    (root, `sudo -n`, or `sudo -S` with the same password); `install` and `stay` follow `servers.add` and `environments.add` on
+    `liner@host`, `stay` from the moment headless starts; then linger and both units are looked at there. `hello` is `Computers.startFor` with
+    `access: "read"` and `hush` (nothing is told of it as it ends), its mirror taken away after.
+  - `vps.again` goes on from the step that stopped, after a new look at the server. `needsPassword`: before the key works, and in `ready` where sudo wanted it.
+  - An install whose line dropped goes on there by itself: the next one ends it first (`ssh-env.ts` `ALONE`).
+  - `vps.safer` (`scripts.ts`, above `keysOnlyScript`): each change has an `id`. `/var/lib/liner-code/undo.id` holds it while it isn't proven, `undo.sh` takes back what it put in, and a unit
+    that also runs after a restart (`liner-undo-keys-only.timer`, or `/etc/cron.d`) runs that until it worked. `keepScript` takes `undo.id` away, which is what makes the change
+    stay, and writes `kept`, so an answer that was lost can be asked for again. All hold one `flock`, run nothing without a limit, and an `undo.sh` past its time ends a script of ours that has held it for over a minute. Then `apt-get upgrade` in `liner-updates.service`, asked about every few seconds, and a
+    restart where `/run/reboot-required` is there and nothing works there (`restartOwed` otherwise). `safer.problem` says only why it failed; `keysOnly`, `returning` and `unsure` say how passwords stand, and none of them that they are on.
+  - `vps.done` with `bots` is `alwaysOn.on`, held while safer runs, and kept in `list.json` until it is done. A run is kept an hour from when it was last asked for, and one that is ready as long as its server is in the list; after a restart of the engine `done` finds the server by the run's id in `list.json`.
+  - Tests: `vps.test.ts` with a stand-in for ssh, `vps-real-ssh.test.ts` with a real sshd (root on Linux), `vps-docker.test.ts` with real servers in
+    containers (`LINER_VPS_DOCKER=1`; run it before a release that changed `scripts.ts`).
 - **Computers at Instabox** (`instabox/`, types and `instabox.*` in `contracts/src/instabox.ts`; only on the Mac's own engine). `client.ts` is the
   API (`https://api.instabox.sh`; `LINER_INSTABOX_URL` for a stand-in on 127.0.0.1), `oauth.ts` the sign-in (off while `CLIENT_ID` is empty;
   `LINER_INSTABOX_CLIENT_ID` for a test; before it is filled in: does `GET /v1/me` name the workspace the person picked for a token, as it does for a workspace's key? The plan shown, `GET /v1/usage?org=` and a make's `orgId` go by it), `ssh.ts` the key, the certificate and ssh's config, `bridge.ts` connections over one ssh command,

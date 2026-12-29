@@ -672,16 +672,19 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     id is here already is left as it is: the command came again. But for one that only waited for its tool to be downloaded as Liner here
     stopped: it goes on with that.
   */
-  const startFromMac = async (c: { threadId: string; text: string; title?: string; repo?: string; branch?: string; folder?: string; agent?: string }, stop: AbortSignal) => {
+  const startFromMac = async (c: { threadId: string; text: string; title?: string; repo?: string; branch?: string; folder?: string; agent?: string; access?: Access }, stop: AbortSignal) => {
     if (store.threads.some((t) => t.id === c.threadId) && store.timeline(c.threadId).some((x) => x.kind === "user" || x.kind === "error")) return;
     const text = String(c.text ?? "").trim();
     const title = c.title?.trim() || text.split("\n")[0].slice(0, 80) || "A session from your Mac";
     let folder: string | undefined;
+    // Asked to start lower than it may (a hello that only talks): held to that. Anything above, or that is no level, counts as not said.
+    const most = config?.access ?? "ask";
+    const access = c.access !== undefined && ACCESS.includes(c.access) && ACCESS.indexOf(c.access) < ACCESS.indexOf(most) ? c.access : undefined;
     /** The session itself, before anything runs in it: where it waits, or can't start. */
     const made = async (agent: string | undefined) => {
       if (store.threads.some((t) => t.id === c.threadId)) return;
       const project = (await call("project.add", { path: folder ?? (await folderFor({})) })) as { id: string };
-      await call("thread.create", { id: c.threadId, projectId: project.id, agent: agent ? `@${agent.replace(/^@/, "")}` : "@opencode:default", access: config?.access ?? "ask", review: false, title });
+      await call("thread.create", { id: c.threadId, projectId: project.id, agent: agent ? `@${agent.replace(/^@/, "")}` : "@opencode:default", access: access ?? config?.access ?? "ask", review: false, title });
     };
     /** Why it didn't start, where it is known without an error. */
     let why: string | undefined;
@@ -701,7 +704,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       if (why === undefined) {
         const pick = named ?? firstAvailable();
         if (!pick) throw new CodedError("UNAVAILABLE", "This computer has nothing to run it on yet: no endpoint or OpenCode Go is ready here.");
-        await begin({ id: c.threadId, prompt: text, folder, provider: pick.provider, ...(pick.model ? { model: pick.model } : {}), title });
+        await begin({ id: c.threadId, prompt: text, folder, provider: pick.provider, ...(pick.model ? { model: pick.model } : {}), ...(access ? { access } : {}), title });
         if (named) picked(store.thread(c.threadId).agent);
         return;
       }

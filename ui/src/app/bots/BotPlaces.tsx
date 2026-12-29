@@ -493,7 +493,7 @@ export function AddServer({ live, onDone, onCancel, target: first, bringing, tol
         ) : (
           <p className="lc-env-none">{query.trim() ? "No host in your SSH config by that name. Press Enter to use it as typed." : "No hosts in your SSH config yet. Type user@host."}</p>
         )}
-        <p className="lc-env-hint">Liner Code signs in with the keys your SSH already uses and never asks for a password. It opens no port on the server and gives out no address of this Mac. Claude Code and Codex there are signed in by you, on the server.</p>
+        <p className="lc-env-hint">This way Liner Code signs in with the keys your SSH already uses and never asks for a password. It opens no port on the server and gives out no address of this Mac. Claude Code and Codex there are signed in by you, on the server.</p>
       </div>
     );
   }

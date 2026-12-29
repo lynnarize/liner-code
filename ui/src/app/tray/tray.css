@@ -1,12 +1,14 @@
 /*
   The panel under the menu bar item (TrayPanel.tsx): one sheet, the window's own edge and shadow round it. Its rows are Inbox's
-  (inbox.css, "What waits"), without a card round them, since the panel is the card.
+  (inbox.css, "What waits"), without a card round them, since the panel is the card, and
+  tighter than there: small words, small buttons, and nothing said twice.
 */
 .lc-mbar {
   height: 100vh;
   overflow: hidden;
   background: var(--l-surface);
-  font-size: var(--lc-t-ui);
+  font-size: var(--lc-t-meta);
+  line-height: var(--lc-lh-meta);
   color: var(--l-ink);
   user-select: none;
 }
@@ -20,18 +22,16 @@
   flex: none;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px 10px;
+  gap: 8px;
+  padding: 8px 12px 4px;
 }
 .lc-mbar-head > h1 {
   margin: 0;
-  font-size: var(--lc-t-read);
+  font-size: inherit;
   font-weight: 600;
-  line-height: 20px;
+  line-height: inherit;
 }
 .lc-mbar-head > span {
-  font-size: var(--lc-t-meta);
-  line-height: 20px;
   color: var(--l-ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -43,15 +43,7 @@
 }
 .lc-mbar-rows {
   display: flow-root;
-  padding: 0 8px 8px;
-}
-.lc-mbar-rows h2 {
-  margin: 0;
-  padding: 12px 8px 4px;
-  font-size: var(--lc-t-meta);
-  font-weight: 400;
-  line-height: var(--lc-lh-meta);
-  color: var(--l-ink-3);
+  padding: 0 6px 4px;
 }
 .lc-mbar .lc-iw-card {
   border-radius: 0;
@@ -59,23 +51,105 @@
   box-shadow: none;
 }
 .lc-mbar .lc-iw-row {
-  gap: 8px;
-  padding: 10px 8px;
+  position: relative;
+  gap: 6px;
+  padding: 5px 6px;
 }
 .lc-mbar .lc-iw-mark,
 .lc-mbar-mark {
-  width: 22px;
+  width: 18px;
+  height: 16px;
+}
+/* A face is drawn for Inbox's rows, a little larger than a line of these. */
+.lc-mbar .lc-iw-mark > * {
+  zoom: 0.8;
 }
 .lc-mbar .lc-iw-t {
-  font-size: var(--lc-t-ui);
+  font-size: inherit;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 16px;
+}
+.lc-mbar .lc-iw-t > .lc-code {
+  font-size: 11px;
 }
 .lc-mbar .lc-iw-s,
-.lc-mbar .lc-iw-w {
-  line-height: 18px;
+.lc-mbar .lc-iw-w,
+.lc-mbar .lc-iw-says,
+.lc-mbar .lc-iw-facts,
+.lc-mbar .lc-iw-why {
+  font-size: 11px;
+  line-height: 16px;
 }
-/* The hand and the count say that it waits: its place is a fact here, in grey, and only a plan's limit keeps its colour. */
+.lc-mbar .lc-iw-ask {
+  gap: 3px;
+  margin-top: 2px;
+}
+.lc-mbar .lc-iw-cmd {
+  padding: 4px 6px;
+  border-radius: var(--lc-r-tag);
+  font-size: 11px;
+  line-height: 15px;
+}
+.lc-mbar .lc-iw-acts {
+  gap: 4px;
+  margin-top: 4px;
+}
+.lc-mbar .lc-iw-acts .lc-btn {
+  height: auto;
+  min-height: 22px;
+  padding: 2px 9px;
+  font-size: 11px;
+  line-height: 16px;
+}
+.lc-mbar .lc-iw-choices > .lc-btn:has(> .lc-iw-ltr) {
+  gap: 4px;
+  padding: 2px 7px 2px 4px;
+}
+.lc-mbar .lc-iw-choices[data-stacked] {
+  gap: 4px;
+}
+.lc-mbar .lc-iw-ltr {
+  width: 14px;
+  height: 14px;
+  margin: 1px 0;
+  font-size: 9px;
+  line-height: 14px;
+}
+.lc-mbar .lc-iw-choices small {
+  font-size: 11px;
+}
+/* Where it is, at the end of the answers' line. */
+.lc-mbar .lc-iw-at {
+  flex: 1;
+  overflow: hidden;
+  min-width: 48px;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--l-ink-4);
+}
+/* Its age has the end of the first line alone, so a command and the answers have the row's whole width. */
+.lc-mbar .lc-iw-w {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+}
+.lc-mbar .lc-iw-t {
+  margin-right: 24px;
+}
+/* How it was answered stands on the answers' own line, where its place was, so the title keeps its lines and nothing moves. */
+.lc-mbar .lc-iw-row[data-over] .lc-iw-w {
+  top: auto;
+  bottom: 8px;
+  padding-left: 6px;
+  background: var(--l-surface);
+}
+.lc-mbar .lc-iw-row[data-over] .lc-iw-at {
+  visibility: hidden;
+}
+/* The hand and the count say that it waits: only a plan's limit keeps its colour. */
 .lc-mbar .lc-iw-row:not(:has(.lc-sign[data-s="limit"])) .lc-iw-s[data-tone="warn"] {
   color: var(--l-ink-3);
 }
@@ -85,8 +159,7 @@
 }
 .lc-mbar-none {
   margin: 0;
-  padding: 0 8px 8px;
-  line-height: var(--lc-lh-ui);
+  padding: 0 6px 6px;
   color: var(--l-ink-3);
 }
 .lc-mbar-work {
@@ -94,19 +167,23 @@
   padding: 0;
   list-style: none;
 }
+.lc-iw-list + .lc-mbar-work {
+  padding-top: 3px;
+  box-shadow: inset 0 0.5px 0 var(--lc-hair);
+}
 .lc-mbar-row {
   position: relative;
   display: flex;
   align-items: center;
-  border-radius: var(--lc-r-row);
+  border-radius: var(--lc-r-tag);
 }
 .lc-mbar-go {
   display: flex;
   flex: 1;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 4px 6px;
   border: 0;
   border-radius: inherit;
   background: none;
@@ -119,31 +196,37 @@
   display: grid;
   flex: none;
   place-items: center;
-  height: 18px;
 }
+/* One line: its name, and what it does now in what room is left. */
 .lc-mbar-words {
   display: flex;
   flex: 1;
-  flex-direction: column;
+  align-items: baseline;
+  gap: 6px;
   min-width: 0;
 }
 .lc-mbar-t,
 .lc-mbar-s {
   overflow: hidden;
-  line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .lc-mbar-t {
+  flex: 0 1 auto;
+  max-width: 70%;
   font-weight: 500;
 }
 .lc-mbar-s {
-  font-size: var(--lc-t-meta);
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
   color: var(--l-ink-3);
 }
-.lc-mbar-stop {
+.lc-ib.lc-mbar-stop {
   flex: none;
-  margin-right: 6px;
+  width: 22px;
+  height: 22px;
+  margin-right: 1px;
 }
 @media (hover: hover) {
   .lc-mbar-row:hover {
@@ -151,20 +234,26 @@
   }
 }
 .lc-mbar-foot {
+  display: flex;
   flex: none;
-  padding: 0 16px 12px;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 4px 12px;
   box-shadow: inset 0 0.5px 0 var(--lc-hair);
 }
 .lc-mbar-awake {
   display: flex;
+  flex: 1;
   align-items: center;
-  justify-content: space-between;
-  height: 40px;
+  gap: 6px;
+  min-width: 0;
   color: var(--l-ink-2);
 }
-.lc-mbar-acts {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+.lc-mbar-awake .l-switch {
+  --w: 24px;
+  --h: 14px;
+  --stretch: 3px;
+}
+.lc-mbar-foot > .lc-btn {
+  color: var(--l-ink-2);
 }

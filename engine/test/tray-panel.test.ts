@@ -47,6 +47,17 @@ test("An approval can be denied from the panel, one too long to be allowed there
   assert.doesNotMatch(ui("Inbox.tsx"), /<WaitList[^>]* bar\b/);
 });
 
+test("The panel leaves out a reason that is only how the session is set, and keeps every other", () => {
+  const asks = (why: unknown[], o: Partial<Thread> = {}, more = {}) => rowAskOf(thread("asks", { status: "waiting", ...o }), approval("npm install").map((i) => ({ ...i, why, ...more })) as Item[])!;
+  const set = { kind: "level", text: "Manual asks before running commands" };
+  assert.deepEqual([asks([set]).usual, asks([set]).why], [true, set.text], "Inbox still says it");
+  assert.equal(asks([{ kind: "network", text: "it reaches example.com" }, set]).usual, undefined, "the command gave a reason of its own");
+  assert.equal(asks([{ kind: "level", text: "it prints the shell's variables, keys among them" }, set]).usual, undefined);
+  assert.equal(asks([set], { access: "auto" }).usual, undefined, "Auto asks only for a reason");
+  assert.equal(asks([set], {}, { risk: "high" }).usual, undefined);
+  assert.match(ui("InboxWaits.tsx"), /bar && said\.ask\.usual/);
+});
+
 test("A window is the panel by its address alone, and a server's bot opens by its chat there", () => {
   assert.deepEqual(["?tray=1", "?tray=0", "?bot=tray", ""].map(isTray), [true, false, false, false]);
   const there = [{ id: "b", on: "s1", threadId: "th_1" }, { id: "b", on: "s2", threadId: "th_2" }] as ThereRow[];

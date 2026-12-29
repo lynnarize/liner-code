@@ -186,7 +186,7 @@ export type RowChoice = { label: string; note?: string; letter?: string; main?: 
   What a waiting session or bot asks, as its row shows it. `command`: the whole of what would run. `inline`: it is short enough
   to stand in the title. `choices`: the answers one press gives; none when it is read and answered where it was asked.
 */
-export type RowAsk = { itemId: string; kind: "approval" | "question" | "plan"; high?: true; /** The agent's own words for what the command does, when they say more than the command. */ says?: string; question?: string; command?: string; inline?: true; /** Set when it can't be shown whole here, so the row offers no yes. */ cut?: true; facts: Fact[]; why?: string; choices: RowChoice[] };
+export type RowAsk = { itemId: string; kind: "approval" | "question" | "plan"; high?: true; /** The agent's own words for what the command does, when they say more than the command. */ says?: string; question?: string; command?: string; inline?: true; /** Set when it can't be shown whole here, so the row offers no yes. */ cut?: true; facts: Fact[]; why?: string; /** The reason is only how the session is set, to ask before commands: the panel under the menu bar item leaves it out. */ usual?: true; choices: RowChoice[] };
 
 /** The most of a command a row shows: past this it is read in the session, since a row never offers a yes to words it cut. */
 export const COMMAND_MAX = { chars: 1500, lines: 20 };
@@ -204,6 +204,12 @@ const squash = (x: string) => x.replace(/\s+/g, " ").trim();
 const whyOf = (it: Ask) => {
   const w = it.risk === "high" ? (it.why?.find((x) => x.kind === "undo") ?? it.why?.[0]) : it.why?.find((x) => x.kind !== "undo");
   return !w ? undefined : w.kind === "undo" ? `Can't be undone: ${w.text}` : w.kind === "level" ? w.text : `It asks because ${w.text}`;
+};
+
+/** Whether that reason is only that the session is set to ask before every command: the engine puts it last, after any the command itself gives (runtime.ts whyOf). */
+const usualAsk = (t: Thread, it: Ask, command: string | undefined) => {
+  const others = it.why?.filter((x) => x.kind !== "undo") ?? [];
+  return command !== undefined && it.risk !== "high" && (t.access === "ask" || t.access === "edits") && others.length === 1 && others[0].kind === "level";
 };
 
 /**
@@ -232,6 +238,7 @@ export function rowAskOf(t: Thread, items: Item[], chat = false): RowAsk | null 
       ...(fits || ask.addon ? {} : { cut: true as const }),
       facts: ask.addon ? [] : facts,
       why: whyOf(ask),
+      ...(usualAsk(t, ask, command) ? { usual: true as const } : {}),
       // A secret's card takes its value, or how you allow it, and a sign-in's which login: only the card in its session asks (vault.answer).
       choices: fits && !ask.addon && !ask.secret && !ask.login ? [yes] : [],
     };

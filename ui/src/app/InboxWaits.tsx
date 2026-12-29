@@ -75,7 +75,7 @@ export function markWaitsRead(rows: readonly WaitRow[]) {
 
 /* ---------- The list ---------- */
 
-export function WaitList({ rows, view, bar, onItem }: { rows: WaitRow[]; /** In the panel under the menu bar item (tray/TrayPanel.tsx): an approval has Deny too, and a row with answers is opened by its title alone. */ bar?: boolean; /** What the bots did while you were away, for its row. */ view?: AwayView; /** Opens a pull request or an issue in its own tab. */ onItem: (key: string, kind: "pr" | "issue") => void }) {
+export function WaitList({ rows, view, bar, onItem }: { rows: WaitRow[]; /** In the panel under the menu bar item (tray/TrayPanel.tsx): an approval has Deny too, a row with answers is opened by its title alone, and where it is stands beside them, so a row takes one line less. */ bar?: boolean; /** What the bots did while you were away, for its row. */ view?: AwayView; /** Opens a pull request or an issue in its own tab. */ onItem: (key: string, kind: "pr" | "issue") => void }) {
   const now = useEvery(30_000);
   const [holding, setHolding] = useState(false);
   const shown = useRef<HeldRow[]>(rows);
@@ -157,7 +157,7 @@ const ledger = answerLedger();
 const sendCall = (call: CardCall) => (call.method === "approval.answer" ? rpc("approval.answer", call.params) : call.method === "question.answer" ? rpc("question.answer", call.params) : rpc("proposal.answer", call.params));
 
 /** What a row says, kept as it was once it no longer waits, so an answered row keeps its height and its words. */
-type Said = { mark: ReactNode; title: string; code?: string; sub?: string; tone?: "warn" | "danger"; ask?: RowAsk; landing?: boolean };
+type Said = { mark: ReactNode; title: string; code?: string; sub?: string; tone?: "warn" | "danger"; /** Where it is, said beside the answers (`bar`). */ place?: string; ask?: RowAsk; landing?: boolean };
 type RowProps = { row: HeldRow; view?: AwayView; bar?: boolean; now: number; /** Nothing moved under the pointer just now, so a press is meant. */ stood: () => boolean; onItem: (key: string, kind: "pr" | "issue") => void };
 
 const Waiting = memo(function Waiting(p: RowProps) {
@@ -225,7 +225,7 @@ function Session({ row, bar, now, stood }: RowProps) {
       const line = group && t.status !== "waiting" ? groupLine(group, bots, t, tasks, getState().threads).text : undefined;
       const card = bot && chat && !group ? cardTitle(bot, t, tasks, plans, stops) : undefined;
       const said = line ? { text: `${name} asks: ${line}` } : card ? { text: card } : askTitle(name, t, ask);
-      kept.current = { mark: chat ? face : mark(t.status === "error" ? "problem" : t.status === "limited" ? "limit" : "needs", "Needs you"), title: said.text, code: "code" in said ? said.code : undefined, sub: [where, ended?.text].filter(Boolean).join(" · "), tone: ended?.tone ?? "warn", ask: ask ?? undefined };
+      kept.current = { mark: chat ? face : mark(t.status === "error" ? "problem" : t.status === "limited" ? "limit" : "needs", "Needs you"), title: said.text, code: "code" in said ? said.code : undefined, sub: bar ? ended?.text : [where, ended?.text].filter(Boolean).join(" · "), tone: ended?.tone ?? "warn", place: bar ? (chat ? (t.remote ? computerOf(t)?.name : undefined) : where) : undefined, ask: ask ?? undefined };
     } else if (row.tab === "ready") {
       const pr = markStateOf({ ...t, unread: false }) === "ready";
       kept.current = { mark: mark("ready", "Ready"), title: `${t.title} is ready to ${pr ? "merge" : "land"}`, sub: [where, pr && t.pr ? `#${t.pr.number}, checks passed` : t.toReview ? plural(t.toReview, "file") : undefined].filter(Boolean).join(" · "), landing: !pr };
@@ -243,7 +243,7 @@ function Session({ row, bar, now, stood }: RowProps) {
   return (
     <RowFrame row={row} said={said} now={now} over={over} onOpen={open}>
       {/* Let go, an answered row says what it is now, and what it asked folds away. */}
-      <Unfold open={Boolean(said.ask)}>{said.ask && <AskBody ask={said.ask} />}</Unfold>
+      <Unfold open={Boolean(said.ask)}>{said.ask && <AskBody ask={bar && said.ask.usual ? { ...said.ask, why: undefined } : said.ask} />}</Unfold>
       {!row.seen && (
         <div className="lc-iw-acts">
           {said.ask && answers.length > 0 && <Choices ask={said.ask} choices={answers} tint={bot && chat ? tintColour(bot.face.tint) : undefined} off={Boolean(over)} stood={stood} title={said.title} onSent={setDone} />}
@@ -252,6 +252,11 @@ function Session({ row, bar, now, stood }: RowProps) {
             <button type="button" className="lc-btn l-focus" data-kind="plain" aria-label={`Open ${t?.title ?? said.title}`} onClick={open}>
               {said.landing ? "Look" : row.tab === "bots" ? READ_IT : said.ask?.kind === "plan" ? "Read the plan" : "Open"}
             </button>
+          )}
+          {said.place && (
+            <span className="lc-iw-at" title={said.place}>
+              {said.place}
+            </span>
           )}
         </div>
       )}

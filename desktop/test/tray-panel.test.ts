@@ -48,13 +48,13 @@ const opts = { skip };
 
 test("The panel hangs under its item, stands over one in a bar at the bottom, and never passes the screen's edge", () => {
   const mac = { x: 0, y: 32, width: 1512, height: 950 };
-  assert.deepEqual(trayFrame({ x: 1000, y: 0, width: 60, height: 32 }, 400, mac), { x: 850, y: 38, width: 360, height: 400 });
-  assert.equal(trayFrame({ x: 1480, y: 0, width: 30, height: 32 }, 400, mac).x, 1512 - 360 - 8, "by the right edge");
+  assert.deepEqual(trayFrame({ x: 1000, y: 0, width: 60, height: 32 }, 400, mac), { x: 880, y: 38, width: 300, height: 400 });
+  assert.equal(trayFrame({ x: 1480, y: 0, width: 30, height: 32 }, 400, mac).x, 1512 - 300 - 8, "by the right edge");
   assert.equal(trayFrame({ x: 0, y: 0, width: 30, height: 32 }, 400, mac).x, 8, "by the left edge");
   const win = { x: 0, y: 0, width: 1920, height: 1040 };
   const over = trayFrame({ x: 1700, y: 1044, width: 24, height: 32 }, 400, win);
   assert.ok(over.y + over.height <= 1040, "it covers the taskbar");
-  assert.equal(over.y + over.height, trayFrame({ x: 1700, y: 1044, width: 24, height: 32 }, 600, win).y + 600, "as it grows it keeps to the bar");
+  assert.equal(over.y + over.height, trayFrame({ x: 1700, y: 1044, width: 24, height: 32 }, 500, win).y + 500, "as it grows it keeps to the bar");
   const second = trayFrame({ x: -900, y: -200, width: 40, height: 24 }, 5000, { x: -1440, y: -176, width: 1440, height: 500 });
   assert.ok(second.y >= -176 && second.y + second.height <= 324, "taller than a low screen");
   assert.ok(second.x >= -1440 && second.x + second.width <= 0, "on another screen than the item's");
@@ -63,8 +63,8 @@ test("The panel hangs under its item, stands over one in a bar at the bottom, an
 test("A click opens the panel under the item, as tall as its page says and guarded as the app's window is", opts, () => {
   const o = at<{ menu: null; at: number[]; size: number[]; guards: boolean[]; top: boolean }>("opens");
   assert.equal(o.menu, null, "the menu opened as well");
-  assert.deepEqual(o.size, [360, 300]);
-  assert.deepEqual(o.at, [20 - 180, 26]);
+  assert.deepEqual(o.size, [300, 300]);
+  assert.deepEqual(o.at, [20 - 150, 26]);
   assert.deepEqual([o.guards, o.top], [[true, true, false], true]);
   assert.equal(at("tallest"), true);
 });

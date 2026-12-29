@@ -94,7 +94,7 @@ server.listen(0, "127.0.0.1", async () => {
     const p = w.webContents.getLastWebPreferences();
     say("opens", { menu, at: [b.x - item.x, b.y - item.y], size: [b.width, b.height], guards: [p.contextIsolation, p.sandbox, p.nodeIntegration], top: w.isAlwaysOnTop() });
     await call(w, "trayHeight", { px: 9000 });
-    say("tallest", w.getBounds().height <= Math.min(720, area.height));
+    say("tallest", w.getBounds().height <= Math.min(540, area.height));
 
     // It may ask for its own few things and nothing else of the shell's.
     const no = {};

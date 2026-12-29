@@ -21,7 +21,7 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   row still says what it asks.
 - Bots no longer wear a blue dot, in their list or on the Bots icon. One that wrote to you has its name
   in bold until you look, and its row in Inbox.
-- The menu bar icon opens a panel in place of a plain menu. Each session or bot that needs you says what it
-  asks, with its answers under it: Allow once and Deny for a command, shown whole, or the choices of a
-  question. Under them is what works now, each with Stop. A right-click still opens the menu, which no
+- The menu bar icon opens a small panel in place of a plain menu. Each session or bot that needs you says
+  what it asks, with its answers under it: Allow once and Deny for a command, shown whole, or the choices of
+  a question. Under them is what works now, each with Stop. A right-click still opens the menu, which no
   longer says "needs you" twice.

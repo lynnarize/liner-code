@@ -1,6 +1,6 @@
 /*
   The panel under the menu bar item (tray-window.ts says how the page knows it is one): what needs you, with its answers in it, then
-  what works, each with Stop, then the switch that keeps this computer awake, Open Liner Code and Quit. The rows are Inbox's own
+  what works, each with Stop, then one line with the switch that keeps this computer awake, Open and Quit. The rows are Inbox's own
   (InboxWaits.tsx), so an answer here is the one the session's own button gives, a command is shown whole or not answered here, and
   nothing moves under the pointer. Whatever opens, opens in the app's window, and the shell puts the panel away as that comes forward.
   Like a bot's own window it writes over none of the app window's choices, and leaves the Dock, the menu bar and notices to it.
@@ -125,31 +125,26 @@ export function TrayPanel() {
           <div ref={inner} className="lc-mbar-rows">
             {needs.length > 0 && <WaitList rows={needs} bar onItem={none} />}
             {working.length > 0 && (
-              <section aria-labelledby={needs.length > 0 ? "lc-mbar-work" : undefined} aria-label={needs.length > 0 ? undefined : "Working"}>
-                {needs.length > 0 && <h2 id="lc-mbar-work">Working</h2>}
-                <ul className="lc-mbar-work">
-                  {working.map((t) => (
-                    <Works key={t.id} t={t} />
-                  ))}
-                </ul>
-              </section>
+              <ul className="lc-mbar-work" aria-label="Working">
+                {working.map((t) => (
+                  <Works key={t.id} t={t} />
+                ))}
+              </ul>
             )}
             {needs.length + working.length === 0 && <p className="lc-mbar-none">Sessions and bots that work or need you show here.</p>}
           </div>
         </div>
         <footer className="lc-mbar-foot">
-          <label className="lc-mbar-awake">
-            <span>Keep awake while working</span>
-            <NamedSwitch name="Keep awake while working" checked={keepAwake} onCheckedChange={(on) => void rpc("settings.save", { keepAwake: on }).catch(fail)} />
+          <label className="lc-mbar-awake" title="Keep awake while working">
+            <NamedSwitch size="sm" name="Keep awake while working" checked={keepAwake} onCheckedChange={(on) => void rpc("settings.save", { keepAwake: on }).catch(fail)} />
+            <span>Keep awake</span>
           </label>
-          <div className="lc-mbar-acts">
-            <button type="button" className="lc-btn l-focus" data-kind="plain" onClick={() => bridge.tray.open()}>
-              Open Liner Code
-            </button>
-            <button type="button" className="lc-btn l-focus" data-kind="ghost" aria-label="Quit Liner Code" onClick={() => bridge.tray.quit()}>
-              Quit
-            </button>
-          </div>
+          <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" aria-label="Open Liner Code" onClick={() => bridge.tray.open()}>
+            Open
+          </button>
+          <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" aria-label="Quit Liner Code" onClick={() => bridge.tray.quit()}>
+            Quit
+          </button>
         </footer>
       </div>
       {!connected && (
@@ -170,15 +165,15 @@ function Works({ t }: { t: Thread }) {
   const doing = rowWords(t, { busy: true, agents: t.agentsAtWork }).text;
   return (
     <li className="lc-mbar-row">
-      <button type="button" className="lc-mbar-go l-focus" onClick={() => openSession(t.id)}>
-        <span className="lc-mbar-mark">{bot ? <BotFace face={bot.face} who={bot.id} state="working" size={20} /> : <SideSign state="working" />}</span>
+      <button type="button" className="lc-mbar-go l-focus" title={[t.title, where, doing].filter(Boolean).join(" · ")} onClick={() => openSession(t.id)}>
+        <span className="lc-mbar-mark">{bot ? <BotFace face={bot.face} who={bot.id} state="working" size={16} /> : <SideSign state="working" />}</span>
         <span className="lc-mbar-words">
           <span className="lc-mbar-t">{t.title}</span>
-          <span className="lc-mbar-s">{[where, doing].filter(Boolean).join(" · ")}</span>
+          <span className="lc-mbar-s">{doing || where}</span>
         </span>
       </button>
       <button type="button" className="lc-ib lc-mbar-stop l-focus" aria-label={`Stop ${t.title}`} title="Stop" onClick={() => void rpc("thread.stop", { id: t.id }).catch(fail)}>
-        <I.stop size={16} />
+        <I.stop size={14} />
       </button>
     </li>
   );

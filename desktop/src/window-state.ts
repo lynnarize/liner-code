@@ -184,7 +184,7 @@ export function botFrame(kept: Frame | undefined, open: readonly Frame[], area: 
 /** All the panel under the menu bar item may ask of the shell (tray-panel.ts): its own height and leave, and what opens in the app's window. */
 export const TRAY_CALLS: ReadonlySet<string> = new Set(["trayHeight", "trayHide", "trayOpen", "trayQuit", "inMain"]);
 /** That panel's width, the least height it has, and the most: past that its list scrolls. */
-export const TRAY_PANEL = { width: 360, min: 120, max: 720 };
+export const TRAY_PANEL = { width: 300, min: 72, max: 540 };
 /**
   Where the panel goes for an item at `item` on a screen with this work area: middled under it, or over it where the bar is at the
   bottom (Windows), a little off the bar and never past the screen's edge. As it grows it grows away from the bar.

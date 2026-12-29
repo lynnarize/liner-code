@@ -99,7 +99,7 @@ test("A working turn's live line is the turn's first row, on the folded line's o
   assert.match(live, /<div ref=\{row\} className="lc-trail" data-live>/);
   assert.match(live, /pin=\{false\} inTurn/);
   // What it did so far is on the live row as the folded line's tags.
-  assert.match(fn(tl, "function Live("), /const tags = didTags\(tools, sent\);/, "the live row doesn't end with the tags the folded line will");
+  assert.match(fn(tl, "function Live("), /const tags = didTags\(tools\);/, "the live row doesn't end with the tags the folded line will");
 });
 
 test("The live line over the message box is that row pinned: it shows only while the turn's own row is out of view", () => {

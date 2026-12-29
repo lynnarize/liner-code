@@ -111,7 +111,7 @@ test("The rail has the letter of your name on a tile, and with none it is the ci
   const rail = ui("Rail.tsx");
   assert.match(rail, /const name = given \|\| \(window\.__LINER__\?\.user\?\.trim\(\) \?\? ""\);/);
   assert.match(rail, /<b className="lc-rail-mark" data-tile=\{given \? "" : undefined\} aria-hidden>\s*\{name \? initialOf\(name\) : <N\.you \/>\}/);
-  assert.match(rail, /label=\{`\$\{name \|\| "You"\}: Settings, usage and more/);
+  assert.match(rail, /label=\{p\.shown \? `\$\{name \|\| "You"\}: Settings, usage and more` : circleSays\(name \|\| "You", inside\)\}/);
   // The six taps go by the button, whichever of the two is on it.
   assert.match(rail, /closest\("\.lc-rail-me"\)/);
   assert.match(ui("rail.css"), /\.lc-rail-mark\[data-tile\] \{\s*border-radius: 28%;/);

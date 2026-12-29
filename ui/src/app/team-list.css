@@ -366,6 +366,70 @@ button.lc-squad-line {
   -webkit-line-clamp: 2;
 }
 
+/* All of it a step larger in the list at the page's right (the owner, 2026-12-28), on that list's own columns: an 18px icon 9 in and 9 before the
+   words, a row 32 high. The rail's pop-up and the chat's card keep the sizes of a pop-up. */
+.lc-on :is(.lc-squad-row, .lc-squad-line) {
+  gap: 9px;
+  height: 32px;
+  padding: 0 9px;
+  font-size: var(--lc-t-read);
+  line-height: 20px;
+}
+.lc-on :is(.lc-squad-row, .lc-squad-line) > em {
+  font-size: var(--lc-t-ui);
+}
+.lc-on .lc-squad-row > svg {
+  width: 18px;
+}
+.lc-on .lc-squad-row:not(.lc-squad-rest) > svg,
+.lc-on .lc-squad-sign > svg:not(.lc-mark) {
+  width: 18px;
+  height: 18px;
+}
+.lc-on .lc-squad-sign {
+  width: 18px;
+  height: 20px;
+}
+.lc-on .lc-squad-line.lc-squad-past {
+  padding-left: 36px;
+}
+.lc-on .lc-squad-job {
+  grid-template-columns: 18px minmax(0, 1fr);
+  column-gap: 9px;
+  padding: 6px 9px;
+  font-size: var(--lc-t-read);
+  line-height: 20px;
+}
+.lc-on .lc-squad-w {
+  font-size: var(--lc-t-ui);
+  line-height: 18px;
+}
+.lc-on .lc-squad-bar {
+  margin: 3px 9px 7px 36px;
+}
+.lc-on .lc-squad-load {
+  gap: 9px;
+  padding: 0 9px;
+  font-size: var(--lc-t-read);
+  line-height: 32px;
+}
+.lc-on .lc-squad-load > svg {
+  width: 18px;
+  height: 18px;
+  margin: 7px 0 0;
+}
+.lc-on .lc-squad-half > em {
+  font-size: var(--lc-t-ui);
+}
+.lc-on .lc-squad-hold > .lc-squad-act {
+  top: 4px;
+}
+.lc-on .lc-squad-ready[data-s="asks"] {
+  height: auto;
+  min-height: 32px;
+  padding-block: 6px;
+}
+
 /* ---------- In the small rail ---------- */
 .lc-squad-rail {
   display: flex;
@@ -373,17 +437,17 @@ button.lc-squad-line {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  min-height: 28px;
+  width: 36px;
+  min-height: 34px;
   box-sizing: border-box;
   padding: 0;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
-  color: var(--l-ink-2);
+  color: var(--l-ink-3);
 }
 .lc-squad-rail:has(> b) {
-  padding: 6px 0 4px;
+  min-height: 42px;
 }
 .lc-squad-rail > b {
   margin-top: 1px;

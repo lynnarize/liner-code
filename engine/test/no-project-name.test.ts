@@ -57,6 +57,8 @@ test("Home's project menu offers No project, ticked while you are in it, even fr
   const home = readFileSync(new URL("../../ui/src/app/Home.tsx", import.meta.url), "utf8");
   assert.match(home, /const inOne = project\.name !== NO_PROJECT_SAID;/);
   // A row of the menu like a project's, so where you are is always ticked in it (2026-12-25); picked again it does nothing.
-  assert.match(home, /none=\{only \|\| !onScratch \? undefined : \{ title: NO_PROJECT_SAID, on: !inOne, onPick: \(\) => \(close\(\), inOne && onScratch\(\)\) \}\}/);
+  // One of your computers picked there stands for the folder, so No project isn't ticked then (2026-12-28).
+  assert.match(home, /none: only \|\| !onScratch \? undefined : \{ on: !inOne && !there, onPick: \(\) => \(close\(\), here\(\), inOne && onScratch\(\)\) \}/);
+  assert.match(readFileSync(new URL("../../ui/src/app/FolderMenu.tsx", import.meta.url), "utf8"), /<Row title=\{NO_PROJECT_SAID\} icon=\{<ProjectRowMark \/>\} on=\{none\.on \|\| undefined\} onPick=\{none\.onPick\} \/>/);
   assert.doesNotMatch(home, /A scratch folder/);
 });

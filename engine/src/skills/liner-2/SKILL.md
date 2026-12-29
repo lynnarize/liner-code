@@ -82,9 +82,8 @@ its own panels, so draw it with the app's tokens and parts below. No glass, blur
   rgb(0 0 0 / 0.05)`.
 - **Empty state**: a 16px icon in `--ink-4`, 8, what's missing at 13px 500 `--ink`, 4, one 12px line
   in `--ink-3`, 12, at most one small button. Centred in a page, at the left in a list. No pictures.
-- **Icons**: Phosphor's regular weight (phosphoricons.com) as inline SVG, `fill: currentColor`, 16px
-  (14 in rows and menus), one colour. One you draw yourself matches it: a 24 viewBox, stroke 1.5,
-  round caps and joins, no fill.
+- **Icons**: lines on a grid of 16 as inline SVG: `viewBox="0 0 16 16"`, `fill="none"`,
+  `stroke="currentColor"`, stroke 1.25, round caps and joins, 16px (14 in rows and menus), one colour.
 
 ## Motion
 

@@ -7,7 +7,8 @@
   unpacked, and checked again (the bundle id, the version, an intact signature) before it waits in
   <home>/updates. The shell puts it in place of the running app when you restart or quit; the
   engine never touches the app itself, and says so when that swap didn't go through. A private
-  repository is read with the GitHub CLI's sign-in.
+  repository is read with the GitHub CLI's sign-in. What a release brings is read beside it and kept
+  (release-notes.ts), and which of it is still to be told, until you read it or put it away.
 
   The tools: each one's newest version from where it's published (npm, or Hermes's own check),
   and its own updater (claude update, codex update, opencode upgrade, hermes update), run only
@@ -21,11 +22,12 @@ import { basename, dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebStream } from "node:stream/web";
-import type { AppUpdate, BuiltinProvider, Settings, ToolUpdate, Updates } from "../../contracts/src/index.ts";
+import type { AppUpdate, BuiltinProvider, NotesView, Settings, ToolUpdate, Updates } from "../../contracts/src/index.ts";
 import { APP_BUNDLE_ID as BUNDLE_ID, APP_BUNDLE_NAME as APP_NAME, newerVersion, repoName, teamIn, updateModes } from "../../contracts/src/index.ts";
 import { run, which } from "./exec.ts";
 import { backgroundPaused } from "./maintenance.ts";
 import { enginePath } from "./paths.ts";
+import { NotesShelf } from "./release-notes.ts";
 import type { Store } from "./store.ts";
 
 const EVERY = 6 * 3600_000;
@@ -183,6 +185,15 @@ export class Updater {
   private checking: Promise<Updates> | null = null;
   private downloading: Promise<void> | null = null;
   private dismissed: Record<string, string> = {};
+  /** What each release brings, and the newest version whose notes were read or put away. */
+  private shelf: NotesShelf;
+  private seen?: string;
+  /** This version took an older one's place here, so its notes are news: known from the version that ran before it (state.json `ran`). */
+  private arrived?: string;
+  /** The version whose notes a look answered that there is no release for, so no start looks sooner for them again. */
+  private noRelease?: string;
+  /** The notes of the release just found being read, for a test to wait on. */
+  noting?: Promise<void>;
   /** Tools you (or auto) asked to update, waiting for their sessions to finish. */
   private wanted = new Set<BuiltinProvider>();
   private running: BuiltinProvider | null = null;
@@ -213,8 +224,11 @@ export class Updater {
   private readonly store: Store;
   private readonly busy: Busy;
   private readonly onTools: () => void;
+  private readonly away: boolean;
 
-  constructor(store: Store, env: NodeJS.ProcessEnv, busy: Busy, onTools: () => void) {
+  /** `away`: the engine of one of your servers, whose own looks are off: What's new asks nothing from there either. */
+  constructor(store: Store, env: NodeJS.ProcessEnv, busy: Busy, onTools: () => void, o: { away?: boolean } = {}) {
+    this.away = o.away === true;
     this.store = store;
     this.env = env;
     this.busy = busy;
@@ -234,8 +248,15 @@ export class Updater {
       state: "idle",
       can: !bundle ? (env.LINER_APP_PACKAGED ? "manual" : "source") : process.platform !== "darwin" ? "manual" : bundle.includes("/AppTranslocation/") ? "translocated" : writable(dirname(bundle)) && writable(bundle) ? "install" : "readonly",
     };
+    this.shelf = new NotesShelf(store.home, this.app.repo, { json: (path) => this.github(path), file: (asset, max) => this.fetchSmall(asset, max) });
+    let ran: string | undefined;
     try {
-      const s = JSON.parse(readFileSync(join(this.dir, "state.json"), "utf8")) as { dismissed?: Record<string, string>; checkedAt?: number; stuck?: Updater["stuck"]; found?: Found };
+      const s = JSON.parse(readFileSync(join(this.dir, "state.json"), "utf8")) as { dismissed?: Record<string, string>; checkedAt?: number; stuck?: Updater["stuck"]; found?: Found; seen?: string; ran?: string; arrived?: string; noRelease?: string };
+      // Files from before it was kept: an app that is there now took the place of an older one. A copy of the source says nothing of the kind.
+      ran = s.ran ?? (this.app.can === "source" ? this.app.current : "0.0.0");
+      this.seen = s.seen;
+      this.noRelease = s.noRelease;
+      this.arrived = newer(this.app.current, ran) ? this.app.current : s.arrived === this.app.current ? s.arrived : undefined;
       this.dismissed = s.dismissed ?? {};
       this.checkedAt = s.checkedAt;
       if (s.stuck && newer(s.stuck.version, this.app.current)) this.stuck = s.stuck;
@@ -247,6 +268,14 @@ export class Updater {
     this.readSwap();
     this.readRefused();
     this.readStaged();
+    if (ran !== this.app.current) {
+      try {
+        this.save();
+      } catch (e) {
+        // A folder it can't write to holds up nothing: the next start asks itself the same.
+        console.error(`[updates] this version wasn't noted: ${(e as Error).message}`);
+      }
+    }
     // The engine's own look at the tools (api.ts detect, a --version of each at launch and after a change) says what's
     // installed now: a tool updated in a terminal since the last look isn't offered an update it already has.
     this.off = store.on((e) => e.type === "providers" && this.installed(e.providers));
@@ -326,7 +355,53 @@ export class Updater {
   }
 
   get state(): Updates {
-    return { checkedAt: this.checkedAt, checking: Boolean(this.checking), app: { ...this.app }, tools: this.tools.map((t) => ({ ...t })), dismissed: { ...this.dismissed } };
+    return { checkedAt: this.checkedAt, checking: Boolean(this.checking), app: { ...this.app }, tools: this.tools.map((t) => ({ ...t })), dismissed: { ...this.dismissed }, ...this.unread() };
+  }
+
+  /**
+    The notes there is still to tell of: of a newer Liner Code that is out, unless updates are off or it was put away, else of this one after
+    it updated. Only once they are here, and until they are read or put away.
+  */
+  private unread(): Pick<Updates, "unread"> {
+    const a = this.app;
+    const out = this.modeApp !== "off" && this.dismissed.app !== a.latest && a.state !== "current" && newer(a.latest, a.current) ? a.latest : undefined;
+    const v = [out, this.arrived].find((x) => x && !(this.seen && !newer(x, this.seen)));
+    const notes = v && this.shelf.has(v);
+    return notes ? { unread: { version: notes.version, line: notes.line, ...(notes.picture ? { picture: true } : {}) } } : {};
+  }
+
+  /** The notes of a version, else of the one that is out, else of this one: asked for only where they aren't here and updates aren't off. */
+  async notes(q: { version?: string; step?: "older" } = {}): Promise<NotesView> {
+    const { current, latest } = this.app;
+    const o = { older: q.step === "older", ask: this.modeApp !== "off" && !this.away, current, latest };
+    if (q.version !== undefined) {
+      if (!/^\d+\.\d+\.\d+$/.test(q.version)) throw new Error("That isn't a version.");
+      return this.shelf.view(q.version, o);
+    }
+    const want = newer(latest, current) && latest ? latest : (versionOf(current) ?? current);
+    const got = await this.shelf.view(want, { ...o, older: false });
+    // A copy with no release of its own (built from newer source) has the last one's to show.
+    return got.notes || !latest || latest === want ? got : await this.shelf.view(latest, { ...o, older: false });
+  }
+
+  picture(version: string) {
+    return this.shelf.picture(version);
+  }
+
+  /** The notes of this version were opened, or their card put away. Going back to an older one's takes nothing of that back. */
+  notesSeen(version: string) {
+    if (!versionOf(version)) throw new Error("That isn't a version.");
+    if (!this.seen || newer(version, this.seen)) {
+      this.seen = versionOf(version);
+      this.save();
+    }
+    this.emit();
+    return this.state;
+  }
+
+  /** Whether updates are off, or on again, changes what there is to tell. */
+  modeChanged() {
+    this.emit();
   }
 
   private emit() {
@@ -337,7 +412,7 @@ export class Updater {
     mkdirSync(this.dir, { recursive: true });
     const a = this.app;
     const found: Found = { ...(a.latest && (a.state === "available" || a.state === "current") ? { app: { latest: a.latest, notes: a.notes, url: a.url, publishedAt: a.publishedAt, size: a.size } } : {}), tools: this.tools.filter((t) => t.state !== "updating").map((t) => ({ id: t.id, label: t.label, current: t.current, latest: t.latest, command: t.command, ...(t.error ? { error: t.error } : {}) })) };
-    writeFileSync(join(this.dir, "state.json"), JSON.stringify({ dismissed: this.dismissed, checkedAt: this.checkedAt, stuck: this.stuck, found }, null, 2));
+    writeFileSync(join(this.dir, "state.json"), JSON.stringify({ dismissed: this.dismissed, checkedAt: this.checkedAt, stuck: this.stuck, seen: this.seen, ran: this.app.current, arrived: this.arrived, noRelease: this.noRelease, found }, null, 2));
   }
 
   /** What the last look found, kept from before this launch: newer or not by this copy's version. */
@@ -367,8 +442,10 @@ export class Updater {
   start() {
     // A little after launch, then every six hours; waiting tools are looked at every half minute. A
     // look made less than six hours ago (a restart, an update, a quick quit and reopen) isn't made
-    // again: the first is due six hours after it. "Look now" (check) always looks.
-    const due = this.checkedAt === undefined ? FIRST : Math.max(FIRST, this.checkedAt + EVERY - Date.now());
+    // again: the first is due six hours after it, but for one made by the version before this one, which
+    // didn't keep what this one brings: that is Liner Code's own look, so not with its updates off, and once. "Look now" (check) always looks.
+    const untold = this.modeApp !== "off" && this.app.repo !== undefined && this.arrived !== undefined && this.arrived !== this.noRelease && !this.shelf.has(this.arrived);
+    const due = this.checkedAt === undefined || untold ? FIRST : Math.max(FIRST, this.checkedAt + EVERY - Date.now());
     // While background checks wait (the Mac locked, or on battery as Settings › Maintenance says), a look that comes due
     // waits too, and is made at the next half minute they go again.
     const auto = async (look = true) => (backgroundPaused(this.store.settings) ? void (this.missed = true) : this.auto(look));
@@ -516,9 +593,15 @@ export class Updater {
         error: stuck ? this.stuckError() : undefined,
       };
       if (fresh && !staged && !stuck && this.app.can === "install" && !pickAsset(r.assets)) this.app.error = "This release has no download for this Mac yet.";
+      // This version arrived, and the latest release is another: this look brings no notes of it, and the next start needn't look again for them.
+      if (this.arrived && this.arrived !== latest && !this.shelf.has(this.arrived)) this.arrived = undefined;
+      // Beside the look, so neither it nor a download waits for a picture. The card comes once they are here.
+      const before = this.shelf.has(latest);
+      this.noting = this.shelf.read(r, true).then((n) => void (n !== before && this.emit()), (e: Error) => console.error(`[updates] the notes of ${latest} couldn't be read: ${e.message}`));
       return true;
     } catch (e) {
       const status = (e as { status?: number }).status;
+      if (status === 404) this.noRelease = this.arrived;
       // An update that was just removed for not checking out keeps saying so: no answer from GitHub changes that.
       if (this.app.state === "failed" && this.app.refused) return status !== undefined;
       // Nor does it take back an update an earlier look found: it is still out, and nothing of it failed. Only its word that no release is there at all does.
@@ -635,6 +718,19 @@ export class Updater {
   private async fetchAsset(asset: Asset) {
     const signal = AbortSignal.timeout(this.stall);
     return Buffer.from(await (await this.assetResponse(asset, signal)).arrayBuffer());
+  }
+
+  /** A small file of a release's, let go of as soon as it is more than it may be, whatever its release says it weighs. */
+  private async fetchSmall(asset: Asset, max: number) {
+    const res = await this.assetResponse(asset, AbortSignal.timeout(this.stall));
+    const got: Uint8Array[] = [];
+    let size = 0;
+    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+      size += chunk.byteLength;
+      if (size > max) throw new Error(`${asset.name} is larger than ${max / 1024} KB.`);
+      got.push(chunk);
+    }
+    return Buffer.concat(got);
   }
 
   /** Streams an asset to a file, hashing it on the way; the SHA-256 in hex. */

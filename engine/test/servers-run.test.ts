@@ -11,7 +11,7 @@ import type { EngineEvent, ServerRun } from "../../contracts/src/index.ts";
 import { Servers, type ServerPackage } from "../src/servers.ts";
 import { fakeServerSsh, Owner, standInPackage, until, type FakeServer } from "./servers-fake.ts";
 
-function rig(f: FakeServer, o: { pkg?: ServerPackage | (() => ServerPackage); livesOn?: (id: string) => number } = {}) {
+function rig(f: FakeServer, o: { pkg?: ServerPackage | (() => ServerPackage); livesOn?: (id: string) => number; platform?: NodeJS.Platform } = {}) {
   const events: EngineEvent[] = [];
   let hear: ((e: EngineEvent) => void) | undefined;
   const mac = new Owner(join(f.root, "mac-owner.json"), "this Mac");
@@ -26,6 +26,7 @@ function rig(f: FakeServer, o: { pkg?: ServerPackage | (() => ServerPackage); li
     retryMs: { first: 100, max: 400 },
     waits: { rpcMs: 3000, upMs: 8000, idleMs: 20_000, pollMs: 100, pingMs: 60_000 },
     ...(o.livesOn ? { livesOn: o.livesOn } : {}),
+    ...(o.platform ? { platform: o.platform } : {}),
   });
   return { s, mac, events, setPkg: (p: ServerPackage) => (pkg = p), /** Told each event as it is sent. */ onEvent: (h: (e: EngineEvent) => void) => (hear = h) };
 }
@@ -70,6 +71,15 @@ test("Adding a server goes through the six steps over ssh and links to its engin
   assert.ok(npm.includes("--omit=dev") && npm.includes("--ignore-scripts") && !npm.includes("--omit=optional"));
   assert.equal(statSync(join(f.liner, "run")).mode & 0o777, 0o700);
   assert.equal(statSync(f.liner).mode & 0o777, 0o700);
+});
+
+test("On Windows, where the tunnel's end can't be made, adding a server is refused before anything is asked of it", async (t) => {
+  const f = fakeServerSsh();
+  const { s, events } = rig(f, { platform: "win32" });
+  t.after(() => (s.stop(), f.cleanup()));
+  assert.throws(() => s.add({ target: "harbor" }), /none can be added from this PC/);
+  assert.equal(f.calls().length, 0, "no ssh ran");
+  assert.equal(events.filter((e) => e.type === "server.run").length, 0);
 });
 
 test("The server's token never appears in the arguments of any process Liner Code starts", async (t) => {

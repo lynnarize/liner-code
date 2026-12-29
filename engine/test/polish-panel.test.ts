@@ -76,8 +76,9 @@ test("A new shell starts at the size it is drawn at, fitted once the mono font i
 
 test("The side chat's agents line stays one line, cut to an ellipsis, in a narrow panel", () => {
   const css = sheet("crew.css");
-  assert.ok(has(css, ".lc-sc .lc-fan-h", "white-space", "nowrap"), "the agents line wraps");
-  assert.ok(has(css, ".lc-sc .lc-fan-h > .lc-quiet", "text-overflow", "ellipsis") && has(css, ".lc-sc .lc-fan-h > .lc-quiet", "min-width", "0"), "the line's note wraps into a stack beside the head");
+  // The agents are on the turn's own line since 2026-12-28, one part for every chat.
+  assert.ok(has(css, ".lc-sentb", "white-space", "nowrap"), "the agents' words wrap");
+  assert.ok(has(css, ".lc-sentb-t", "text-overflow", "ellipsis") && has(css, ".lc-sentb-t", "min-width", "0"), "the agents' words run past the panel's edge");
 });
 
 test("Changes' bar ends in the ··· every surface's bar has, at one text size and one pressed look", () => {

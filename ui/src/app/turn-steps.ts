@@ -4,8 +4,8 @@
   moment the turn ended and the answer jumped up under your eyes. Kept while the session's chat is on the page, not past it.
 */
 
-/** The list open or not, the steps open in it, how far it is scrolled, and whether it follows its end. */
-export type StepsKept = { open: boolean; opened: string[]; top: number; stuck: boolean };
+/** The list open or not, the steps open in it, how far it is scrolled, and whether it follows its end; then the agents it sent, open or not, and which of them are. */
+export type StepsKept = { open: boolean; opened: string[]; top: number; stuck: boolean; agents: boolean; peeked: string[] };
 
 const kept = new Map<string, Map<string, StepsKept>>();
 
@@ -13,7 +13,7 @@ const kept = new Map<string, Map<string, StepsKept>>();
 export function keptSteps(threadId: string, part: string): StepsKept {
   const parts = kept.get(threadId) ?? new Map<string, StepsKept>();
   kept.set(threadId, parts);
-  const was = parts.get(part) ?? { open: false, opened: [], top: 0, stuck: true };
+  const was = parts.get(part) ?? { open: false, opened: [], top: 0, stuck: true, agents: false, peeked: [] };
   parts.set(part, was);
   return was;
 }

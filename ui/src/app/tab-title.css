@@ -1,0 +1,231 @@
+/*
+  The title on top of each list beside the rail (TabTitle.tsx), and the rows of a list set to Compact or with some of its parts off
+  (ViewMenu.tsx, SideCards.tsx LineRow). The rows' usual measures are in app.css, "The lists beside the rail".
+*/
+/* 36 high with its middle on the rail's first icon's, its words where the rows' first ink stands (8 in), and its last button ending where a row does. */
+.lc-lt {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  margin: 4px 0;
+  padding-left: 8px;
+}
+/* Over the page the list has room of its own above it. */
+.lc-list[data-as="pop"] .lc-lt {
+  margin-top: 2px;
+}
+.lc-lt-n {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--lc-t-title);
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--l-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-lt-n > em {
+  margin-left: 6px;
+  font-size: var(--lc-t-ui);
+  font-style: normal;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-3);
+}
+.lc-lt-ends {
+  display: contents;
+}
+.lc-lt .lc-lt-b {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--lc-r-row);
+  color: var(--l-ink-3);
+}
+.lc-lt .lc-lt-b > svg {
+  width: 18px;
+  height: 18px;
+}
+/* Its arrow stands on the title's own edge. */
+.lc-lt .lc-lt-back {
+  margin-left: -6px;
+}
+/* The page the + opens is on screen, as the open row's plate says of a row. */
+.lc-lt .lc-lt-new[aria-current] {
+  background: var(--lc-plate);
+  color: var(--l-ink);
+}
+.lc-lt .lc-lt-b[aria-expanded="true"] {
+  background: var(--l-wash-2);
+  color: var(--l-ink);
+}
+@media (hover: hover) {
+  .lc-lt .lc-lt-b:not([aria-current]):hover {
+    background: var(--l-wash-2);
+    color: var(--l-ink);
+  }
+}
+/* The key while ⌘ is held stands in the icon's place, as on the window's own buttons. */
+.lc-lt-b[data-jump] > svg {
+  visibility: hidden;
+}
+.lc-app .lc-lt-b[data-jump]::after {
+  right: 50%;
+  translate: 50% -50%;
+}
+
+/* ---------- Compact: a row is one line of 32 ---------- */
+/* Its mark in the same column, its name, then its project's icon where no folder over it says it, the logo and the time, which keeps one width so the logos stand in a line. */
+.lc-sb-ln[data-lines="1"] > .lc-sb-ln-p {
+  display: flex;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px 0 calc(var(--lc-sb-x) + var(--lc-sb-in, 0px));
+}
+.lc-sb-ln[data-lines="1"] > .lc-sb-ln-p > .lc-sb-ln-ic {
+  top: 8px;
+}
+.lc-sb-ln[data-lines="1"] > .lc-sb-ln-p > .lc-sb-ln-t {
+  flex: 1;
+  min-width: 0;
+}
+.lc-sb-ln[data-lines="1"] > .lc-sb-ln-p > .lc-sb-ln-at {
+  flex: none;
+  justify-content: flex-end;
+  min-width: 26px;
+}
+.lc-sb-ln-in {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 16px;
+}
+.lc-sb-ln-in > .lc-pmark > svg {
+  width: 14px;
+  height: 14px;
+}
+/* How it stands, before a name whose column has an icon you gave it. */
+.lc-sb-ln-t > .lc-sb-ln-sg {
+  display: inline-grid;
+  margin-right: 6px;
+  vertical-align: -3px;
+}
+.lc-sb-ln-t:has(> .lc-sb-rename) > .lc-sb-ln-sg {
+  display: none;
+}
+.lc-sb-ln[data-lines="1"] > .lc-sb-ln-acts {
+  top: 4px;
+}
+.lc-app .lc-sb-ln[data-lines="1"][data-jump]::after {
+  top: 50%;
+}
+/* No line of words, and not compact: one line with more room, 40 high, or under its project's line 8, 20, 4, 20, 8, with the logo at its name's end. Its mark stands before its name. */
+.lc-sb-ln[data-lines="1"][data-bare] > .lc-sb-ln-p {
+  height: 40px;
+}
+.lc-sb-ln[data-lines="1"][data-bare] > .lc-sb-ln-p > .lc-sb-ln-ic {
+  top: 12px;
+}
+.lc-sb-ln[data-lines="1"][data-bare] > .lc-sb-ln-acts {
+  top: 8px;
+}
+.lc-sb-ln[data-lines="1"][data-bare] > .lc-sb-forks {
+  top: 11px;
+}
+.lc-sb-ln[data-lines="2"][data-bare] > .lc-sb-ln-p {
+  grid-template-rows: 20px 4px 20px;
+  height: 60px;
+  padding-left: 8px;
+}
+.lc-sb-ln[data-lines="2"][data-bare] > .lc-sb-ln-p > .lc-sb-ln-ic {
+  top: 34px;
+  left: 8px;
+}
+.lc-sb-ln[data-lines="2"][data-bare] > .lc-sb-ln-p > .lc-sb-ln-t {
+  grid-area: 3 / 1 / auto / -1;
+  margin-left: 24px;
+}
+.lc-sb-ln[data-lines="2"][data-bare] > .lc-sb-ln-p:has(> .lc-sb-ln-by) > .lc-sb-ln-t {
+  margin-right: 22px;
+}
+.lc-sb-ln[data-lines="2"][data-bare] > .lc-sb-ln-p > .lc-sb-ln-by {
+  grid-area: 3 / 1 / auto / -1;
+  justify-self: end;
+}
+/* With no time to give way to it, the ··· comes over the end of the name, which fades out under it, or over the logo that ends the line. */
+@media (hover: hover) {
+  .lc-sb-ln[data-still]:hover > .lc-sb-ln-p > :is(.lc-sb-ln-pj, .lc-sb-ln-t:not(.lc-sb-ln-pj ~ *)):not(:has(~ :is(.lc-sb-ln-by, .lc-sb-ln-in), .lc-sb-rename)) {
+    mask-image: linear-gradient(to left, transparent 22px, #000 40px);
+  }
+  .lc-sb-ln[data-lines="1"][data-still]:hover > .lc-sb-ln-p > :last-child:is(.lc-sb-ln-by, .lc-sb-ln-in) {
+    opacity: 0;
+  }
+}
+/* The forks' count stands before what ends the line. */
+.lc-sb-ln[data-lines="1"] > .lc-sb-forks {
+  right: 8px;
+}
+.lc-sb-ln[data-lines="1"]:not([data-bare]) > .lc-sb-forks {
+  top: 7px;
+}
+.lc-sb-ln[data-lines="1"]:has(> .lc-sb-ln-p > .lc-sb-ln-at) > .lc-sb-forks {
+  right: 38px;
+}
+.lc-sb-ln[data-lines="1"]:has(> .lc-sb-ln-p > .lc-sb-ln-by) > .lc-sb-forks {
+  right: 28px;
+}
+.lc-sb-ln[data-lines="1"]:has(> .lc-sb-ln-p > .lc-sb-ln-by):has(> .lc-sb-ln-p > .lc-sb-ln-at) > .lc-sb-forks {
+  right: 58px;
+}
+.lc-sb-ln[data-lines="1"][data-forks] > .lc-sb-ln-p > .lc-sb-ln-t {
+  margin-right: 42px;
+}
+
+/* ---------- A bot's row, compact: one line of 36, its face 24 ---------- */
+.lc-bl[data-compact] .lc-sb-bot {
+  height: 36px;
+}
+.lc-bl[data-compact] .lc-sb-bot-f {
+  width: 24px;
+  height: 24px;
+}
+.lc-bl[data-compact] .lc-sb-bot-t {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+.lc-bl[data-compact] .lc-sb-bot-n {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.lc-bl[data-compact] .lc-sb-bot-s {
+  flex: 1 1 0;
+  min-width: 64px;
+}
+.lc-bl[data-compact] .lc-sb-bot .lc-bl-star {
+  width: 12px;
+  height: 12px;
+}
+.lc-bl[data-compact] .lc-sb-bot .lc-bl-star > svg {
+  width: 7px;
+  height: 7px;
+}
+.lc-bl-at {
+  flex: none;
+  font-size: var(--lc-t-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--l-ink-3);
+}
+
+/* ---------- What stands under a title ---------- */
+/* The first folder is as far under New session as two folders are apart. */
+.lc-new + .lc-sb-scroll {
+  margin-top: calc(10px - var(--lc-ring));
+}

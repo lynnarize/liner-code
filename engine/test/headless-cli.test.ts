@@ -306,6 +306,14 @@ test("The daemon's local server answers only what the CLI uses: no session above
     assert.equal(d.store.thread("th_x").access, "ask");
     assert.equal((await rpcOf(d, "thread.stop", { id: "th_x" })).ok, true);
     assert.equal((await rpcOf(d, "headless.sessions")).ok, true);
+    // One only opened from Imported, and its side chat, are in no list and by no id until one is carried on.
+    const only = { ...d.store.thread("th_x"), id: "th_only", imported: { source: "opencode" as const, at: 1 } };
+    d.store.putThread(only);
+    d.store.putThread({ ...d.store.thread("th_x"), id: "th_side", sideOf: "th_only" });
+    const seen = async () => [JSON.stringify(await rpcOf(d, "headless.sessions")).includes("th_only"), ...(await Promise.all(["th_only", "th_side", "th_x"].map(async (id) => (await rpcOf(d, "headless.session", { id })).ok)))];
+    assert.deepEqual(await seen(), [false, false, false, true]);
+    d.store.carried("th_only");
+    assert.deepEqual(await seen(), [true, true, true, true]);
   } finally {
     await w.down();
   }

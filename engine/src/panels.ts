@@ -10,7 +10,7 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import type { Item, PanelAccess, PanelPlace, Thread } from "../../contracts/src/index.ts";
-import { PANEL_API } from "../../contracts/src/index.ts";
+import { onlyOpened, PANEL_API } from "../../contracts/src/index.ts";
 import { PATCH } from "./checkpoints.ts";
 import { outside, run } from "./exec.ts";
 import { gitStatus, listFiles } from "./files.ts";
@@ -221,7 +221,7 @@ export async function panelCall(env: PanelEnv, w: PanelWhere, method: PanelMetho
     case "sessions.list":
       return env
         .threads()
-        .filter((t) => !t.archived)
+        .filter((t, _i, all) => !t.archived && !onlyOpened(t, all))
         .sort((a, b) => b.updatedAt - a.updatedAt)
         .slice(0, 200)
         .map((t) => {

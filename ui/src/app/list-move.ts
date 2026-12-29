@@ -1,7 +1,7 @@
 /*
-  The lists beside the rail hiding and showing (Hide the sidebar, ⌘\): the page's edge, the rail, its icons, the window's buttons
-  and the start of the page's top row all move by the stylesheet, on one time and one curve (app.css --lc-list-ms). Here is the
-  part it can't do: a chat whose width changes with the page's has its words laid out once, at the width they will end with,
+  The lists beside the rail hiding and showing (Hide the sidebar, ⌘\): the rail and its icons stay as they are, and the page's edge goes
+  under them. That edge, how far in what is on the page starts, the window's Back and Forward and the start of the page's top row all move by
+  the stylesheet, on one time and one curve (app.css --lc-list-ms). Here is the part it can't do: a chat whose width changes with the page's has its words laid out once, at the width they will end with,
   and the page's edge uncovers them.
 */
 
@@ -58,14 +58,26 @@ export function listsMove(app: HTMLElement) {
   const paper = app.querySelector<HTMLElement>(":scope > .lc-paper");
   const chats = [...(paper?.querySelectorAll<HTMLElement>(".lc-scroll-in > .lc-tl") ?? [])];
   if (!paper || !chats.length) return;
-  // Where the page's edge is going, off the two parts that stand by it and never travel: the list's grip, and the hole under the window's buttons.
-  const edge = app.dataset.sidebar !== undefined ? app.querySelector<HTMLElement>(":scope > .lc-side-rail") : app.querySelector<HTMLElement>(":scope > .lc-wb-hole");
-  if (!edge || !edge.offsetWidth) return;
-  const left = edge.offsetLeft + (edge.className === "lc-wb-hole" ? -10 : 4);
+  // Where the page's edge is going, and how far in from it what is on the page starts then, off the parts that stand still: the list's
+  // grip, or with the lists hidden the window's own gap and the rail.
+  const gap = parseFloat(getComputedStyle(app).paddingRight);
+  const grip = app.querySelector<HTMLElement>(":scope > .lc-side-rail");
+  const rail = app.querySelector<HTMLElement>(":scope > .lc-side > .lc-rail");
+  const shown = app.dataset.sidebar !== undefined;
+  if (shown ? !grip?.offsetWidth : !rail?.offsetWidth) return;
+  const left = shown ? grip!.offsetLeft + 4 : gap;
+  const inset = shown ? 0 : rail!.offsetLeft + rail!.offsetWidth - gap;
   const now = chats.map((c) => c.offsetWidth);
-  paper.style.width = `${app.clientWidth - left - parseFloat(getComputedStyle(app).paddingRight)}px`;
+  // What keeps clear of the rail: the sheet, or where the page is two sheets those at its left edge (halves.css). Its start is under way,
+  // so for the measure what that still lacks, or has too much, is made up at its other side.
+  const halves = paper.dataset.two === undefined ? [] : [...paper.querySelectorAll<HTMLElement>(".lc-beside:first-child, [data-way='down'] > .lc-beside")];
+  const lacks = (el: HTMLElement) => inset - parseFloat(getComputedStyle(el).paddingLeft);
+  const short = halves.map(lacks);
+  paper.style.width = `${app.clientWidth - left - gap - (halves.length ? 0 : lacks(paper))}px`;
+  halves.forEach((el, i) => (el.style.marginRight = `${short[i]}px`));
   const then = chats.map((c) => c.offsetWidth);
   paper.style.removeProperty("width");
+  for (const el of halves) el.style.removeProperty("margin-right");
   chats.forEach((c, i) => {
     if (then[i] === now[i]) return;
     c.dataset.words = "";

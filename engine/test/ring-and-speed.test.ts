@@ -6,11 +6,13 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { ProviderInfo, Thread, UsageRecord } from "../../contracts/src/index.ts";
 import { CHARS_PER_TOKEN, emptyUsage, speedOf, speedOver, speedVerdict, WRITING_GAP_MS } from "../../contracts/src/index.ts";
+import { strokeOf } from "../../ui/src/app/brands.ts";
+import { alongOf, DIAL, factsOf, ofOneTurn, pointAt, ringOf, SCALE, usualOf } from "../../ui/src/app/speed-dial.ts";
 import { AgentTools } from "../src/agent-tools.ts";
 import { speedInsight } from "../src/api.ts";
 import { providers, Runtime } from "../src/runtime.ts";
@@ -135,7 +137,7 @@ test("the speed's pop-up weighs the last turn against that model's other turns t
   store.logUsage(rec({ turn: 3, late: true, outputTokens: 100, seconds: 0, worked: undefined }));
 
   const s = speedInsight(store, "t", now);
-  assert.deepEqual(s.last, { provider: "claude", model: "claude-opus-5-5", tps: 60, first: 1800, seconds: 134, outputTokens: 6500, wholeTps: 6500 / 134 }, "the late count is the last turn's");
+  assert.deepEqual(s.last, { turn: 3, provider: "claude", model: "claude-opus-5-5", tps: 60, first: 1800, seconds: 134, outputTokens: 6500, wholeTps: 6500 / 134 }, "the late count is the last turn's");
   assert.equal(s.usual, 40, "the model's other turns this week, the last one left out");
   assert.equal(speedVerdict(s.last!.tps!, s.usual), "faster");
   assert.deepEqual(s.session, { tps: 1400 / 30 }, "the session's own turns");
@@ -152,7 +154,7 @@ test("plan usage in the rail is a bare pie, its fill the only figure, and presse
   assert.doesNotMatch(ring.slice(ring.indexOf("export function RailUsage"), ring.indexOf("/** The busiest window's share")), /\{ring\.pct\}%/, "a percentage beside the pie");
   // It is one of the rail's icons since 2026-12-22, still the busiest window of every tool, and its pop-up opens beside the rail.
   assert.match(ring, /<Pop label=\{`Plan usage\. \$\{ring\.tip\}`\} side="right" [^>]*trigger=\{<UsagePie pct=\{ring\.pct\} \/>\}>/, "pressed, it opens the limits pop-up, its share said in words on its name");
-  assert.match(ring, /<PopTitle>Plan usage<\/PopTitle>[\s\S]*?<Row title="Usage and cost"[^\n]*chevron/, "the way to the whole page is named for it, under the windows");
+  assert.match(ring, /<PopTitle>Plan usage<\/PopTitle>[\s\S]*?<Row title=\{<span data-hint="usage" className="lc-hintable">Usage and cost<\/span>\}[^\n]*chevron/, "the way to the whole page is named for it, under the windows");
   assert.match(ring, /close\(\), window\.dispatchEvent\(new CustomEvent\("lc:usage"\)\)/);
   // A foot only where bots have moved to their backup, which is news.
   assert.equal(ring.match(/<MenuFoot>/g)?.length, 1);
@@ -169,7 +171,7 @@ test("plan usage is drawn as the rail's other icons are, in their line and ink, 
   const mark = ring.slice(ring.indexOf("export function UsagePie"), ring.indexOf("/** A window's name"));
   // A pie in the rail since 2026-12-22, where a ring was: at 36 across a thin arc said little of how much is used.
   assert.match(mark, /viewBox="0 0 256 256" fill="currentColor"/, "the icons' own grid");
-  assert.match(mark, /r="96" fill="none" stroke="currentColor" strokeWidth="16"/, "the icons' own circle at their own line");
+  assert.match(mark, /r="104" fill="none" stroke="currentColor" strokeWidth="20"/, "the icons' own circle at their own line");
   assert.match(mark, /V \$\{128 - r\} A/, "the slice starts at 12 o'clock");
   assert.doesNotMatch(mark, /strokeDasharray|strokeDashoffset/, "no dashes");
   // The button is the rail's whole: no colour, size or wash of its own, so it rests, hovers and opens as its neighbours do.
@@ -217,7 +219,7 @@ test("today's and this month's spend read as fact rows under a rule after the to
   assert.match(read("ui/src/app/app.css"), /\.lc-pop-fact > b \{[^}]*font-variant-numeric: tabular-nums;/);
 });
 
-test("the speed stands on the line, the ring gone to the sidebar's foot, with no dot of its own, and its pop-up has a verdict in place of a chart of turns", () => {
+test("the speed stands on the line, the ring gone to the sidebar's foot, with no dot of its own, and its pop-up is a dial with a verdict in words", () => {
   const composer = read("ui/src/app/Composer.tsx");
   const speed = read("ui/src/app/Speed.tsx");
   const under = composer.slice(composer.indexOf("const server = useEngine"), composer.indexOf("const ready = Boolean(text"));
@@ -226,8 +228,118 @@ test("the speed stands on the line, the ring gone to the sidebar's foot, with no
   assert.doesNotMatch(under, /UsageRing/, "the ring moved to the sidebar's foot (board Foot)");
   assert.match(under, /\{!mirrored && <Speed thread=\{thread\} model=\{modelNow\} \/>\}/, "not on a session mirrored from another computer, whose records are there");
   assert.doesNotMatch(speed, /lc-under-dot|l-ok\b/, "nothing but the figure moving says it's live");
-  assert.match(speed, /trigger=\{<><I\.speed size=\{12\} \/><b>\{s\.tps\}<\/b>tok\/s<\/>\}/);
+  // Words alone on the line, with no gauge before the figure and no shield before the access level (the owner, 2026-12-28).
+  assert.match(speed, /trigger=\{<><b>\{\w+(?:\.tps)?\}<\/b>tok\/s<\/>\}/);
+  assert.match(composer, /\{!accessUnder && <LevelIcon size=\{14\} \/>\}/);
+  assert.match(composer, /\{!accessUnder && <I\.lock size=\{14\} \/>\}/);
   assert.match(speed, /rpc\("usage\.speed", \{ threadId: thread\.id \}\)/);
-  for (const words of ["Faster than usual", "Slower than usual", "Not enough turns yet to know its usual", "First word", "Whole turn", "tool runs too", "This session", "Your models, last 7 days", "Counted only while it was writing."]) assert.ok(speed.includes(words), `the pop-up lost "${words}"`);
-  assert.doesNotMatch(speed, /MenuFoot|<svg/, "no foot, and no chart");
+  for (const words of ["Faster than usual", "Slower than usual", "Not enough turns yet to know its usual", "First word", "The turn", "Wrote", "Your models, last 7 days", "Counted only while it was writing.", "Counted over the whole turn, its steps and all."]) assert.ok(speed.includes(words), `the pop-up lost "${words}"`);
+  // Two figures nobody asked for left with the dial (board Speed, look A, 2026-12-28).
+  for (const words of ["Whole turn\"", "This session\""]) assert.ok(!speed.includes(words), `the pop-up still says ${words}`);
+  assert.doesNotMatch(speed, /MenuFoot/, "no foot");
+  // One drawing, the dial, which says itself to who can't see it.
+  assert.equal(speed.match(/<svg/g)?.length, 1);
+  assert.match(speed, /<svg [^>]*role="img" aria-label=\{rings\.map\(ringSaid\)/);
+  // A lead that hasn't written yet has no figure, and the last turn's facts are never said of the one that runs.
+  assert.match(speed, /\.\.\.\(s\.tps > 0 \? \{ tps: s\.tps \} : \{\}\)/);
+  assert.match(speed, /const \{ running, s, last \} = ofOneTurn\(thread, info, asked\?\.turn === turn\);/);
+});
+
+test("the speed's pop-up is of one turn: one that runs begins with no figure and says no facts, and a 0 is no fact", () => {
+  const last = { turn: 1, provider: "claude" as const, model: "m", tps: 40, first: 900, seconds: 30, outputTokens: 900 };
+  const info = { last, models: [] };
+  const old = { tps: 40, turn: 1 };
+  assert.deepEqual(ofOneTurn({ status: "done", turns: 1, speed: old }, info, true), { running: false, s: old, last });
+  // Turn 2 has begun and nothing of it is timed; then a brief of it has ended, with no word coming right now.
+  assert.deepEqual(ofOneTurn({ status: "running", turns: 2, speed: old }, info, true), { running: true, s: { tps: 0 } });
+  const brief = { tps: 0, turn: 2, sidekick: { tps: 1000, ref: "codex:x" } };
+  assert.deepEqual(ofOneTurn({ status: "running", turns: 2, speed: brief }, { models: [] }, true), { running: true, s: brief }, "the turn before's facts under the running one's");
+  assert.equal(ofOneTurn({ status: "waiting", turns: 2, speed: old }, info, true).running, true, "it waits on you in the middle of a turn");
+  assert.equal(ofOneTurn({ status: "waiting", turns: 1, speed: old }, info, true).running, false, "it waits on you after its turn");
+  assert.equal(ofOneTurn({ status: "done", turns: 1, speed: old }, info, false).last, undefined, "an answer from before the turn ended");
+  assert.deepEqual(factsOf({ first: 12, seconds: 0.4, outputTokens: 0 }), { seconds: 0.4 });
+  assert.deepEqual(factsOf(last), { first: 0.9, seconds: 30, wrote: 900 });
+});
+
+test("a turn stopped before a word leaves the figure of the turn before, and what the pop-up says is of that turn, whichever model the stopped one ran on", () => {
+  const store = new Store(mkdtempSync(join(tmpdir(), "lc-spd-stop-")));
+  const now = Date.now();
+  store.putProject({ id: "p", name: "p", path: store.home, git: false, createdAt: now });
+  const put = (speed: Thread["speed"]) => store.putThread({ id: "t", projectId: "p", title: "Work", agent: "@codex:gpt-6-luna", status: "idle", access: "full", turns: 2, usage: emptyUsage(), createdAt: now, updatedAt: now, speed });
+  const rec = (o: Partial<UsageRecord>): UsageRecord => ({ at: now - 60_000, threadId: "t", projectId: "p", agent: "a", provider: "claude", model: "claude-opus-5-5", inputTokens: 0, outputTokens: 900, cacheReadTokens: 0, costUsd: 0, seconds: 30, turn: 1, writing: 10, wrote: 540, first: 900, ...o });
+  store.logUsage(rec({}));
+  store.logUsage(rec({ turn: 2, provider: "codex", model: "gpt-6-luna", outputTokens: 0, seconds: 0.4, writing: undefined, wrote: undefined, first: undefined }));
+  // With its turn, and one saved before figures had theirs.
+  for (const speed of [{ tps: 54, turn: 1 }, { tps: 54 }]) {
+    put(speed);
+    const { last } = speedInsight(store, "t", now);
+    assert.deepEqual([last?.turn, last?.model, last?.outputTokens], [1, "claude-opus-5-5", 900]);
+  }
+  put({ tps: 0, turn: 3, sidekick: { tps: 900, live: true } });
+  assert.equal(speedInsight(store, "t", now).last, undefined, "a turn that runs has no record yet, and the one before isn't it");
+});
+
+test("under a pair's names what doesn't fit beside the verdict goes under it, inside the card, and is whole in a title", () => {
+  const css = read("ui/src/app/speed.css");
+  assert.match(css, /\.lc-dial-who > span \+ span \{\s*flex-wrap: wrap;/);
+  assert.match(css, /\.lc-dial-who > span \+ span > small \{\s*flex: 0 1 auto;\s*min-width: 0;\s*max-width: 100%;/);
+  assert.match(read("ui/src/app/Speed.tsx"), /<small title=\{says\}>\{says\}<\/small>\s*\{wrote && <small title=\{wrote\}>/);
+});
+
+test("a figure saved while a turn was writing is gone after a restart, and one of a turn that ended stays", () => {
+  const home = mkdtempSync(join(tmpdir(), "lc-speed-cut-"));
+  const base = { projectId: "p", agent: "@claude:opus", title: "One", status: "waiting", access: "ask", turns: 1, createdAt: 1, updatedAt: 1 };
+  const speeds = { cut: { tps: 24, live: true }, helper: { tps: 0, sidekick: { tps: 30, live: true } }, ended: { tps: 40 }, whole: { tps: 12, whole: true, turn: 1 } };
+  writeFileSync(join(home, "state.json"), JSON.stringify({ projects: [], threads: Object.entries(speeds).map(([id, speed]) => ({ ...base, id, speed })), settings: { onboarded: true } }));
+  const store = new Store(home);
+  assert.deepEqual(store.threads.map((t) => [t.id, t.speed]), [["cut", undefined], ["helper", undefined], ["ended", speeds.ended], ["whole", speeds.whole]]);
+});
+
+test("the dial goes from 10 to 2000 tokens a second, each ten times as far as the last, and what is slower or faster stays on its ends", () => {
+  assert.equal(alongOf(10), 0);
+  assert.equal(alongOf(2000), 1);
+  for (const [tps, at] of [[0, 0], [-5, 0], [3, 0], [9000, 1], [Infinity, 1]] as const) assert.equal(alongOf(tps), at, `${tps}`);
+  assert.ok(Math.abs(alongOf(100) - alongOf(10) - (alongOf(1000) - alongOf(100))) < 1e-9, "10 to 100 is not as long as 100 to 1000");
+  assert.ok(alongOf(41) > 0.2 && alongOf(41) < 0.35 && alongOf(1302) > 0.85, "a slow and a fast model don't both read");
+  // The ends of a ring, and its top.
+  assert.deepEqual([pointAt(0, 110), pointAt(0.5, 110), pointAt(1, 110)], [{ x: DIAL.x - 110, y: DIAL.y }, { x: DIAL.x, y: DIAL.y - 110 }, { x: DIAL.x + 110, y: DIAL.y }]);
+  assert.equal(ringOf(110), `M${DIAL.x - 110} ${DIAL.y}A110 110 0 0 1 ${DIAL.x + 110} ${DIAL.y}`);
+  // The line at the usual lies on the ring's own radius, 2.5 past both edges of a ring 12 thick, and on the end for one off the scale.
+  const far = (d: string) => [...d.matchAll(/([\d.]+) ([\d.]+)/g)].map((m) => Math.hypot(Number(m[1]) - DIAL.x, Number(m[2]) - DIAL.y));
+  for (const usual of [4, 41, 763, 5000]) assert.deepEqual(far(usualOf(usual, 110, 12)).map((n) => Math.round(n * 10) / 10), [101.5, 118.5]);
+  // Every word of the scale is inside the drawing, whose pop-up cuts off what is past it.
+  assert.deepEqual(SCALE.map((m) => m.tps), [10, 100, 1000]);
+  for (const m of SCALE) assert.ok(m.x > 8 && m.x < DIAL.w - 8 && m.y >= 11 && m.y <= DIAL.h - 3, `${m.tps} is cut off at ${m.x}, ${m.y}`);
+});
+
+test("the dial is drawn in its maker's colour, a pair that reads as one in two shades, and its sweep plays neither at Quick nor under Reduce motion", () => {
+  assert.deepEqual(strokeOf("deepseek"), ["#4D6BFE"]);
+  assert.equal(strokeOf("gemini").length, 4, "a gradient is a stroke's own colours, not a CSS one");
+  assert.deepEqual([strokeOf("openai"), strokeOf("other")], [["var(--lc-bw)"], ["var(--lc-bw)"]], "ink for a maker in black and white, or with no colour");
+  assert.notDeepEqual(strokeOf("openai", true), strokeOf("openai"));
+  assert.match(read("ui/src/app/Speed.tsx"), /lighter: alike\(markOf\(lead\.ref\), markOf\(ref\)\)/);
+  const css = read("ui/src/app/speed.css");
+  assert.match(css, /html\[data-motion="quick"\] \.lc-dial-fill \{\s*animation: none;/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.lc-dial-fill,[^}]*animation: none;/);
+});
+
+test("the speed's pop-up has a pair's sidekick apart from its lead: that turn's briefs together, against that model's own usual, and never in the lead's figures", () => {
+  const store = new Store(mkdtempSync(join(tmpdir(), "lc-spd-pair-")));
+  const now = Date.now();
+  const lead = (o: Partial<UsageRecord>): UsageRecord => ({ at: now - 60_000, threadId: "t", projectId: "p", agent: "@claude:claude-opus-5-5", provider: "claude", model: "claude-opus-5-5", inputTokens: 0, outputTokens: 900, cacheReadTokens: 0, costUsd: 0, seconds: 30, worked: 30, turn: 1, writing: 10, wrote: 400, ...o });
+  const side = (o: Partial<UsageRecord>): UsageRecord => ({ ...lead({}), agent: "sidekick", provider: "codex", model: "gpt-6-luna", turn: undefined, worked: undefined, during: 1, seconds: 20, outputTokens: 5000, writing: 5, wrote: 3000, first: 700, ...o });
+  for (const threadId of ["t", "u", "v"]) store.logUsage(side({ threadId, wrote: 2000 }));
+  store.logUsage(lead({ turn: 1 }));
+  // The last turn: two briefs, then the lead's own record as the turn ends.
+  store.logUsage(side({ during: 2, first: 900 }));
+  store.logUsage(side({ during: 2, writing: 5, wrote: 5000 }));
+  store.logUsage(lead({ turn: 2 }));
+  const s = speedInsight(store, "t", now);
+  assert.equal(s.last!.tps, 40);
+  assert.deepEqual(s.session, { tps: 40 }, "the sidekick's writing is in the lead's session figure");
+  assert.deepEqual(s.sidekick, { provider: "codex", model: "gpt-6-luna", tps: 800, first: 900, seconds: 40, outputTokens: 10000, briefs: 2, usual: 400, session: { tps: 10000 / 15 } });
+  assert.deepEqual(s.models.map((m) => [m.model, m.turns]), [["gpt-6-luna", 5], ["claude-opus-5-5", 2]], "a model that only ever was a sidekick isn't among yours");
+  // A later turn with no brief has no sidekick to say.
+  store.logUsage(lead({ turn: 3 }));
+  assert.equal(speedInsight(store, "t", now).sidekick, undefined);
 });

@@ -139,10 +139,11 @@ test("A session's box has one grey line under it: where it runs and how full the
   assert.doesNotMatch(composer, /UsageRing/, "the plan's usage ring is still drawn in the box");
   assert.match(composer, /<\/div>\s*\{under\}\s*<\/div>\s*\);\s*\}/, "the line isn't under the tray");
   const css = sheet("app.css");
-  assert.equal(value(one(css, ".lc-under"), "font-size"), "12px");
+  // 14 since the page's words grew (the owner, 2026-12-28), and the pill thinner beside them.
+  assert.equal(value(one(css, ".lc-under"), "font-size"), "var(--lc-t-read)");
   assert.equal(value(one(css, ".lc-under"), "color"), "var(--l-ink-3)");
   const page = sheet("session-page.css");
-  assert.equal(value(one(page, ".lc-ctxp"), "width"), "40px");
+  assert.equal(value(one(page, ".lc-ctxp"), "width"), "34px");
   assert.equal(value(one(page, ".lc-ctxp::before"), "width"), "var(--lc-v, 0%)", "the pill isn't as full as the context");
 });
 

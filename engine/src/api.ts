@@ -8,16 +8,18 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readF
 import { readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
-import { isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, hostedName, isPair, isRemote, NO_PROJECT, READS_GO_KEY, RESTORED, ROUTINES_ON, sealable, sessionIconOf, splitModel, startIn, startOf, runsFast, throughPair, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
+import { isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, hostedName, IMPORT_NAMES, isPair, isRemote, NO_PROJECT, READS_GO_KEY, RESTORED, ROUTINES_ON, sealable, sessionIconOf, splitModel, startIn, startOf, runsFast, throughPair, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
 import type { Vault } from "./vault.ts";
 import type { AddedAgent, CommandInfo, DayModelUse, Effort, Endpoint, FileChange, Item, FoundRepo, GitCommit, ListedModel, ModelInfo, ModelUser, OnceRun, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, RestoredSettings, RpcResult, ServerBot, ServerFacts, SessionInfo, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, classWaysIn, pairShare, TUNING } from "./sidekick.ts";
-import { accountId, emptyUsage, keptSince, languageOf, prChecksOf, sameChecks, speedOf, speedOver, USUAL_MIN_TURNS, type SpeedInsight } from "../../contracts/src/index.ts";
+import { accountId, emptyUsage, keptSince, languageOf, prChecksOf, prTitle, speedOf, speedOver, USUAL_MIN_TURNS, type SpeedInsight } from "../../contracts/src/index.ts";
 import { branchOf, capture, changes, diffFiles, forget, isRepo, keep, literal, local, lookChanged, PATCH, prefixOf, through, undo } from "./checkpoints.ts";
 import { filtersOut, filterWords, unsureOf, type Whose } from "./own-git.ts";
 import { portOffsetFor, recreateWorktree, removeWorktree, resolveWorktreePath, submodules, worktreeHookPath, worktreeRootOf, wouldKeep } from "./worktrees.ts";
 import { saveExport, sessionJson, sessionMarkdown } from "./export.ts";
-import { recentSessions, streamTranscript } from "./imports.ts";
+import { linerFolders, recentSessions, streamTranscript } from "./imports.ts";
+import { Imported } from "./imported.ts";
+import { folderAt, inside } from "./main-folder.ts";
 import { outside, run, shellOf, which } from "./exec.ts";
 import { editors, openWith } from "./apps.ts";
 import { Backgrounds } from "./backgrounds.ts";
@@ -55,6 +57,7 @@ import { demoOnUse } from "./security-demo.ts";
 import { touched as touchedDesign } from "./design-start.ts";
 import { Search } from "./search.ts";
 import { distillSessionToMemory, factsOf, forget as forgetFact, readWorkspaceMemory, remember, searchSessions, writeWorkspaceMemory } from "./memory.ts";
+import { Titles } from "./titles.ts";
 import { checkManifest } from "./addons.ts";
 import { refusal, type PanelEnv, type PanelMethod, type PanelWhere } from "./panels.ts";
 import type { Offers } from "./offers.ts";
@@ -297,7 +300,7 @@ const isInfo = (d: unknown): d is ProviderInfo => {
   to ask; and a tool gone since the list was saved then fails in its own words, as one gone mid-session does.
   defaultStart (thread.create) and limited() (usage.limits) read the look too.
 */
-const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "agent.commands", "usage.limits", "bots.create", "bots.hello", "bots.pickModel", "bots.answerProposal", "bots.importMake", "telegram.try"]);
+const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "thread.retitle", "titles.look", "titles.regenerate", "agent.commands", "usage.limits", "bots.create", "bots.hello", "bots.pickModel", "bots.answerProposal", "bots.importMake", "telegram.try"]);
 
 /** An output longer than this is sent cut when a session opens (loadedCopy). */
 export const LOAD_OUTPUT_MAX = 4096;
@@ -655,7 +658,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   // Liner Code's releases and the tools' own updaters; a tool that was updated is found again.
   // Before a turn in Fast, where a sign-in may have changed: after the look that may be under way, which may have asked before it did.
   runtime.lookAgain = () => (detecting ?? Promise.resolve([])).then(() => detect(), () => detect());
-  const updates = new Updater(store, env, runtime, () => void detect());
+  const updates = new Updater(store, env, runtime, () => void detect(), { away: Boolean(x.server) });
   const keyList = () => [...runtime.keys.keys()];
   // Settings › Source control & issues, and the Pull requests and Issues lists (one Worklists, shared with Liner's MCP server).
   const scm = new SourceControl({ env, keys: runtime.keys });
@@ -734,6 +737,22 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     const root = w.root ?? w.path;
     return realOf(dirname(root)) === realOf(worktreeRoot()) && /^th_/.test(basename(root));
   };
+  /**
+    Whether a folder is, or is in, a worktree Liner Code made: one a session here says so of, or one named as it names them (th_…,
+    swarm-…) where it makes them. The folder they go in isn't Liner Code's own: it may be the one all of the person's code is in.
+  */
+  const inMade = () => {
+    const root = onDisk(worktreeRoot());
+    const known = new Set(store.threads.flatMap((t) => (t.worktree && madeHere(t.worktree) ? [onDisk(t.worktree.root ?? t.worktree.path)] : [])));
+    return (path: string) => {
+      for (let at = path; dirname(at) !== at; at = dirname(at)) {
+        if (known.has(at)) return true;
+        const up = dirname(at);
+        if (/^(th_|swarm-)/.test(basename(at)) && (up === root || basename(up) === ".worktrees") && lstatSync(join(at, ".git"), { throwIfNoEntry: false })?.isFile()) return true;
+      }
+      return false;
+    };
+  };
   // Settings › Maintenance: the clean-up by your rules, What's running and this week's failures (main.ts starts its hour).
   const maintenance = new Maintenance({ store, working, worktreeRoot, madeHere, elsewhere: (id) => Boolean(x.computers?.ofProject(id)), look: () => ({ titleOf: (id) => store.threads.find((t) => t.id === id)?.title }) });
   /**
@@ -800,6 +819,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (writing.get(key) === ctl) writing.delete(key);
     }
   };
+  const titles = new Titles({ store, runtime, cwd: (id) => cwdOf(id), hide: (text) => x.vault?.hide(text) ?? text });
   const aiBusy = new Map<string, number>();
   const aiToday = new Map<string, number>();
   const AI_DAILY = 300;
@@ -854,7 +874,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       store.putProject(gone ? { ...rest, missing: true } : rest);
     }
   };
-  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, projects: store.projects, threads: x.server ? store.threads.filter((t) => !t.guest) : store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, ...(x.server ? { server: { name: x.server.name, zone: x.server.zone } } : {}), routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: tasksShown(store.botTasks), botFolders: store.botFolders, botGroups: store.botGroups, botAsks: store.botAsks, botRoutines: store.botRoutines, botWaits: waitsShown(store.botWaits), wakeRuns: store.wakeRuns, botPlans: plansShown(store.botPlans), botTalks: store.botTalks, ...(x.bots?.pause.state ? { botsPause: x.bots.pause.state } : {}), botHolds: x.bots?.holds.list() ?? [], ...(x.bots?.apps ? { apps: x.bots.apps.status() } : {}), ...(x.trips ? { trips: [...store.trips], ...(x.trips.strays().length ? { tripStrays: x.trips.strays() } : {}), ...(x.trips.on ? { tripsOn: true as const } : {}) } : {}) });
+  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, platform: process.platform, projects: store.projects, threads: x.server ? store.threads.filter((t) => !t.guest) : store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, ...(x.server ? { server: { name: x.server.name, zone: x.server.zone } } : {}), routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: tasksShown(store.botTasks), botFolders: store.botFolders, botGroups: store.botGroups, botAsks: store.botAsks, botRoutines: store.botRoutines, botWaits: waitsShown(store.botWaits), wakeRuns: store.wakeRuns, botPlans: plansShown(store.botPlans), botTalks: store.botTalks, ...(x.bots?.pause.state ? { botsPause: x.bots.pause.state } : {}), botHolds: x.bots?.holds.list() ?? [], ...(x.bots?.apps ? { apps: x.bots.apps.status() } : {}), ...(x.trips ? { trips: [...store.trips], ...(x.trips.strays().length ? { tripStrays: x.trips.strays() } : {}), ...(x.trips.on ? { tripsOn: true as const } : {}) } : {}) });
 
   // Each change to your add-ons reaches the app; the sessions get theirs from the runtime (relink), and a
   // ported DeepSeek Harness plugin whose add-on went off, or to another version, has its program stopped.
@@ -920,17 +940,48 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     store.putItem(id, { kind: "notice", id: uid("it"), turn: t.turns, at: Date.now(), text: `${why} Your message is in the queue.${lost ? " Its files couldn't be kept, so add them again." : ""}` });
   };
 
-  const addProject = async (abs: string, name?: string, agent?: string) => {
+  /** The project whose folder this is, under any spelling; `here`: the folder as the disk has it. */
+  const projectAt = (abs: string, here = onDisk(abs)) => store.projects.find((p) => p.path === abs || onDisk(p.path) === here);
+  /** One kept only for sessions opened from Imported is yours once you ask for its folder yourself. */
+  const asked = (p: Project) => {
+    if (!p.imported) return p;
+    const { imported: _i, ...rest } = p;
+    return store.putProject(rest);
+  };
+  /** `quiet`: made for a session opened from Imported, so it is in no list yet (Project.imported). */
+  const addProject = async (abs: string, name?: string, agent?: string, quiet = false) => {
     if (!existsSync(abs) || !statSync(abs).isDirectory()) throw new Error("That folder doesn't exist.");
     // The same folder under another spelling (~/Code/app for ~/code/app, or through a link) is the project you have.
-    const here = onDisk(abs);
-    const have = store.projects.find((p) => p.path === abs || onDisk(p.path) === here);
-    if (have) return have;
+    let here = onDisk(abs);
+    let have = projectAt(abs, here);
+    // A git worktree is the folder it came from: the project is that one, and a session picks the worktree to work in.
+    const main = have ? undefined : await folderAt(here);
+    if (main?.tree) {
+      abs = here = main.path;
+      have = projectAt(abs, here);
+    }
+    if (have) return quiet ? have : asked(have);
     // Kept in the disk's own case (~/code/App, typed as ~/code/app), the folder the tools themselves name their sessions by; a link is kept as you gave it.
     const path = here !== abs && here.toLowerCase() === abs.toLowerCase() ? here : abs;
     const isGit = await isRepo(path);
     const info = isGit ? await repoInfo(path) : {};
-    return store.putProject({ id: uid("pr"), name: name ?? basename(path), path, agent, git: isGit, ...info, createdAt: Date.now() });
+    // Asked for twice at once (two sessions of a new folder opened from Imported), the other one made it while git was read: one folder is one project.
+    const made = projectAt(abs, here);
+    if (made) return quiet ? made : asked(made);
+    return store.putProject({ id: uid("pr"), name: name ?? basename(path), path, agent, git: isGit, ...info, createdAt: Date.now(), ...(quiet ? { imported: true as const } : {}) });
+  };
+
+  /**
+    The repositories in the usual places on this Mac (findRepos), each as the folder it is: a worktree is the one it came from, and
+    Liner Code's own folders are never listed.
+  */
+  const reposHere = async (roots?: string[]) => {
+    const home = homedir();
+    const found = await findRepos((roots?.length ? roots : ROOTS.map((r) => join(home, r))).map((r) => r.replace(/^~(?=\/|$)/, home)));
+    const own = linerFolders(store.home, env).map(onDisk);
+    const made = inMade();
+    const folders = await Promise.all(found.filter((p) => !made(p)).map(async (p) => (await folderAt(p))?.path ?? p));
+    return [...new Set(folders)].filter((p) => !made(p) && !own.some((o) => inside(p, o)));
   };
 
   /** A folder that's a Git repository with one commit of these files, made once. */
@@ -1016,12 +1067,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     A session going for good, held from start to end: what's sent to it meanwhile starts nothing and
     goes with it. `quiet`: a fork that never was, with nothing to say about the worktree it shared.
   */
-  const dropThread = async (id: string, quiet = false) => {
+  const dropThread = async (id: string, quiet = false, still?: () => boolean) => {
     store.thread(id);
+    if (still && !still()) return null;
     // A bot's work going this way is gone, not ended as stopped while it winds down (bots.ts dropping).
     x.bots?.dropping(id);
     try {
-      return await runtime.exclusive(id, () => letGo(id, quiet));
+      return await runtime.exclusive(id, () => letGo(id, quiet, still));
     } finally {
       x.bots?.dropped(id);
     }
@@ -1029,10 +1081,24 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   /**
     All it kept goes: its turn stopped and wound down, its snapshots, its worktree when nothing in it
     would be lost, its log, its design versions and its attachments. A fork holds its own copies of
-    those (thread.create), so it loses nothing. Returns why a worktree stayed.
+    those (thread.create), so it loses nothing. Returns why a worktree stayed. `still`: whether it is to go after all, asked again once
+    everything waited for is done, right before anything of it goes: a message that came meanwhile keeps it, and goes as this ends.
   */
-  const letGo = async (id: string, quiet: boolean) => {
+  const letGo = async (id: string, quiet: boolean, still?: () => boolean) => {
     const t = store.thread(id);
+    if (still) {
+      runtime.closeThread(id);
+      await runtime.idle(id, 10_000, 1);
+      if (!store.threads.some((o) => o.id === id) || !still()) return null;
+      // Nothing of it but its words is Liner Code's: no snapshots, no worktree of ours. So nothing more is waited for.
+      leftBehind(id);
+      for (const s of store.threads.filter((o) => o.sideOf === id)) dropSide(s.id);
+      stops.delete(id);
+      store.removeThread(id);
+      for (const dir of ["designs", "attachments"]) rmSync(join(store.home, dir, id), { recursive: true, force: true });
+      store.emit({ type: "thread.removed", id });
+      return null;
+    }
     leftBehind(id);
     for (const s of store.threads.filter((x) => x.sideOf === id)) dropSide(s.id);
     runtime.closeThread(id);
@@ -1093,6 +1159,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       id: tid,
       projectId,
       title: title ?? parent?.title ?? "New session",
+      // A fork has its parent's name, and whose it is.
+      ...(title === undefined && parent?.named ? { named: parent.named } : {}),
       agent: writer,
       // A pair's sidekick, as a model ref; a fork keeps its parent's, and a session started as Settings say gets theirs.
       ...(helper ? { sidekick: helper } : {}),
@@ -1139,16 +1207,37 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   /** The tools' sessions being brought in now (sessions.import), by "<tool>:<id>". */
   const importing = new Map<string, Promise<Thread>>();
   /** A tool's session brought in: a session of its own on that model, in the project folder where the tool kept it. */
+  /** A past session's model as its tool lists it: OpenCode and Hermes name one by its service too, which their record leaves out or spells otherwise, so one not found goes on with the tool's own default. */
+  const modelOf = (tool: string, model: string) => {
+    if (!model || tool === "claude" || tool === "codex") return model || "default";
+    return runtime.providerInfo.find((p) => p.id === tool)?.models.find((m) => m.id === model || m.id.endsWith(`/${model}`) || m.id.endsWith(`:${model}`))?.id ?? "default";
+  };
   const bringIn = async (projectId: string, tool: Parameters<typeof streamTranscript>[0], id: string, path: string) => {
     const s = await streamTranscript(tool, id, path, env);
-    const t = await handlers["thread.create"]({ projectId, agent: `@${tool}:${s.model || "default"}`, title: s.title || "A session brought in" });
-    const label = tool === "claude" ? "Claude Code" : tool === "codex" ? "Codex" : tool === "opencode" ? "OpenCode" : "Hermes";
+    const t = await handlers["thread.create"]({ projectId, agent: `@${tool}:${modelOf(tool, s.model)}`, title: s.title || "A session brought in" });
+    const label = IMPORT_NAMES[tool];
     store.putItem(t.id, { kind: "notice", id: uid("it"), turn: 0, at: s.started || Date.now(), text: `Brought in from ${label}: ${s.turns} ${s.turns === 1 ? "turn" : "turns"}. The next turn carries on ${label}'s own session.` });
     for (const it of s.items) store.putItem(t.id, it);
     return store.patchThread(t.id, { providerSession: `${tool}:${id}`, turns: s.turns, status: "done" });
   };
   /** Every Claude Code and Codex session already brought in here ("claude:<id>"), so neither list offers it again. */
   const broughtIn = () => new Set(store.threads.flatMap((t) => [t.providerSession, ...Object.values(t.sessions ?? {})].filter((s): s is string => Boolean(s))));
+  // Imported (contracts/src/imports.ts): the other tools' sessions that wait to be carried on.
+  const imported = new Imported({
+    store,
+    env,
+    own: () => ({ roots: linerFolders(store.home, env), made: inMade() }),
+    // A worktree that is a project itself, from before a worktree was the folder it came from, stays the one its sessions are in.
+    project: async (path, tree) => (path ? ((tree ? [tree.path, tree.root].map((p) => projectAt(p, p)).find((p) => p && isOwnProject(p)) : undefined) ?? addProject(path, undefined, undefined, true)) : handlers["project.scratch"]({})),
+    folders: () => new Map(store.projects.filter((p) => !p.kind && !p.missing && !p.id.startsWith("pc_")).map((p) => [onDisk(p.path), p.path])),
+    branch: branchOf,
+    draft: (o, id, now) => draftThread(o, id, now),
+    model: modelOf,
+    coming: (ref) => importing.get(ref),
+    cold: (id) => runtime.closeAhead(id),
+    drop: (id, still) => dropThread(id, true, still),
+    dropProject: async (id) => handlers["project.remove"]({ id }),
+  });
   // One picture drawn for the dots at a time: each is billed, so a second press while one is on its way (the panel closed and opened again) isn't sent.
   let drawing = false;
   const mcpOf = () => {
@@ -1299,19 +1388,25 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       return addProject(abs, undefined, agent);
     },
     // An empty agent clears it: new sessions there start with whoever Home would pick.
-    "sessions.recent": ({ limit, each }) => recentSessions(store.projects.filter((p) => p.kind !== "design" && p.kind !== "bot"), env, broughtIn(), Math.max(1, Math.min(50, limit ?? 6)), each),
+    "sessions.recent": ({ limit, each }) => recentSessions(store.projects.filter((p) => p.kind !== "design" && p.kind !== "bot"), env, broughtIn(), Math.max(1, Math.min(50, limit ?? 6)), each, imported.sources),
     "sessions.import": async ({ projectId, tool, id }) => {
       const project = store.project(projectId);
-      const taken = store.threads.find((t) => t.providerSession === `${tool}:${id}`);
+      const key = `${tool}:${id}`;
+      // One tool session is one session here, also one opened from Imported, or being opened.
+      const taken = imported.at(key);
       if (taken) return taken;
       // A second ask while the first still reads the transcript (a double click on Carry on's row) gets the same session.
-      const key = `${tool}:${id}`;
       const going = importing.get(key);
       if (going) return going;
       const made = bringIn(projectId, tool, id, project.path).finally(() => importing.delete(key));
       importing.set(key, made);
       return made;
     },
+    "imports.sources": ({ fresh }) => imported.count(fresh === true),
+    "imports.bring": ({ sources }) => imported.bring(sources),
+    "imports.list": () => imported.list(),
+    "imports.open": ({ key }) => imported.open(key),
+    "imports.clear": () => imported.clear(),
     "project.rules": ({ id }) => rulesOf(store.project(id).path),
     "project.rules.save": ({ id, text }) => {
       const root = store.project(id).path;
@@ -1327,7 +1422,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       writeFileSync(claude, "@AGENTS.md\n");
       return rulesOf(root);
     },
-    "project.update": ({ id, name, agent, setup, scripts, cleanup, cleanupRules }) =>
+    "project.update": ({ id, name, agent, setup, scripts, cleanup, cleanupRules, offRecents }) =>
       store.putProject({
         ...store.project(id),
         ...(name ? { name } : {}),
@@ -1337,6 +1432,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         // Maintenance's choice for this project (Settings › Projects): "inherit" is the same as none, so it isn't kept.
         ...(cleanup !== undefined ? { cleanup: cleanup === "never" || cleanup === "own" ? cleanup : undefined } : {}),
         ...(cleanupRules !== undefined ? { cleanupRules } : {}),
+        // Off the folder menu's Recents from now: its sessions stay, and one with a later message brings it back (Project.offRecents).
+        ...(offRecents !== undefined ? { offRecents: offRecents ? Date.now() : undefined } : {}),
       }),
     // A project whose folder moved (or went): pointed at where it is now, its git facts read again there, its sessions kept.
     // A session working in the project's own folder starts its tool's session afresh, told the conversation so far: a tool keeps
@@ -1462,11 +1559,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       }
     },
     "projects.scan": async ({ roots }) => {
-      const home = homedir();
-      const paths = await findRepos((roots?.length ? roots : ROOTS.map((r) => join(home, r))).map((r) => r.replace(/^~(?=\/|$)/, home)));
-      // Added under any spelling of the same folder, as addProject matches it.
-      const have = new Set(store.projects.map((x) => onDisk(x.path)));
-      const found: FoundRepo[] = await Promise.all(paths.map(async (p) => ({ path: p, name: basename(p), ...(await repoInfo(p)), added: have.has(p) })));
+      const paths = await reposHere(roots);
+      // Added under any spelling of the same folder, as addProject matches it. One kept only for sessions in Imported isn't added yet.
+      const have = new Map(store.projects.filter((x) => !x.imported).map((x) => [onDisk(x.path), x.id]));
+      const found: FoundRepo[] = await Promise.all(paths.map(async (p) => ({ path: p, name: basename(p), ...(await repoInfo(p)), added: have.has(p), ...(have.has(p) ? { projectId: have.get(p) } : {}) })));
       return found.sort((a, b) => (b.lastCommitAt ?? 0) - (a.lastCommitAt ?? 0));
     },
     "github.repos": async () => {
@@ -1478,22 +1574,31 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         run("gh", ["api", "user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member"], { env, timeout: 30000 }),
       ]);
       if (list.code !== 0) throw new Error(list.stderr.trim().split("\n").pop() || "GitHub didn't answer.");
-      // Projects already here, by their GitHub remote, so a repo you have says so instead of cloning again.
-      const here = new Map<string, string>();
-      await Promise.all(
-        store.projects.map(async (p) => {
-          const name = p.remote ?? (p.git ? (await repoInfo(p.path)).remote : undefined);
-          if (name) here.set(name.toLowerCase(), p.id);
-          if (name && !p.remote) store.putProject({ ...p, remote: name });
-        }),
-      );
+      // Projects already here, by their GitHub remote, so a repo you have says so instead of cloning again. Another computer's mirror
+      // and a folder that is gone are no copy on this Mac; of two copies, the project made first is it.
+      const here = new Map<string, { path: string; projectId?: string }>();
+      const mine = store.projects.filter((p) => isOwnProject(p) && !p.missing && !x.computers?.ofProject(p.id)).sort((a, b) => a.createdAt - b.createdAt);
+      const remotes = await Promise.all(mine.map(async (p) => p.remote ?? (p.git ? (await repoInfo(p.path)).remote : undefined)));
+      for (const [i, p] of mine.entries()) {
+        const name = remotes[i];
+        if (name && !here.has(name.toLowerCase())) here.set(name.toLowerCase(), { path: p.path, projectId: p.id });
+        if (name && !p.remote) store.putProject({ ...store.project(p.id), remote: name });
+      }
+      // And copies in the usual places that are no project yet.
+      const known = new Set(mine.map((p) => onDisk(p.path)));
+      const others = (await reposHere()).filter((p) => !known.has(p));
+      const origins = await Promise.all(others.map((p) => git(p, ["remote", "get-url", "origin"])));
+      for (const [i, path] of others.entries()) {
+        const name = origins[i].code === 0 ? githubName(origins[i].stdout)?.toLowerCase() : undefined;
+        if (name && !here.has(name)) here.set(name, { path });
+      }
       const repos = (JSON.parse(list.stdout) as { full_name: string; description?: string | null; private: boolean; html_url: string; pushed_at?: string }[]).map((r) => ({
         fullName: r.full_name,
         description: r.description ?? undefined,
         private: r.private,
         url: r.html_url,
         pushedAt: r.pushed_at ? Date.parse(r.pushed_at) : undefined,
-        projectId: here.get(r.full_name.toLowerCase()),
+        ...here.get(r.full_name.toLowerCase()),
       }));
       return { gh: "ready", login: me.stdout.trim() || undefined, repos };
     },
@@ -1654,6 +1759,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (clean.icon !== undefined) clean.icon = sessionIconOf(clean.icon);
       if ("fast" in clean) clean.fast = fastIn(clean.fast);
       if (clean.access !== undefined) clean.fullAgain = undefined;
+      // Typed by you, and yours from now on: Regenerate titles leaves it be (titles.ts).
+      if (typeof clean.title === "string" && clean.title !== t.title) clean.named = "you";
       // A pair begun or ended, by whoever asks: the level the lead had alone is kept, or comes back (contracts' throughPair). The
       // session's own level, not the one a single message is running at now.
       Object.assign(clean, throughPair({ ...t, effort: ownRun(t).effort }, clean as Partial<Thread>));
@@ -1702,6 +1809,12 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (quick && !runtime.resolve(saved).fast) runtime.fastOff(id);
       return saved;
     },
+    // Names from what was said in a session, by the quick model (titles.ts): one's, and many at once.
+    "thread.retitle": ({ id }) => titles.one(id),
+    "titles.look": () => titles.look(),
+    "titles.regenerate": ({ which }) => titles.regenerate(which),
+    "titles.stop": async () => (await titles.stop(), null),
+    "titles.undo": ({ id }) => titles.undo(id),
     "thread.items": ({ id }) => store.timeline(store.thread(id).id),
     // Opening a session sends each long output only as far as its row shows it shut; the row asks for the rest as it opens
     // (thread.output). What's saved stays whole, and so does every event of a turn under way.
@@ -1854,6 +1967,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         // An ended group's chat is closed: Undo brings it back.
         if ((t.room ?? t.seat) !== undefined && store.botGroups.find((g) => g.id === (t.room ?? t.seat))?.ended !== undefined) throw new Error("This group was ended.");
       }
+      // From here on it is the person's session, whatever lets go of Imported while the message is on its way.
+      store.carried(id);
       const chat = Boolean(bot);
       // It answers one message of the chat: only its id comes from the app, and its words are read here (bot-reply.ts).
       let reply: QueuedMessage["reply"];
@@ -2099,6 +2214,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const t = store.thread(id);
       const to = store.project(projectId);
       if (t.projectId === projectId) return t;
+      // Put in a project by the person, one opened from Imported is a session of that project.
+      store.carried(id);
       if (t.sideOf) throw new Error("A side chat goes where its session goes: move that one.");
       if (to.kind === "design" || to.demoFor) throw new Error("A session can only move to one of your projects.");
       if (x.computers?.ofProject(projectId)) throw new Error(`${x.computers.ofProject(projectId)?.name ?? "Another computer"}'s sessions start there: a session of this Mac's can't move into them.`);
@@ -2629,6 +2746,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       } else if (patch.customModels) publish();
       // Turned on: it looks now rather than in six hours.
       if (patch.updateApp === "auto" || patch.updateTools === "auto") void updates.auto();
+      if (patch.updateApp !== undefined) updates.modeChanged();
       return settings;
     },
 
@@ -2637,6 +2755,9 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "updates.refused": () => updates.refused(),
     "updates.tool": ({ id }) => updates.updateTool(id),
     "updates.dismiss": ({ key }) => updates.dismiss(key),
+    "updates.notes": (q) => updates.notes(q),
+    "updates.picture": ({ version }) => updates.picture(version),
+    "updates.notesSeen": ({ version }) => updates.notesSeen(version),
 
     "fs.files": ({ projectId, threadId, query, limit, folders }) => findFiles(threadId ? cwdOf(threadId) : store.project(projectId).path, query, limit, folders === true),
     "fs.tree": ({ projectId, threadId }) => tree(threadId ? cwdOf(threadId) : store.project(projectId).path),
@@ -2866,7 +2987,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       // Its checks come with it (prChecksOf), so the session's row says how they stand as of this read; running, when they
       // were first read so is kept, which bounds how long the minute's watch follows them (watch.ts).
       const checks = pr ? keptSince(t.pr?.number === pr.number ? t.pr.checks : undefined, prChecksOf(pr.checks)) : undefined;
-      if (pr && (t.pr?.number !== pr.number || t.pr.state !== pr.state || !sameChecks(t.pr.checks, checks))) store.patchThread(threadId, { pr: { number: pr.number, url: pr.url, state: pr.state, ...(checks ? { checks } : {}) } });
+      const named = prTitle(pr?.title);
+      if (pr) store.readPr(threadId, { number: pr.number, url: pr.url, state: pr.state, ...(checks ? { checks } : {}), ...(named ? { title: named } : {}) });
       return { pr, branch, ahead, gh: "ready" };
     },
     "pr.test": ({ threadId, itemId }) => runtime.prTest(threadId, itemId),
@@ -2931,7 +3053,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       // A new pull request shows on the Pull requests page at once, not when the kept list runs out.
       lists.forget(store.thread(threadId).projectId);
       const checks = keptSince(undefined, prChecksOf(pr.checks));
-      store.patchThread(threadId, { pr: { number: pr.number, url: pr.url, state: pr.state, ...(checks ? { checks } : {}) } });
+      const named = prTitle(pr.title);
+      store.patchThread(threadId, { pr: { number: pr.number, url: pr.url, state: pr.state, ...(checks ? { checks } : {}), ...(named ? { title: named } : {}) } });
       return pr;
     },
     "pr.list": async ({ projectId }) => {
@@ -3523,7 +3646,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     question waits, and its card stays, until the bot is on again. While group chats are switched off, a group's chat and its
     seats run nothing either, whichever way it is asked: what was said there can still be read.
   */
-  const BOT_CHAT_REFUSED = new Set(["thread.remove", "thread.move", "thread.side", "thread.rewind", "compare.keep", "precheck.split"]);
+  const BOT_CHAT_REFUSED = new Set(["thread.remove", "thread.retitle", "thread.move", "thread.side", "thread.rewind", "compare.keep", "precheck.split"]);
   const BOT_CHAT_OWN = new Set(["id", "unread", "spendLimit"]);
   const BOT_CHAT_RUNS = new Set(["question.answer", "thread.carryOn", "thread.tryAgain", "thread.sendAnyway", "thread.compact"]);
   const GROUP_CHAT_RUNS = new Set([...BOT_CHAT_RUNS, "thread.send", "thread.queue", "thread.steerAgent", "proposal.answer", "approval.answer", "offer.answer"]);
@@ -3831,27 +3954,47 @@ function groupOf<K extends string>(rows: UsageRecord[], key: (r: UsageRecord) =>
   same way the last turn was (while writing, or over whole turns), so a tool that sends its words at the end isn't held against one that streams.
 */
 export function speedInsight(store: Store, threadId: string, now = Date.now()): SpeedInsight {
-  const rows = foldLate(store.usage(now - 30 * 86_400_000)).filter((r) => r.turn !== undefined && !r.late);
+  // Turns, and a sidekick's briefs: both are a model writing, and count toward its usual.
+  const rows = foldLate(store.usage(now - 30 * 86_400_000)).filter((r) => (r.turn !== undefined || r.during !== undefined) && !r.late);
   const week = rows.filter((r) => r.at >= now - 7 * 86_400_000);
-  const mine = rows.filter((r) => r.threadId === threadId);
-  const rec = mine.at(-1);
+  const ours = rows.filter((r) => r.threadId === threadId);
+  const mine = ours.filter((r) => r.turn !== undefined);
+  const flat = (s: ReturnType<typeof speedOver>) => s && { tps: s.tps, ...(s.whole ? { whole: true as const } : {}) };
+  /** What its model does in its other turns this week, timed the same way. */
+  const usualOf = (its: UsageRecord[], whole: boolean) => {
+    const alike = week.filter((r) => !its.includes(r) && r.provider === its[0].provider && r.model === its[0].model && speedOf(r) && Boolean(speedOf(r)?.whole) === whole);
+    return alike.length >= USUAL_MIN_TURNS ? speedOver(alike)?.tps : undefined;
+  };
+  // The turn the session's figure is of, so the figure and what is said of it are one turn's: one stopped before a word leaves the figure of
+  // the turn before, and is not the one to say facts of. A figure saved before it had its turn is known by itself.
+  const said = store.threads.find((t) => t.id === threadId)?.speed;
+  const rec = !said ? mine.at(-1) : mine.findLast((r) => (said.turn !== undefined ? r.turn === said.turn : Math.round(speedOf(r)?.tps ?? 0) === said.tps));
   let last: SpeedInsight["last"];
   let usual: number | undefined;
+  let sidekick: SpeedInsight["sidekick"];
   if (rec) {
     const fast = speedOf(rec);
     const took = rec.worked ?? rec.seconds;
-    last = { provider: rec.provider, model: rec.model, ...(fast ? { tps: fast.tps } : {}), ...(fast?.whole ? { whole: true as const } : {}), ...(rec.first !== undefined ? { first: rec.first } : {}), seconds: took, outputTokens: rec.outputTokens, ...(rec.outputTokens > 0 && took >= 1 ? { wholeTps: rec.outputTokens / took } : {}) };
-    const alike = week.filter((r) => r !== rec && r.provider === rec.provider && r.model === rec.model && speedOf(r) && Boolean(speedOf(r)?.whole) === Boolean(fast?.whole));
-    const u = alike.length >= USUAL_MIN_TURNS ? speedOver(alike) : undefined;
-    usual = u?.tps;
+    last = { turn: rec.turn!, provider: rec.provider, model: rec.model, ...flat(speedOver([rec])), ...(rec.first !== undefined ? { first: rec.first } : {}), seconds: took, outputTokens: rec.outputTokens, ...(rec.outputTokens > 0 && took >= 1 ? { wholeTps: rec.outputTokens / took } : {}) };
+    usual = usualOf([rec], Boolean(fast?.whole));
+    // Its last brief says who it is: one picked anew mid-turn is another model.
+    const all = ours.filter((r) => r.during === rec.turn && (r.outputTokens > 0 || r.wrote));
+    const its = all.filter((r) => r.provider === all.at(-1)!.provider && r.model === all.at(-1)!.model);
+    if (its.length) {
+      const [{ provider, model, first }] = its;
+      const s = speedOver(its);
+      const u = usualOf(its, Boolean(s?.whole));
+      const over = flat(speedOver(ours.filter((r) => r.during !== undefined && r.provider === provider && r.model === model)));
+      sidekick = { provider, model, ...flat(s), ...(first !== undefined ? { first } : {}), seconds: its.reduce((n, r) => n + r.seconds, 0), outputTokens: its.reduce((n, r) => n + r.outputTokens, 0), briefs: its.length, ...(u !== undefined ? { usual: u } : {}), ...(over ? { session: over } : {}) };
+    }
   }
-  const s = speedOver(mine);
+  const s = flat(speedOver(mine));
   const models = [...groupOf(week, (r) => `${r.provider}:${r.model}`).values()]
     .map((rs) => ({ rs, o: speedOver(rs) }))
     .filter((x) => x.o)
     .map(({ rs, o }) => ({ provider: rs[0].provider, model: rs[0].model, tps: o!.tps, ...(o!.whole ? { whole: true as const } : {}), turns: o!.turns }))
     .sort((a, b) => b.tps - a.tps);
-  return { ...(last ? { last } : {}), ...(usual !== undefined ? { usual } : {}), ...(s ? { session: { tps: s.tps, ...(s.whole ? { whole: true as const } : {}) } } : {}), models };
+  return { ...(last ? { last } : {}), ...(usual !== undefined ? { usual } : {}), ...(sidekick ? { sidekick } : {}), ...(s ? { session: s } : {}), models };
 }
 
 function summarize(store: Store, days: number, projectId?: string): UsageSummary {

@@ -1,6 +1,7 @@
 /* A bot's own window (BotWindow.tsx): the page's sheet alone on the ground, the same gap round it on every side. */
 .lc-app.lc-solo {
   --lc-left: 0px;
+  --lc-in: 0px;
   grid-template-columns: minmax(0, 1fr);
   padding-left: var(--lc-gap);
 }

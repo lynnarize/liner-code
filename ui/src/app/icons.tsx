@@ -1,44 +1,28 @@
 /*
-  Liner Code's icons are Phosphor's (phosphoricons.com, MIT), one family for the whole app, so a glyph reads as the
-  thing people already know it by and every one of them is drawn by the same hand. The names here are the app's own
-  (`I.settle`, `N.session`) and say what an icon means in Liner; which Phosphor glyph stands for it is decided once,
-  here, and the call sites never import Phosphor themselves. One meaning per icon still holds: Settle is a ticked
-  circle, not the plain tick; Snooze is a moon, not a clock.
-  Every icon is drawn at one weight, WEIGHT, so a screen carries one line. Phosphor's glyphs are filled outlines, not
-  strokes, so the old stroke rule (`wt`, and the lighter --lc-stroke of menus) no longer reaches them; `wt` and `lean`
-  stay for the few marks below that are still drawn as lines.
-  What stays drawn by hand is not an icon but a mark: Liner's own two strokes (`mark`, `markMono`, `fusion`), the
+  Liner Code's icons are one set of its own, drawn on a grid of 16 with a round line of 1.25 (docs/brand/icons), so a screen
+  carries one line and every icon is by the same hand. The names here are the app's own (`I.settle`, `N.session`) and say what
+  an icon means in Liner; which drawing stands for it is decided once, here, and the call sites never take a drawing themselves.
+  One meaning per icon still holds: Settle is a ticked circle, not the plain tick; Snooze is a moon, not a clock.
+  The drawings are lines, with a filled part only where the drawing has one, and they keep their 1.25 wherever they stand:
+  `wt` and `lean` (the lighter --lc-stroke of menus) are for the few marks below that are still written out as lines here.
+  What the set has no drawing for is Phosphor's (phosphoricons.com, MIT), brought to the same line by `ph`: a planet and a
+  crosshair for an agent's disc, and Liner Design's own tools (design/Rail.tsx, design/Pictures.tsx).
+  What stays written out here is not an icon but a mark: Liner's own two strokes (`mark`, `markMono`, `fusion`), the
   status marks (`dot`, `ring`, `now`, StateMark, StepMark) whose size is matched to a column of steps, the level's
   bars, which are a meter, and the logos of models, tools and code hosts.
   The mark is the line comment, two slanted strokes, the first in ink and the second in the accent, as the app icon,
   the website and its favicon have it.
 */
 import { useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
-import {
-  AppWindowIcon, ArchiveIcon, ArrowBendUpRightIcon, ArrowClockwiseIcon, ArrowCounterClockwiseIcon, ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowSquareOutIcon, ArrowUpIcon, ArrowUUpLeftIcon, ArrowsDownUpIcon, ArrowsInIcon, ArrowsOutIcon, ArticleIcon,
-  BellIcon, BrowserIcon, CalendarBlankIcon, CameraIcon, CaretDoubleRightIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CaretUpDownIcon, CaretUpIcon, CardsThreeIcon, ChartBarHorizontalIcon, ChartBarIcon, ChatCircleDotsIcon, ChatCircleTextIcon, ChatIcon,
-  CheckCircleIcon, CheckIcon, CircleHalfIcon, ClockCounterClockwiseIcon, ClockIcon, CloudIcon, CodeIcon, CopyIcon, CornersOutIcon, CpuIcon, CrosshairIcon, CubeIcon, CursorIcon, DeviceMobileIcon, DeviceTabletIcon, DotsSixVerticalIcon, DotsThreeIcon,
-  DownloadSimpleIcon, EyeIcon, FileIcon, FlaskIcon, FlowArrowIcon, FolderIcon, FolderOpenIcon, FolderPlusIcon, FunnelSimpleIcon, GaugeIcon, GearIcon, GitBranchIcon, GitCommitIcon, GitForkIcon, GitMergeIcon, GitPullRequestIcon, GhostIcon, GlobeIcon, GridFourIcon,
-  HandPalmIcon, HardDrivesIcon, HouseIcon, InfoIcon, KeyboardIcon, KeyIcon, LaptopIcon, LeafIcon, LightningIcon, LinkIcon, ListBulletsIcon, ListMagnifyingGlassIcon, LockIcon, MagnifyingGlassIcon, MinusIcon, MonitorIcon, MoonIcon,
-  NotePencilIcon, NotepadIcon, NumberSquareOneIcon, PaperclipIcon, PasswordIcon, ParagraphIcon, PauseIcon, PencilSimpleIcon, PlanetIcon, PlayIcon, PlugIcon, PlusIcon, PowerIcon, PushPinIcon, PuzzlePieceIcon, QuestionIcon, RadioButtonIcon, RobotIcon, SealCheckIcon, ShapesIcon,
-  ShieldCheckIcon, ShieldIcon, ShieldPlusIcon, ShieldSlashIcon, SidebarSimpleIcon, SkipForwardIcon, FastForwardIcon, SlidersHorizontalIcon, SparkleIcon, SquareSplitHorizontalIcon, SquareSplitVerticalIcon, SquaresFourIcon, StackIcon, StarIcon, StopIcon, TabsIcon, TagIcon,
-  TerminalIcon, TerminalWindowIcon, TextAlignLeftIcon, ToggleRightIcon, TrashIcon, TrayIcon, TreeStructureIcon, UploadSimpleIcon, UserIcon, UsersIcon, UsersThreeIcon, VaultIcon, WarningIcon, WifiSlashIcon, WrenchIcon, XCircleIcon, XIcon,
-  type Icon as PhosphorIcon, type IconWeight,
-} from "@phosphor-icons/react";
-import { ArrowBendUpLeftIcon, ArrowLineRightIcon, BrowsersIcon, EyeSlashIcon, FolderMinusIcon, SmileyIcon } from "@phosphor-icons/react";
-import { ClipboardTextIcon, QuotesIcon, ScissorsIcon, SelectionAllIcon } from "@phosphor-icons/react";
-import { CompassIcon, HammerIcon } from "@phosphor-icons/react";
-import { BookOpenIcon, BrainIcon, FilesIcon, IdentificationCardIcon, LightbulbIcon, MagicWandIcon, PlugsIcon, ShareNetworkIcon, ShuffleIcon } from "@phosphor-icons/react";
-import { BugIcon, ChartLineIcon, ClipboardIcon, HeartIcon, LifebuoyIcon, MapTrifoldIcon, PaletteIcon, RocketIcon, WavesIcon } from "@phosphor-icons/react";
-import { PlusMinusIcon } from "@phosphor-icons/react";
-import { ArrowUpRightIcon, CaretDoubleLeftIcon, CoffeeIcon, FileTextIcon } from "@phosphor-icons/react";
-import { EyeglassesIcon, PaintBrushIcon } from "@phosphor-icons/react";
+import { CrosshairIcon, PlanetIcon, type Icon as PhosphorIcon, type IconWeight } from "@phosphor-icons/react";
 import type { AgentGlyph, SessionIconName } from "@contracts";
 import { BRANDS, TINTS, type Brand } from "./brands";
+import { icon, type IconProps as P } from "./icon-draw";
+import * as set from "./icon-set";
 import type { MarkState } from "./session-state";
 export type { MarkState } from "./session-state";
 
-/** The one weight every icon is drawn at. */
+/** The one weight a Phosphor glyph is drawn at (`ph`). */
 export const WEIGHT: IconWeight = "regular";
 
 /** The stroke, in grid units, that lands at a real 1.5px from 14px up and 1.25px below, for the marks still drawn as lines; `w` is the mark's own weight at 1.5, kept in proportion. */
@@ -47,7 +31,6 @@ export const wt = (size: number, grid: number, w = 1.5) => +((((size >= 14 ? 1.5
 /** The stroke as a style: `sw` scaled by the place's --lc-stroke (1 unless a menu, a pop-up or the details card says less). In px, which inside an SVG are its own units. */
 export const lean = (sw: number, style?: CSSProperties): CSSProperties => ({ strokeWidth: `calc(${sw}px * var(--lc-stroke, 1))`, ...style });
 
-type P = { size?: number; className?: string; style?: CSSProperties };
 /** A mark drawn by hand on the 16 grid (see the header for which ones still are). */
 const S = ({ size = 16, children, className, style, w = 1.5 }: P & { children: ReactNode; w?: number }) => (
   <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={wt(size, 16, w)} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={className} style={w === 1.5 ? lean(wt(size, 16), style) : style}>
@@ -55,269 +38,253 @@ const S = ({ size = 16, children, className, style, w = 1.5 }: P & { children: R
   </svg>
 );
 
-/** One of Liner's icons as a Phosphor glyph, at `fallback` size unless the call site asks for another. `mirrored` turns it to face the other way (the panel at the right is the sidebar's glyph turned), `flipped` stands it on its head (the panel at the foot is a window's bar turned down). */
-const ph = (Glyph: PhosphorIcon, o: { weight?: IconWeight; mirrored?: boolean; flipped?: boolean; fallback?: number } = {}) => {
-  const Icon = ({ size = o.fallback ?? 16, className, style }: P) => <Glyph size={size} weight={o.weight ?? WEIGHT} mirrored={o.mirrored} className={className} style={o.flipped ? { scale: "1 -1", ...style } : style} aria-hidden focusable={false} />;
+/**
+  A Phosphor glyph, for what the set has no drawing of. Its lines are filled outlines 16 wide on a grid of 256, thinner than the set's, so
+  each gets an edge of its own ink, 2 to either side: 20 of 256 is the set's 1.25 of 16, and the two stand side by side as one family.
+*/
+export const ph = (Glyph: PhosphorIcon) => {
+  const Icon = ({ size = 16, className, style }: P) => <Glyph size={size} weight={WEIGHT} stroke="currentColor" strokeWidth={4} strokeLinejoin="round" className={className} style={style} aria-hidden focusable={false} />;
   return Icon;
 };
-
-/** An icon with a second, smaller one set into its lower right corner, which is cut away for it so the two never touch: somewhere work goes on to. */
-const corner = (Glyph: PhosphorIcon, Sub: PhosphorIcon, o: { x: number; y: number; k: number; cx: number; cy: number; r: number }) =>
-  function Corner({ size = 16, className, style }: P) {
-    const cut = useId();
-    return (
-      <svg width={size} height={size} viewBox="0 0 256 256" fill="currentColor" className={className} style={style} aria-hidden focusable={false}>
-        <mask id={cut}>
-          <rect width="256" height="256" fill="#fff" />
-          <circle cx={o.cx} cy={o.cy} r={o.r} fill="#000" />
-        </mask>
-        <g mask={`url("#${cut}")`}>
-          <Glyph size={256} weight={WEIGHT} />
-        </g>
-        <g transform={`translate(${o.x} ${o.y}) scale(${o.k})`}>
-          <Sub size={256} weight="bold" />
-        </g>
-      </svg>
-    );
-  };
+const Planet = ph(PlanetIcon);
+const Crosshair = ph(CrosshairIcon);
 
 /** The pictures a session's own icon can be (SessionIcon.tsx), by the names it is kept under (contracts/src/session-icon.ts). */
 export const SESSION_GLYPHS: Record<SessionIconName, (p: P) => ReactNode> = {
-  waves: ph(WavesIcon), compass: ph(CompassIcon), map: ph(MapTrifoldIcon), chart: ph(ChartLineIcon), bug: ph(BugIcon), flask: ph(FlaskIcon),
-  rocket: ph(RocketIcon), leaf: ph(LeafIcon), bolt: ph(LightningIcon), lifebuoy: ph(LifebuoyIcon), clipboard: ph(ClipboardIcon), book: ph(BookOpenIcon),
-  camera: ph(CameraIcon), palette: ph(PaletteIcon), wrench: ph(WrenchIcon), bell: ph(BellIcon), heart: ph(HeartIcon), star: ph(StarIcon),
+  waves: icon(set.Waves), compass: icon(set.Compass), map: icon(set.Map), chart: icon(set.Chart), bug: icon(set.Bug), flask: icon(set.Flask),
+  rocket: icon(set.Rocket), leaf: icon(set.Leaf), bolt: icon(set.Lightning), lifebuoy: icon(set.Lifebuoy), clipboard: icon(set.Clipboard), book: icon(set.Book),
+  camera: icon(set.Camera), palette: icon(set.Palette), wrench: icon(set.Wrench), bell: icon(set.Bell), heart: icon(set.Heart), star: icon(set.Star),
 };
 
 export const I = {
-  compose: ph(NotePencilIcon),
-  search: ph(MagnifyingGlassIcon),
-  filter: ph(FunnelSimpleIcon),
-  sort: ph(ArrowsDownUpIcon),
-  routines: ph(ClockCounterClockwiseIcon),
-  folder: ph(FolderIcon),
+  compose: icon(set.NewSession),
+  search: icon(set.Search),
+  filter: icon(set.Filter),
+  sort: icon(set.Sort),
+  routines: icon(set.Routines),
+  folder: icon(set.Folder),
   /** An open folder: a project in the sidebar whose sessions show. */
-  folderOpen: ph(FolderOpenIcon),
-  folderPlus: ph(FolderPlusIcon),
-  folderMinus: ph(FolderMinusIcon),
-  pin: ph(PushPinIcon),
-  snooze: ph(MoonIcon),
-  settle: ph(CheckCircleIcon),
+  folderOpen: icon(set.OpenFolder),
+  folderPlus: icon(set.NewFolder),
+  folderMinus: icon(set.RemoveFolder),
+  pin: icon(set.Pin),
+  snooze: icon(set.Snooze),
+  settle: icon(set.Settle),
   /** The Reviewer passed the changes: a seal, apart from Settle's ticked circle so either can change. */
-  verified: ph(SealCheckIcon),
+  verified: icon(set.Verified),
   /** The small chevron after a title that opens its menu. */
-  caret: ph(CaretDownIcon),
-  check: ph(CheckIcon),
-  chevR: ph(CaretRightIcon),
-  chevL: ph(CaretLeftIcon),
-  chevD: ph(CaretDownIcon),
-  chevU: ph(CaretUpIcon),
-  sidebar: ph(SidebarSimpleIcon),
-  /** The panel beside the session: the sidebar's glyph turned to the right. */
-  panel: ph(SidebarSimpleIcon, { mirrored: true }),
+  caret: icon(set.ChevronDown),
+  check: icon(set.Check),
+  chevR: icon(set.ChevronRight),
+  chevL: icon(set.ChevronLeft),
+  chevD: icon(set.ChevronDown),
+  chevU: icon(set.ChevronUp),
+  sidebar: icon(set.Sidebar),
+  /** The panel beside the session: the sidebar's drawing turned to the right. */
+  panel: icon(set.RightPanel),
   /** A panel along the foot: a window with its bar turned down to the foot. */
-  panelBottom: ph(BrowserIcon, { flipped: true }),
-  split: ph(SquareSplitHorizontalIcon),
+  panelBottom: icon(set.BottomPanel),
+  split: icon(set.SplitView),
   /** The page split in two, one session over the other; `split` is one beside the other. */
-  splitDown: ph(SquareSplitVerticalIcon),
+  splitDown: icon(set.StackedView),
   /** A diff in one column, the mirror of `split`. */
-  unified: ph(SquareSplitVerticalIcon),
+  unified: icon(set.StackedView),
   /** The Library: what your agents made, a stack of cards. */
-  library: ph(CardsThreeIcon),
-  shrink: ph(ArrowsInIcon),
+  library: icon(set.Library),
+  shrink: icon(set.Shrink),
   /** The New tab guide: a grid. */
-  guide: ph(GridFourIcon),
+  guide: icon(set.Guide),
   /** A small app: a window with its title bar. */
-  app: ph(AppWindowIcon),
-  list: ph(ListBulletsIcon),
-  notes: ph(NotepadIcon),
-  flask: ph(FlaskIcon),
+  app: icon(set.AppWindow),
+  list: icon(set.List),
+  notes: icon(set.Notes),
+  flask: icon(set.Flask),
   /** A page that takes the whole paper. */
-  page: ph(BrowserIcon),
+  page: icon(set.Page),
   /** A tab beside Chat. */
-  tab: ph(TabsIcon),
-  agents: ph(UsersIcon),
+  tab: icon(set.Tabs),
+  agents: icon(set.Agents),
   /** You: what a bot keeps about the person. */
-  person: ph(UserIcon),
+  person: icon(set.Person),
   /** Work sent off: a stem that branches to its agents. */
-  fanout: ph(TreeStructureIcon),
-  changes: ph(PlusMinusIcon),
-  branch: ph(GitBranchIcon),
-  attach: ph(PaperclipIcon),
-  /** Send sits in a filled button and is read at a glance, so it is drawn bolder than the rest. */
-  send: ph(ArrowUpIcon, { weight: "bold" }),
-  stop: ph(StopIcon, { weight: "fill", fallback: 11 }),
+  fanout: icon(set.FanOut),
+  changes: icon(set.Changes),
+  branch: icon(set.Branch),
+  attach: icon(set.Attach),
+  send: icon(set.Send),
+  stop: icon(set.Stop, 11),
   /** A turn that was stopped, at a session's row: the outline, as nothing there stops anything. */
-  stopped: ph(StopIcon),
-  plug: ph(PlugIcon),
+  stopped: icon(set.Stopped),
+  plug: icon(set.Plug),
   /** Taking an app out (Disconnect): the plug and its socket apart. */
-  unplug: ph(PlugsIcon),
-  blocks: ph(ShapesIcon),
-  lock: ph(LockIcon),
+  unplug: icon(set.Unplug),
+  blocks: icon(set.Shapes),
+  lock: icon(set.Lock),
   /** A key: pairing another computer with a one-time code (Add environment's With a code). */
-  key: ph(KeyIcon),
+  key: icon(set.Key),
   /** A login in Vault: a site's user name and password. */
-  password: ph(PasswordIcon),
-  effort: ph(GaugeIcon),
+  password: icon(set.Password),
+  effort: icon(set.Effort),
   /** How fast the model writes (the speed under the message box). */
-  speed: ph(GaugeIcon),
-  laptop: ph(LaptopIcon),
+  speed: icon(set.Effort),
+  laptop: icon(set.Laptop),
   /** An app that started a session through Liner MCP (Grok Bot), where a row says where the session runs. */
-  robot: ph(RobotIcon),
+  robot: icon(set.Bot),
   /** Settings › Vault, and Settings › Liner plan (a computer in our cloud, which isn't here yet). */
-  vault: ph(VaultIcon),
-  cloud: ph(CloudIcon),
-  details: ph(ArticleIcon),
-  terminal: ph(TerminalIcon),
-  push: ph(UploadSimpleIcon),
-  download: ph(DownloadSimpleIcon),
-  external: ph(ArrowSquareOutIcon),
-  file: ph(FileIcon),
-  plus: ph(PlusIcon),
-  close: ph(XIcon),
-  expand: ph(ArrowsOutIcon),
-  wrap: ph(TextAlignLeftIcon),
+  vault: icon(set.Vault),
+  cloud: icon(set.Cloud),
+  details: icon(set.Details),
+  terminal: icon(set.Terminal),
+  push: icon(set.Upload),
+  download: icon(set.Download),
+  external: icon(set.OpenLink),
+  file: icon(set.File),
+  plus: icon(set.Add),
+  close: icon(set.Close),
+  expand: icon(set.Expand),
+  wrap: icon(set.AlignLeft),
   /** Show spaces and tabs: the pilcrow, as editors mark their invisibles. */
-  pilcrow: ph(ParagraphIcon),
+  pilcrow: icon(set.Paragraph),
   /** Fold or unfold every file of a diff: two chevrons apart, up and down. */
-  fold: ph(CaretUpDownIcon),
+  fold: icon(set.FoldAll),
   /** A folded row's small triangle: it points down open, and the row turns it to point at the words shut. */
-  twist: ph(CaretDownIcon, { weight: "fill" }),
-  usage: ph(ChartBarIcon),
-  timeline: ph(ChartBarHorizontalIcon),
-  settings: ph(GearIcon),
-  globe: ph(GlobeIcon),
-  undo: ph(ArrowUUpLeftIcon),
+  twist: icon(set.Disclosure),
+  usage: icon(set.Usage),
+  timeline: icon(set.Timeline),
+  settings: icon(set.Settings),
+  globe: icon(set.Browser),
+  undo: icon(set.Undo),
   /** Carry on (work begun elsewhere): a path that bends and goes on. */
-  carry: ph(ArrowBendUpRightIcon),
+  carry: icon(set.Continue),
   /** Answer one message of a chat, and react to it (bots/MessageActions.tsx). */
-  reply: ph(ArrowBendUpLeftIcon),
-  smile: ph(SmileyIcon),
+  reply: icon(set.Reply),
+  smile: icon(set.Smile),
   /** Past a question, with no answer given. */
-  skip: ph(ArrowLineRightIcon),
-  commit: ph(GitCommitIcon),
-  drag: ph(DotsSixVerticalIcon),
-  info: ph(InfoIcon),
-  help: ph(QuestionIcon),
+  skip: icon(set.Skip),
+  commit: icon(set.Commit),
+  drag: icon(set.Drag),
+  info: icon(set.Info),
+  help: icon(set.Help),
   /** Quit, in your menu. */
-  power: ph(PowerIcon),
+  power: icon(set.Power),
   /** A folder one place up or down in its list. */
-  up: ph(ArrowUpIcon),
-  down: ph(ArrowDownIcon),
-  layers: ph(StackIcon),
+  up: icon(set.Up),
+  down: icon(set.Down),
+  layers: icon(set.Layers),
   /** The four-point star, for AI pictures and brand starts in Design only; whatever an agent made or is takes `mark`. */
-  sparkle: ph(SparkleIcon),
-  refresh: ph(ArrowClockwiseIcon),
-  copy: ph(CopyIcon),
+  sparkle: icon(set.Sparkle),
+  refresh: icon(set.Refresh),
+  copy: icon(set.Copy),
   /** The rest of what a right-click does with words (WordsMenu.tsx): out, in, all of it, and asked about. */
-  cut: ph(ScissorsIcon),
-  paste: ph(ClipboardTextIcon),
-  selectAll: ph(SelectionAllIcon),
-  quote: ph(QuotesIcon),
-  edit: ph(PencilSimpleIcon),
-  trash: ph(TrashIcon),
+  cut: icon(set.Cut),
+  paste: icon(set.Paste),
+  selectAll: icon(set.SelectAll),
+  quote: icon(set.Quote),
+  edit: icon(set.Edit),
+  trash: icon(set.Delete),
   /** Add-ons: a puzzle piece, as browsers and editors mark extensions. */
-  puzzle: ph(PuzzlePieceIcon),
+  puzzle: icon(set.AddOn),
   /** How hard it thinks: three bars that step up, as many dark as the level (1 to 3). A meter, so it stays drawn by hand. */
   level: ({ n = 2, ...p }: P & { n?: number }) => (
-    <S {...p} w={2.5}>
-      <path d="M4 12.25v-2.5" strokeOpacity={n >= 1 ? 1 : 0.28} />
-      <path d="M8 12.25v-5.5" strokeOpacity={n >= 2 ? 1 : 0.28} />
-      <path d="M12 12.25v-8.5" strokeOpacity={n >= 3 ? 1 : 0.28} />
+    <S {...p} w={1.8}>
+      <path d="M3.5 12.25V10" strokeOpacity={n >= 1 ? 1 : 0.28} />
+      <path d="M8 12.25V6.75" strokeOpacity={n >= 2 ? 1 : 0.28} />
+      <path d="M12.5 12.25V3.5" strokeOpacity={n >= 3 ? 1 : 0.28} />
     </S>
   ),
   /** Goes ahead on its own: two arrowheads. */
-  auto: ph(CaretDoubleRightIcon),
+  auto: icon(set.CollapseRail),
   /** The session's list folded to its small rail (`small`), and opened again (`big`): the way each press moves its edge. */
-  small: ph(CaretDoubleRightIcon),
-  big: ph(CaretDoubleLeftIcon),
+  small: icon(set.CollapseRail),
+  big: icon(set.ExpandRail),
   /** Keeps this computer awake. */
-  coffee: ph(CoffeeIcon),
+  coffee: icon(set.StayAwake),
   /** Goes on on another computer, and moves to another project. */
-  goOn: corner(CloudIcon, LaptopIcon, { x: 116, y: 108, k: 0.56, cx: 190, cy: 184, r: 74 }),
-  moveTo: corner(FolderIcon, ArrowUpRightIcon, { x: 128, y: 118, k: 0.5, cx: 196, cy: 188, r: 66 }),
+  goOn: icon(set.ContinueElsewhere),
+  moveTo: icon(set.MoveTo),
   /** Opens in another app. */
-  openIn: ph(ArrowUpRightIcon),
+  openIn: icon(set.OpenIn),
   /** A whole conversation as one text. */
-  text: ph(FileTextIcon),
+  text: icon(set.TextFile),
   /** The box's commands: a prompt in a window, apart from the open prompt of `terminal`. */
-  slash: ph(TerminalWindowIcon),
-  more: ph(DotsThreeIcon, { weight: "bold" }),
-  fork: ph(GitForkIcon),
-  sliders: ph(SlidersHorizontalIcon),
-  contrast: ph(CircleHalfIcon),
-  bell: ph(BellIcon),
-  keyboard: ph(KeyboardIcon),
-  chip: ph(CpuIcon),
+  slash: icon(set.TerminalWindow),
+  more: icon(set.More),
+  fork: icon(set.Fork),
+  sliders: icon(set.Sliders),
+  contrast: icon(set.Contrast),
+  bell: icon(set.Bell),
+  keyboard: icon(set.Keyboard),
+  chip: icon(set.Processor),
   /** The Reviewer, wherever it is meant: another model that reads. The shield is what may happen without asking (Permissions) and what is safe (Security, add-ons). */
-  reviewer: ph(EyeglassesIcon),
-  shield: ph(ShieldCheckIcon),
-  shieldOff: ph(ShieldSlashIcon),
-  box: ph(ArchiveIcon),
-  back: ph(ArrowLeftIcon),
-  forward: ph(ArrowRightIcon),
-  pr: ph(GitPullRequestIcon),
-  merge: ph(GitMergeIcon),
-  link: ph(LinkIcon),
-  device: ph(DeviceMobileIcon),
-  camera: ph(CameraIcon),
-  target: ph(CursorIcon),
+  reviewer: icon(set.Reviewer),
+  shield: icon(set.ShieldCheck),
+  shieldOff: icon(set.ShieldOff),
+  box: icon(set.Archive),
+  back: icon(set.Back),
+  forward: icon(set.Forward),
+  pr: icon(set.PullRequest),
+  merge: icon(set.Merge),
+  link: icon(set.Link),
+  device: icon(set.Phone),
+  camera: icon(set.Camera),
+  target: icon(set.Pointer),
   /** Design, the surface and Liner Design: a brush, so it is never taken for a pen that edits words. */
-  design: ph(PaintBrushIcon),
-  play: ph(PlayIcon),
+  design: icon(set.Design),
+  play: icon(set.Play),
   /** Stop all work in a group chat (Go on carries it on): a pause, not the turn's square Stop. */
-  pause: ph(PauseIcon),
+  pause: icon(set.Pause),
   /** A group chat: the Bots +'s New group chat. */
-  group: ph(UsersThreeIcon),
+  group: icon(set.Team),
   /** A dev server: racks. */
-  server: ph(HardDrivesIcon),
-  bolt: ph(LightningIcon),
+  server: icon(set.Server),
+  bolt: icon(set.Lightning),
   /** A model run in its tool's faster way (the model card's Fast). */
-  fast: ph(FastForwardIcon),
-  clock: ph(ClockIcon),
+  fast: icon(set.FastForward),
+  clock: icon(set.Clock),
   /** A calendar page: a period to pick (Security's Overview). */
-  calendar: ph(CalendarBlankIcon),
-  hand: ph(HandPalmIcon),
-  comment: ph(ChatIcon),
-  label: ph(TagIcon),
-  eye: ph(EyeIcon),
+  calendar: icon(set.Calendar),
+  hand: icon(set.Hand),
+  comment: icon(set.Chat),
+  label: icon(set.Label),
+  eye: icon(set.Show),
   /** Out of a list, still there: Hide from sidebar. */
-  eyeOff: ph(EyeSlashIcon),
+  eyeOff: icon(set.Hide),
   /** In a window of its own. */
-  windows: ph(BrowsersIcon),
-  offline: ph(WifiSlashIcon),
-  home: ph(HouseIcon),
-  rotate: ph(ArrowCounterClockwiseIcon),
-  inbox: ph(TrayIcon),
+  windows: icon(set.Windows),
+  offline: icon(set.Offline),
+  home: icon(set.Home),
+  rotate: icon(set.RotateLeft),
+  inbox: icon(set.Inbox),
   /** A check on a pull request that passed, or failed (Inbox's Checks): ringed, so they read as a result, not as Settle or Close. */
-  checkPassed: ph(CheckCircleIcon),
-  checkFailed: ph(XCircleIcon),
+  checkPassed: icon(set.Settle),
+  checkFailed: icon(set.Failed),
   dot: (p: P) => <S {...p} w={0}><circle cx="8" cy="8" r="3" fill="currentColor" /></S>,
   /** Not started, or waiting its turn: an empty ring, the size of the tick's reach, so a list of steps keeps one column. */
   ring: (p: P) => <S {...p}><circle cx="8" cy="8" r="4.25" /></S>,
   /** The step in work, held still: the same ring with its middle lit (line and dot, 2026-11-27). */
   now: (p: P) => <S {...p}><circle cx="8" cy="8" r="4.25" /><circle cx="8" cy="8" r="1.75" fill="currentColor" stroke="none" /></S>,
-  star: ph(StarIcon),
+  star: icon(set.Star),
   /** A favourite: the star filled, where `star` is the outline to tick. */
-  starOn: ph(StarIcon, { weight: "fill" }),
-  flow: ph(FlowArrowIcon),
-  alert: ph(WarningIcon),
-  monitor: ph(MonitorIcon),
-  tablet: ph(DeviceTabletIcon),
-  code: ph(CodeIcon),
+  starOn: icon(set.StarFilled),
+  flow: icon(set.Workflow),
+  alert: icon(set.Warning),
+  monitor: icon(set.Monitor),
+  tablet: icon(set.Tablet),
+  code: icon(set.Code),
   /** Goes ahead by itself (the Auto permission): a step forward, up to a bar. */
-  ahead: ph(SkipForwardIcon),
+  ahead: icon(set.StepForward),
   /** One model on its own: a single node. */
-  node: ph(RadioButtonIcon),
+  node: icon(set.Issue),
   /** An issue: a ringed dot, as the trackers draw it. */
-  issue: ph(RadioButtonIcon),
-  minus: ph(MinusIcon),
-  fit: ph(CornersOutIcon),
+  issue: icon(set.Issue),
+  minus: icon(set.Minus),
+  fit: icon(set.Fit),
   /** Actual size, 100%: a 1, as `expand` already means the full canvas. */
-  actual: ph(NumberSquareOneIcon),
-  tool: ph(WrenchIcon),
+  actual: icon(set.ActualSize),
+  tool: icon(set.Wrench),
   /** Who leads, and who builds (Settings, Fusion). */
-  compass: ph(CompassIcon),
-  hammer: ph(HammerIcon),
+  compass: icon(set.Compass),
+  hammer: icon(set.Build),
   /**
     Liner's mark in small: the line comment, two slanted strokes, the first in ink and the second in the accent, the site's
     24 grid (site/src/components/Mark.astro) scaled onto this 16 one about its centre. Drawn at 2, heavier than a line glyph
@@ -329,124 +296,107 @@ export const I = {
   /** Fusion: the mark with its second stroke in the action colour, two models working as one. */
   fusion: (p: P) => <S {...p} w={2}><path d="M3.45 13.05 7.05 2.95" /><path d="M8.95 13.05 12.55 2.95" stroke="var(--lc-act)" /></S>,
   /** Modes: a switch, because you pick how it works. */
-  toggle: ph(ToggleRightIcon),
+  toggle: icon(set.Toggle),
   /** Thinking: a bubble with three dots, the agent mid-thought. */
-  think: ph(ChatCircleDotsIcon),
+  think: icon(set.Thinking),
   /** Asks before it goes on: a bubble with words in it. */
-  ask: ph(ChatCircleTextIcon),
+  ask: icon(set.Question),
   /** Some package: a plain cube, for a model or tool with no logo of its own. */
-  cube: ph(CubeIcon),
+  cube: icon(set.Package),
   /** A bot's own settings: who it is, what it knows how to do, what it remembers, its files, a copy to share. */
-  idcard: ph(IdentificationCardIcon),
-  book: ph(BookOpenIcon),
-  brain: ph(BrainIcon),
-  files: ph(FilesIcon),
-  share: ph(ShareNetworkIcon),
-  bulb: ph(LightbulbIcon),
-  wand: ph(MagicWandIcon),
-  shuffle: ph(ShuffleIcon),
+  idcard: icon(set.IdCard),
+  book: icon(set.Book),
+  brain: icon(set.Memory),
+  files: icon(set.Files),
+  share: icon(set.Share),
+  bulb: icon(set.Idea),
+  wand: icon(set.Wand),
+  shuffle: icon(set.Shuffle),
 };
 
 /** An agent's glyph, for its disc. The ids are what saved profiles hold, so they keep their names when a drawing changes: `sun` is drawn as a planet, `scope` as a crosshair, `pen` as the pencil, and `spark` (the default, a custom agent) as the mark in one ink. */
 export function Glyph({ glyph, size = 14 }: { glyph: AgentGlyph; size?: number }) {
   switch (glyph) {
     case "sun":
-      return <PlanetIcon size={size} weight={WEIGHT} aria-hidden />;
+      return <Planet size={size} />;
     case "moon":
-      return <MoonIcon size={size} weight="fill" aria-hidden />;
+      return <I.snooze size={size} />;
     case "pen":
       return <I.edit size={size} />;
     case "code":
       return <I.code size={size} />;
     case "scope":
-      return <CrosshairIcon size={size} weight={WEIGHT} aria-hidden />;
+      return <Crosshair size={size} />;
     case "lens":
       return <I.search size={size} />;
     case "shapes":
-      return <ShapesIcon size={size} weight={WEIGHT} aria-hidden />;
+      return <I.blocks size={size} />;
     case "leaf":
-      return <LeafIcon size={size} weight={WEIGHT} aria-hidden />;
+      return <SESSION_GLYPHS.leaf size={size} />;
     default:
       return <I.markMono size={size} />;
   }
 }
 
 /*
-  The navigation icons, for the sidebar's rows, the rail of surfaces and the top row: the same Phosphor glyphs as `I`
+  The navigation icons, for the sidebar's rows, the rail of surfaces and the top row: the same drawings as `I`
   at 20px. A few mean something of their own here (the session's details, Security's findings).
 */
-const n = (Glyph: PhosphorIcon, o: { weight?: IconWeight; mirrored?: boolean } = {}) => ph(Glyph, { ...o, fallback: 20 });
-/** A glyph with a small plus at its corner, in the hand of Phosphor's own ShieldPlus: the corner is cut away and the plus stands in the gap, so the two never touch at 18px. */
-const withPlus = (Glyph: PhosphorIcon) =>
-  function WithPlus({ size = 20, className, style }: P) {
-    const cut = useId();
-    return (
-      <svg width={size} height={size} viewBox="0 0 256 256" fill="currentColor" className={className} style={style} aria-hidden focusable={false}>
-        <mask id={cut}>
-          <rect width="256" height="256" fill="#fff" />
-          <circle cx="202" cy="202" r="64" fill="#000" />
-        </mask>
-        <g mask={`url("#${cut}")`}>
-          <Glyph size={256} weight={WEIGHT} />
-        </g>
-        <path d="M202 158a8 8 0 0 1 8 8v28h28a8 8 0 0 1 0 16h-28v28a8 8 0 0 1-16 0v-28h-28a8 8 0 0 1 0-16h28v-28a8 8 0 0 1 8-8Z" />
-      </svg>
-    );
-  };
+const n = (drawing: set.Drawing) => icon(drawing, 20);
 export const N = {
-  sidebar: n(SidebarSimpleIcon),
-  back: n(ArrowLeftIcon),
-  forward: n(ArrowRightIcon),
-  plus: n(PlusIcon),
-  search: n(MagnifyingGlassIcon),
-  /** Cards laid out as tiles (Liner Design's Library, as cards). */
-  tiles: n(SquaresFourIcon),
+  sidebar: n(set.Sidebar),
+  back: n(set.Back),
+  forward: n(set.Forward),
+  plus: n(set.Add),
+  search: n(set.Search),
+  /** Cards laid out as tiles (Liner Design's Library, as cards), and Group in a list's View menu. */
+  tiles: n(set.Tiles),
   /** The Library, and Liner Design's own of every design you have: a stack of cards. */
-  library: n(CardsThreeIcon),
-  puzzle: n(PuzzlePieceIcon),
-  routines: n(ClockCounterClockwiseIcon),
-  settings: n(GearIcon),
-  session: n(ArticleIcon),
-  changes: n(PlusMinusIcon),
-  folder: n(FolderIcon),
-  globe: n(GlobeIcon),
-  terminal: n(TerminalIcon),
-  design: n(PaintBrushIcon),
-  agents: n(UsersIcon),
-  app: n(AppWindowIcon),
+  library: n(set.Library),
+  puzzle: n(set.AddOn),
+  routines: n(set.Routines),
+  settings: n(set.Settings),
+  session: n(set.Details),
+  changes: n(set.Changes),
+  folder: n(set.Folder),
+  globe: n(set.Browser),
+  terminal: n(set.Terminal),
+  design: n(set.Design),
+  agents: n(set.Agents),
+  app: n(set.AppWindow),
   /** Liner Security's Overview: a shield, as the face's own mark. */
-  shield: n(ShieldIcon),
+  shield: n(set.Protection),
   /** Start a scan: the shield with a plus, so it never reads as Overview's shield (board 6, FACES-20). */
-  shieldPlus: n(ShieldPlusIcon),
+  shieldPlus: n(set.NewScan),
   /** Findings: a list being looked through. */
-  findings: n(ListMagnifyingGlassIcon),
-  comment: n(ChatIcon),
-  pr: n(GitPullRequestIcon),
-  link: n(LinkIcon),
-  device: n(DeviceMobileIcon),
-  issue: n(RadioButtonIcon),
+  findings: n(set.Findings),
+  comment: n(set.Chat),
+  pr: n(set.PullRequest),
+  link: n(set.Link),
+  device: n(set.Phone),
+  issue: n(set.Issue),
   /** Inbox at the rail's foot: everything that waits for you in one tray. */
-  inbox: n(TrayIcon),
-  more: n(DotsThreeIcon, { weight: "bold" }),
-  /** The rail's places and what is at its foot (Rail.tsx). The one whose list is open is the same glyph filled in. */
-  home: n(HouseIcon),
-  homeOn: n(HouseIcon, { weight: "fill" }),
-  bots: n(GhostIcon),
-  botsOn: n(GhostIcon, { weight: "fill" }),
-  designOn: n(PaintBrushIcon, { weight: "fill" }),
-  security: n(ShieldCheckIcon),
-  securityOn: n(ShieldCheckIcon, { weight: "fill" }),
-  shelf: n(StackIcon),
-  shelfOn: n(StackIcon, { weight: "fill" }),
-  inboxOn: n(TrayIcon, { weight: "fill" }),
-  /** What New makes in each place (Sidebar.tsx): a note to write on, and the place's own glyph with a plus. Security's is `shieldPlus`, which Phosphor draws itself. */
-  newSession: n(NotePencilIcon),
-  newBot: withPlus(GhostIcon),
-  newDesign: withPlus(PaintBrushIcon),
+  inbox: n(set.Inbox),
+  more: n(set.More),
+  /** The rail's places and what is at its foot (Rail.tsx). The one whose list is open is the same drawing filled in. */
+  home: n(set.Home),
+  homeOn: n(set.HomeActive),
+  bots: n(set.Bots),
+  botsOn: n(set.BotsActive),
+  designOn: n(set.DesignActive),
+  security: n(set.ShieldCheck),
+  securityOn: n(set.SecurityActive),
+  shelf: n(set.Layers),
+  shelfOn: n(set.ShelfActive),
+  inboxOn: n(set.InboxActive),
+  /** What New makes in each place (Sidebar.tsx): a note to write on, and the place's own glyph with a plus. Security's is `shieldPlus`. */
+  newSession: n(set.NewSession),
+  newBot: n(set.NewBot),
+  newDesign: n(set.NewDesign),
   /** You, where the system gave no name to take an initial from. */
-  you: n(UserIcon),
-  caretL: n(CaretLeftIcon),
-  caretR: n(CaretRightIcon),
+  you: n(set.Person),
+  caretL: n(set.ChevronLeft),
+  caretR: n(set.ChevronRight),
 };
 
 /** Whose model it is, or which tool runs it: its logo in the current ink. A model nobody's list knows gets a plain cube; the Demo gets the turn in one ink. */
@@ -474,7 +424,16 @@ export function ModelMark({ kind, size = 12 }: { kind: MarkKind; size?: number }
     );
   if (kind === "demo") return <I.markMono size={size} />;
   if (kind === "other") return <I.cube size={size} className="lc-mark" />;
-  const { letters } = BRANDS[kind];
+  const { letters, plain } = BRANDS[kind];
+  // The app's own type, as wide as a logo is: a name written, and nobody's drawing.
+  if (plain)
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="lc-mark" data-brand={kind} fill="currentColor" style={typeof tint === "string" ? ({ "--lc-tint": tint } as CSSProperties) : undefined}>
+        <text x="12" y="18" textAnchor="middle" fontFamily="var(--l-font-body, system-ui)" fontWeight="650" fontSize="18">
+          {letters}
+        </text>
+      </svg>
+    );
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden className="lc-mark" data-brand={kind} fill="currentColor" style={typeof tint === "string" ? ({ "--lc-tint": tint } as CSSProperties) : undefined}>
       <mask id={cut}>

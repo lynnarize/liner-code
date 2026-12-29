@@ -15,6 +15,7 @@ import { compactsAtOf, contextRows, markAt } from "../../ui/src/app/context-use.
 import { landWords } from "../../ui/src/app/land-words.ts";
 import { askedWords, boxWords, forWords, runsWords } from "../../ui/src/app/run-by.ts";
 import { PANEL_FIRST } from "../../ui/src/app/surface-row.ts";
+import { LIST_ORDER } from "../../ui/src/app/session-list.ts";
 import { asksYou, endWords, markStateOf, statusKind } from "../../ui/src/app/session-state.ts";
 
 const read = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
@@ -349,7 +350,8 @@ test("Ready to land says where the change goes or why it can't, and never that t
 
 test("The panel's head and On this session name the same five surfaces, whether they are open or not", () => {
   assert.deepEqual([...PANEL_FIRST], ["changes", "files", "terminal", "browser", "design"]);
-  assert.match(code("OnSession.tsx"), /PANEL_FIRST\.map\(/);
+  // The list has them in its own order, Files first and the pull request among them (the owner, 2026-12-28).
+  assert.deepEqual([...LIST_ORDER].filter((id) => id !== "pr").sort(), [...PANEL_FIRST].sort());
   assert.match(code("Switcher.tsx"), /\[\.\.\.PANEL_FIRST, \.\.\.open\.filter\(/);
   // One place at a time: the list gives way to the panel, and to an add-on's view in the chat's place.
   assert.match(code("Session.tsx"), /const lists = !dock\.open && !thread\.remote && view === "chat";/);

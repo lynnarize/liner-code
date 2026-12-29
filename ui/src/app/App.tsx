@@ -6,6 +6,9 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import type { AgentProfile, BotGroup, PanelPlace, RoutineRun, SessionMode, Thread } from "@contracts";
 import { botsShown, CREATE_ADDON_ASK, GROUPS_ON, isOwnProject, mainBot, ROUTINES_ON } from "@contracts";
 import { Search, sessionRow, type SearchItem } from "./Search";
+import { ImportAsk } from "./ImportCard";
+import { PatchNotes } from "./PatchNotes";
+import { askImport } from "./imported-store";
 import { sessionFor } from "./search-rules.ts";
 import { Toaster, toast } from "@liner/components/toast/toast";
 import { Tips } from "./Tips";
@@ -95,8 +98,8 @@ const DesignIntro = lazyAgain(() => import("./design/Intro").then((m) => m.Desig
 import { tr } from "./lang.ts";
 import * as os from "./os";
 import { watchJumpHints } from "./jump-hints";
-import { markUnread, stopShows, unreadRow } from "./row-menu";
-import { anyModal, butPages, MODAL } from "./menu-keys";
+import { inYourList, markUnread, stopShows, unreadRow } from "./row-menu";
+import { anyModal, butList, butPages, MODAL } from "./menu-keys";
 import { toastRight } from "./toast-place";
 import { DeleteSession } from "./DeleteSession";
 import { BotFace } from "./bots/Face";
@@ -203,6 +206,9 @@ const lastIn = new Map<number, HTMLElement>();
 const shows = (el: Element | null | undefined): el is HTMLElement => el instanceof HTMLElement && el.isConnected && el.checkVisibility();
 const focusable = (el: Element | null | undefined): el is HTMLElement => shows(el) && el.tabIndex >= 0 && !el.matches(":disabled, [aria-disabled='true']") && !el.closest("[inert]");
 const hasOpenModal = () => anyModal(butPages(document.querySelectorAll(MODAL)));
+/** The same but for a place's list open over the page, whose own keys work in it: its rows', and these commands'. */
+const heldOverList = () => anyModal(butList(document.querySelectorAll(MODAL)));
+const LIST_KEYS = ["new", "sidebar"];
 const areaOf = (el: Element | null) => {
   if (!el) return -1;
   let best = -1;
@@ -1106,8 +1112,8 @@ export function App() {
     // Nothing of the window's while first run is up, or under a dialog that has the keyboard (⌘K toggles itself; a menu-bar item naming a session still opens it).
     if (name.startsWith("link:")) return openLink(name.slice(5));
     if (!getState().settings.onboarded) return;
-    // Showing the lists over one open as a pop-up is the one key it has no say in: it goes back beside the rail.
-    if ((name === "sidebar" ? anyModal(butPages(document.querySelectorAll(MODAL)).filter((el) => !el.matches(".lc-list"))) : hasOpenModal()) && name !== "commands" && name !== "updates" && !name.startsWith("open:")) return;
+    // Over a list open as a pop-up two still work: showing the lists puts it back beside the rail, and New makes that list's own thing.
+    if ((LIST_KEYS.includes(name) ? heldOverList() : hasOpenModal()) && name !== "commands" && name !== "updates" && !name.startsWith("open:")) return;
     // ⌘N makes the open list's own thing, as the card on top of it does.
     if (name === "new") newThing(pop ?? getPlace());
     else if (name === "commands") {
@@ -1174,7 +1180,7 @@ export function App() {
       }
       // ⌘1 to ⌘9 open the rows down the open list, unless something inside (a model picker's ⌘1–9) took the press or an overlay has the keyboard.
       const n = [1, 2, 3, 4, 5, 6, 7, 8, 9].find((k) => matches(e, `mod+${k}`));
-      if (!n || e.defaultPrevented || hasOpenModal()) return;
+      if (!n || e.defaultPrevented || heldOverList()) return;
       e.preventDefault();
       const row = sidebarRows()[n - 1];
       if (!row || !leaveBotSettings()) return;
@@ -1183,12 +1189,14 @@ export function App() {
       // A design's row, a bot's and a group's open as a press on them does: a design with no tab yet gets one (design/Drawer.tsx), a bot on a server opens there.
       if (row.dataset.designTab || row.dataset.bot || row.dataset.group) row.click();
       else if (row.dataset.row) runRef.current(`open:${row.dataset.row}`);
+      // One open over the page has done its work, also when the row is the page that shows already.
+      setPop(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   // Held alone, ⌘ shows ⌘1 to ⌘9 on the rows they open and the keys of the card, Hide, Search and Settings on their buttons; not over an overlay or in a terminal, where the keys aren't the window's.
-  useEffect(() => watchJumpHints({ mac: os.macKeys, rows: sidebarRows, label: (n) => os.keys(`mod+${n}`), named: hintKeys, blocked: () => hasOpenModal() || Boolean(document.activeElement?.closest(".xterm")) }), []);
+  useEffect(() => watchJumpHints({ mac: os.macKeys, rows: sidebarRows, label: (n) => os.keys(`mod+${n}`), named: (id) => (hasOpenModal() && id !== "commands" && !LIST_KEYS.includes(id) ? "" : hintKeys(id)), blocked: () => heldOverList() || Boolean(document.activeElement?.closest(".xterm")) }), []);
   // F6 goes back to where you last were in each area.
   useEffect(() => {
     const on = (e: FocusEvent) => {
@@ -1232,6 +1240,7 @@ export function App() {
       { id: "sidebar", label: sidebar ? "Hide the sidebar" : "Show the sidebar", group: "Do", icon: <I.sidebar size={16} />, shortcut: shortcutOf("sidebar"), onSelect: toggleList },
       { id: "agent", label: "New agent", group: "Do", icon: <I.plus size={16} />, onSelect: () => setAgentDialog({ open: true }) },
       { id: "project", label: "Add a project", group: "Do", icon: <I.folder size={16} />, onSelect: addProject },
+      { id: "import", label: "Import sessions…", group: "Do", icon: <I.download size={16} />, keywords: ["claude code", "codex", "opencode", "hermes", "t3 code", "bring in", "other tools"], onSelect: () => askImport() },
       // Last in Do, so nothing moves for someone with no bot; with bots switched off only Pause all bots is left.
       ...(showBots ? [{ id: "new-bot", label: "New bot", group: "Do", icon: <I.robot size={16} />, keywords: ["bot", "make a bot"], onSelect: () => setBotDialog({}) }] : []),
       // The Bots icon's right-click menu, whole.
@@ -1249,9 +1258,12 @@ export function App() {
         { id: "copy-id", label: "Copy session id", group: "This session", hint: here.id, icon: <I.copy size={16} />, onSelect: () => copy(here.id, "the session id") },
         // A session's own rows in the words and order of its row menu in the sidebar (board RowMenu, row-menu.ts): Pin, Mark unread, Settle; Open beside, Export as Markdown; Stop it while it works, Archive.
         // `care`: it changes something, so the search puts it after the rows that only open one, and Enter runs it only once you moved to it.
+        // Not for one opened from Imported and not carried on: it is in no list of yours yet, so none of the three would show.
+        ...(!inYourList(here) ? [] : [
         { id: "pin", label: here.pinned ? "Unpin" : "Pin", group: "This session", care: true, icon: <I.pin size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, pinned: !here.pinned }) },
         { id: "unread", label: unreadRow(here).title, group: "This session", care: true, icon: <I.bell size={16} />, onSelect: () => (markUnread(here.id, unreadRow(here).unread), void rpc("thread.update", { id: here.id, unread: unreadRow(here).unread })) },
         { id: "settle", label: "Settle", group: "This session", care: true, keywords: ["done"], icon: <I.settle size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, done: true, unread: false }) },
+        ]),
         { id: "beside", label: "Open beside", group: "This session", keywords: ["split", "two sessions"], icon: <I.split size={16} />, keepOpen: true, onSelect: () => setBesideOf(besideSideOf(besideThread?.id, sideFocus)) },
         {
           id: "export",
@@ -1576,6 +1588,8 @@ export function App() {
           </main>
           {/* The window's four buttons stand over the page's top row while the list is hidden, and that row drags the window: this keeps the part under them out of it. After the page, as the last word on a spot is the one that counts. */}
           <i className="lc-wb-hole" aria-hidden />
+          {/* And the rail's icons: a bot's settings have a top row that reaches the first of them. */}
+          <i className="lc-rail-hole" aria-hidden />
           {face === "design" && (view.kind === "home" || (view.kind === "session" && current)) && (
             <Boundary label="Liner Design's introduction" shown={false}>
             <Suspense fallback={null}>
@@ -1619,6 +1633,10 @@ export function App() {
           </Suspense>
         </Boundary>
       )}
+      {/* The card that brings in other tools' sessions, asked for from the list's menus or ⌘K. */}
+      <ImportAsk />
+      {/* What a release brings, asked for from its card over the list's foot and from What's new. */}
+      <PatchNotes />
       {deleting && <DeleteSession thread={deleting} onClose={deleteAsked} onGone={() => leave(deleting.id)} />}
       {botDialog && !(noBots && !botDialog.edit) && (
         <Boundary label="New bot" quiet place="float" onClose={() => setBotDialog(null)}>

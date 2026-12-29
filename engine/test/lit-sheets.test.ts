@@ -131,5 +131,5 @@ test("A menu names its groups with a grey label 28 high, its rows are 32, the pi
   assert.ok(rules(css, ".lc-row[data-on]").some((b) => value(b, "background") === "none"), "a picked row takes a fill as well as its check");
   const home = src("app/Home.tsx");
   // Its chip names the group already, so its menu opens on the computer itself (it was named Run on, over the same rows).
-  assert.match(home.slice(home.indexOf("function RunOn(")), /<>\s*<Row title=\{here\}/);
+  assert.match(home.slice(home.indexOf("function RunOn(")), /const rows[^\n]*= \[\s*\{ id: "here", name: here, [^\n]*<Row title=\{here\}/);
 });

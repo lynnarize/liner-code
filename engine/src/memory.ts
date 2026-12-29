@@ -8,6 +8,7 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import type { Item, Thread } from "../../contracts/src/index.ts";
+import { onlyOpened } from "../../contracts/src/index.ts";
 import { writeAtomic, type Store } from "./store.ts";
 
 /** The most of a first message a session's name keeps: the sidebar and the header cut what they can't show with their own ellipsis. */
@@ -241,7 +242,7 @@ export function searchSessions(store: Store, projectId: string, query: string, o
   type Hit = SessionHit & { score: number };
   const hits: Hit[] = [];
   const better = (a: { score: number; at: number }, b: { score: number; at: number }) => b.score - a.score || b.at - a.at;
-  for (const t of store.threads.filter((x) => x.projectId === projectId && x.id !== o.skip && (o.archived ? x.archived : !(o.person && x.archived)))) {
+  for (const t of store.threads.filter((x) => x.projectId === projectId && x.id !== o.skip && (o.person || !onlyOpened(x, store.threads)) && (o.archived ? x.archived : !(o.person && x.archived)))) {
     const messages = store.peek(t.id, ["user", "text"]);
     let best: Hit | undefined;
     let title: string | undefined;

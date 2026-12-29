@@ -59,7 +59,7 @@ test("Every project tile in the Code face takes its colour from the project, nev
   // One ProjectMark (2026-12-18), as the sidebar's Look has it, in the project's colour as a folder and as letters. The session's
   // header names its project in grey words with no tile since the redesign (2026-12-22).
   const mark = read("ProjectMark.tsx");
-  assert.match(mark, /const tint = \{ "--lc-tile": projectTint\(id\) \} as CSSProperties;/);
+  assert.match(mark, /const tint = \{ "--lc-tile": tintOf\(id, name\) \} as CSSProperties;/);
   assert.equal(mark.match(/style=\{tint\}/g)?.length, 2);
   const home = read("Home.tsx");
   assert.match(home, /<ProjectMark id=\{project\.id\} name=\{project\.name\} className="lc-home-tile" \/>/);
@@ -67,7 +67,7 @@ test("Every project tile in the Code face takes its colour from the project, nev
   // The tile is one shared part (SideCards.tsx), so every list draws the same one, as a folder or as letters by the one choice; no
   // project has a colour of its own, always the same.
   const tile = read("SideCards.tsx").slice(read("SideCards.tsx").indexOf("export function ProjectTile("));
-  assert.match(tile, /const tint = neutral \? undefined : id \? projectTint\(id\) : NO_PROJECT_TINT;/);
+  assert.match(tile, /const tint = neutral \? undefined : tintOf\(id, name\);/);
   assert.match(tile, /<span className="lc-crumb-tile" data-neutral=\{neutral \|\| !id \|\| undefined\} style=\{id \? style : undefined\}/);
   assert.match(tile, /<span className="lc-pmark" style=\{style\}/);
   // The sidebar draws its tiles through ProjectTile alone (Pinned's pin apart).

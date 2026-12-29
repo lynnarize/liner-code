@@ -1,0 +1,196 @@
+/*
+  What the speed on the line under the box opens (Speed.tsx): the dial, what it says under it, and rows with their makers' logos. It is as
+  wide as New session's pickers (menu-place.ts FOLDER_W).
+*/
+.lc-dial {
+  position: relative;
+  width: 268px;
+  margin: 0 auto;
+}
+.lc-dial > svg {
+  display: block;
+  overflow: visible;
+}
+.lc-dial-track,
+.lc-dial-fill,
+.lc-dial-usual {
+  fill: none;
+  stroke-linecap: round;
+}
+.lc-dial-track {
+  stroke: var(--l-wash-2);
+}
+/* As much of the ring as the speed is along: its path counts as 1 long. It sweeps in once as the pop-up opens, then follows a running turn. */
+.lc-dial-fill {
+  stroke-dasharray: var(--lc-dial-at) 2;
+  transition:
+    stroke-dasharray 320ms var(--l-ease-out),
+    opacity 200ms ease;
+  animation: lc-dial-in 700ms var(--l-ease-out);
+}
+@keyframes lc-dial-in {
+  from {
+    stroke-dasharray: 0 2;
+  }
+}
+.lc-dial-usual {
+  stroke: var(--l-ink);
+  stroke-width: 2;
+}
+.lc-dial text {
+  fill: var(--l-ink-3);
+  font-size: 11px;
+}
+.lc-dial-mid {
+  position: absolute;
+  inset: auto 0 12px;
+  display: grid;
+  justify-items: center;
+  color: var(--l-ink);
+  pointer-events: none;
+}
+.lc-dial-mid > * {
+  pointer-events: auto;
+}
+.lc-dial-mid b {
+  font-size: var(--lc-t-display);
+  font-weight: 600;
+  line-height: 32px;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.lc-dial-mid small {
+  color: var(--l-ink-3);
+  font-size: 12px;
+  line-height: 16px;
+}
+.lc-dial-two {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+}
+.lc-dial-two > b {
+  font-size: var(--lc-t-page);
+  line-height: 26px;
+}
+.lc-dial-mid > *,
+.lc-dial-who {
+  transition: opacity 200ms ease;
+}
+/* While one of a pair writes the other is at rest, and quieter: nothing else says which it is. */
+.lc-dial [data-rest],
+.lc-dial-who[data-rest] {
+  opacity: 0.55;
+}
+:is(.lc-dial, .lc-dial-who, .lc-dial-model) .lc-mark {
+  flex: none;
+  fill: var(--lc-tint, currentColor);
+}
+.lc-dial-say {
+  margin: 0;
+  padding: 2px 9px 10px;
+  color: var(--l-ink-3);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.lc-dial-say > b {
+  color: var(--l-ink);
+  font-weight: 500;
+}
+/* The last turn's facts, side by side on one soft plate. */
+.lc-dial-facts {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  margin: 0 3px 3px;
+  padding: 8px 0;
+  border-radius: var(--lc-r-row);
+  background: var(--l-wash);
+}
+.lc-dial-facts > div {
+  display: grid;
+  justify-items: center;
+}
+.lc-dial-facts dt {
+  color: var(--l-ink-3);
+  font-size: 12px;
+  line-height: 16px;
+}
+.lc-dial-facts dd {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.lc-dial-model > .lc-pop-fact > span {
+  display: block;
+}
+/* One of a pair: its logo, its name and part, its figure, and under them how that is and what it wrote. */
+.lc-dial-who {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: 9px;
+  padding: 6px 9px 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.lc-dial-who > .lc-mark {
+  margin-top: 1px;
+}
+.lc-dial-who > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 9px;
+  min-width: 0;
+}
+/* What doesn't fit beside the verdict goes under it, since words are longer in another language. */
+.lc-dial-who > span + span {
+  flex-wrap: wrap;
+  row-gap: 0;
+  grid-column: 2;
+}
+.lc-dial-who > span + span > small {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.lc-dial-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.lc-dial-name > b {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-dial-who small {
+  flex: none;
+  color: var(--l-ink-3);
+  font-size: 12px;
+  line-height: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.lc-dial-who em {
+  color: var(--l-ink-2);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+/* Quick has the rings as they are from the first frame; so has Reduce motion, whose own rule only makes them short. */
+html[data-motion="quick"] .lc-dial-fill {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-dial-fill,
+  .lc-dial-mid > *,
+  .lc-dial-who {
+    transition: none;
+    animation: none;
+  }
+}

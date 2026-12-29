@@ -173,6 +173,35 @@ test("The minute's watch keeps the checks it reads from gh on the session's pull
   assert.equal(store.thread("t").updatedAt, at);
 });
 
+test("A pull request's title comes with the read the watch makes anyway, cleaned and cut, and learning it doesn't move the session", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lc-pr-title-"));
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  const answer = join(dir, "answer.json");
+  const calls = join(dir, "calls");
+  writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "$*" >> "${calls}"\ncat "${answer}"\n`);
+  chmodSync(join(bin, "gh"), 0o755);
+  const store = new Store(join(dir, "home"));
+  store.putProject({ id: "p", name: "work", path: dir, git: true, createdAt: 1 });
+  store.putThread({ id: "t", projectId: "p", title: "Work", agent: "forge", status: "done", access: "edits", turns: 1, usage: emptyUsage(), createdAt: 1, updatedAt: 1, pr: { number: 7, url: "u", state: "OPEN" } });
+  const watch = new Watch(store, { ...process.env, PATH: `${bin}:${process.env.PATH}` });
+  const follow = () => (watch as unknown as { followPr(t: Thread): Promise<void> }).followPr(store.thread("t"));
+  const at = store.thread("t").updatedAt;
+  await new Promise((r) => setTimeout(r, 5));
+
+  writeFileSync(answer, JSON.stringify({ state: "OPEN", title: ` Fix\u0007 the\ntide\u202e ${"x".repeat(400)}` }));
+  await follow();
+  const title = store.thread("t").pr?.title ?? "";
+  assert.ok(title.startsWith("Fix the tide xxx"), "a bell, a new line and a mark that turns text round are gone");
+  assert.equal(title.length, 200);
+  assert.equal(store.thread("t").updatedAt, at, "a title read for the first time is no news of the session's");
+  // An answer without one keeps the one it had, and there was one call for each look.
+  writeFileSync(answer, JSON.stringify({ state: "MERGED" }));
+  await follow();
+  assert.deepEqual(store.thread("t").pr, { number: 7, url: "u", state: "MERGED", title });
+  assert.equal(readFileSync(calls, "utf8").trim().split("\n").length, 2);
+});
+
 test("The minute's watch follows a pull request while its saved checks run, for two hours at most, and changes nothing else about the session", async () => {
   const dir = mkdtempSync(join(tmpdir(), "lc-running-"));
   const bin = join(dir, "bin");

@@ -29,6 +29,11 @@ const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }
   no longer counts it as icon-only.
 */
 const KEPT: [file: string, mark: string][] = [
+  // The × of the card of what a release brings, in a circle of 22 on its picture, as the owner's board of 2026-12-29 draws it.
+  ["NotesCard.tsx", 'className="lc-nc-x l-focus"'],
+  // The import's round close buttons and the × on a row of the folder menu, at the sizes the owner's boards of 2026-12-28 draw them.
+  ["ImportCard.tsx", 'className="lc-im-x l-focus"'],
+  ["FolderMenu.tsx", 'className="lc-fm-x l-focus"'],
   ["Composer.tsx", "aria-label={clear.label}"],
   ["Composer.tsx", "aria-label={`Remove ${file.name}`}"],
   ["design/Dock.tsx", "aria-label={`Leave ${nameOf(x.frame, x.node)} out`}"],
@@ -46,6 +51,8 @@ const KEPT: [file: string, mark: string][] = [
   // The session's list folds and opens by a double arrow, smaller than the rows' own icons beside it (2026-12-26).
   ["OnSession.tsx", "lc-on-fd"],
   ["OnSession.tsx", "lc-on-big"],
+  // Folded, the list's icons are its rows' own 18 (the owner, 2026-12-28).
+  ["OnSession.tsx", 'triggerClass="lc-on-b"'],
   ["AddonsPage.tsx", "lc-ao-split-more"],
   ["Inbox.tsx", "lc-ibx-split-more"],
   ["Ask.tsx", "lc-dask-arrow"],
@@ -70,6 +77,11 @@ const KEPT: [file: string, mark: string][] = [
   ["Agentic.tsx", 'role="radio" className="l-focus"'],
   // The one Copy button draws its icon and its tick at the size it is given, 16 unless said: an error's, in a card, asks for 14.
   ["ui.tsx", "lc-ib lc-copy l-focus"],
+  // The title of a list beside the rail: 18 in buttons of 30, beside words of 16 (the board Titles, 2026-12-28).
+  ["TabTitle.tsx", "lc-lt-back"],
+  ["TabTitle.tsx", "lc-lt-new"],
+  ["TabTitle.tsx", "lc-lt-more"],
+  ["ViewMenu.tsx", "lc-lt-view"],
 ];
 
 // An icon from the app's families (I, N, the Design rail's D) or one handed in as a component (`Icon`, `p.icon`).
@@ -162,7 +174,7 @@ function iconButtons() {
   return found;
 }
 
-test("Every icon-only button draws its icon at 16px, but for the few kept smaller on purpose and named here", () => {
+test("Every icon-only button draws its icon at 16px, but for the few of another size on purpose and named here", () => {
   const found = iconButtons();
   // The scan must see the app's icon buttons at all, or it would pass for the wrong reason.
   assert.ok(found.length > 120, `only ${found.length} icon buttons were found: the scan is broken`);
@@ -171,7 +183,7 @@ test("Every icon-only button draws its icon at 16px, but for the few kept smalle
   assert.deepEqual(small, [], "icon-only buttons whose icon isn't asked for at 16");
 });
 
-test("Each icon button kept smaller is still in the app, so the list of exceptions doesn't outlive them", () => {
+test("Each icon button of another size is still in the app, so the list of exceptions doesn't outlive them", () => {
   const found = iconButtons();
   const stale = KEPT.filter(([file, mark]) => !found.some((b) => b.file === file && b.open.includes(mark))).map(([file, mark]) => `${file} ${mark}`);
   assert.deepEqual(stale, []);

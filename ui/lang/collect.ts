@@ -73,8 +73,8 @@ export const idOf = (key: string, file?: string) => parseInt(createHash("sha1").
 
 /* ---------- The engine ---------- */
 
-/** What the engine says to agents, to its own log, to a terminal or as the Demo: whole files. */
-const TO_AGENTS = /(?:^|\/)(?:[\w-]*-tools|creator|dsh(?:-\w+)?|swarm|sidekick|subagent|demo[\w-]*|security-demo|tongues|export|attach|outside|main|lean|bot-words|bot-kit-words|design-start|canvas-html|mcp|mcp-http|claude-trust|atomic|usage-ping|version|routines)\.ts$|\/headless\/|\/skills\//;
+/** What the engine says to agents, to its own log, to a terminal (what is wrong with a release's own files, to who makes it) or as the Demo: whole files. */
+const TO_AGENTS = /(?:^|\/)(?:[\w-]*-tools|creator|dsh(?:-\w+)?|swarm|sidekick|subagent|demo[\w-]*|security-demo|tongues|export|attach|outside|main|lean|bot-words|bot-kit-words|design-start|canvas-html|mcp|mcp-http|claude-trust|atomic|usage-ping|version|release-notes|routines)\.ts$|\/headless\/|\/skills\//;
 /** Those of them whose errors answer the window too: what you do to a team, a design, an app let in or a plugin fails in their words. */
 const ANSWERS = /\/(?:swarm|design-start|lean|canvas-html|mcp-http|dsh|dsh-hosts)\.ts$/;
 /** What holds a text for an agent, by its name. */

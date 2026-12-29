@@ -164,6 +164,8 @@ export type ServersOptions = {
   retryMs?: { first: number; max: number };
   /** The time zone a server engine runs in (TZ in its service): this Mac's unless a test says. */
   zone?: string;
+  /** This computer's system, unless a test says. */
+  platform?: NodeJS.Platform;
   /** The package a server is given: the packed one, or one packed from the repo when running from source. */
   package?: () => Promise<ServerPackage | undefined>;
   /** What this Mac is called in a moved bot's home line on a server ("this Mac"). */
@@ -470,7 +472,7 @@ function stagePhonePage(dest: string, root: string) {
 }
 
 /**
-  The package as a folder: package.json, LICENSE, contracts/src and engine/src as they are, and of ui/ only the phone's page (no tests,
+  The package as a folder: package.json, the licences, contracts/src and engine/src as they are, and of ui/ only the phone's page (no tests,
   nothing of desktop/). The engine runs its .ts files there directly, outside node_modules, and finds ../../package.json for its version
   as it does from the repo (paths.ts, version.ts).
 */
@@ -478,7 +480,8 @@ export function stageServer(dest: string, root = REPO) {
   rmSync(dest, { recursive: true, force: true });
   mkdirSync(dest, { recursive: true });
   writeFileSync(join(dest, "package.json"), `${JSON.stringify(serverManifest(root), null, 2)}\n`);
-  writeFileSync(join(dest, "LICENSE"), readFileSync(join(root, "LICENSE")));
+  // The licences of what others wrote go where a copy of it goes: the phone's page there has some of it too.
+  for (const f of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) writeFileSync(join(dest, f), readFileSync(join(root, f)));
   const keep = (src: string) => !/(^|\/)(\.DS_Store|node_modules|[^/]*\.test\.ts)$/.test(src);
   cpSync(join(root, "contracts", "src"), join(dest, "contracts", "src"), { recursive: true, filter: keep });
   cpSync(join(root, "engine", "src"), join(dest, "engine", "src"), { recursive: true, filter: keep });
@@ -488,11 +491,15 @@ export function stageServer(dest: string, root = REPO) {
   return dest;
 }
 
-/** A folder as a .tgz with it as the one top folder (unpacked with --strip-components=1), without macOS's ._ files. */
+/**
+  A folder as a .tgz with it as the one top folder (unpacked with --strip-components=1), without macOS's ._ files. It is part of every
+  release, so it doesn't say whose account made it, which tar writes beside each file. Linux's tar has other words for that than a Mac's and Windows'.
+*/
 export function tarFolder(dir: string, file: string): Promise<void> {
   const parent = join(dir, "..");
   const name = dir.slice(parent.length + 1);
-  return new Promise((resolve, reject) => execFile("tar", ["-czf", file, "-C", parent, name], { env: { ...process.env, COPYFILE_DISABLE: "1" } }, (e) => (e ? reject(e) : resolve())));
+  const nobody = process.platform === "linux" ? ["--owner=0", "--group=0", "--numeric-owner"] : ["--uid", "0", "--gid", "0", "--uname", "", "--gname", "", "--no-xattrs"];
+  return new Promise((resolve, reject) => execFile("tar", [...nobody, "-czf", file, "-C", parent, name], { env: { ...process.env, COPYFILE_DISABLE: "1" } }, (e) => (e ? reject(e) : resolve())));
 }
 
 export const fileSha256 = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
@@ -1471,10 +1478,20 @@ export class Servers {
   }
 
   /**
+    Why none can be added from this computer, or nothing. The end of the tunnel here is a Unix socket in a folder of the person's own: Windows'
+    ssh takes no such address and Node listens on none there. Said first, as all the steps before the tunnel would go well, and a computer at
+    Instabox would be made and paid for.
+  */
+  get cant(): string | undefined {
+    return (this.o.platform ?? process.platform) === "win32" ? "Liner Code on Windows can't reach a computer your bots would live on yet, so none can be added from this PC. It works from a Mac." : undefined;
+  }
+
+  /**
     A run that adds `target`. One still going for it is answered with its id. With fetchNode, one that stopped for want of
     Node carries on from the node step, fetching Node there.
   */
   add(p: { target?: unknown; fetchNode?: unknown; told?: unknown }): { runId: string } {
+    if (this.cant) throw new Error(this.cant);
     const target = p?.target;
     if (!okTarget(target)) throw new Error("That isn't a server name Liner Code can give ssh: pick a Host from your SSH config, or write user@host.");
     this.sweep();

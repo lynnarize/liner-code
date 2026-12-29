@@ -125,9 +125,9 @@ test("The folded line's tags read in the order the steps happened, in one counti
   // Another order, other counts: files are counted once, searches and commands each time.
   const later = [call("exec", 1), call("search", 2), call("search", 3), call("read", 4, { path: "a.js" }), call("read", 5, { path: "b.js" }), call("read", 6, { path: "a.js" })];
   assert.deepEqual(didTags(later), ["Ran 1", "Searched 2", "Read 2"]);
-  // The agents it sent are one tag, at the first one's place.
-  const agent = call("task", 2, { tool: "Task" });
-  assert.deepEqual(didTags([call("read", 1, { path: "a.js" }), agent, call("exec", 3)], [agent]), ["Read 1", "Sent 1", "Ran 1"]);
+  // The agents it sent are no tag since 2026-12-28 (the owner): the line says them itself, and "Sent 3" beside "3 agents" was the same thing twice.
+  for (const part of ["Live", "Summary"]) assert.match(fn(src("Timeline.tsx"), part), /const tags = didTags\(tools\);/);
+  assert.match(fn(src("Timeline.tsx"), "countOf"), /tools: steps\.flatMap\(\(s\) => s\.tools\)/, "the agents are counted among the steps again");
 });
 
 test("An opened Ran step doesn't say again the command its row shows, unless the row had to cut it (CHAT-27)", () => {
@@ -164,7 +164,7 @@ test("An error sets what to type as code and can be copied; Try again stays out 
 });
 const engineSrc = (file: string) => readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
 
-test("Step rows share one right column for their times, and a result's mark is Phosphor's at 12, not a glyph (CHAT-39)", () => {
+test("Step rows share one right column for their times, and a result's mark is an icon of the app's at 12, not a glyph (CHAT-39)", () => {
   const css = sheet("surfaces.css");
   assert.equal(one(css, ".lc-wk-time", "min-width"), "44px", "a quick step's empty time lets its result slide right");
   assert.equal(one(css, ".lc-wk-time", "text-align"), "right");
@@ -174,18 +174,15 @@ test("Step rows share one right column for their times, and a result's mark is P
   assert.match(tl, /const Failed = \(\) => <I\.close size=\{12\}/);
 });
 
-test("An agent's row in the fan reads as a step's row: 13px on 26, names at 500, the row corner and the steps' right column (CHAT-40)", () => {
+test("An agent's row under the turn's line is 13px on 32, names at 500, the row corner and the steps' right column (CHAT-40)", () => {
   const crew = sheet("crew.css");
   assert.equal(one(crew, ".lc-fan-1", "font-size"), "13px");
-  assert.equal(one(crew, ".lc-fan-1", "height"), "26px");
+  // 32 since 2026-12-28: they stand on the text's own edge over the Plan, as its rows do, and no longer among the steps' 26.
+  assert.equal(one(crew, ".lc-fan-1", "height"), "32px");
   assert.equal(one(crew, ".lc-fan-1 b", "font-weight"), "500");
   assert.equal(one(crew, ".lc-fan-ag", "border-radius"), "var(--lc-r-row)");
   assert.equal(one(crew, ".lc-fan-ag", "margin"), "0 -6px");
   assert.equal(one(crew, ".lc-fan-1 > .lc-fan-m:last-child", "min-width"), one(sheet("surfaces.css"), ".lc-wk-time", "min-width"), "the agents' times aren't in the steps' column");
-  // One phrase for agents at work.
-  const fan = fn(src("Crew.tsx"), "Fanout");
-  assert.match(fan, /working && `\$\{plural\(working, "agent"\)\} working`/);
-  assert.doesNotMatch(fan, /`\$\{working\} working`/);
 });
 
 test("Your message is set at the answers' 15/24 with the cards' ring, and its hover actions are 28 icon buttons with 16 icons, as every icon-only button's (CHAT-42)", () => {

@@ -246,7 +246,7 @@ export class Worklists {
 
   /** The projects a list reads: yours (not designs, not the Demo's stand-in folders), or the one asked for. */
   private projectsFor(store: WorklistStore, q: WorklistQuery) {
-    return store.projects.filter((p) => !p.kind && !p.demoFor && (!q.projectId || p.id === q.projectId));
+    return store.projects.filter((p) => !p.kind && !p.demoFor && !p.imported && (!q.projectId || p.id === q.projectId));
   }
   /** Whether a project is the Demo's Sample project, shown with the mockup's lists. */
   isDemo(store: WorklistStore, p: Project) {

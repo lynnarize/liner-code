@@ -105,7 +105,12 @@ export function BotSettings({ bot, closing, onClose }: { bot: Bot; /** On its wa
   const kept = useRef(0);
   // Whether what is on the page goes under the top row, which then has a ground of its own.
   const [under, setUnder] = useState(false);
-  const look = () => setUnder((scroller.current?.scrollTop ?? 0) > (part ? 0 : BAND_LEFT));
+  const look = () => {
+    const at = scroller.current?.scrollTop ?? 0;
+    // The band is behind what scrolls, so it reaches both edges of the page where room is kept for the scrollbar: it goes up by hand.
+    if (band.current) band.current.style.translate = `0 ${-Math.max(0, at)}px`;
+    setUnder(at > (part ? 0 : BAND_LEFT));
+  };
   // At Quick it is there whole in its first frame, as any page of the app is (look.ts).
   useLayoutEffect(() => entering(root.current), []);
   // Into a part the focus goes to its back arrow; back out, to the row it was opened from. Opened, to the page itself.
@@ -113,7 +118,7 @@ export function BotSettings({ bot, closing, onClose }: { bot: Bot; /** On its wa
   useLayoutEffect(() => {
     if (first.current) return void ((first.current = false), (back.current ?? root.current)?.focus({ preventScroll: true }));
     // The band makes way in sight alone: out of sight, scrolled away, what is on the page would move with it.
-    const strip = band.current;
+    const strip = root.current;
     if (strip && kept.current > 0) (strip.setAttribute("data-still", ""), requestAnimationFrame(() => strip.removeAttribute("data-still")));
     // Back from the skill it opened, Telegram's part has the focus where it was.
     const opened = part === "telegram" && ofSkill.current ? root.current?.querySelector<HTMLElement>('[data-opens="skill"]') : null;
@@ -229,8 +234,9 @@ export function BotSettings({ bot, closing, onClose }: { bot: Bot; /** On its wa
           <I.close size={16} />
         </button>
       </header>
+      <div ref={band} className="lc-bsp-band" aria-hidden />
       <div ref={scroller} className="lc-bs-scroll lc-bsp-scroll" onScroll={look}>
-        <div ref={band} className="lc-bsp-band" aria-hidden />
+        <div className="lc-bsp-room" aria-hidden />
         <div className="lc-bsp-col">
           {part ? (
             <>

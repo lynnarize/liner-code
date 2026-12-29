@@ -606,7 +606,7 @@ describe("Liner-native Teamwork and Swarm", () => {
   });
 
   it("Strips redundant leading cd to the workspace folder from shell step titles without hiding other directories.", () => {
-    const cwd = "/Users/hilmi/Project/Claude/X Apps/Liner Code";
+    const cwd = "/Users/me/Project/X Apps/Liner Code";
     assert.equal(stripLeadingCd(`cd "${cwd}" && git diff --stat`, cwd), "git diff --stat");
     assert.equal(stripLeadingCd(`cd '${cwd}/'; npm test`, cwd), "npm test");
     assert.equal(stripLeadingCd(`cd "/tmp/other" && ls -la`, cwd), `cd "/tmp/other" && ls -la`);

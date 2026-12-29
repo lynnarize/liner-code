@@ -9,12 +9,10 @@
   flex-direction: column;
   min-height: 0;
 }
-/* Its heading 8 under New design, as the Sessions heading is under New session. */
-.ld-dr > .lc-sb-lrow {
-  margin-top: 8px;
-}
+/* Its first folder 10 under the title, as Sessions' first is under New session. */
 .ld-dr-list {
   flex: 1;
+  margin-top: 6px;
   min-height: 0;
   overflow: hidden auto;
   scrollbar-width: none;

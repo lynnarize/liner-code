@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { groupValue, stopShows, unreadRow } from "../../ui/src/app/row-menu.ts";
+import { groupValue, retitleShows, stopShows, unreadRow } from "../../ui/src/app/row-menu.ts";
 
 const app = (file: string) => readFileSync(new URL(`../../ui/src/app/${file}`, import.meta.url), "utf8");
 
@@ -52,4 +52,16 @@ test("A project's folder in the sidebar has a + beside its ··· that starts a 
   assert.ok(acts.indexOf("data-new") > 0 && acts.indexOf("data-new") < acts.indexOf('aria-haspopup="menu"'), "the + isn't before the ···");
   // The menu has no New chat here any more (2026-12-04): the + beside it does that, one purpose, one control.
   assert.doesNotMatch(side, /<Row title="New chat here"/);
+});
+
+test("Regenerate title is offered once something was said, and only for a session of this computer's own that nothing else names", () => {
+  assert.equal(retitleShows({ turns: 1 }), true);
+  assert.equal(retitleShows({ turns: 0 }), false, "a session nobody wrote in has nothing to be named by");
+  const others = { imported: { source: "codex", at: 1 }, security: { kind: "scan" }, remote: { computerId: "c" }, lives: { name: "Box" }, guest: { from: "Mac" }, bot: "b", sideOf: "t" };
+  for (const [k, v] of Object.entries(others)) assert.equal(retitleShows({ turns: 1, [k]: v } as never), false, `offered for one with ${k}`);
+  const row = app("Retitle.tsx");
+  // Off while it is out, and Undo gives back the name it had, and whose it was: sent as a rename it would count as one you typed.
+  assert.match(row, /disabled=\{busy\}/);
+  assert.match(row, /label: "Undo", onClick: \(\) => void rpc\("titles\.undo", \{ id: t\.id \}\)/);
+  for (const f of ["Sidebar.tsx", "Session.tsx"]) assert.match(app(f), /<SessionName id=\{/, `${f} doesn't show that a name is being written`);
 });

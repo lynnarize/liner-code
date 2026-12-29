@@ -28,10 +28,10 @@ test("The Look menu no longer offers where the state mark stands, its key is no 
 
 // No column of marks stands before the names: names and titles share one edge and the sign stands before a row's last words (sidebar-lines-live.test.ts, rail.test.ts).
 
-test("The lists take the board's measures: a heading and a project 32 high, a project 10 after the last, rows touching, on the plate when open", () => {
+test("The lists take the board's measures: a status and a project 32 high, a project 10 after the last, rows touching, on the plate when open", () => {
   // The boards Sessions and SessionsBoth (2026-12-25); a row's own measures are in rail.test.ts.
   assert.doesNotMatch(block(app, ".lc-sb-places"), /border-bottom/);
-  assert.match(block(app, ".lc-sb-lrow"), /height: 32px;/);
+  assert.match(block(app, ".lc-sb-bh"), /height: 32px;/);
   assert.match(block(app, ".lc-sb-fd + .lc-sb-fd"), /margin-top: 10px;/);
   assert.match(block(app, ".lc-sb-fd-b"), /height: 32px;/);
   assert.doesNotMatch(block(app, ".lc-sb-rows"), /gap/);

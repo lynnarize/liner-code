@@ -13,7 +13,7 @@ import { stopIgnored } from "./stop-guard";
 import { clockSaid, clockWords, runFor } from "./stop-clock";
 import { CONFIRM_LAPSE, confirmPress } from "./confirm";
 import { keepField, layerAt } from "./keep-field.ts";
-import { panelLeft, panelSide, PICK_W, placeMenu, POP_W, sideMenuLeft, sideMenuTop, TOP_ROW, type Box } from "./menu-place";
+import { FOLDER_W, headsFor, panelLeft, panelSide, PICK_W, placeMenu, POP_W, sideMenuLeft, sideMenuTop, TOP_ROW, UPDATES_W, type Box } from "./menu-place";
 import { backFromSide, FIRST_FOCUS, inText, movesRows } from "./menu-keys";
 import { cardAfter, EXIT_SLACK, MOTION, originCss, originOf, rowsAfter, stageAfter, type CardStage, type Stage } from "./motion";
 import { RollingNumber } from "@liner/components/rolling-number/rolling-number";
@@ -229,8 +229,8 @@ function usePlace(open: boolean, anchor: RefObject<HTMLElement | null>, panel: R
   return at;
 }
 
-/** How wide a panel stands: as every pop-up does, or as the model picker does where it holds one. */
-const widthOf = (panel: HTMLElement) => (panel.querySelector(".lc-pk") ? PICK_W : POP_W);
+/** How wide a panel stands: as every pop-up does, or as the model picker, the folder menu (FolderMenu.tsx) or the list of updates (Updates.tsx) does where it holds one. */
+const widthOf = (panel: HTMLElement) => (panel.querySelector(".lc-pk") ? PICK_W : panel.querySelector(".lc-fm, .lc-dial") ? FOLDER_W : panel.querySelector(".lc-up") ? UPDATES_W : POP_W);
 
 /** A press in the menu of a right-click in a field (ContextMenu `keep`): it is over whatever holds that field, and closes none of it. */
 const inKept = (n: Node | null) => n instanceof Element && Boolean(n.closest("[data-kept]"));
@@ -242,6 +242,10 @@ const InMenu = createContext(false);
   opened them counts them as its own.
 */
 const Subs = createContext<Set<HTMLElement> | null>(null);
+/** The side list that a resting pointer's menu has open now (SubMenu `hover`), how long a rest opens or shuts one, and how long while the pointer is on its way to the open one. */
+let resting: { menu: HTMLElement; panel: HTMLElement; shut: () => void } | null = null;
+const REST = 90;
+const REST_AIM = 320;
 /**
   A ref the dismiss hook can ask: is this node in one of the side panels? While a pop opened over the panel is up
   (`data-over`, the sidekick's chooser over the model picker) every press counts as the panel's own: a press outside
@@ -415,7 +419,7 @@ export function Pop({
 export function ContextMenu({ at, label, onClose, keep = false, children }: { at: { x: number; y: number; under?: Box; row?: Box } | null; label: string; onClose: () => void; children: (close: () => void) => ReactNode; /** Does nothing (see Pop). */ width?: number; keep?: boolean }) {
   const panel = useRef<HTMLDivElement>(null);
   const id = useId();
-  const [put, setPos] = useState<{ n: number; top: number; left: number; max?: number; side: "top" | "bottom"; origin: string } | null>(null);
+  const [put, setPos] = useState<{ n: number; top: number; left: number; w: number; max?: number; side: "top" | "bottom"; origin: string } | null>(null);
   const { subs, inside } = useSubs();
   useDismiss(Boolean(at), onClose, [panel, inside]);
   // Focus goes back where it was when the menu goes: a row whose menu the keyboard opened keeps the keyboard.
@@ -446,18 +450,19 @@ export function ContextMenu({ at, label, onClose, keep = false, children }: { at
     const at = held;
     if (!at || !p) return setPos(null);
     const place = () => {
-      // Its own height, not the room it was fitted to last time.
+      const w = Math.min(widthOf(p), document.documentElement.clientWidth - EDGE * 2);
+      // Measured at the width it will have, and at its own height, not the room it was fitted to last time.
+      p.style.width = `${w}px`;
       const fitted = p.style.maxHeight;
       p.style.maxHeight = "none";
       const h = p.scrollHeight;
       p.style.maxHeight = fitted;
-      const w = Math.min(POP_W, document.documentElement.clientWidth - EDGE * 2);
       const to = placeMenu({ at, under: at.under, row: at.row, w, h, vw: document.documentElement.clientWidth, vh: window.innerHeight });
       // It grows from what opened it: the ··· it hangs from, else the pointer, on the side it was put (over it or under it).
       const from = at.under ? { left: at.under.left, top: at.under.top, width: at.under.right - at.under.left, height: at.under.bottom - at.under.top } : { left: at.x, top: at.y, width: 0, height: 0 };
       const origin = originCss(originOf(to.side, { left: to.left, top: to.top, width: w, height: to.max ?? h }, from));
       if (!p.hasAttribute("data-ready")) standOff(p, to.side);
-      setPos((was) => (was && was.n === nth && was.top === to.top && was.left === to.left && was.max === to.max && was.side === to.side && was.origin === origin ? was : { n: nth, top: to.top, left: to.left, max: to.max, side: to.side, origin }));
+      setPos((was) => (was && was.n === nth && was.top === to.top && was.left === to.left && was.w === w && was.max === to.max && was.side === to.side && was.origin === origin ? was : { n: nth, top: to.top, left: to.left, w, max: to.max, side: to.side, origin }));
     };
     place();
     // A list that opens in the menu's place (Snooze until, Move to a group) is another height: the menu keeps to its button, above or below.
@@ -498,7 +503,7 @@ export function ContextMenu({ at, label, onClose, keep = false, children }: { at
       role="menu"
       aria-label={label}
       onTransitionEnd={life.onEnd}
-      style={{ width: Math.min(POP_W, document.documentElement.clientWidth - EDGE * 2), top: pos?.top ?? -9999, left: pos?.left ?? -9999, maxHeight: pos?.max, right: "auto", bottom: "auto", translate: "none", transformOrigin: pos?.origin }}
+      style={{ width: pos?.w ?? Math.min(POP_W, document.documentElement.clientWidth - EDGE * 2), top: pos?.top ?? -9999, left: pos?.left ?? -9999, maxHeight: pos?.max, right: "auto", bottom: "auto", translate: "none", transformOrigin: pos?.origin }}
       onKeyDown={(e) => {
         if (movesRows(e.key, inText(e.target as HTMLElement))) {
           const list = [...(panel.current?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])];
@@ -706,8 +711,10 @@ export function BackRow({ name, label, menu, rove = true, onBack }: { name: Reac
   menu closes them all, and a press on another row of the first closes this one. `children` gets `done`,
   which closes it; pass the outer menu's `close` too when a pick should close everything. It works inside
   a Pop and a ContextMenu.
+  `hover`: resting the pointer on the row opens it too (the folder menu's lists), and it stays while the pointer is on it, on its row or on
+  the way there (menu-place.ts headsFor); another row of the menu closes it. The keyboard stays where it was then, so what is typed goes on.
 */
-export function SubMenu({ title, icon, value, label, disabled, note, children }: { title: ReactNode; icon?: ReactNode; value?: ReactNode; label: string; disabled?: boolean; /** Its tooltip, as a Row's note is. */ note?: string; /** Does nothing (see Pop). */ width?: number; children: (done: () => void) => ReactNode }) {
+export function SubMenu({ title, icon, value, label, disabled, note, hover, children }: { title: ReactNode; icon?: ReactNode; value?: ReactNode; label: string; disabled?: boolean; /** Its tooltip, as a Row's note is. */ note?: string; /** Does nothing (see Pop). */ width?: number; hover?: boolean; children: (done: () => void) => ReactNode }) {
   const subs = useContext(Subs);
   // A menu item only inside a menu, as Row is: in the pinned Session card, which is no menu, it is a plain button that opens one.
   const inMenu = useContext(InMenu);
@@ -727,8 +734,66 @@ export function SubMenu({ title, icon, value, label, disabled, note, children }:
     const menu = r.closest<HTMLElement>(".lc-pop-panel");
     const m = (menu ?? r).getBoundingClientRect();
     const vw = document.documentElement.clientWidth;
-    setLeftward(sideMenuLeft(m, Math.min(POP_W, vw - EDGE * 2), vw, menu?.dataset.side === "left") < m.left);
+    setLeftward(sideMenuLeft(m, Math.min(menu ? widthOf(menu) : POP_W, vw - EDGE * 2), vw, menu?.dataset.side === "left") < m.left);
   };
+  /*
+    Opened by resting on its row. A press or a key opens it with the keyboard inside; this leaves the keyboard alone. One list of a menu is
+    open at a time (`resting`), and the next waits a little longer while the pointer is on its way to that one.
+  */
+  const rested = useRef(false);
+  const wait = useRef(0);
+  const later = (e: { clientX: number; clientY: number; movementX: number; movementY: number }, to: HTMLElement | null | undefined, go: () => void) => {
+    const heads = Boolean(to) && headsFor({ x: e.clientX - e.movementX, y: e.clientY - e.movementY }, { x: e.clientX, y: e.clientY }, to!.getBoundingClientRect());
+    if (wait.current && !heads) return;
+    window.clearTimeout(wait.current);
+    wait.current = window.setTimeout(() => ((wait.current = 0), go()), heads ? REST_AIM : REST);
+  };
+  /** Whether its list has room beside the menu. In a window too narrow for that it would lie over the menu's other rows, so only a press opens it there. */
+  const beside = () => {
+    const menu = row.current?.closest<HTMLElement>(".lc-pop-panel");
+    if (!menu) return true;
+    const m = menu.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    const w = Math.min(widthOf(menu), vw - EDGE * 2);
+    const left = sideMenuLeft(m, w, vw, menu.dataset.side === "left");
+    return left >= m.right || left + w <= m.left;
+  };
+  const stay = () => {
+    window.clearTimeout(wait.current);
+    wait.current = 0;
+  };
+  useEffect(() => stay, []);
+  const shutBy = useRef(() => {});
+  shutBy.current = () => {
+    stay();
+    // The keyboard in it goes back to the row, as when a key shuts it.
+    if (panel.current?.contains(document.activeElement)) return done();
+    setOpen(false);
+  };
+  useEffect(() => {
+    if (!open) return void (rested.current = false);
+    const menu = row.current?.closest<HTMLElement>(".lc-pop-panel");
+    const p = panel.current;
+    if (!hover || !menu || !p) return;
+    const me = { menu, panel: p, shut: () => shutBy.current() };
+    resting = me;
+    const over = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      const at = (e.target as Element).closest?.(".lc-row, input");
+      if (!at || row.current?.contains(at)) return stay();
+      later(e, panel.current, () => shutBy.current());
+    };
+    menu.addEventListener("pointermove", over);
+    menu.addEventListener("pointerleave", stay);
+    p.addEventListener("pointerenter", stay);
+    return () => {
+      stay();
+      if (resting === me) resting = null;
+      menu.removeEventListener("pointermove", over);
+      menu.removeEventListener("pointerleave", stay);
+      p.removeEventListener("pointerenter", stay);
+    };
+  }, [open]);
   const done = () => {
     setOpen(false);
     row.current?.focus({ preventScroll: true });
@@ -790,8 +855,29 @@ export function SubMenu({ title, icon, value, label, disabled, note, children }:
     };
   }, [open, life.mounted]);
   // The keyboard goes in once it is placed: to its text field when it has one (a chooser's find field), else its first row.
+  // A list still being read has no row yet: the keyboard stays on this row and goes in with the first one that comes (`waits`).
+  const waits = useRef(false);
+  const goIn = () => {
+    const p = panel.current;
+    const to = p?.querySelector<HTMLElement>(FIRST_FOCUS) ?? p?.querySelector<HTMLElement>(".lc-fm-list button:not(:disabled)") ?? (p?.querySelector(".lc-pop-none.l-shimmer") ? null : p?.querySelector<HTMLElement>("button:not(:disabled)"));
+    waits.current = !to;
+    to?.focus({ preventScroll: true });
+  };
   useEffect(() => {
-    if (pos) (panel.current?.querySelector<HTMLElement>(FIRST_FOCUS) ?? panel.current?.querySelector<HTMLElement>("button:not(:disabled)"))?.focus({ preventScroll: true });
+    const p = panel.current;
+    if (!open || !p) return void (waits.current = false);
+    const mo = new MutationObserver(() => {
+      if (!waits.current) return;
+      const at = document.activeElement;
+      // Gone on to something else meanwhile, it isn't pulled back.
+      if (at === row.current || !at || at === document.body) goIn();
+      else waits.current = false;
+    });
+    mo.observe(p, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, [open]);
+  useEffect(() => {
+    if (pos && !rested.current) goIn();
   }, [Boolean(pos)]);
   // A press anywhere but here or on its row closes it (another row of the menu, or outside, where the menu goes too). A press in
   // a side menu opened from this one (Your apps inside +'s More) is one of its own: that menu is among the outer menu's `subs`.
@@ -822,9 +908,17 @@ export function SubMenu({ title, icon, value, label, disabled, note, children }:
         title={note}
         onPointerEnter={(e) => (guess(), saidWhole(e))}
         onFocus={guess}
-        onClick={() => setOpen(!open)}
+        onPointerMove={hover && !open ? (e) => e.pointerType === "mouse" && beside() && later(e, resting?.menu.contains(e.currentTarget) ? resting.panel : null, () => (resting?.menu.contains(row.current) && resting.shut(), (rested.current = true), setOpen(true))) : undefined}
+        onPointerLeave={hover && !open ? stay : undefined}
+        // Open already by resting on it, a press leaves it open, and a key goes in.
+        onClick={(e) => (hover && open && rested.current ? e.detail === 0 && goIn() : (stay(), hover && !open && resting?.menu.contains(row.current) && resting.shut(), setOpen(!open)))}
         onKeyDown={(e) => {
-          if (e.key === "ArrowRight" && !open) (e.preventDefault(), setOpen(true));
+          // ← on the row shuts a list the keyboard isn't in, as it does from inside.
+          if (e.key === "ArrowLeft" && open) return void (e.preventDefault(), done());
+          if (e.key !== "ArrowRight") return;
+          e.preventDefault();
+          if (open) goIn();
+          else setOpen(true);
         }}
       >
         {icon && <span className="lc-row-tick">{icon}</span>}

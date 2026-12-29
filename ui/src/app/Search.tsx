@@ -10,7 +10,7 @@
 */
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { FileHit, MessageHit, RpcResult, Thread } from "@contracts";
-import { botsShown } from "@contracts";
+import { botsShown, IMPORT_NAMES } from "@contracts";
 import { feedback } from "@liner/lib/feedback";
 import { toast } from "@liner/components/toast/toast";
 import "@liner/pro/command-menu/command-menu.css";
@@ -18,7 +18,10 @@ import { BotFace } from "./bots/Face";
 import { serverName } from "./bots/server-words";
 import { botById } from "./bots/words";
 import { rpc, useEngine } from "./engine";
-import { I } from "./icons";
+import { I, ModelMark } from "./icons";
+import { IMPORT_MARK } from "./import-words.ts";
+import { usePlaces } from "./Imported";
+import { openImported, useImports } from "./imported-store";
 import { heldAlone, JUMP_WAIT, keepsHints } from "./jump-keys.ts";
 import { askSpot } from "./message-spot.ts";
 import { agentOf, plural } from "./model";
@@ -80,6 +83,8 @@ function useSessions(open: boolean, typed: boolean, here: string | undefined, on
   const projects = useEngine((s) => s.projects);
   const agents = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
+  const imported = useImports().sessions;
+  const placeOf = usePlaces();
   return useMemo(() => {
     if (!threads) return NONE;
     const names = new Map(projects.map((p) => [p.id, p.name]));
@@ -89,14 +94,16 @@ function useSessions(open: boolean, typed: boolean, here: string | undefined, on
       onSelect: () => onSession(t.id),
       onBeside: onBeside && !t.security && t.id !== here ? () => onBeside(t.id) : undefined,
     });
-    const live = threads.filter((t) => !t.archived).sort((a, b) => b.updatedAt - a.updatedAt);
+    // Those brought in from other tools are found by what is typed, by their tool's name too, and never among the recent ones. One opened there and not written in is its row in that list.
+    const brought = !typed ? NONE : imported.map((x): SearchItem => ({ id: `in-${x.key}`, label: x.title, group: "Sessions", icon: () => <ModelMark kind={IMPORT_MARK[x.source]} size={16} />, hint: `Imported · ${placeOf(x.path).name}`, keywords: [IMPORT_NAMES[x.source]], onSelect: () => void openImported(x.key).then((t) => t && onSession(t.id)) }));
+    const live = threads.filter((t) => !t.archived && !t.imported).sort((a, b) => b.updatedAt - a.updatedAt);
     const own = live.filter((t) => !t.security);
     const security = live.filter((t) => t.security);
     // Once you type, a session that matches is under Sessions, wherever it was.
-    if (typed) return [...own.map((t) => row(t, "Sessions")), ...security.map((t) => row(t, "Security sessions"))];
+    if (typed) return [...own.map((t) => row(t, "Sessions")), ...brought, ...security.map((t) => row(t, "Security sessions"))];
     const recent = own.filter((t) => t.id !== here).slice(0, RECENT);
     return [...recent.map((t) => row(t, "Recent sessions")), ...own.filter((t) => !recent.includes(t)).slice(0, MORE).map((t) => row(t, "Sessions")), ...security.slice(0, RECENT).map((t) => row(t, "Security sessions"))];
-  }, [threads, projects, agents, providers, typed, here]);
+  }, [threads, projects, agents, providers, typed, here, imported, placeOf]);
 }
 
 /** Work that can land now, asked of the engine as the search opens: "Land “Add a week view”". */

@@ -705,8 +705,8 @@ test("The session menu's rows go in the board's order, and its snooze times and 
   const side = readFileSync(new URL("../../ui/src/app/Sidebar.tsx", import.meta.url), "utf8");
   const menu = side.slice(side.indexOf("function SessionMenu("), side.indexOf("\n}\n", side.indexOf("function SessionMenu(")));
   assert.ok(menu.length > 100, "SessionMenu is gone");
-  // Board RowMenu: Pin, Mark unread, Settle, Snooze until, Group, Move to project; a rule; Split right, Split down (Open beside until 2026-12-26), Rename, Edit icon, Export as Markdown; a rule; Stop it, Archive. No note shows under any.
-  const order = ['"Pin"', "unreadRow(t).title", '"Settle"', '<SubMenu title="Snooze until"', '<SubMenu title="Group"', "<MoveToProject t={t}", "<Sep />", '"Split right"', '"Split down"', '"Rename"', '<SubMenu title="Edit icon"', '"Export as Markdown"', "<Sep />", '"Stop it"', '<Row title="Archive"'];
+  // Board RowMenu: Pin, Mark unread, Settle, Snooze until, Group, Move to project; a rule; Split right, Split down (Open beside until 2026-12-26), Rename, Regenerate title, Edit icon, Export as Markdown; a rule; Stop it, Archive. No note shows under any.
+  const order = ['"Pin"', "unreadRow(t).title", '"Settle"', '<SubMenu title="Snooze until"', '<SubMenu title="Group"', "<MoveToProject t={t}", "<Sep />", '"Split right"', '"Split down"', '"Rename"', "<RetitleRow t={t}", '<SubMenu title="Edit icon"', '"Export as Markdown"', "<Sep />", '"Stop it"', '<Row title="Archive"'];
   let at = -1;
   for (const o of order) {
     const i = menu.indexOf(o, o === "<Sep />" ? at + 1 : 0);
@@ -734,20 +734,18 @@ test("The session menu's rows go in the board's order, and its snooze times and 
   assert.doesNotMatch(row, /\.archive\(t\)/, "Archive is still beside the row, not in its menu");
 });
 
-test("Home's project chooser is a menu: Find over a list that scrolls inside, each project's folder in its colour, and Add a project and Manage projects under a rule", () => {
-  const src = readFileSync(new URL("../../ui/src/app/Projects.tsx", import.meta.url), "utf8");
-  const quick = src.slice(src.indexOf("export function ProjectQuickPick("), src.indexOf("export function ProjectChooser("));
-  // Its parts are the menu's own (ui.tsx), so no size or gap is kept here a second time.
-  assert.match(quick, /<MenuFind label="Find a project" value=\{query\} onChange=\{setQuery\} onEnter=\{\(\) => shown\[0\] && onPick\(shown\[0\]\)\} \/>\s*<MenuScroll label="Your projects">/, "the chooser's Find or its list isn't the menu's");
-  assert.match(src.slice(src.indexOf("export function ProjectChooser(")), /<MenuFind label=\{tab === "here" \? "Find a project" : "Find a repository"\}/, "the full chooser's Find is a second look");
-  assert.doesNotMatch(quick, /"Recent"/, "a Recent label is back over a list of recents");
-  // A project's folder is named beside it only where another has its name, and in its tooltip always.
-  assert.match(quick, /<Row key=\{p\.id\} title=\{p\.name\} which=\{shared\.has\(p\.id\) \? parentHint\(p\.name, tilde\(p\.path\)\) \?\? tilde\(p\.path\) : undefined\} whichPath note=\{tilde\(p\.path\)\} on=\{p\.id === value\} icon=\{<ProjectRowMark id=\{p\.id\} name=\{p\.name\} \/>\}/);
-  assert.match(quick, /<Sep \/>\s*<SubMenu title="Add a project"[\s\S]*<\/SubMenu>\s*<Row title="Manage projects"/, "Add a project and Manage projects don't end the menu under a rule");
-  assert.match(quick, /detail: "projects"/, "Manage projects doesn't open Settings › Projects");
-  // The ways to add one open beside, so Escape and Left go back one step as in any menu.
-  for (const way of ["title={`A folder on ${os.here}`}", 'title="From GitHub"', "title={`Find on ${os.here}`}"]) assert.ok(quick.includes(way), `${way} is missing from the ways to add a project`);
-  assert.match(quick, /bridge\.pickFolder\(\)\.then\(add\)/, "a folder on this Mac no longer opens the folder dialog");
+test("The folder menu is a menu's own parts: a field over a list that scrolls inside, each folder in its colour, and Open a folder… at its foot", () => {
+  // Redrawn on the owner's word (2026-12-28): the last four worked in, and every folder in the lists beside it, in place of one long list with Add a project and Manage projects.
+  const src = readFileSync(new URL("../../ui/src/app/FolderMenu.tsx", import.meta.url), "utf8");
+  const chooser = readFileSync(new URL("../../ui/src/app/Projects.tsx", import.meta.url), "utf8");
+  assert.match(src, /<MenuFind label=\{[^\n]*\} value=\{query\} onChange=\{setQuery\} onEnter=\{takeFirst\} \/>/, "Enter doesn't take the first one found");
+  assert.match(chooser, /<MenuFind label=\{tab === "here" \? "Find a project" : "Find a repository"\}/, "the full chooser's Find is a second look");
+  assert.match(src, /icon=\{<ProjectRowMark id=\{project\?\.id \?\? path\} name=\{name\} \/>\}/);
+  assert.match(src, /detail: "projects"/, "Manage folders doesn't open Settings › Projects");
+  for (const way of ["title={here}", 'title="Your computers"', 'title="GitHub"']) assert.ok(src.includes(`<SubMenu hover ${way}`), `${way} is missing from All folders`);
+  assert.match(src, /bridge\.pickFolder\(\)\.then\(\(path\) => path && add\(path\)\)/, "Open a folder… no longer opens the folder dialog");
+  // What a panel was fitted to reaches the list in it, whichever kind of panel it is.
+  assert.equal(value(blocks(sheet("folders.css"), ".lc-fm")[0], "max-height"), "inherit");
   assert.match(readFileSync(new URL("../../ui/src/app/ui.tsx", import.meta.url), "utf8"), /\.\.\.\(at\.max !== undefined \? \{ "--lc-pop-room"/, "a Pop's room isn't handed to what it holds");
 });
 

@@ -1,6 +1,6 @@
 /*
   npm run headless:pack: Liner headless as one npm package, for a computer with no screen (a bot's).
-    dist/headless/                          the package: package.json, the `liner` command bundled, README, LICENSE
+    dist/headless/                          the package: package.json, the `liner` command bundled, README, the licences
     dist/liner-code-headless-<version>.tgz  what's sent to that computer: npm install -g --omit=optional ./<it>.tgz
   The engine is bundled by esbuild into engine/src/liner.js, so paths.ts finds ../../package.json (the version) from there
   as it does in the app; a package can't run .ts files from node_modules. The Agent SDK stays outside the bundle, a pinned
@@ -46,7 +46,7 @@ writeFileSync(
       license: "MIT",
       type: "module",
       bin: { liner: "engine/src/liner.js" },
-      files: ["engine/src/liner.js", "README.md", "LICENSE"],
+      files: ["engine/src/liner.js", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"],
       engines: { node: ">=24" },
       dependencies: { "@anthropic-ai/claude-agent-sdk": sdk },
       bundleDependencies: ["@anthropic-ai/claude-agent-sdk"],
@@ -56,7 +56,7 @@ writeFileSync(
   )}\n`,
 );
 copyFileSync(join(root, "docs", "HEADLESS.md"), join(out, "README.md"));
-copyFileSync(join(root, "LICENSE"), join(out, "LICENSE"));
+for (const f of ["LICENSE", "THIRD_PARTY_NOTICES.md"]) copyFileSync(join(root, f), join(out, f));
 // The SDK's own files only: none of its optional platform binaries, none of its peers (it imports neither), no scripts run.
 execFileSync("npm", ["install", "--omit=optional", "--omit=peer", "--no-audit", "--no-fund", "--no-package-lock", "--ignore-scripts"], { cwd: out, stdio: "inherit" });
 

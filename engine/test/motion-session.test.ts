@@ -33,22 +33,21 @@ const settle = (t: number) => {
   for (let i = 0; i < 40; i++) at((lo + hi) / 2, 0.2, 0) < t ? (lo = (lo + hi) / 2) : (hi = (lo + hi) / 2);
   return at(lo, 0, 1);
 };
-/** The message box's two edges in a chat `w` wide, with a share `k` of the room for a card or a list `pin` wide, as the stylesheet has them: worked out from the page's width, `page`. */
-const room = value(app, ".lc-thread > .lc-thread-foot", "--lc-card-room")!;
-const boxAt = (w: number, pin: number, k: number, page: number) => {
-  const js = room.replace(/var\(--lc-room-w\)/g, String(pin)).replace(/var\(--lc-measure\)/g, "720").replace(/var\(--lc-room-at\)/g, String(page)).replace(/(\d)px/g, "$1").replace(/\bmax\(/g, "Math.max(").replace(/\bmin\(/g, "Math.min(");
-  const free = w - k * (Function(`return ${js};`)() as number);
+/** The message box's two edges in a chat `w` wide, with a share `k` of the room for what stands beside it, `pin` wide in all: the middle of what is left (app.css). */
+const boxAt = (w: number, pin: number, k: number) => {
+  const free = w - k * pin;
   const foot = Math.min(free, 780);
   return { left: (free - foot) / 2 + 14, right: (free + foot) / 2 - 14 };
 };
 
 test("Opening or closing the panel, the message box's left edge stays or goes one way and its right edge follows the panel, whatever stood beside the chat", () => {
   // It went 318, 264, 247, 277, 318: a move of the chat ran beside the column's own change of width.
+  assert.equal(value(app, ".lc-thread > .lc-thread-foot", "right"), "calc(var(--lc-room-k) * var(--lc-room-w))", "the sums here are not the page's");
   for (const w of [980, 976, 1040, 1200, 1500, 1900]) {
-    for (const pin of [176, 284]) {
+    for (const pin of [0, 54, 260]) {
       for (const panel of [320, 500, 700]) {
         const to = Math.max(420, w - panel);
-        const way = Array.from({ length: 61 }, (_, i) => settle(i / 60)).map((e) => boxAt(w + (to - w) * e, pin, 1 - e, w));
+        const way = Array.from({ length: 61 }, (_, i) => settle(i / 60)).map((e) => boxAt(w + (to - w) * e, pin, 1 - e));
         for (let i = 1; i < way.length; i++) {
           assert.ok(way[i].left <= way[i - 1].left + 0.6, `at ${w} with a panel of ${panel} the left edge turns back at step ${i}: ${way[i - 1].left} to ${way[i].left}`);
           assert.ok(way[i].right <= way[i - 1].right + 0.6, `at ${w} with a panel of ${panel} the right edge turns back at step ${i}: ${way[i - 1].right} to ${way[i].right}, with ${pin} kept`);
@@ -174,7 +173,7 @@ test("Steps opened while a turn works stay open as it ends, with the steps opene
   const first = holdSteps("t1");
   const second = holdSteps("t1");
   const live = keptSteps("t1", "part1");
-  assert.deepEqual(live, { open: false, opened: [], top: 0, stuck: true });
+  assert.deepEqual(live, { open: false, opened: [], top: 0, stuck: true, agents: false, peeked: [] });
   Object.assign(live, { open: true, opened: ["it_3"], top: 60 });
   assert.equal(keptSteps("t1", "part1"), live, "the folded line reads another record");
   assert.equal(keptSteps("t1", "part2").open, false, "another part of the turn opens with it");
@@ -191,7 +190,9 @@ test("Steps opened while a turn works stay open as it ends, with the steps opene
 test("What opens in the chat unrolls on the app's one fold, and every arrow turns with it", () => {
   const tl = src("Timeline.tsx");
   for (const part of ["PlanCard", "StepRow", "Escalation", "TurnFoot"]) assert.match(fn(tl, part), /<Unfold open=/, `${part} pops open`);
-  assert.match(fn(src("Crew.tsx"), "Fanout"), /<Unfold open=\{open\}>[\s\S]*<\/Unfold>/);
+  // The agents a turn sent open under its line (2026-12-28), live and folded.
+  assert.match(fn(tl, "Live"), /<Unfold open=\{agentsOpen && sent\.length > 0\} className="lc-trail-agents">/);
+  assert.match(fn(tl, "Summary"), /<Unfold open=\{agentsOpen\} className="lc-trail-agents">/);
   assert.match(fn(src("Crew.tsx"), "Fanout"), /<Unfold open=\{peeked\.has\(t\.id\)\}>/);
   const turn = "rotate var(--lc-fold) var(--lc-ease-settle)";
   assert.equal(value(sheet("timeline.css"), ".lc-sum-chev", "transition"), turn);

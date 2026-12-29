@@ -193,8 +193,8 @@ export function dayTipAt(bar: { left: number; right: number; top: number }, tip:
 /* ---------- Who used it ---------- */
 
 export type Who = { agents: AgentProfile[]; providers: ProviderInfo[]; bots: readonly Pick<Bot, "id" | "name">[]; addons: readonly Pick<AddonInfo, "id" | "name">[] };
-/** What Liner Code itself writes as the agent of a record, in words (engine: runtime.ts, doctor.ts, icon-sets.ts, security-scan.ts). */
-const OWN_WORDS: Record<string, string> = { sidekick: "As a sidekick", subagent: "As a subagent", swarm: "In a team", reviewer: "As the Reviewer", "second look": "As a second look", precheck: "Checking a message", check: "Testing a tool", "design-icons": "Drawing icons" };
+/** What Liner Code itself writes as the agent of a record, in words (engine: runtime.ts, api.ts, doctor.ts, icon-sets.ts, security-scan.ts). */
+const OWN_WORDS: Record<string, string> = { sidekick: "As a sidekick", subagent: "As a subagent", swarm: "In a team", reviewer: "As the Reviewer", "second look": "As a second look", precheck: "Checking a message", title: "Naming a session", check: "Testing a tool", "design-icons": "Drawing icons" };
 const ownWords = (agent: string) => (Object.hasOwn(OWN_WORDS, agent) ? OWN_WORDS[agent] : undefined);
 const itself = (u: Pick<ModelUser, "agent" | "bot">) => !u.bot && (u.agent.startsWith("@") || u.agent === "demo");
 function nameOf(u: Pick<ModelUser, "agent" | "bot">, who: Who): string {

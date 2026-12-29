@@ -801,9 +801,9 @@ test("imports: Claude Code and Codex sessions in a folder come in as timelines t
   // Another folder's Codex session stays out.
   writeFileSync(join(rdir, "rollout-2026-10-02-c2.jsonl"), item({ id: "c2", cwd: "/elsewhere" }, "session_meta") + "\n");
 
-  const found = importable(cwd, env, new Set());
+  const found = await importable(cwd, env, new Set());
   assert.deepEqual(found.map((s) => [s.tool, s.id, s.title]).sort(), [["claude", "s1", "Tide offset"], ["codex", "c1", "Add a test for leap years"]]);
-  assert.deepEqual(importable(cwd, env, new Set(["claude:s1"])).map((s) => s.id), ["c1"], "one already here isn't offered again");
+  assert.deepEqual((await importable(cwd, env, new Set(["claude:s1"]))).map((s) => s.id), ["c1"], "one already here isn't offered again");
 
   const c = await streamTranscript("claude", "s1", cwd, env);
   assert.equal(c.turns, 1);

@@ -154,8 +154,8 @@ test("The line is drawn wherever a team's chat is, opens with the app's own fold
   assert.match(back, /<button key=\{r\.name\} type="button" className="lc-back-r l-focus"[^\n]*onClick=\{\(\) => showAgent\(threadId, r\.item!\)\}/);
   assert.match(back, /agentsReach\(false, Boolean\(threadOf\(s, threadId\)\?\.security\)\) !== "none"/, "a scan's rows are buttons that open nothing");
   // "With 2 agents, what each sent back" over "2 agents done" said one thing twice. A plain crew has no such line and keeps its words.
-  assert.match(crew, /\{ongoing \|\| team \? \(handed \? "Handed work to its sidekick" : `Started \$\{whom\}`\)/);
-  assert.match(crew, /\{\(ongoing \|\| !team\) && <span className="lc-quiet">/);
+  // Since 2026-12-28 those words are on the turn's own line (agents-on-the-line.test.ts), where a team's still say only that it was started.
+  assert.match(crew, /sentSaid\(tools, isSidekick, Boolean\(live\)\)/);
   for (const f of ["Timeline.tsx", "chat-cards.ts", "crew.css"]) assert.doesNotMatch(src(f), /lc-hand|HandOver|reportHead|lineCount/, `${f} keeps the old line`);
 });
 

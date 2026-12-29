@@ -16,14 +16,15 @@
 */
 import type { Vault } from "./vault.ts";
 import type { LoginAsk, SecretAsk } from "../../contracts/src/vault.ts";
-import type { Endpoint, Access, TurnProblem, AgentRun, AgentStep, ApprovalGrant, ApprovalWhy, Bot, CompactNote, CompactPick, CompactTool, Effort, FileChange, Finding, Item, ModelHolds, ModelInfo, OnceRun, PlanEntry, PrTestResult, ProviderId, ProviderInfo, Precheck, Question, QueuedMessage, ReplyTo, Risk, Sender, ShownChip, UserShown, Settings, GrantKind, Thread, TurnPart, Usage } from "../../contracts/src/index.ts";
+import type { Endpoint, Access, TurnProblem, AgentRun, AgentStep, ApprovalGrant, ApprovalWhy, Bot, CompactNote, CompactPick, CompactTool, Effort, FileChange, Finding, Item, ModelHolds, ModelInfo, OnceRun, PlanEntry, PrTestResult, ProviderId, ProviderInfo, Precheck, Question, QueuedMessage, ReplyTo, Risk, Sender, ShownChip, UserShown, Settings, GrantKind, Thread, TurnPart, Usage, UsageRecord } from "../../contracts/src/index.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
-import { ACCESS_NAMES, agentState, GROUPS_ON, handsEdits, isRemote, keptAnswers, membersOf, sameSender, stillGoes, castOf, clampSubagentMax, opencodeFree, swarmMaxOf, doingOf, type DoingCall, nearestEffort, neverFast, pairLevel, rank, runsFast, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, hostedName, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, endpointLimit, compactChoices, compactsAuto, compactsFrom, windowSaid, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, WRITING_GAP_MS, WRITING_MIN_S, CHARS_PER_TOKEN, speedOf, WAKE_FRESH_AFTER_MS, WAKE_FRESH_CONTEXT, WAKE_FRESH_TALK_MS, wakeTokens } from "../../contracts/src/index.ts";
+import { ACCESS_NAMES, agentState, GROUPS_ON, handsEdits, isRemote, keptAnswers, membersOf, sameSender, stillGoes, castOf, clampSubagentMax, opencodeFree, swarmMaxOf, doingOf, type DoingCall, nearestEffort, neverFast, pairLevel, rank, runsFast, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, hostedName, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, endpointLimit, compactChoices, compactsAuto, compactsFrom, windowSaid, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, speedOf, speedOver, WAKE_FRESH_AFTER_MS, WAKE_FRESH_CONTEXT, WAKE_FRESH_TALK_MS, wakeTokens } from "../../contracts/src/index.ts";
 import { capture, changedPaths, changes, isRepo, PATCH } from "./checkpoints.ts";
 import { closesOnExit, holders, killTree, markFile, run, shellOf, spawn, THREAD_ENV } from "./exec.ts";
+import { writingPace } from "./pace.ts";
 import { testCommand, testSummary } from "./prflow.ts";
 import { claudeTeam, fixPrompt, parseFindings, parseStep, quickOf, reviewPrompt, stepPrompt, TOO_LONG, tooLongToReview } from "./review.ts";
 import { AGY_COMPACT_FROM, antigravity, commandParts, commandWords, cursor, followsLinks, gitInside, grok, hermes, inFolder, keyPlace, linkedWord, listsNames, opencode, outsideWord, readableOutside, runWords, secretPlace, tempPlace, versionAtLeast } from "./providers/acp.ts";
@@ -120,6 +121,13 @@ const unwarmed = (l: Live) => {
   next message on it all the same, and wait for minutes to give it up with nothing said. Only a session whose tool can say it's settled.
 */
 const cutOff = (l: Live, now: string | undefined) => Boolean(now && l.from && l.from !== now && l.session.settled) && !onNetworkCards(l.from!, now!);
+type Wrote = Pick<UsageRecord, "provider" | "model" | "outputTokens" | "seconds" | "writing" | "wrote">;
+/** A turn's briefs together, in whole tokens a second, as a session has its sidekick's speed (Thread.speed); nothing with nothing to time. Of the last brief's model alone: one picked anew mid-turn is another (speedInsight says the same). */
+const speedNow = (rs: Wrote[] | undefined) => {
+  const by = rs?.at(-1);
+  const s = by && speedOver(rs!.filter((r) => r.provider === by.provider && r.model === by.model));
+  return s && { tps: Math.round(s.tps), ...(s.whole ? { whole: true as const } : {}), ref: `${by.provider}:${by.model}` };
+};
 /** The part of a session's kit that says which of the person's secrets it was opened with (Runtime.shapeOf). */
 const secretsPrint = (kit: string) => /^secrets:\w+/.exec(kit)?.[0] ?? "";
 /** Who a live session is in a thread. */
@@ -130,8 +138,9 @@ const liveKeyOf =(threadId: string, agentId: string) => `${threadId}:${agentId}`
   expire with the turn like the tool's own requests. ends: what waits on the turn (a brief the lead called).
   winding: those briefs' own ends, which the turn waits for once it has stopped them (BRIEF_WIND_MS at most).
   briefs: the briefs that began in it, in order, with their snapshots, for the turn's end to tell which it took back (tookBackOf).
+  wrote: how those briefs wrote, for the sidekick's own speed in the turn (Thread.speed).
 */
-type Turn = { abort: AbortController; started: number; session?: ProviderSession; turn: number; heard?: number; quiet?: boolean; agentId?: string; liveKey?: string; liner?: Set<string>; ends?: Set<() => void>; winding?: Set<Promise<void>>; marker?: string; briefs?: BriefMark[]; /** The person's reactions it was given (bot-reply.ts), with the item each lot went in on: marked as told once it is known they were heard. */ told?: { list: Untold; after: string }[] };
+type Turn = { abort: AbortController; started: number; session?: ProviderSession; turn: number; heard?: number; quiet?: boolean; agentId?: string; liveKey?: string; liner?: Set<string>; ends?: Set<() => void>; winding?: Set<Promise<void>>; marker?: string; briefs?: BriefMark[]; wrote?: Wrote[]; /** The person's reactions it was given (bot-reply.ts), with the item each lot went in on: marked as told once it is known they were heard. */ told?: { list: Untold; after: string }[] };
 /**
   A "don't ask again this session": `rule` a command's rules (ruleParts) or a tool's name (`tool`), `skill` a skill's
   folder in full. `label` is what the card offered and what forgetting it names.
@@ -2401,6 +2410,7 @@ export class Runtime {
   */
   async send(threadId: string, text: string, mode: "queue" | "steer" = "queue", anchor?: TurnOptions["anchor"], files?: string[], design?: DesignMark, shown?: UserShown, once?: string | OnceRun, from?: Sender, reply?: ReplyTo) {
     if (this.mirror(threadId)) throw new Error(MIRROR);
+    this.store.carried(threadId);
     // What the person writes to a session that is on a server waits in its queue here, and goes as it is back.
     if (this.away(threadId)) {
       if (from) throw new Error(this.away(threadId));
@@ -2860,6 +2870,7 @@ export class Runtime {
   */
   private turn(threadId: string, text: string, agentId: string, o: TurnOptions = {}): Promise<TurnEnd | null> {
     if (this.mirror(threadId) || this.away(threadId)) return Promise.resolve(null);
+    this.store.carried(threadId);
     return this.hold(threadId, () => (this.halted.has(threadId) || this.quitting || this.away(threadId) ? Promise.resolve(null) : this.turnNow(threadId, text, agentId, o)));
   }
   private async turnNow(threadId: string, text: string, agentId: string, o: TurnOptions = {}): Promise<TurnEnd | null> {
@@ -3268,12 +3279,12 @@ export class Runtime {
     // A finished turn of your own counts toward later ETAs (expectedMs): not a side chat's, a routine's or a fix round's.
     const own = !stopped && !errored && !sink.limited() && agentId === t.agent && !o.part && !t.sideOf && !t.routine;
     // How fast it wrote goes on its record, and the lead's last turn says it on the line under the message box (Thread.speed).
-    const p = sink.pace();
-    const pace = { ...(p.first ? { first: Math.max(0, p.first - live.started) } : {}), ...(p.writing ? { writing: p.writing, wrote: p.wrote } : {}) };
+    const pace = sink.pace(live.started);
     this.logUsage(t, agentId, spent, seconds, own ? Math.max(0, seconds - waited / 1000) : undefined, { turn }, pace);
     const fast = agentId === t.agent ? speedOf({ outputTokens: spent.outputTokens, seconds: Math.max(0, seconds - waited / 1000), ...pace }) : undefined;
     // A turn with nothing to time (stopped before a word) leaves the last turn's figure, but never a live one standing.
-    const speed: Thread["speed"] = fast ? { tps: Math.round(fast.tps), ...(fast.whole ? { whole: true as const } : {}) } : t.speed?.live ? undefined : t.speed;
+    const sidekick = agentId === t.agent ? speedNow(live.wrote) : undefined;
+    const speed: Thread["speed"] = fast || sidekick ? { tps: Math.round(fast?.tps ?? 0), ...(fast?.whole ? { whole: true as const } : {}), ...(sidekick ? { sidekick } : {}), turn } : t.speed?.live || t.speed?.sidekick?.live ? undefined : t.speed;
     // A side chat starts with a copy of its session's timeline; only its own turns can wait on you.
     const asking = this.asking(threadId, { side: true });
     const limited = sink.limited();
@@ -3385,6 +3396,7 @@ export class Runtime {
     const said = this.store.timeline(threadId).some((x) => x.turn > (t.freshAfter ?? -1) && ((x.kind === "user" && !COMPACT.test(x.text)) || x.kind === "text"));
     if (provider === "demo" || !said) throw new Error("There is nothing to compact yet.");
     const going: Compaction = { abort: new AbortController(), sent: new Set(), ...o };
+    this.store.carried(threadId);
     this.compactions.set(threadId, going);
     this.store.setCompacting(threadId, { at: Date.now() });
     return this.hold(threadId, () => this.compactNow(threadId, going), going).catch((e) => console.error("[runtime] compact", e));
@@ -3546,6 +3558,7 @@ export class Runtime {
   */
   review(threadId: string, turn: number, round: number, since?: string): Promise<void> {
     if (this.mirror(threadId) || this.away(threadId)) return Promise.resolve();
+    this.store.carried(threadId);
     return this.hold(threadId, () => (this.halted.has(threadId) || this.quitting || this.away(threadId) ? Promise.resolve() : this.reviewNow(threadId, turn, round, since)));
   }
   private async reviewNow(threadId: string, turn: number, round: number, since?: string): Promise<void> {
@@ -4527,6 +4540,18 @@ export class Runtime {
     /** What it said, in stretches between its steps: the last is its report. */
     const said: string[] = [""];
     const spent = emptyUsage();
+    /** The lead's own figure in this turn, 0 before it has one: the turn before's is never said as this one's. */
+    const leads = () => {
+      const { live: _l, sidekick: _s, ...own } = store.thread(threadId).speed ?? { tps: 0 };
+      return own.turn === turn ? own : { tps: 0, turn };
+    };
+    /** How fast it writes, said beside the lead's own figure while it does (Thread.speed). */
+    const pace = writingPace();
+    const wrote = (d: string) => {
+      const tps = pace.wrote(d);
+      if (tps === undefined) return;
+      store.setSpeed(threadId, { ...leads(), sidekick: { tps, live: true, ref: `${provider}:${model}` } });
+    };
     let problem: string | undefined;
     let limited: string | undefined;
     let from: string | null = null;
@@ -4560,8 +4585,9 @@ export class Runtime {
           show();
         }
         said[said.length - 1] += d;
+        wrote(d);
       },
-      reasoning: () => heard(),
+      reasoning: (d) => (heard(), wrote(d)),
       tool: (u) => {
         heard();
         // A sidekick sends no agents of its own. Claude Code's and Codex's can't, and OpenCode's subagents are off, so this
@@ -4703,7 +4729,15 @@ export class Runtime {
     const seconds = (Date.now() - started) / 1000;
     const how: BriefOutcome["how"] = brief.by === "cap" ? "capped" : brief.by === "agent" ? "agent" : brief.by === "replaced" ? "replaced" : abort.signal.aborted ? "stopped" : limited ? "limited" : problem ? "failed" : "done";
     const report = said.filter((x) => x.trim()).at(-1)?.trim() ?? "";
-    store.logUsage({ at: Date.now(), threadId, projectId: t.projectId, agent: "sidekick", provider, model, inputTokens: spent.inputTokens, outputTokens: spent.outputTokens, cacheReadTokens: spent.cacheReadTokens, costUsd: spent.costUsd, seconds });
+    store.logUsage({ at: Date.now(), threadId, projectId: t.projectId, agent: "sidekick", provider, model, inputTokens: spent.inputTokens, outputTokens: spent.outputTokens, cacheReadTokens: spent.cacheReadTokens, costUsd: spent.costUsd, seconds, during: turn, ...pace.record(started) });
+    // The briefs of a turn are one figure together, beside the lead's.
+    const timed = pace.record(started);
+    if (lead?.turn === turn && (spent.outputTokens > 0 || timed.wrote)) (lead.wrote ??= []).push({ provider, model, outputTokens: spent.outputTokens, seconds, ...timed });
+    if (store.thread(threadId).speed?.sidekick?.live) {
+      const own = leads();
+      const all = speedNow(lead?.turn === turn ? lead.wrote : undefined);
+      store.setSpeed(threadId, own.tps || all ? { ...own, ...(all ? { sidekick: all } : {}) } : undefined);
+    }
     for (const s of steps) if (s.status === "running") s.status = how === "done" ? "done" : "failed";
     const state = how === "done" ? "done" : how === "failed" || how === "limited" ? "failed" : "stopped";
     row.paint({ ...run, steps: steps.slice(-40), state, now: undefined, report: unstarted ? UNSTARTED : report || (how === "failed" ? problem : how === "agent" ? "Stopped: a sidekick may not send agents of its own." : limited) || undefined, files: files ?? undefined, ...(frames.length ? { frames } : {}) }, true, how === "done" ? "done" : "failed");
@@ -5530,6 +5564,16 @@ export class Runtime {
   }
 
   /**
+    Closes what was opened ahead for a session at rest, one still opening too: what its tool goes on with was added to elsewhere, and a
+    process that is up already would answer without it. A turn that has begun meanwhile is left alone.
+  */
+  async closeAhead(threadId: string) {
+    const pending = () => [...this.opening].find(([key]) => key.startsWith(`${threadId}:`))?.[1];
+    for (let p = pending(); p; p = pending()) await p.catch(() => {});
+    if (!this.isRunning(threadId)) await this.closeThread(threadId);
+  }
+
+  /**
     What's kept here of a session once it's deleted (thread.removed): not on archive, which closeThread also does, since an
     archived session may come back. Its surface key goes too, so a late call from its tool reaches nothing.
   */
@@ -6197,7 +6241,7 @@ export class Runtime {
       this.countAgents(threadId);
       const t = this.store.thread(threadId);
       // Unread, as a cut turn is after a restart: an engine that ends before this one goes on carries it on by that (continueAfterRestart).
-      this.store.patchThread(threadId, { status: this.asking(threadId) ? "waiting" : "idle", stopped: true, unread: true, held: undefined, eta: undefined, ...(t.speed?.live ? { speed: undefined } : {}) });
+      this.store.patchThread(threadId, { status: this.asking(threadId) ? "waiting" : "idle", stopped: true, unread: true, held: undefined, eta: undefined, ...(t.speed?.live || t.speed?.sidekick?.live ? { speed: undefined } : {}) });
     };
     if (!(await within(over))) {
       void over.then(settle);
@@ -6360,24 +6404,13 @@ export class Runtime {
     /** Read only's refusal has been said on the timeline this turn. */
     let readSaid = false;
     const reasonStart = new Map<string, number>();
-    /**
-      How fast it writes (UsageRecord.writing): when its first word came, and the words that came within WRITING_GAP_MS of the one
-      before with the time between them. A word that starts a run of them (the first, or after a step ran) has no time of its own to
-      be counted over, so it isn't counted.
-    */
-    const pace = { first: 0, last: 0, ms: 0, chars: 0, said: 0 };
+    /** How fast it writes (pace.ts), said on the line about once a second for the lead's own turn: not a brief's cards, a worker apart, or the Reviewer. */
+    const pace = writingPace();
     const wrote = (delta: string) => {
-      const now = Date.now();
-      if (!pace.first) pace.first = now;
-      else if (now - pace.last < WRITING_GAP_MS) {
-        pace.ms += now - pace.last;
-        pace.chars += delta.length;
-      }
-      pace.last = now;
-      // Said on the line about once a second, for the lead's own turn: not a brief's cards, a worker apart, or the Reviewer.
-      if (cards || apart || now - pace.said < 1000 || pace.ms < WRITING_MIN_S * 1000 || agentId !== store.thread(threadId).agent) return;
-      pace.said = now;
-      store.setSpeed(threadId, { tps: Math.round(pace.chars / CHARS_PER_TOKEN / (pace.ms / 1000)), live: true });
+      const tps = pace.wrote(delta);
+      if (tps === undefined || cards || apart || agentId !== store.thread(threadId).agent) return;
+      const sidekick = speedNow(this.turns.get(threadId)?.wrote);
+      store.setSpeed(threadId, { tps, live: true, ...(sidekick ? { sidekick } : {}), turn });
     };
     /** The lead's own calls this turn, in the order they started (not what its agents do), for what it is doing now (doingOf). */
     const steps: DoingCall[] = [];
@@ -6909,8 +6942,7 @@ export class Runtime {
       errored: () => errored,
       /** What the turn used, taken once for its record and mark: what comes after is logged on its own (usage). */
       account: () => ((accounted = true), spent),
-      /** When its first word came (0 for none), the seconds it spent writing and about how many tokens it wrote in them. */
-      pace: () => ({ first: pace.first, writing: pace.ms / 1000, wrote: Math.round(pace.chars / CHARS_PER_TOKEN) }),
+      pace: pace.record,
       limited: () => limit,
       end: () => {
         settle();

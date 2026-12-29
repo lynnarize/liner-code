@@ -96,7 +96,7 @@ test("The chat's day lines say Today, Yesterday, else the weekday and date", () 
 });
 
 test("A bot's home never shows as a project: not in code lists, not as a place to move a session", () => {
-  assert.match(ui("model.ts"), /export const codeProjects = \(ps: Project\[\]\) => ps\.filter\(\(p\) => !p\.kind\)/);
+  assert.match(ui("model.ts"), /export const codeProjects = \(ps: Project\[\]\) => ps\.filter\(\(p\) => !p\.kind && !p\.imported\)/);
   const projects = [{ id: "p_fore", name: "Foreshore", path: "/f" }, { id: "p_tide", name: "Tide data", path: "/t" }, { id: "p_bots", name: "Bots", path: "/b", kind: "bot" }] as unknown as Project[];
   assert.deepEqual(moveTargets({ projectId: "p_fore" }, projects).map((p) => p.id), ["p_tide"]);
 });
@@ -120,7 +120,7 @@ test("New opens on a code session each time, and offers bots only once you have 
   const h = ui("Home.tsx");
   assert.match(h, /useState\(false\)/);
   // The kind is the page's title since 2026-12-23, where a session's own title stands.
-  assert.match(h, /<PageHead plain title=\{project \? kindPick : "New"\}/);
+  assert.match(h, /<PageHead plain title=\{kindPick\}/);
   // The kinds are one picker over the box since 2026-12-22 (they were a switch beside a headline): With bots is in it, and
   // Ask your main bot under the box, only once you have a bot.
   assert.match(h, /onBots=\{bots\.length > 0 && onBot \? \(\) => toBots\(true\) : undefined\}/);

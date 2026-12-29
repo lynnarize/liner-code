@@ -15,6 +15,8 @@ export type AtomicOptions = {
   mkdir?: boolean;
   /** The file's own mode, exactly, when it is there already (a umask can't take bits off). */
   keepMode?: boolean;
+  /** The file's mode, from its first byte on: 0o600 for what is the person's alone to read. */
+  mode?: number;
   /** Flush the file before the rename and the folder after it: a rename alone can leave an empty file after a power cut. */
   sync?: boolean;
 };
@@ -30,14 +32,14 @@ export function writeAtomic(abs: string, data: string | Buffer, o: AtomicOptions
   const tmp = join(dirname(abs), `.${basename(abs)}.${process.pid}.${createHash("sha1").update(`${Math.random()}${Date.now()}`).digest("hex").slice(0, 8)}.tmp`);
   try {
     if (o.sync) {
-      const fd = openSync(tmp, "w", was ? was.mode & 0o7777 : 0o666);
+      const fd = openSync(tmp, "w", was ? was.mode & 0o7777 : (o.mode ?? 0o666));
       try {
         writeFileSync(fd, data);
         fsyncSync(fd);
       } finally {
         closeSync(fd);
       }
-    } else writeFileSync(tmp, data, was ? { mode: was.mode & 0o7777 } : {});
+    } else writeFileSync(tmp, data, was ? { mode: was.mode & 0o7777 } : o.mode !== undefined ? { mode: o.mode } : {});
     if (was) chmodSync(tmp, was.mode & 0o7777);
   } catch (e) {
     rmSync(tmp, { force: true });

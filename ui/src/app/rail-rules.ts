@@ -104,6 +104,26 @@ export function trayOf(s: { threads: readonly Thread[]; sides: readonly Thread[]
 /** Inbox's name for a screen reader and its tip: how many need you, else that a review or an issue there does. */
 export const inboxWords = (needs: number, news: boolean) => (needs > 0 ? `Inbox, ${needs} ${needs === 1 ? "needs" : "need"} you` : news ? "Inbox, something there needs you" : "Inbox");
 
+/* ---------- Your circle, with the foot of the rail in it ---------- */
+
+/** What is in your circle while the lists are hidden: how many need you, whether Inbox has other news, how many things in the Library are new, how updates stand (update-notices.ts updateFace), and the version whose notes you haven't read. */
+export type InCircle = { needs: number; news: boolean; fresh: number; update?: { kind: string; word: string; count?: string; bad?: string } | null; notes?: string };
+
+/** The one dot on it: amber for what needs you or an update that didn't go in, else blue for something new, else none. The first counts for more, so it is never both. */
+export const circleDot = (c: InCircle): "warn" | "new" | undefined => (c.needs > 0 || c.news || c.update?.bad ? "warn" : c.fresh > 0 || c.update || c.notes ? "new" : undefined);
+
+/** Its name for a screen reader: whose it is, what is in it, and then what its dot is for, all of it. */
+export function circleSays(who: string, c: InCircle): string {
+  const said = [
+    c.needs > 0 ? `${c.needs} ${c.needs === 1 ? "needs" : "need"} you` : c.news ? "Something in Inbox needs you" : "",
+    c.update?.bad ? `${c.update.bad} didn't go in` : "",
+    !c.update || c.update.kind === "failed" ? "" : c.update.kind === "ready" ? "An update is ready" : c.update.count ? `${c.update.word} ${c.update.count}` : c.update.word,
+    c.notes ? `New in ${c.notes}` : "",
+    c.fresh > 0 ? `${c.fresh} new in the Library` : "",
+  ].filter(Boolean);
+  return [`${who}: Library, Inbox, usage, settings and more`, ...said].join(". ");
+}
+
 /**
   The next one that needs you after the one on screen, going down `order` and round to its top. The order is the open list's rows
   first, then every other session and asking bot, newest first, so it goes through them all whichever list is open or hidden.

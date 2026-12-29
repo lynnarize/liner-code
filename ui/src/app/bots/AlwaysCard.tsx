@@ -1,10 +1,10 @@
 /*
   The one quiet card about Always on, once: that your bots went to the computer that keeps them on, with the way back, or, for a computer that
   was there before they could, whether they may (always-words.ts cardOf: never both). It stands at the foot of the Bots list, or in Home's
-  corner in place of the other notices there while that list isn't up, and never over a chat. Put away it is gone for good: the switch in a
+  corner while that list isn't up, and never over a chat. Put away it is gone for good: the switch in a
   bot's settings and Where bots live still say how it stands.
 */
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "@liner/components/toast/toast";
 import { readServers, rpcMac, takeAlwaysOn, useEngine } from "../engine";
 import { keptRead, keptWrite } from "../kept.ts";
@@ -33,7 +33,7 @@ const putAway = (key: string) => {
 };
 let lists = 0;
 
-export function AlwaysCard({ at, shown = true, instead }: { at: "list" | "home"; /** The list it stands in is on screen. */ shown?: boolean; /** What stands there while there is no such card. */ instead?: ReactNode }) {
+export function AlwaysCard({ at, shown = true }: { at: "list" | "home"; /** The list it stands in is on screen. */ shown?: boolean }) {
   const always = useEngine((s) => s.alwaysOn);
   const bots = useEngine((s) => s.bots);
   const servers = useEngine((s) => s.servers);
@@ -46,7 +46,7 @@ export function AlwaysCard({ at, shown = true, instead }: { at: "list" | "home";
     return () => (lists--, tell());
   }, [at, shown]);
   const card = cardOf(always, bots, put, servers);
-  if (!card || (at === "home" && listUp)) return instead ?? null;
+  if (!card || (at === "home" && listUp)) return null;
   return <Shown key={card.key} card={card} />;
 }
 

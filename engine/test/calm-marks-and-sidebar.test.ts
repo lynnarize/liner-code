@@ -46,14 +46,14 @@ test("Every face's sidebar draws sessions and designs as Code's rows, never the 
   assert.doesNotMatch(drawer, /<SideRow\b[\s\S]*?\bwrap\b/, "a design's row still wraps");
 });
 
-test("Every list heading finds the same way: Security's Filter in its Scans and fixes menu and Design's in its Designs menu open the one field Code draws", () => {
+test("Every list finds the same way: Filter in Security's View and in Design's opens the one find field", () => {
   const security = read("security/Side.tsx");
-  assert.match(security, /<Row title="Filter scans and fixes"[^\n]*onPick=\{\(\) => \(close\(\), setSearch\(/, "Security's heading has no Filter");
+  assert.match(security, /<Row title="Filter"[^\n]*onPick=\{\(\) => \(close\(\), setSearch\(/, "Security's View has no Filter");
   assert.doesNotMatch(security, /"Find a session"/, "Find is still a row in Security's menu as well");
   assert.match(security, /<PaneField className="lc-sb-filter"/, "Security's field isn't Code's");
-  // Design's heading is Code's shape since 2026-12-02 ("Designs ⌄", ··· and +): the filter is a row of its Designs menu, the only way to find a design by name.
+  // The filter is the only way to find a design by its name beside the rail.
   const drawer = read("design/Drawer.tsx");
-  assert.match(drawer, /<Row title="Filter designs"[^\n]*onPick=\{\(\) => \(close\(\), setFiltering\(!filtering\), setQ\(""\)\)\}/, "Designs has no Filter");
+  assert.match(drawer, /<Row title="Filter"[^\n]*onPick=\{\(\) => \(close\(\), setFiltering\(!filtering\), setQ\(""\)\)\}/, "Design's View has no Filter");
   assert.match(drawer, /<PaneField className="lc-sb-filter"/, "Design's field isn't Code's");
   assert.doesNotMatch(read("design/design-face.css"), /\.ld-filter\b/, "Design's own field is still styled");
   // Design's rule that stretched every Pop across the list put the heading's ··· right after its name.

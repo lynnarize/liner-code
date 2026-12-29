@@ -1,11 +1,8 @@
 /*
-  The few icons the phone's page draws, the same Phosphor glyphs the app has for them (ui/src/app/icons.tsx), at the one weight it draws
-  them at. Named here one by one, since the app's own list brings every icon and logo it has, and this page is loaded over a phone's line.
+  The few icons the phone's page draws, from the same set as the app's (ui/src/app/icons.tsx). Named here one by one, since the app's own
+  list brings every icon and logo it has, and this page is loaded over a phone's line.
 */
-import { ArrowDownIcon, ArrowUpIcon, ArrowUpRightIcon, CaretLeftIcon, CheckIcon, CloudIcon, LaptopIcon, PaperclipIcon, StopIcon, WarningIcon, type Icon } from "@phosphor-icons/react";
+import { icon } from "../app/icon-draw.tsx";
+import { Attach, Check, ChevronLeft, Cloud, Down, Laptop, OpenIn, Send, Stop, Warning } from "../app/icon-set.ts";
 
-const ph = (Glyph: Icon, fill?: boolean) => {
-  const I = ({ size = 18 }: { size?: number }) => <Glyph size={size} weight={fill ? "fill" : "regular"} aria-hidden focusable={false} />;
-  return I;
-};
-export const P = { back: ph(CaretLeftIcon), send: ph(ArrowUpIcon), out: ph(ArrowUpRightIcon), stop: ph(StopIcon, true), down: ph(ArrowDownIcon), cloud: ph(CloudIcon), laptop: ph(LaptopIcon), alert: ph(WarningIcon), check: ph(CheckIcon), file: ph(PaperclipIcon) };
+export const P = { back: icon(ChevronLeft, 18), send: icon(Send, 18), out: icon(OpenIn, 18), stop: icon(Stop, 18), down: icon(Down, 18), cloud: icon(Cloud, 18), laptop: icon(Laptop, 18), alert: icon(Warning, 18), check: icon(Check, 18), file: icon(Attach, 18) };

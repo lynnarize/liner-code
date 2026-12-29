@@ -1,0 +1,242 @@
+Key,File,Label,Category
+I.actual,svg/actual-size.svg,Actual size,Layout
+I.agents,svg/agents.svg,Agents,Workspace
+I.ahead,svg/step-forward.svg,Step forward,Controls
+I.alert,svg/warning.svg,Warning,Status & time
+I.app,svg/app-window.svg,App window,Layout
+I.ask,svg/question.svg,Question,People & agents
+I.attach,svg/attach.svg,Attach,Code & actions
+I.auto,svg/collapse-rail.svg,Collapse rail,Navigation
+I.back,svg/back.svg,Back,Navigation
+I.bell,svg/bell.svg,Bell,Sessions
+I.big,svg/expand-rail.svg,Expand rail,Navigation
+I.blocks,svg/shapes.svg,Shapes,Layout
+I.bolt,svg/lightning.svg,Lightning,Sessions
+I.book,svg/book.svg,Book,Sessions
+I.box,svg/archive.svg,Archive,Files & editing
+I.brain,svg/memory.svg,Memory,People & agents
+I.branch,svg/branch.svg,Branch,Code & actions
+I.bulb,svg/idea.svg,Idea,Tools & design
+I.calendar,svg/calendar.svg,Calendar,Status & time
+I.camera,svg/camera.svg,Camera,Sessions
+I.caret,svg/chevron-down.svg,Chevron down,Navigation
+I.carry,svg/continue.svg,Continue,Navigation
+I.changes,svg/changes.svg,Changes,Code & actions
+I.check,svg/check.svg,Check,Controls
+I.checkFailed,svg/failed.svg,Failed,Status & time
+I.checkPassed,svg/settle.svg,Settle,Workspace
+I.chevD,svg/chevron-down.svg,Chevron down,Navigation
+I.chevL,svg/chevron-left.svg,Chevron left,Navigation
+I.chevR,svg/chevron-right.svg,Chevron right,Navigation
+I.chevU,svg/chevron-up.svg,Chevron up,Navigation
+I.chip,svg/processor.svg,Processor,Devices & access
+I.clock,svg/clock.svg,Clock,Status & time
+I.close,svg/close.svg,Close,Controls
+I.cloud,svg/cloud.svg,Cloud,Code & actions
+I.code,svg/code.svg,Code,Code & actions
+I.coffee,svg/stay-awake.svg,Stay awake,Status & time
+I.comment,svg/chat.svg,Chat,Workspace
+I.commit,svg/commit.svg,Commit,Code & actions
+I.compass,svg/compass.svg,Compass,Sessions
+I.compose,svg/new-session.svg,New session,Workspace
+I.contrast,svg/contrast.svg,Contrast,Controls
+I.copy,svg/copy.svg,Copy,Code & actions
+I.cube,svg/package.svg,Package,Tools & design
+I.cut,svg/cut.svg,Cut,Files & editing
+I.design,svg/design.svg,Design,Tools & design
+I.details,svg/details.svg,Details,Files & editing
+I.device,svg/phone.svg,Phone,Devices & access
+I.dot,svg/dot.svg,Dot,Status & time
+I.down,svg/down.svg,Down,Navigation
+I.download,svg/download.svg,Download,Files & editing
+I.drag,svg/drag.svg,Drag,Files & editing
+I.edit,svg/edit.svg,Edit,Files & editing
+I.effort,svg/effort.svg,Effort,Controls
+I.expand,svg/expand.svg,Expand,Layout
+I.external,svg/open-link.svg,Open link,Code & actions
+I.eye,svg/show.svg,Show,Controls
+I.eyeOff,svg/hide.svg,Hide,Controls
+I.fanout,svg/fan-out.svg,Fan out,People & agents
+I.fast,svg/fast-forward.svg,Fast forward,Controls
+I.file,svg/file.svg,File,Code & actions
+I.files,svg/files.svg,Files,Files & editing
+I.filter,svg/filter.svg,Filter,Workspace
+I.fit,svg/fit.svg,Fit,Layout
+I.flask,svg/flask.svg,Flask,Sessions
+I.flow,svg/workflow.svg,Workflow,People & agents
+I.fold,svg/fold-all.svg,Fold all,Navigation
+I.folder,svg/folder.svg,Folder,Workspace
+I.folderMinus,svg/remove-folder.svg,Remove folder,Files & editing
+I.folderOpen,svg/open-folder.svg,Open folder,Workspace
+I.folderPlus,svg/new-folder.svg,New folder,Files & editing
+I.fork,svg/fork.svg,Fork,Tools & design
+I.forward,svg/forward.svg,Forward,Navigation
+I.fusion,svg/fusion.svg,Fusion,Liner marks
+I.globe,svg/browser.svg,Browser,Workspace
+I.goOn,svg/continue-elsewhere.svg,Continue elsewhere,Devices & access
+I.group,svg/team.svg,Team,People & agents
+I.guide,svg/guide.svg,Guide,Layout
+I.hammer,svg/build.svg,Build,Tools & design
+I.hand,svg/hand.svg,Hand,People & agents
+I.help,svg/help.svg,Help,Status & time
+I.home,svg/home.svg,Home,Navigation states
+I.idcard,svg/id-card.svg,ID card,People & agents
+I.inbox,svg/inbox.svg,Inbox,Navigation states
+I.info,svg/info.svg,Info,Status & time
+I.issue,svg/issue.svg,Issue,Status & time
+I.key,svg/key.svg,Key,Devices & access
+I.keyboard,svg/keyboard.svg,Keyboard,Devices & access
+I.label,svg/label.svg,Label,Files & editing
+I.laptop,svg/laptop.svg,Laptop,Devices & access
+I.layers,svg/layers.svg,Layers,Layout
+I.level,svg/level.svg,Level,Controls
+I.library,svg/library.svg,Library,Workspace
+I.link,svg/link.svg,Link,Code & actions
+I.list,svg/list.svg,List,Layout
+I.lock,svg/lock.svg,Lock,Devices & access
+I.mark,svg/liner.svg,Liner,Liner marks
+I.markMono,svg/liner-mono.svg,Liner mono,Liner marks
+I.merge,svg/merge.svg,Merge,Code & actions
+I.minus,svg/minus.svg,Minus,Controls
+I.monitor,svg/monitor.svg,Monitor,Devices & access
+I.more,svg/more.svg,More,Controls
+I.moveTo,svg/move-to.svg,Move to,Files & editing
+I.node,svg/issue.svg,Issue,Status & time
+I.notes,svg/notes.svg,Notes,Files & editing
+I.now,svg/working.svg,Working,Status & time
+I.offline,svg/offline.svg,Offline,Status & time
+I.openIn,svg/open-in.svg,Open in,Navigation
+I.page,svg/page.svg,Page,Layout
+I.panel,svg/right-panel.svg,Right panel,Layout
+I.panelBottom,svg/bottom-panel.svg,Bottom panel,Layout
+I.password,svg/password.svg,Password,Devices & access
+I.paste,svg/paste.svg,Paste,Files & editing
+I.pause,svg/pause.svg,Pause,Controls
+I.person,svg/person.svg,Person,People & agents
+I.pilcrow,svg/paragraph.svg,Paragraph,Layout
+I.pin,svg/pin.svg,Pin,Workspace
+I.play,svg/play.svg,Play,Controls
+I.plug,svg/plug.svg,Plug,Devices & access
+I.plus,svg/add.svg,Add,Controls
+I.power,svg/power.svg,Power,Controls
+I.pr,svg/pull-request.svg,Pull request,Code & actions
+I.push,svg/upload.svg,Upload,Files & editing
+I.puzzle,svg/add-on.svg,Add-on,Tools & design
+I.quote,svg/quote.svg,Quote,Files & editing
+I.refresh,svg/refresh.svg,Refresh,Code & actions
+I.reply,svg/reply.svg,Reply,Navigation
+I.reviewer,svg/reviewer.svg,Reviewer,People & agents
+I.ring,svg/waiting.svg,Waiting,Status & time
+I.robot,svg/bot.svg,Bot,Workspace
+I.rotate,svg/rotate-left.svg,Rotate left,Navigation
+I.routines,svg/routines.svg,Routines,Workspace
+I.search,svg/search.svg,Search,Workspace
+I.selectAll,svg/select-all.svg,Select all,Files & editing
+I.send,svg/send.svg,Send,Code & actions
+I.server,svg/server.svg,Server,Devices & access
+I.settings,svg/settings.svg,Settings,Workspace
+I.settle,svg/settle.svg,Settle,Workspace
+I.share,svg/share.svg,Share,People & agents
+I.shield,svg/shield-check.svg,Shield check,Devices & access
+I.shieldOff,svg/shield-off.svg,Shield off,Devices & access
+I.shrink,svg/shrink.svg,Shrink,Layout
+I.shuffle,svg/shuffle.svg,Shuffle,People & agents
+I.sidebar,svg/sidebar.svg,Sidebar,Workspace
+I.skip,svg/skip.svg,Skip,Navigation
+I.slash,svg/terminal-window.svg,Terminal window,Tools & design
+I.sliders,svg/sliders.svg,Sliders,Controls
+I.small,svg/collapse-rail.svg,Collapse rail,Navigation
+I.smile,svg/smile.svg,Smile,People & agents
+I.snooze,svg/snooze.svg,Snooze,Workspace
+I.sort,svg/sort.svg,Sort,Workspace
+I.sparkle,svg/sparkle.svg,Sparkle,Tools & design
+I.speed,svg/effort.svg,Effort,Controls
+I.split,svg/split-view.svg,Split view,Workspace
+I.splitDown,svg/stacked-view.svg,Stacked view,Layout
+I.star,svg/star.svg,Star,Sessions
+I.starOn,svg/star-filled.svg,Star filled,Status & time
+I.stop,svg/stop.svg,Stop,Code & actions
+I.stopped,svg/stopped.svg,Stopped,Controls
+I.tab,svg/tabs.svg,Tabs,Layout
+I.tablet,svg/tablet.svg,Tablet,Devices & access
+I.target,svg/pointer.svg,Pointer,Files & editing
+I.terminal,svg/terminal.svg,Terminal,Code & actions
+I.text,svg/text-file.svg,Text file,Files & editing
+I.think,svg/thinking.svg,Thinking,People & agents
+I.timeline,svg/timeline.svg,Timeline,Status & time
+I.toggle,svg/toggle.svg,Toggle,Controls
+I.tool,svg/wrench.svg,Wrench,Sessions
+I.trash,svg/delete.svg,Delete,Code & actions
+I.twist,svg/disclosure.svg,Disclosure,Navigation
+I.undo,svg/undo.svg,Undo,Navigation
+I.unified,svg/stacked-view.svg,Stacked view,Layout
+I.unplug,svg/unplug.svg,Unplug,Devices & access
+I.up,svg/up.svg,Up,Navigation
+I.usage,svg/usage.svg,Usage,Status & time
+I.vault,svg/vault.svg,Vault,Devices & access
+I.verified,svg/verified.svg,Verified,Status & time
+I.wand,svg/wand.svg,Wand,Tools & design
+I.windows,svg/windows.svg,Windows,Layout
+I.wrap,svg/align-left.svg,Align left,Layout
+N.agents,svg/agents.svg,Agents,Workspace
+N.app,svg/app-window.svg,App window,Layout
+N.back,svg/back.svg,Back,Navigation
+N.bots,svg/bots.svg,Bots,Navigation states
+N.botsOn,svg/bots-active.svg,Bots active,Navigation states
+N.caretL,svg/chevron-left.svg,Chevron left,Navigation
+N.caretR,svg/chevron-right.svg,Chevron right,Navigation
+N.changes,svg/changes.svg,Changes,Code & actions
+N.comment,svg/chat.svg,Chat,Workspace
+N.design,svg/design.svg,Design,Tools & design
+N.designOn,svg/design-active.svg,Design active,Navigation states
+N.device,svg/phone.svg,Phone,Devices & access
+N.findings,svg/findings.svg,Findings,Devices & access
+N.folder,svg/folder.svg,Folder,Workspace
+N.forward,svg/forward.svg,Forward,Navigation
+N.globe,svg/browser.svg,Browser,Workspace
+N.home,svg/home.svg,Home,Navigation states
+N.homeOn,svg/home-active.svg,Home active,Navigation states
+N.inbox,svg/inbox.svg,Inbox,Navigation states
+N.inboxOn,svg/inbox-active.svg,Inbox active,Navigation states
+N.issue,svg/issue.svg,Issue,Status & time
+N.library,svg/library.svg,Library,Workspace
+N.link,svg/link.svg,Link,Code & actions
+N.more,svg/more.svg,More,Controls
+N.newBot,svg/new-bot.svg,New bot,Navigation states
+N.newDesign,svg/new-design.svg,New design,Navigation states
+N.newSession,svg/new-session.svg,New session,Workspace
+N.plus,svg/add.svg,Add,Controls
+N.pr,svg/pull-request.svg,Pull request,Code & actions
+N.puzzle,svg/add-on.svg,Add-on,Tools & design
+N.routines,svg/routines.svg,Routines,Workspace
+N.search,svg/search.svg,Search,Workspace
+N.security,svg/shield-check.svg,Shield check,Devices & access
+N.securityOn,svg/security-active.svg,Security active,Navigation states
+N.session,svg/details.svg,Details,Files & editing
+N.settings,svg/settings.svg,Settings,Workspace
+N.shelf,svg/layers.svg,Layers,Layout
+N.shelfOn,svg/shelf-active.svg,Shelf active,Navigation states
+N.shield,svg/protection.svg,Protection,Code & actions
+N.shieldPlus,svg/new-scan.svg,New scan,Devices & access
+N.sidebar,svg/sidebar.svg,Sidebar,Workspace
+N.terminal,svg/terminal.svg,Terminal,Code & actions
+N.tiles,svg/tiles.svg,Tiles,Layout
+N.you,svg/person.svg,Person,People & agents
+SESSION_GLYPHS.bell,svg/bell.svg,Bell,Sessions
+SESSION_GLYPHS.bolt,svg/lightning.svg,Lightning,Sessions
+SESSION_GLYPHS.book,svg/book.svg,Book,Sessions
+SESSION_GLYPHS.bug,svg/bug.svg,Bug,Sessions
+SESSION_GLYPHS.camera,svg/camera.svg,Camera,Sessions
+SESSION_GLYPHS.chart,svg/chart.svg,Chart,Sessions
+SESSION_GLYPHS.clipboard,svg/clipboard.svg,Clipboard,Sessions
+SESSION_GLYPHS.compass,svg/compass.svg,Compass,Sessions
+SESSION_GLYPHS.flask,svg/flask.svg,Flask,Sessions
+SESSION_GLYPHS.heart,svg/heart.svg,Heart,Sessions
+SESSION_GLYPHS.leaf,svg/leaf.svg,Leaf,Sessions
+SESSION_GLYPHS.lifebuoy,svg/lifebuoy.svg,Lifebuoy,Sessions
+SESSION_GLYPHS.map,svg/map.svg,Map,Sessions
+SESSION_GLYPHS.palette,svg/palette.svg,Palette,Sessions
+SESSION_GLYPHS.rocket,svg/rocket.svg,Rocket,Sessions
+SESSION_GLYPHS.star,svg/star.svg,Star,Sessions
+SESSION_GLYPHS.waves,svg/waves.svg,Waves,Sessions
+SESSION_GLYPHS.wrench,svg/wrench.svg,Wrench,Sessions

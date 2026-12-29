@@ -58,7 +58,7 @@ export type InstaboxOptions = {
   keeps?: () => Keeps | undefined;
   language?: () => Language | undefined;
   emit: (e: EngineEvent) => void;
-  servers: () => Pick<Servers, "rename" | "add" | "run" | "cancel" | "tell" | "has" | "list" | "bots" | "link" | "unlink" | "untilUp" | "connected" | "ask" | "revive" | "moving" | "halfway" | "halfMoved" | "forget" | "gone" | "rpcVia" | "proxy" | "trips">;
+  servers: () => Pick<Servers, "rename" | "cant" | "add" | "run" | "cancel" | "tell" | "has" | "list" | "bots" | "link" | "unlink" | "untilUp" | "connected" | "ask" | "revive" | "moving" | "halfway" | "halfMoved" | "forget" | "gone" | "rpcVia" | "proxy" | "trips">;
   environments: () => Pick<SshEnv, "add" | "run" | "cancel" | "link" | "unlink" | "heardFrom" | "revive" | "pairing" | "isTaken" | "letGo">;
   computers: () => Pick<Computers, "list" | "pending" | "forget" | "update">;
   /** The person's keys that a computer was given, by the names they are shown under. */
@@ -1284,6 +1284,11 @@ export class Instabox {
 
   /* ---------------------------------------------------------------- making one */
 
+  /** Before anything is asked of Instabox: one this computer can't reach would be made, and billed, for nothing. */
+  private mayAdd() {
+    const { cant } = this.o.servers();
+    if (cant) throw new Error(cant);
+  }
   /** instabox.make: a run for it, answered at once. Pressed twice for the same one, it is the one run. */
   async make(p: { name: string; size: InstaboxSize; staysOn: boolean; told?: true }): Promise<InstaboxRun> {
     const name = typeof p?.name === "string" ? p.name.trim().toLowerCase().replace(/\s+/g, "-") : "";
@@ -1294,6 +1299,7 @@ export class Instabox {
       throw new Error("One is being made already. Wait until it is done, or stop it.");
     }
     if (!this.opens) throw new Error("Connect Instabox first.");
+    this.mayAdd();
     const want: Making = { key: newKey(), name, size: p.size, staysOn: p.staysOn === true, at: this.now() };
     return this.begin(name, undefined, async (going) => this.create(want, going), false, p.told === true);
   }
@@ -1322,6 +1328,7 @@ export class Instabox {
     const free = () => {
       if (this.going) throw new Error("Another one is being made now. Wait until it is done, or stop it.");
       if (!this.opens) throw new Error("Connect Instabox first.");
+      this.mayAdd();
     };
     // Pressed twice, or in the list by now: it is the one run, or goes on with it.
     const had = () => this.data.boxes.some((b) => b.id === id);

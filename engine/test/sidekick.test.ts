@@ -13,9 +13,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Item, PairShare, ProviderId, ProviderInfo, Thread } from "../../contracts/src/index.ts";
-import { emptyUsage, HAND_OVERS, handsEdits, waysOf } from "../../contracts/src/index.ts";
+import { emptyUsage, HAND_OVERS, handsEdits, waysOf, speedShown } from "../../contracts/src/index.ts";
 import { AgentTools } from "../src/agent-tools.ts";
-import { createApi } from "../src/api.ts";
+import { createApi, speedInsight } from "../src/api.ts";
 import { PAIR_ENV, toolsFor } from "../src/liner-tools.ts";
 import { providers, Runtime } from "../src/runtime.ts";
 import { ensureSampleProject } from "../src/providers/demo.ts";
@@ -1228,5 +1228,121 @@ test("retool: switching only the thread's model while a turn is still taking its
   } finally {
     providers.claude = savedClaude;
     providers.codex = savedCodex;
+  }
+});
+
+test("sidekick: how fast it writes is said beside the lead's own while it does, and both stay on the session and its records after the turn", async () => {
+  const stream = async (sink: TurnSink, words: string, n: number) => {
+    for (let i = 0; i < n; i++) (sink.text(words), await tick(100));
+  };
+  const side = fake("codex", async (_o, _t, sink) => {
+    sink.session("side-1");
+    await stream(sink, "x".repeat(400), 14);
+    sink.usage({ inputTokens: 10, outputTokens: 1500 });
+  });
+  const lead = fake("claude", async (o, _t, sink) => {
+    await stream(sink, "y".repeat(40), 14);
+    await hand(tools, o, sink, "k1", { brief: "Write a lot." });
+    sink.text("Read it.");
+    sink.usage({ inputTokens: 10, outputTokens: 300 });
+  });
+  const { store, runtime, tools } = pair();
+  const seen: NonNullable<Thread["speed"]>[] = [];
+  const off = store.on((e) => void (e.type === "thread" && e.thread.id === "t" && e.thread.status === "running" && e.thread.speed && seen.push(e.thread.speed)));
+  try {
+    await runtime.send("t", "go");
+    const going = seen.find((x) => x.sidekick?.live)!;
+    assert.ok(going, "the sidekick's figure is never said while it writes");
+    assert.equal(going.live, undefined, "the lead is said to write while its sidekick does");
+    assert.ok(going.tps > 0 && going.sidekick!.tps > going.tps * 4, `the two are one figure (${going.tps}, ${going.sidekick!.tps})`);
+    assert.equal(speedShown(going), going.sidekick, "the line says whoever is writing");
+    const now = store.thread("t").speed!;
+    assert.ok(now.tps > 0 && now.sidekick!.tps > now.tps * 4 && !now.live && !now.sidekick!.live, JSON.stringify(now));
+    assert.equal(speedShown(now), now, "after the turn the line says the lead's");
+    const rec = store.usage(0).find((r) => r.agent === "sidekick")!;
+    assert.equal(rec.during, 1);
+    assert.equal(rec.turn, undefined, "a brief is no turn of the session's");
+    assert.ok(rec.writing! > 1 && rec.wrote! > 1000 && rec.first !== undefined);
+  } finally {
+    off();
+    lead.restore();
+    side.restore();
+  }
+});
+
+test("sidekick: a turn's speed begins without the lead's figure of the turn before, and the line keeps that one until something new is timed", async () => {
+  const stream = async (sink: TurnSink, words: string, n: number) => {
+    for (let i = 0; i < n; i++) (sink.text(words), await tick(100));
+  };
+  const side = fake("codex", async (_o, _t, sink) => {
+    sink.session("side-1");
+    await stream(sink, "x".repeat(400), 14);
+    sink.usage({ inputTokens: 10, outputTokens: 1500 });
+  });
+  let n = 0;
+  let mid: Thread["speed"];
+  const lead = fake("claude", async (o, _t, sink) => {
+    if (++n === 1) {
+      await stream(sink, "y".repeat(40), 14);
+      return void sink.usage({ inputTokens: 10, outputTokens: 140 });
+    }
+    sink.text("Go.");
+    await hand(tools, o, sink, "k1", { brief: "Write a lot." });
+    mid = store.thread("t").speed;
+    sink.text("Done.");
+    sink.usage({ inputTokens: 10, outputTokens: 300 });
+  });
+  const { store, runtime, tools } = pair();
+  const seen: Thread["speed"][] = [];
+  try {
+    await runtime.send("t", "go");
+    const first = store.thread("t").speed!;
+    assert.ok(first.tps > 0 && first.turn === 1);
+    store.on((e) => void (e.type === "thread" && e.thread.id === "t" && e.thread.status === "running" && seen.push(e.thread.speed)));
+    await runtime.send("t", "again");
+    assert.ok(seen.every(Boolean), "the line went blank as the turn began");
+    assert.deepEqual(seen[0], first);
+    const live = seen.find((x) => x?.sidekick?.live)!;
+    assert.deepEqual([live.tps, live.turn], [0, 2], "the lead's figure of the turn before is said as this one's");
+    assert.deepEqual([mid?.tps, mid?.turn, mid?.sidekick?.live], [0, 2, undefined]);
+    assert.ok(mid!.sidekick!.tps > 0);
+  } finally {
+    lead.restore();
+    side.restore();
+  }
+});
+
+test("sidekick: one picked anew in the middle of a turn has its own speed, not that of the one before it", async () => {
+  const stream = async (sink: TurnSink, words: string, n: number) => {
+    for (let i = 0; i < n; i++) (sink.text(words), await tick(100));
+  };
+  const quick = fake("codex", async (_o, _t, sink) => {
+    sink.session("s1");
+    await stream(sink, "x".repeat(400), 14);
+    sink.usage({ inputTokens: 10, outputTokens: 1500 });
+  });
+  const lead = fake("claude", async (o, _t, sink) => {
+    if (o.model.includes("haiku")) {
+      sink.session("h1");
+      await stream(sink, "z".repeat(20), 14);
+      return void sink.usage({ inputTokens: 10, outputTokens: 70 });
+    }
+    await hand(tools, o, sink, "k1", { brief: "One." });
+    store.patchThread("t", { sidekick: "claude:claude-haiku-5" });
+    await hand(tools, o, sink, "k2", { brief: "Two." });
+    sink.usage({ inputTokens: 1, outputTokens: 300 });
+  });
+  const { store, runtime, tools } = pair();
+  runtime.providerInfo = [info("claude", ["claude-opus-5-5", "claude-haiku-5"]), info("codex", ["gpt-6-luna"])];
+  try {
+    await runtime.send("t", "go");
+    const s = store.thread("t").speed!.sidekick!;
+    assert.equal(s.ref, "claude:claude-haiku-5");
+    assert.ok(s.tps > 20 && s.tps < 100, `${s.tps}, of both together`);
+    const its = speedInsight(store, "t").sidekick!;
+    assert.deepEqual([its.model, Math.round(its.tps!), its.briefs], ["claude-haiku-5", s.tps, 1], "the pop-up and the line say two things");
+  } finally {
+    lead.restore();
+    quick.restore();
   }
 });

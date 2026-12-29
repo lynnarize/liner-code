@@ -9,6 +9,11 @@
   fill: var(--l-danger);
 }
 
+/* In your menu it is a row's icon, and stands as those do. */
+.lc-uring-row {
+  display: grid;
+}
+
 /*
   Its pop-up (UsagePop) is every pop-up's shape: a title, a group for each tool, the two spend facts and the row to the page, a line
   between them (ui.tsx PopTitle, PopFact, Sep). What is its own is a tool's head and its windows: one line 26 high each, a tool's
@@ -93,14 +98,13 @@
   color: var(--l-danger-text);
 }
 
-/* The speed on the line under the box (Speed.tsx): a gauge, the figure and "tok/s" in the line's own ink. */
+/* The speed on the line under the box (Speed.tsx): the figure and "tok/s" in the line's own ink, with no icon. */
 .lc-pick.lc-speed {
   gap: 6px;
-  height: 22px;
+  height: 26px;
   padding: 0 6px;
   border-radius: var(--lc-r-row);
   font: inherit;
-  font-size: 12px;
   color: var(--l-ink-3);
   white-space: nowrap;
 }

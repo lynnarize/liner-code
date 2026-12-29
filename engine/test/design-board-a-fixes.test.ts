@@ -140,9 +140,9 @@ test("What the board A change left untrue is gone: the old lists' rules, the ins
   assert.doesNotMatch(ui("design/ChecksTab.tsx"), /title="Checks are off"/);
   assert.match(ui("design/build-foot.ts"), /What the foot of the panel's Build tab offers/);
   assert.doesNotMatch(ui("design/Compare.tsx"), /the Build tab's button/);
-  // Liner Design's list stands under its New design card as Code's stands under its own (the rail, 2026-12-22): 8 to the heading, said in its own sheet.
+  // Liner Design's list stands under its title as Code's stands under New session: 10 to the first folder, 4 of them the title's own.
   assert.equal(blocks(ui("app.css"), ".lc-sb > .lc-sb-tops + .lc-sb-design").length, 0, "a rule of the old top row is left over");
-  assert.match(ui("design/drawer.css"), /\.ld-dr > \.lc-sb-lrow \{\s*margin-top: 8px;/);
+  assert.match(ui("design/drawer.css"), /\.ld-dr-list \{\s*flex: 1;\s*margin-top: 6px;/);
 });
 
 test("Liner Design's top row fits a 1000 and a 900 wide window with the sidebar open: the title keeps its first letters and words give way, never the buttons", () => {

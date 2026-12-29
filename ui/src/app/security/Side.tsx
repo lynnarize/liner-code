@@ -1,11 +1,12 @@
 /*
   Liner Security's list beside the rail (Sidebar.tsx), drawn with Code's own parts since 2026-12-04 (the owner: "make
-  the whole left tab design consistent ... in case of security default are per session not folder"). Under New check
+  the whole left tab design consistent ... in case of security default are per session not folder"). Under its title
   its pages: Overview, Problems (how many are open) and Projects. Then the list. Since 2026-12-23 it is the open problems
   themselves (side-rules.ts), as Code's list is its sessions: a row names the problem over how bad it is and where, and opens it. Over them stand only the scans and fixes that work, wait for you or are on the page, so nothing that wants
-  you is out of sight; all of them are one press away, at the list's foot and in its heading's menu.
-  "Open problems ⌄" or "Scans and fixes ⌄" is over the list, in the shape of Code's "Sessions ⌄" and Design's "Designs ⌄": what the
-  list shows (those two, or Archived under its back row) and the filter; ··· holds Group by, which for problems says One list,
+  you is out of sight; all of them are one press away, at the list's foot and in View.
+  The title (TabTitle.tsx) has New check as its +, View with what the list shows (Open problems, Scans and fixes, or Archived, which
+  the title then says with its way back), the filter, Group and what stands on a row, and ··· with the two ways to import. A small
+  heading says what the list shows. Group says for problems One list,
   Project and How bad. For scans and fixes: Session (the default, one flat list, those
   needing you first, then those working, then the newest, each with its project on a line of its own over it),
   Folder (each project a folder on a line, as Code's), or Kind (Scans, Fixes and Questions, each a flat list under its name).
@@ -16,7 +17,7 @@
   name, its state: "2 new problems", "Scanning", "Waiting for your answer", "Fix ready, review it" in amber. One at rest (nothing new, a
   question answered, a fix stopped) says which computer it is on, as Code's do, and how it ended is in its tooltip.
   A row that waits on you is amber until you open it, then grey, as in Code's list (seenAsk). A fix or a question has one
-  action, Archive, as its one button. Import (GitHub alerts through gh, a report file) is two quiet rows at the foot. None of these sessions shows in Code's list (Sidebar.tsx).
+  action, Archive, as its one button. None of these sessions shows in Code's list (Sidebar.tsx).
   Security's rule holds here: no line ends in "…". Each row's words are measured against the list's width as it is drawn
   (useFit), and a row that would not fit takes its shorter words ("Branch scan", "Needs your answer"), never a cut.
   Everything comes from the engine (security.side, the open and closed problems, and the threads and projects it already
@@ -37,7 +38,10 @@ import { limitWords, MARK_OF, markLabelOf, markStateOf, noPlan, prLine, prSaid, 
 import { useGlide } from "../glide";
 import { Late } from "../Late";
 import { PaneField } from "../Pane";
-import { PanelHead, Pop, Row, Sep } from "../ui";
+import { Row } from "../ui";
+import { TitleEnds, TitleMenu, type Away } from "../TabTitle";
+import { PickRow, toView, useRowLook, ViewMenu } from "../ViewMenu";
+import { shows, type RowLook } from "../view-settings.ts";
 import { isAskTitle, isFixTitle } from "../security-title.ts";
 import { byPress, fixAt, isSideList, problemSay, problemTitles, type SideList } from "./side-rules.ts";
 import { goSecurity, useSecurity, useSecurityPage, useSecurityProjects, type SecurityPage } from "./store";
@@ -63,7 +67,7 @@ const WAITS = ["Waiting for your answer", "Needs your answer", "Needs you"];
   has the line to itself. The last line keeps 20 for its sign and 20 for the logo. Each takes the longest of its
   choices that fits, else the last, shortest one.
 */
-function useFit() {
+function useFit(look: RowLook) {
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(240);
   const [family, setFamily] = useState("system-ui, sans-serif");
@@ -85,13 +89,24 @@ function useFit() {
       return ctx.measureText(text).width;
     };
     // The row's own insets (app.css .lc-sb-ln-p: 32 or 8 before its words, 8 after) and a pixel to spare.
+    // One line (Compact) has its name between its mark and what ends it: the project's icon where no folder says it, the logo and the time.
+    const { compact } = look;
+    const wordless = compact || !shows(look, "doing");
+    const when = shows(look, "when");
     const room = (shape: Shape) => w - (shape === "line" ? 41 : 17);
     const pick = (say: string[], space: number, size: number, weight: number) => say.find((t) => width(t, size, weight) <= space) ?? say[say.length - 1];
+    // A name with no shorter one that fits loses its last words, never half of one.
+    const whole = (say: string[], space: number) => {
+      const words = pick(say, space, 14, 500).split(" ");
+      while (words.length > 1 && width(words.join(" "), 14, 500) > space) words.pop();
+      return words.join(" ");
+    };
     return {
-      title: (say: string[], shape: Shape, at: string) => pick(say, room(shape) - (shape === "line" ? width(at, 12, 400) + 8 : 0), 14, 500),
+      title: (say: string[], shape: Shape, at: string, logo: boolean) =>
+        whole(say, wordless ? w - 41 - (compact && shape === "loose" ? 20 : 0) - (logo ? 22 : 0) - (when && (compact || shape === "line") ? Math.max(26, width(at, 12, 400)) + 8 : 0) : room(shape) - (shape === "line" && when ? width(at, 12, 400) + 8 : 0)),
       sub: (say: string[], shape: Shape, logo: boolean) => pick(say, room(shape) - 20 - (logo ? 20 : 0), 12, 400),
     };
-  }, [w, family, ctx]);
+  }, [w, family, ctx, look]);
   return { ref, ...measure };
 }
 /** The shorter names a fix or a question row falls back to: its first two words, then the kind alone. */
@@ -104,8 +119,17 @@ const shorter = (name: string, kind: string) => {
 type Group = "session" | "folder" | "kind";
 const GROUP_KEY = "ls:sb-group";
 const SHUT_KEY = "ls:sb-shut";
-/** The same three for problems, in words that fit them. */
-const PROBLEMS_BY: Record<Group, string> = { session: "One list", folder: "Project", kind: "How bad" };
+/** The three as View says them, for problems and for scans and fixes, each in words that fit it. */
+const PROBLEMS_BY: readonly { id: Group; title: string }[] = [
+  { id: "session", title: "One list" },
+  { id: "folder", title: "Project" },
+  { id: "kind", title: "How bad" },
+];
+const CHECKS_BY: readonly { id: Group; title: string }[] = [
+  { id: "session", title: "Session" },
+  { id: "folder", title: "Folder" },
+  { id: "kind", title: "Kind" },
+];
 const LIST_KEY = "ls:sb-list";
 
 function readList(): SideList {
@@ -172,7 +196,8 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
   const [showArchived, setShowArchived] = useState(false);
   const pickList = (l: SideList) => (setListed(l), keep(LIST_KEY, l));
   const [search, setSearch] = useState<string | null>(null);
-  const fit = useFit();
+  const look = useRowLook("security");
+  const fit = useFit(look);
   const now = Date.now();
   const on = (kind: SecurityPage["kind"]) => (!away && page.kind === kind ? "page" : undefined);
   // Archived fixes/asks are hidden by default; Archived in the list's menu shows them under its back row.
@@ -233,6 +258,8 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
     const sign: RowSign = o.rests ? (onServer ? "there" : "here") : mark;
     const say = o.rests ? [rests] : o.say;
     const at = rowAgo(o.at, now);
+    // Without its words the triangle alone says how bad it is, so it says it aloud too.
+    const worded = shows(look, "doing") && !look.compact;
     const project = projects.find((p) => p.id === o.projectId)?.name ?? "A removed project";
     return (
       <LineRow
@@ -243,19 +270,21 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
         aria-current={o.current ? "page" : undefined}
         project={o.shape === "loose" ? { name: project, mark: <ProjectTile id={o.projectId} name={project} />, tint: projectTint(o.projectId) } : undefined}
         // How bad it is, by the triangle's colour; the words beside it say it too.
-        sign={
+        state={
           o.level ? (
-            <span className="ls-side-lv" data-sev={o.level} aria-hidden>
+            <span className="ls-side-lv" data-sev={o.level} {...(worded ? { "aria-hidden": true } : { role: "img", "aria-label": SEVERITY_LABEL[o.level], title: SEVERITY_LABEL[o.level] })}>
               <I.alert size={14} />
             </span>
-          ) : (
-            <SideSign state={sign} label={o.rests ? undefined : o.seen ? "Waits for your answer" : o.label} size={14} />
+          ) : o.rests ? undefined : (
+            <SideSign state={sign} label={o.seen ? "Waits for your answer" : o.label} size={14} />
           )
         }
+        sign={o.rests && !o.level ? <SideSign state={sign} size={14} /> : undefined}
+        look={look}
         current={o.current}
-        title={<span title={o.rests ? `${o.name}: ${o.say[0]}` : o.name}>{fit.title(o.title, o.shape, at)}</span>}
+        title={<span title={o.rests || !worded ? `${o.name}: ${o.say[0]}` : o.name}>{fit.title(o.title, o.shape, at, Boolean(o.model) && shows(look, "maker"))}</span>}
         ago={at}
-        words={fit.sub(say, o.shape, Boolean(o.model))}
+        words={fit.sub(say, o.shape, Boolean(o.model) && shows(look, "maker"))}
         tone={o.rests ? undefined : o.tone}
         by={o.model ? <MakerMark model={o.model} /> : undefined}
         acts={o.acts}
@@ -532,15 +561,15 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
   useGlide(
     () => fit.ref.current,
     () => ({
-      pick: ".lc-sb-row, .lc-sb-fd-h, .lc-sb-lab, .ls-side-checks",
+      pick: ".lc-sb-row, .lc-sb-fd-h, .lc-sb-bh, .ls-side-checks",
       key: (el) => el.dataset.ln ?? (el.classList.contains("lc-sb-fd-h") ? `fd:${el.parentElement?.dataset.fd}` : el.classList.contains("ls-side-checks") ? "checks" : `kind:${el.textContent}`),
-      view: [group, listed, showArchived, sq].join("|"),
+      view: [group, listed, showArchived, sq, look.compact, look.hid].join("|"),
       scroller: scroll.current,
       still: Boolean(fit.ref.current?.closest(".lc-app[data-sizing]")),
       came: folding.current ? { most: Infinity, wait: 120 } : {},
       went: folding.current ? { most: Infinity, alone: true } : {},
     }),
-    [layout, shut, group, listed, showArchived, sq],
+    [layout, shut, group, listed, showArchived, sq, look],
   );
   useLayoutEffect(() => void (folding.current = false), [shut]);
 
@@ -559,9 +588,47 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
   const gh = data?.github.reach;
   const ghNote = !data ? undefined : gh?.installed ? (gh.signedIn ? (data.github.open ? `${data.github.open} open from GitHub` : "Read through GitHub's gh tool") : "Sign in to GitHub's gh tool first") : "Needs GitHub's gh tool";
 
+  // The put-away list, which the title says in the place's name, with the way back.
+  const put: Away | undefined = showArchived ? { name: "Archived", count: archivedCount, back: "Back to scans and fixes", onBack: () => setShowArchived(false) } : undefined;
+  const shown: "problems" | "checks" | "archived" = showArchived ? "archived" : inProblems ? "problems" : "checks";
+
   return (
     <div className="ls-side">
-      {/* Security's pages, under New check, lit for the page you're on. */}
+      {/* On the list's title (TabTitle.tsx): what the list shows and how, and what can be brought in. */}
+      <TitleEnds away={put}>
+        <ViewMenu
+          place="security"
+          label="View: what the list shows and how, and the filter"
+          rows={(close) => (
+            <>
+              <PickRow
+                title="In the list"
+                icon={<I.list size={16} />}
+                on={shown}
+                options={[
+                  { id: "problems", title: "Open problems", count: open.length },
+                  { id: "checks", title: "Scans and fixes" },
+                  { id: "archived", title: "Archived", count: archivedCount },
+                ]}
+                onPick={(l) => (l === "archived" ? (setListed("checks"), setShowArchived(true)) : (setShowArchived(false), pickList(l)))}
+              />
+              {/* The app's one find field (PaneField), as Design's filter opens it. */}
+              <Row title="Filter" note="By name or project, as you type" icon={<I.filter size={16} />} on={search !== null} onPick={() => (close(), setSearch((s) => (s === null ? "" : null)))} />
+              <PickRow title="Group" icon={<N.tiles size={16} />} on={group} options={inProblems ? PROBLEMS_BY : CHECKS_BY} onPick={pickGroup} />
+            </>
+          )}
+        />
+        {/* Import: GitHub's alerts through gh, and a report from another scanner. */}
+        <TitleMenu label="Security: import GitHub alerts or a report file" tip="Import">
+          {(close) => (
+            <>
+              <Row title="Import GitHub alerts" note={ghNote} icon={<I.branch size={16} />} end={data?.github.open || undefined} onPick={() => (close(), goSecurity({ kind: "findings", source: "github" }))} />
+              <Row title="Import a report file" note={data?.sarif.open ? `${data.sarif.open} open from report files` : "From another scanner (.sarif)"} icon={<I.file size={16} />} end={data?.sarif.open || undefined} onPick={() => (close(), goSecurity({ kind: "findings", source: "sarif" }))} />
+            </>
+          )}
+        </TitleMenu>
+      </TitleEnds>
+      {/* Security's pages, under its title, lit for the page you're on. */}
       <div className="lc-sb-places">
         <button type="button" className="lc-sb-place l-focus" aria-current={on("overview")} onClick={() => goSecurity({ kind: "overview" })}>
           <N.shield size={16} />
@@ -577,71 +644,16 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
         </button>
       </div>
 
-      {/* The list header, the shape of Code's "Sessions" and Design's "Designs": what it shows and the filter, ··· at its end; under Archived its back row. */}
-      <div className="lc-sb-lrow">
-        {showArchived ? (
-          <div className="lc-sb-lab lc-sb-back">
-            <button type="button" className="lc-ib lc-sb-backb l-focus" aria-label="Back to scans and fixes" title="Back to scans and fixes" onClick={() => setShowArchived(false)}>
-              <I.chevL size={16} />
-            </button>
-            <span>Archived</span>
-            <em>{archivedCount}</em>
-          </div>
-        ) : (
-          <>
-            <Pop
-              label={`${inProblems ? "Open problems" : "Scans and fixes"}: what the list shows, and the filter`}
-              menu
-              align="start"
-              triggerClass="lc-sb-vw"
-              triggerAttrs={{ title: "What the list shows" }}
-              trigger={
-                <>
-                  {inProblems ? <span>Open problems</span> : <span>Scans and fixes</span>}
-                  <I.chevD size={12} />
-                </>
-              }
-            >
-              {(close) => (
-                <div className="lc-sb-menu lc-sl-menu">
-                  {/* The words and icons of Code's list menu (Sidebar.tsx): "Active …", "Archived", "Filter …", an icon on every row. */}
-                  <Row title="Open problems" icon={<N.findings size={16} />} keepIcon on={inProblems} end={open.length || undefined} onPick={() => (close(), pickList("problems"))} />
-                  <Row title="Active scans and fixes" icon={<I.list size={16} />} keepIcon on={!inProblems} onPick={() => (close(), pickList("checks"))} />
-                  <Row title="Archived" icon={<I.box size={16} />} keepIcon end={archivedCount || undefined} onPick={() => (close(), setListed("checks"), setShowArchived(true))} />
-                  <Sep />
-                  {/* The app's one find field (PaneField), as Design's Filter designs opens it. */}
-                  {inProblems ? (
-                    <Row title="Filter problems" icon={<N.search size={16} />} keepIcon on={search !== null} onPick={() => (close(), setSearch((s) => (s === null ? "" : null)))} />
-                  ) : (
-                    <Row title="Filter scans and fixes" icon={<N.search size={16} />} keepIcon on={search !== null} onPick={() => (close(), setSearch((s) => (s === null ? "" : null)))} />
-                  )}
-                </div>
-              )}
-            </Pop>
-            <span className="lc-grow" />
-            <Pop label="Group the list" menu align="end" triggerClass="lc-ib lc-sb-lopt" triggerAttrs={{ title: "Group the list" }} trigger={<N.more size={16} />}>
-              {(close) => inProblems ? (
-                <div className="lc-sb-menu lc-sl-menu">
-                  <PanelHead>Group by</PanelHead>
-                  {(["session", "folder", "kind"] as const).map((g) => (
-                    <Row key={g} title={PROBLEMS_BY[g]} keepIcon on={group === g} onPick={() => (close(), pickGroup(g))} />
-                  ))}
-                </div>
-              ) : (
-                <div className="lc-sb-menu lc-sl-menu">
-                  <PanelHead>Group by</PanelHead>
-                  <Row title="Session" keepIcon on={group === "session"} onPick={() => (close(), pickGroup("session"))} />
-                  <Row title="Folder" keepIcon on={group === "folder"} onPick={() => (close(), pickGroup("folder"))} />
-                  <Row title="Kind" keepIcon on={group === "kind"} onPick={() => (close(), pickGroup("kind"))} />
-                </div>
-              )}
-            </Pop>
-          </>
-        )}
-      </div>
+      {/* What the list shows now, over it; a put-away one's name is the title's. */}
+      {!showArchived && (
+        <h3 className="lc-sb-bh ls-side-h">
+          {inProblems ? "Open problems" : "Scans and fixes"}
+          {(inProblems ? problems && open.length > 0 : checks.length > 0) && <em>{inProblems ? open.length : checks.length}</em>}
+        </h3>
+      )}
       {search !== null && (
         <PaneField className="lc-sb-filter" icon={<N.search size={14} />}>
-          <input value={search} placeholder="Filter by name or project" aria-label={inProblems ? "Filter the problems by name, file or project" : "Filter the scans and fixes by name or project"} autoFocus onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), setSearch(null))} onBlur={(e) => !e.target.value.trim() && setSearch(null)} />
+          <input value={search} placeholder="Filter by name or project" aria-label={inProblems ? "Filter the problems by name, file or project" : "Filter the scans and fixes by name or project"} autoFocus onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), setSearch(null), toView())} onBlur={(e) => !e.target.value.trim() && setSearch(null)} />
         </PaneField>
       )}
 
@@ -690,7 +702,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
             group === "kind" &&
             kinds.map((k) => (
               <div key={k.name} className="ls-side-kind">
-                <div className="lc-sb-lab">{k.name}</div>
+                <div className="lc-sb-bh">{k.name}</div>
                 {flatList(k.items, k.name)}
               </div>
             ))}
@@ -703,19 +715,6 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
         </div>
       </div>
 
-      {/* Import at the list's foot: GitHub's alerts through gh, and a report from another scanner. */}
-      <div className="lc-sb-feet" role="group" aria-label="Import">
-        <button type="button" className="lc-sb-frow l-focus" aria-label={`Import GitHub alerts${ghNote ? `: ${ghNote}` : ""}`} title={ghNote} onClick={() => goSecurity({ kind: "findings", source: "github" })}>
-          <I.branch size={16} />
-          <span>Import GitHub alerts</span>
-          {data && data.github.open > 0 && <span className="lc-sb-fcount">{data.github.open}</span>}
-        </button>
-        <button type="button" className="lc-sb-frow l-focus" aria-label={`Import a report file${data?.sarif.open ? `: ${data.sarif.open} open from report files` : ", from another scanner (.sarif)"}`} title={data?.sarif.open ? `${data.sarif.open} open from report files` : "From another scanner (.sarif)"} onClick={() => goSecurity({ kind: "findings", source: "sarif" })}>
-          <I.file size={16} />
-          <span>Import a report file</span>
-          {data && data.sarif.open > 0 && <span className="lc-sb-fcount">{data.sarif.open}</span>}
-        </button>
-      </div>
     </div>
   );
 }

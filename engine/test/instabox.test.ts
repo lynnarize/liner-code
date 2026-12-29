@@ -173,6 +173,16 @@ test("Two presses at once make one, a name that is taken and a plan that is full
   assert.equal(none.api.machines.size, 0);
 });
 
+test("On Windows, where a computer for bots can't be reached yet, none is made or taken in, so the person pays for none", { timeout: 90_000 }, async (t) => {
+  const r = await instaboxRig({ platform: "win32" });
+  t.after(r.cleanup);
+  await assert.rejects(r.boxes.make({ name: "cloud", size: "medium", staysOn: false }), /none can be added from this PC/);
+  const m = r.api.there({ name: "theirs" });
+  await assert.rejects(r.boxes.takeIn({ id: m.id }), /none can be added from this PC/);
+  assert.equal(r.api.of("POST", /./).length, 0, "nothing was asked of Instabox");
+  assert.equal(r.state().run, undefined);
+});
+
 test("A run that is stopped or fails deletes nothing: the computer stays in the list, and can be gone on with", { timeout: 90_000 }, async (t) => {
   const r = await instaboxRig();
   t.after(r.cleanup);

@@ -34,6 +34,7 @@ import type { AwayView, BotRoutine, BotWait, RoutineDraft, WakeRun, WakeWhen } f
 import type { BotLives, BotServer, MoveAlong, MoveBundle, MoveCarry, MovePlan, MoveProject, MoveState, MoveTakes, MoveTook, ServerBot, ServerFacts, ServerLink, ServerMayUse, ServerModels, ServerRun, ServerTool } from "./servers.ts";
 import type { InstaboxEvent, InstaboxRpc } from "./instabox.ts";
 import type { AlwaysOnEvent, AlwaysOnRpc } from "./always-on.ts";
+import type { ImportsEvent, ImportSource, ImportsRpc } from "./imports.ts";
 import type { PhoneRpc, PhonesRpc } from "./phone.ts";
 import type { Trip, TripAnswer, TripBack, TripCan, TripChat, TripGo, TripGuest, TripHeld, TripNote, TripPack, TripPlan, TripStray, TripRules, TripThread } from "./trips.ts";
 import type { IconBrief, IconDrawing, IconLocation, IconSet, IconSource, IconSummary } from "./icon-sets.ts";
@@ -402,9 +403,16 @@ export type Project = {
     Shown only in the Security face, and only while the Demo is: never in Code's or Design's project lists.
   */
   demoFor?: "security";
+  /**
+    Made for a session opened from Imported (contracts/src/imports.ts), in a folder that wasn't a project: in no list, picker or search
+    until a session there is carried on or you open the folder yourself, which takes this away. It goes with the last such session.
+  */
+  imported?: true;
   /** How Maintenance cleans this project's worktrees: as everywhere (unset or "inherit"), never, or by `cleanupRules` of its own. */
   cleanup?: ProjectCleanup;
   cleanupRules?: CleanupRules;
+  /** When it was taken off the folder menu's Recents (project.update `offRecents`): it is back there once a session in it is newer than this. */
+  offRecents?: number;
   /** Its folder is gone (moved, renamed or deleted) as the engine last looked: Settings › Projects offers Find it… (project.relocate). */
   missing?: true;
   /** What the person said to its code going to each of their servers, by the server's id (contracts/src/trips.ts). No answer is no. */
@@ -525,6 +533,8 @@ export type Thread = {
   id: string;
   projectId: string;
   title: string;
+  /** Who gave it its name, once anyone did: you, by typing one (kept for good, so Regenerate titles leaves it be), or a model, from what was said in it. Unset, its first message did. */
+  named?: "you" | "model";
   /** The icon and colour you gave it, for its row and its title (contracts/src/session-icon.ts). A fork starts without one. */
   icon?: SessionIconPick;
   /** The person sends here with no internet too (thread.sendAnyway): nothing of it waits, until the line is back or a turn fails for it. */
@@ -652,7 +662,7 @@ export type Thread = {
     The pull request this session's branch opened. `checks`: how its checks stood when the app last read the pull request (the PR
     card's pr.status, and the minute's watch when it follows the pull request), unset until then or when it has none.
   */
-  pr?: { number: number; url: string; state: string; checks?: PrChecks };
+  pr?: { number: number; url: string; state: string; checks?: PrChecks; /** Its title as last read (prTitle), unset until then. */ title?: string };
   /** A routine's run. */
   routine?: { id: string; run: string };
   /**
@@ -694,6 +704,11 @@ export type Thread = {
   told?: string;
   /** A bot's chat you started fresh: a new context is told nothing said up to this turn. The messages stay to read. */
   freshAfter?: number;
+  /**
+    Opened from Imported and not carried on yet (contracts/src/imports.ts): which tool's store it was read from, and when. It waits in
+    Imported, never in its folder's list, and counts nowhere, until the first message sent in it takes this away for good.
+  */
+  imported?: { source: ImportSource; at: number; /** The tool's session it was read from, as "<tool>:<id>": what it is told apart by where it resumes none. */ ref?: string };
   /** An app outside Liner Code started it through Liner MCP (contracts/src/mcp.ts): the sidebar shows whose it is. */
   startedBy?: { appId: string; name: string; kind: McpAppKind; /** It waits for your Allow before its first message goes (an app at Asks first). */ asks?: boolean };
   /**
@@ -749,7 +764,7 @@ export type Thread = {
     How fast the model wrote, in tokens a second (speedOf): while a turn runs, from what its tool streams so far (`live`), and after it the
     last turn's. `whole`: counted over the whole turn, as its tool sends its words only at the end or wrote too little to time.
   */
-  speed?: { tps: number; live?: true; whole?: true };
+  speed?: { tps: number; live?: true; whole?: true; /** Its sidekick's own in that turn (a pair), `live` while it writes a brief: then it, not the lead, is the one writing. `tps` above is 0 while only it has written. `ref`: which model it was. */ sidekick?: { tps: number; live?: true; whole?: true; ref?: string }; /** The turn all of it is of: the one that runs, once something of it was timed, or the last with something to time. Unset on one saved before this was kept. */ turn?: number };
   /** A goal it keeps working toward across turns (/goal), until it says the goal is met. */
   goal?: { text: string; status: "active" | "met" | "stopped"; turns: number; max: number };
   /** The provider's own session id, for resume. */
@@ -1898,6 +1913,37 @@ export type ToolUpdate = {
   step?: string;
 };
 
+/**
+  The icons a release's notes may name (whats-new.json), by their names in the app's own set (docs/brand/icons/svg). A copy reads the notes
+  of releases newer than itself, so one added here is known only from the next version on: until then those notes come from the release's text.
+*/
+export const NOTE_ICONS = ["add-on", "agents", "app-window", "archive", "bell", "book", "bot", "branch", "browser", "build", "calendar", "camera", "changes", "chat", "clock", "cloud", "code", "compass", "design", "download", "edit", "effort", "fast-forward", "files", "folder", "idea", "inbox", "key", "keyboard", "laptop", "layers", "library", "lightning", "link", "list", "lock", "memory", "notes", "open-link", "package", "phone", "play", "plug", "processor", "pull-request", "question", "refresh", "reviewer", "search", "server", "settings", "shapes", "share", "shield-check", "sidebar", "sliders", "sparkle", "split-view", "star", "team", "terminal", "timeline", "undo", "upload", "usage", "vault", "verified", "wand", "windows", "workflow", "wrench"] as const;
+export type NoteIcon = (typeof NOTE_ICONS)[number];
+
+/** What a release brings, in a few words (engine/src/release-notes.ts): its own files' where it carries them, else made from its text, which names no icons. */
+export type ReleaseNotes = {
+  version: string;
+  /** The release's day and its page. */
+  at?: number;
+  url?: string;
+  /** One sentence for the card. Empty for a release whose text says nothing. */
+  line: string;
+  /** Four at most. `words` can be empty where the title says it all. */
+  points: { icon?: NoteIcon; title: string; words: string }[];
+  /** It has a picture, asked for apart (updates.picture). */
+  picture?: true;
+};
+
+/** One release's notes, and what is on either side of it. */
+export type NotesView = {
+  notes?: ReleaseNotes;
+  /** The version before it; true while no list of releases was read, so whether there is one is found out on the press. */
+  older?: string | true;
+  newer?: string;
+  /** Why what was asked for isn't here: updates are off, so nothing is asked; nothing answered; or there is no such release. `notes`, if any, are then the ones to stay on. */
+  missing?: "off" | "offline" | "none";
+};
+
 export type Updates = {
   checkedAt?: number;
   checking: boolean;
@@ -1905,6 +1951,8 @@ export type Updates = {
   tools: ToolUpdate[];
   /** What you put away, by "app" or tool id: the version, so a newer one shows again. */
   dismissed: Record<string, string>;
+  /** Notes neither read nor put away: of a Liner Code that is out, or of this one after it updated. Kept by the engine, so every window and the next start agree. */
+  unread?: { version: string; line: string; picture?: true };
 };
 
 /** "mod+shift+b" for "surface.browser"; `when` narrows where it works ("session", "composer && !review"). */
@@ -2037,6 +2085,14 @@ export function prChecksOf(checks: Pick<PrInfo["checks"][number], "state">[]): P
 export const sameChecks = (a?: PrChecks, b?: PrChecks) => a?.state === b?.state && a?.failed === b?.failed;
 /** A new reading of the checks with when they were first read running carried over from the saved one, else now; nothing kept once they end. */
 export const keptSince = (saved: PrChecks | undefined, read: PrChecks | undefined, now = Date.now()): PrChecks | undefined => (read?.state === "running" ? { ...read, since: saved?.state === "running" && saved.since ? saved.since : now } : read);
+/**
+  Words from outside as one line of at most `max` characters: a terminal's escapes, new lines, control characters and the marks that turn
+  text round or show as nothing are out of it (the joiner inside an emoji stays). "" when nothing is left.
+*/
+export const plainLine = (text: string, max = 200): string =>
+  [...text.slice(0, max * 20).replace(/\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|[@-Z\\-_])/g, " ").replace(/(?:(?!\u200d)[\s\p{Cc}\p{Cf}\p{Cs}])+/gu, " ").trim()].slice(0, max).join("").trimEnd();
+/** A pull request's title as a session keeps it (plainLine); undefined when there is none. */
+export const prTitle = (title: unknown): string | undefined => (typeof title === "string" ? plainLine(title) || undefined : undefined);
 /** What a pull request card draws: your commits over the base, what reached the base since, and where they clash. */
 export type PrPicture = {
   branch: string;
@@ -2056,10 +2112,11 @@ export type Device = { udid: string; name: string; runtime: string; state: strin
   `turn`: the session's turn the record is for (a turn's own record). `late`: a count that came after that turn had ended and its record was written
   (OpenCode's for a stopped turn): more of the same turn, added to its record by what reads them, never a turn of its own. With no
   `turn`, what a compaction beside the chat used (Thread.compacting): counted, and no turn.
-  `first`: how long the first word of a session's own turn took, in ms. `writing` and `wrote`: the seconds it spent writing, from the
+  `during`: on a sidekick's record, the session's turn its brief was part of; it is no turn of its own, so it has no `turn`.
+  `first`: how long the first word of a session's own turn, or of a brief, took, in ms. `writing` and `wrote`: the seconds it spent writing, from the
   words its tool streamed with short gaps between them (WRITING_GAP_MS), and about how many tokens came in that time, for its speed (speedOf).
 */
-export type UsageRecord = { at: number; threadId: string; projectId: string; agent: string; provider: ProviderId; model: string; inputTokens: number; outputTokens: number; cacheReadTokens: number; costUsd: number; seconds: number; worked?: number; turn?: number; late?: true; first?: number; writing?: number; wrote?: number };
+export type UsageRecord = { at: number; threadId: string; projectId: string; agent: string; provider: ProviderId; model: string; inputTokens: number; outputTokens: number; cacheReadTokens: number; costUsd: number; seconds: number; worked?: number; turn?: number; late?: true; during?: number; first?: number; writing?: number; wrote?: number };
 
 /**
   A gap between two streamed words longer than this is the tool doing something else (running a step, waiting): it isn't writing time.
@@ -2088,6 +2145,8 @@ export function speedOver(rs: Pick<UsageRecord, "outputTokens" | "seconds" | "wo
   if (!whole.length) return undefined;
   return { tps: whole.reduce((n, r) => n + r.outputTokens, 0) / whole.reduce((n, r) => n + (r.worked ?? r.seconds), 0), whole: true, turns: whole.length };
 }
+/** The figure the line under the box says: the sidekick's while it is the one writing, or alone has written, else the lead's. */
+export const speedShown = (s: NonNullable<Thread["speed"]>): { tps: number; live?: true; whole?: true } => (s.sidekick && (s.sidekick.live || !s.tps) ? s.sidekick : s);
 /** Turns a model needs on record before its usual speed means anything. */
 export const USUAL_MIN_TURNS = 3;
 /** Faster or slower than usual by more than this share; in between is its usual. */
@@ -2097,16 +2156,31 @@ export function speedVerdict(tps: number, usual: number | undefined): "faster" |
   return tps > usual * (1 + USUAL_BAND) ? "faster" : tps < usual * (1 - USUAL_BAND) ? "slower" : "usual";
 }
 /**
-  What the speed's pop-up says (usage.speed): the session's last turn of its own and how fast it was, the model's usual on this Mac
+  What the speed's pop-up says (usage.speed): the turn the session's figure is of (Thread.speed; not a later one with nothing to time) and how fast it was, the model's usual on this Mac
   over the last 7 days (other turns than this one, `undefined` with fewer than USUAL_MIN_TURNS), this session's own, and every model you
-  used in those days side by side. A `whole` figure was counted over whole turns: its tool sends its words only at the end, or wrote too little to time.
+  used in those days side by side. `sidekick`: a pair's sidekick in that same turn, all its briefs together, with its own usual and its own
+  figure over the session. A `whole` figure was counted over whole turns: its tool sends its words only at the end, or wrote too little to time.
 */
 export type SpeedInsight = {
-  last?: { provider: ProviderId; model: string; tps?: number; whole?: true; first?: number; seconds: number; outputTokens: number; wholeTps?: number };
+  sidekick?: { provider: ProviderId; model: string; tps?: number; whole?: true; first?: number; seconds: number; outputTokens: number; briefs: number; usual?: number; session?: { tps: number; whole?: true } };
+  last?: { turn: number; provider: ProviderId; model: string; tps?: number; whole?: true; first?: number; seconds: number; outputTokens: number; wholeTps?: number };
   usual?: number;
   session?: { tps: number; whole?: true };
   models: { provider: ProviderId; model: string; tps: number; whole?: true; turns: number }[];
 };
+/** Which sessions Regenerate titles names: those whose name says little, or every one you haven't named yourself. */
+export type TitlesWhich = "unclear" | "all";
+/**
+  A run of Regenerate titles: `done` of `of` sessions looked at, `id` the one being named now, `renamed` how many have another name for it.
+  `failed`: it ended by itself after three in a row that no model could name, and `why` is what the last one said.
+*/
+export type TitlesRun = { which: TitlesWhich; state: "running" | "done" | "stopped" | "failed"; done: number; of: number; renamed: number; id?: string; why?: string };
+/**
+  What the card of Regenerate titles says (titles.look): how many sessions each choice would name, and the model that reads them (`by`; unset
+  when each is read by its own). `demo`: there are sessions to name, and only the Demo to read them. `run`: the one under way. `back`: how many
+  old names the last run took can still be put back, when it began, and whether Liner Code closed in the middle of it.
+*/
+export type TitlesLook = { unclear: number; all: number; by?: string; demo?: true; run?: TitlesRun; back?: { names: number; at: number; cut?: true } };
 /** What one model used on one day. */
 export type DayModelUse = { provider: ProviderId; model: string; costUsd: number; tokens: number };
 /** Who gave a model its turns: the record's `agent`, every agent of a team as "swarm", and the bot (`bot`, its id) when it was one's own work. */
@@ -2151,9 +2225,9 @@ export type LimitWindow = { label: string; usedPercent: number; resetsAt?: numbe
   count only for its models whose id starts so ("opencode-go": OpenCode Go's, not OpenCode Zen's).
 */
 export type ToolLimits = { provider: ProviderId; label: string; plan?: string; windows: LimitWindow[]; detail?: string; at: number; models?: string };
-export type FoundRepo = { path: string; name: string; branch?: string; lastCommitAt?: number; added: boolean; remote?: string };
-/** A repository on GitHub you can reach, and the project it already is here, if any. */
-export type GitHubRepo = { fullName: string; description?: string; private: boolean; url: string; pushedAt?: number; projectId?: string };
+export type FoundRepo = { path: string; name: string; branch?: string; lastCommitAt?: number; added: boolean; /** The project it already is here (`added`), whatever way that one's path was spelled. */ projectId?: string; remote?: string };
+/** A repository on GitHub you can reach, and the project it already is here, if any. `path`: its clone on this Mac, a project or one projects.scan finds. */
+export type GitHubRepo = { fullName: string; description?: string; private: boolean; url: string; pushedAt?: number; projectId?: string; path?: string };
 
 export type Snapshot = {
   version: string;
@@ -2162,6 +2236,8 @@ export type Snapshot = {
   /** Which API keys are set (by provider), never the keys themselves. */
   keys: string[];
   home: string;
+  /** The system the engine runs on (process.platform): whether two paths that differ in case alone are one folder is its disk's to say, not the window's. */
+  platform?: string;
   /**
     Set when this engine is a server's (LINER_SERVER, contracts/src/servers.ts): the window that sees it says so, and Land pushes
     the work's branch instead of landing in a folder of the person's. `name` is the server's hostname.
@@ -2214,6 +2290,7 @@ export type EngineEvent =
   | { type: "hello"; snapshot: Snapshot }
   | { type: "project"; project: Project }
   | { type: "project.removed"; id: string }
+  | ImportsEvent
   | { type: "thread"; thread: Thread }
   /** A session deleted for good, or a side chat let go; an archived session comes as "thread". */
   | { type: "thread.removed"; id: string }
@@ -2240,6 +2317,8 @@ export type EngineEvent =
   | { type: "launch"; root: string }
   /** Vault changed (contracts/src/vault.ts): the page asks for it again. Carries nothing. */
   | { type: "vault" }
+  /** Regenerate titles moved on: another session is being named, or the run ended. */
+  | { type: "titles"; run: TitlesRun }
   /** Something in the Library came, changed, was opened or went: the page and the sidebar's count read the list again. */
   | { type: "library" }
   | { type: "settled"; threadId: string; reason: string }
@@ -2375,7 +2454,7 @@ export type Rpc = {
   /** The app's answer to an agent.browser event. */
   "agent.browser.reply": [{ id: string; ok: boolean; value?: unknown; error?: string }, null];
   "project.add": [{ path: string; agent?: string }, Project];
-  "project.update": [{ id: string; name?: string; agent?: string; setup?: string; scripts?: ProjectScript[]; cleanup?: ProjectCleanup; cleanupRules?: CleanupRules }, Project];
+  "project.update": [{ id: string; name?: string; agent?: string; setup?: string; scripts?: ProjectScript[]; cleanup?: ProjectCleanup; cleanupRules?: CleanupRules; /** true: off Recents from now (Project.offRecents); false: back at once. */ offRecents?: boolean }, Project];
   /** A project's package.json script names, read without git (Settings › Projects suggests `npm run` from them). */
   "project.npmScripts": [{ projectId: string }, string[]];
   /** The project's branches and worktrees, for starting a session from one. */
@@ -2404,6 +2483,14 @@ export type Rpc = {
   /** `asIs`: `base` is another session's work, so nothing of the project runs in the copy as it is made: no setup command, setup hook or changed submodule. */
   "thread.create": [{ asIs?: true; projectId: string; agent?: string; sidekick?: string; swarm?: SwarmConfig; review?: boolean; title?: string; forkOf?: string; /** When forking from an earlier turn, copy only items up to and including this turn. */ forkTurn?: number; id?: string; access?: Access; effort?: Effort; /** The level to go back to when Fusion goes off (Thread.effortAlone). */ effortAlone?: Effort; /** The tool Fast is turned on for (Thread.fast). */ fast?: string; model?: string; worktree?: boolean; base?: string; inWorktree?: string; mode?: SessionMode; /** Begun from a design (Thread.design); in a design project it defaults to the project's design file. */ design?: { file: string }; tuning?: PairTuning; /** The level of the pair's sidekick alone (Thread.sidekickEffort). */ sidekickEffort?: Effort; /** Liner Security's tag (Thread.security): a scan is made at Read only whatever `access` says. */ security?: SecurityTag }, Thread];
   "thread.update": [{ /** Kept on this Mac while it sleeps; null lets it go again. */ staysHere?: true | null; id: string; title?: string; /** null takes it away. */ icon?: SessionIconPick | null; archived?: boolean; access?: Access; model?: string | null; effort?: Effort; /** The level to go back to when Fusion goes off (Thread.effortAlone). */ effortAlone?: Effort | null; /** The tool to turn Fast on for in this session (Thread.fast); null turns it off. */ fast?: string | null; agent?: string; sidekick?: string | null; swarm?: SwarmConfig | null; connectionsOff?: string[] | null; review?: boolean | null; pinned?: boolean; snoozedUntil?: number | null; done?: boolean; unread?: boolean; group?: string | null; wake?: { kind: "checks" | "reply"; pr: number } | null; /** null clears the session's own. */ tuning?: PairTuning | null; /** The level of the pair's sidekick alone (Thread.sidekickEffort); null puts it back to its tool's own. */ sidekickEffort?: Effort | null; /** Per-session spend cap override in USD (null clears it). */ spendLimit?: number | null; toolPreset?: "standard" | "lean" | null; sidekickContext?: "isolated" | "fork" | null }, Thread];
+  /** A new name from what was said in the session, by the quick model. `kept`: the one it has already fits. `yours`: you renamed it meanwhile, and that stands. */
+  "thread.retitle": [{ id: string }, { title: string; state: "renamed" | "kept" | "yours" }];
+  "titles.look": [{}, TitlesLook];
+  /** Names them one after another, the newest first, and answers as it starts: how it goes comes as "titles" events. One run at a time: asked again, the one under way. */
+  "titles.regenerate": [{ which: TitlesWhich }, TitlesRun];
+  "titles.stop": [{}, null];
+  /** Puts back the names the last run took, or with `id` the one thread.retitle took, but for a session renamed since. */
+  "titles.undo": [{ id?: string }, { undone: number }];
   "thread.items": [{ id: string }, Item[]];
   /**
     A thread's timeline, with the number of the last event sent when it was read: events for it with
@@ -2929,6 +3016,15 @@ export type Rpc = {
   /** Cancels a queued tool update (all queued tools without `id`) before it starts running. */
   /** Puts an update's notice away until a newer version comes out. */
   "updates.dismiss": [{ key: "app" | BuiltinProvider }, Updates];
+  /**
+    A release's notes: of `version`, else of the Liner Code that is out, else of this one. `step: "older"` answers with the release before
+    `version`. Kept ones are read from disk; else the release feed is asked, and never while updates are off.
+  */
+  "updates.notes": [{ version?: string; step?: "older" }, NotesView];
+  /** A release's picture, once its notes were read; null without one. */
+  "updates.picture": [{ version: string }, { mime: "image/png"; data: string } | null];
+  /** The notes of this version were opened, or their card put away: neither it nor an earlier one is shown by itself again. */
+  "updates.notesSeen": [{ version: string }, Updates];
   /** Runs one tier of Check my tools on one tool, or on every tool without `tool`; answers with the rows it changed. */
   "tools.check": [{ tool?: ProviderId; tier: CheckTier }, ToolCheckRow[]];
   /** Every tool's row as last checked in this run of the engine (results are kept in memory only). */
@@ -3270,7 +3366,7 @@ export type Rpc = {
   "server.setKey": [{ tool: ServerTool["id"]; key: string | null }, null];
   /** What the person's Mac lets the bots here use of its API endpoints and Go, whole each time (ServerModels). Only the Mac's own tunnel calls it. */
   "server.setModels": [ServerModels, null];
-} & BotKitRpc & TelegramRpc & AppsRpc & InstaboxRpc & AlwaysOnRpc & PhonesRpc & PhoneRpc;
+} & BotKitRpc & TelegramRpc & AppsRpc & InstaboxRpc & AlwaysOnRpc & PhonesRpc & PhoneRpc & ImportsRpc;
 export type RpcMethod = keyof Rpc;
 export type RpcParams<M extends RpcMethod> = Rpc[M][0];
 export type RpcResult<M extends RpcMethod> = Rpc[M][1];
@@ -3349,3 +3445,4 @@ export * from "./phone.ts";
 export * from "./trips.ts";
 export * from "./vault.ts";
 export * from "./restore.ts";
+export * from "./imports.ts";

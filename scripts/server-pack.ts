@@ -1,6 +1,6 @@
 /*
   npm run server:pack: Liner Code's engine as one package for your own server, where bots live day and night.
-    dist/server/                          the package: package.json, LICENSE, contracts/src and engine/src as they are
+    dist/server/                          the package: package.json, the licences, contracts/src and engine/src as they are
     dist/liner-code-server-<version>.tgz  what Liner Code on your Mac sends there over SSH (engine/src/servers.ts)
   Unlike Liner headless, nothing is bundled: the server runs the whole engine from its .ts files on Node 24, unpacked into a
   folder of its own (~/.liner-server/app/<version>-<checksum>), not node_modules, where Node won't strip types. Its one

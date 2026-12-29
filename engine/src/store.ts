@@ -11,7 +11,7 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, closeSync, copyFileSync, existsSync, fchmodSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
-import { APP_CHANGES, APP_SLUG, endpointRef, NO_PROJECT, SWARM_MAX_DEFAULT, swarmMaxOf, tripOpen, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
+import { APP_CHANGES, APP_SLUG, endpointRef, NO_PROJECT, sameChecks, SWARM_MAX_DEFAULT, swarmMaxOf, tripOpen, WAKE_RUNS_MAX } from "../../contracts/src/index.ts";
 import type { BotPlan, BotTalk, ConnectedApp, Access, AgentProfile, Bot, BotAsk, BotFolder, BotGroup, BotRoutine, BotTask, BotWait, EngineEvent, Item, LimitWindow, ModelPicks, MoveTook, Project, ProviderId, Settings, SidebarGroup, Thread, Trip, UsageRecord, WakeRun } from "../../contracts/src/index.ts";
 import { readFile } from "node:fs/promises";
 import { Streams, UNCHECKED, type Hider } from "./vault-hide.ts";
@@ -307,6 +307,8 @@ export function fourLevels(s: Pick<State, "settings" | "threads">): Pick<State, 
 
 /** Where the state from before pairs is kept, beside state.json: written once, never over an earlier copy. */
 export const BEFORE_PAIRS = "state.before-pairs.json";
+/** The same for the state as the last version without bots left it, since what this one moves in it can't be moved back. */
+const BEFORE_BOTS = "state.before-bots.json";
 
 /** Settings as they were saved before pairs: read once by `toPairs`, and what `fromWorkStyle` makes. */
 type OldPicks = { frontier?: string; cheaper?: string; second?: string; lead?: string; sidekick?: string; checker?: string };
@@ -447,6 +449,14 @@ export class Store {
     // Saved last by a version from before bots: they come back from the copy beside it. A home still without a bot after that isn't
     // a leftover of a crash, so it is noted and kept, whatever is made of it later (bots.ts start).
     const botless = !("bots" in saved) && Array.isArray(saved.projects);
+    if (botless && existsSync(file) && !existsSync(join(home, BEFORE_BOTS))) {
+      try {
+        writeAtomic(join(home, BEFORE_BOTS), readFileSync(file, "utf8"), { mode: 0o600 });
+      } catch (e) {
+        // With no room for it the engine starts all the same, and the next start tries again while nothing was saved.
+        console.error(`[store] ${BEFORE_BOTS} couldn't be saved (${e instanceof Error ? e.message : String(e)})`);
+      }
+    }
     const back = botsBack(home, saved);
     if (back) console.error(`[store] state.json came without its bots, as an older version saves it; ${back.bots!.length} back from ${BOTS_BESIDE}`);
     Object.assign(saved, back);
@@ -576,6 +586,8 @@ export class Store {
     for (const t of this.state.threads) if (t.agentsAtWork || t.teamGoes) t.agentsAtWork = t.teamGoes = undefined;
     // What it was doing went with its turn: a line saved by chance alongside a later save is never read back.
     for (const t of this.state.threads) if (t.doing) t.doing = undefined;
+    // So did how fast it was writing: a turn that was cut off has no figure, and what is saved of it would read as still going.
+    for (const t of this.state.threads) if (!t.remote && (t.speed?.live || t.speed?.sidekick?.live)) delete t.speed;
     // What only reads (a bot's chat, say) still does where an older version, for which it was a session like any, let it do more.
     for (const t of this.state.threads) if (heldRead(t)) t.access = "read";
     // So did a compaction beside the chat: nothing of it carries on, and the message box offers it again. What was sent while it went only
@@ -1057,7 +1069,14 @@ export class Store {
       for (const k of ["archived", "archivedAt", "done", "snoozedUntil", "group", "wake"] as const) delete t[k];
       if (!t.pinned || t.room !== undefined || t.seat !== undefined) delete t.pinned;
     }
-    t.updatedAt = Date.now();
+    // One opened from Imported is a session like any other, for good, once a message goes to it (its turn runs or it waits in the queue,
+    // whichever way it came: carried does it sooner, as it is sent) or the person archives it, gives it a goal or a team. Until then it
+    // keeps its own time, so looking at it moves nothing.
+    if (t.imported && (t.status === "running" || t.queue?.length || t.archived || t.goal || t.swarm?.enabled)) {
+      t = { ...t };
+      delete t.imported;
+    }
+    if (!t.imported) t.updatedAt = Date.now();
     this.removed.delete(t.id);
     // Only a running turn is doing anything: a session that stops, ends, fails or waits on you says so at once.
     if (t.doing && t.status !== "running") t = { ...t, doing: undefined };
@@ -1078,7 +1097,18 @@ export class Store {
     else this.state.threads[i] = t;
     this.save();
     this.emit({ type: "thread", thread: t });
+    // A message in its side chat is written in the session too.
+    if (t.sideOf && (t.status === "running" || t.queue?.length)) this.carried(t.sideOf);
     return t;
+  }
+  /**
+    A message is on its way to a session, or to its side chat: one opened from Imported is carried on from this moment, before anything
+    waits, so nothing that lets go of Imported meanwhile takes the message with it. Nothing for any other session.
+  */
+  carried(id: string) {
+    const t = this.state.threads.find((x) => x.id === id);
+    const own = t?.sideOf ? this.state.threads.find((x) => x.id === t.sideOf) : t;
+    if (own?.imported) this.patchThread(own.id, { imported: undefined });
   }
   patchThread(id: string, patch: Partial<Thread>) {
     const t = this.thread(id);
@@ -1113,6 +1143,31 @@ export class Store {
     if (!doing) delete next.doing;
     this.state.threads[i] = next;
     this.emit({ type: "thread", thread: next });
+  }
+  /**
+    A session's pull request, read again (pr.status, the minute's watch), saved only where it says something new. A title alone, read for
+    the first time or reworded on GitHub, is no news of the session's: it doesn't move it in the sidebar (updatedAt).
+  */
+  readPr(id: string, pr: NonNullable<Thread["pr"]>) {
+    const i = this.state.threads.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    const was = this.state.threads[i].pr;
+    if (was?.number !== pr.number || was.state !== pr.state || !sameChecks(was.checks, pr.checks) || was.checks?.since !== pr.checks?.since) return void this.patchThread(id, { pr });
+    if (was.title === pr.title) return;
+    const next = this.cleanThread({ ...this.state.threads[i], pr });
+    this.state.threads[i] = next;
+    this.emit({ type: "thread", thread: next });
+    this.save();
+  }
+  /** A session's name as a model wrote it, or as Undo puts it back. Nothing happened in the session, so it doesn't move in the sidebar (updatedAt). */
+  setTitle(id: string, title: string, named: Thread["named"]) {
+    const i = this.state.threads.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    const next = this.cleanThread({ ...this.state.threads[i], title, named });
+    if (!named) delete next.named;
+    this.state.threads[i] = next;
+    this.emit({ type: "thread", thread: next });
+    this.save();
   }
   /**
     A compaction beside the chat began or ended (Thread.compacting), with what its end changes. The person sees a session at rest, so it
@@ -1227,6 +1282,45 @@ export class Store {
     return list;
   }
 
+  /** A thread's first message, read from its log only as far as it is: for a look at every session, whose logs together can be gigabytes. */
+  firstMessage(threadId: string): Extract<Item, { kind: "user" }> | undefined {
+    const mine = (x: Item | undefined): x is Extract<Item, { kind: "user" }> => x?.kind === "user";
+    const cached = this.items.get(threadId);
+    if (cached) return cached.find(mine);
+    const file = this.logFile(threadId);
+    if (this.removed.has(threadId) || !existsSync(file)) return undefined;
+    const fd = openSync(file, "r");
+    try {
+      const piece = Buffer.alloc(1 << 16);
+      const said = (line: Buffer) => {
+        if (!line.includes('"kind":"user"')) return undefined;
+        try {
+          const item = JSON.parse(line.toString()) as Item;
+          return mine(item) ? item : undefined;
+        } catch {
+          // A torn line from a crash: skip it.
+          return undefined;
+        }
+      };
+      // The start of a line whose end is in a piece still to come.
+      let open: Buffer[] = [];
+      for (let n = readSync(fd, piece); n > 0; n = readSync(fd, piece)) {
+        const read = piece.subarray(0, n);
+        let from = 0;
+        for (let end = read.indexOf(10); end >= 0; end = read.indexOf(10, from)) {
+          const found = said(Buffer.concat([...open, read.subarray(from, end)]));
+          if (found) return found;
+          open = [];
+          from = end + 1;
+        }
+        open.push(Buffer.from(read.subarray(from)));
+      }
+      return said(Buffer.concat(open));
+    } finally {
+      closeSync(fd);
+    }
+  }
+
   /** A thread's items of these kinds, read from its log without keeping the timeline in memory: for numbers and search across many sessions. */
   peek(threadId: string, kinds: Item["kind"][]): Item[] {
     const cached = this.items.get(threadId);
@@ -1322,6 +1416,21 @@ export class Store {
   keepStreaming() {
     for (const [threadId, list] of this.items)
       for (const it of list) if ((it.kind === "text" || it.kind === "reasoning") && it.streaming && it.text) this.logLine(threadId, { ...it, text: it.text + (this.hiding?.streams.end(it.id) ?? ""), streaming: false });
+  }
+
+  /**
+    A new session's whole timeline at once, before the session itself is put: one write and no event an item, so one brought in with
+    thousands of steps doesn't hold the engine or flood the app, which loads it as it opens it.
+  */
+  fillTimeline(threadId: string, items: Item[]) {
+    const kept = this.hiding ? items.map((it) => this.cleanItem(it)) : [...items];
+    writeFileSync(this.logFile(threadId), kept.map((it) => `${JSON.stringify(it)}\n`).join(""));
+    this.items.set(threadId, kept);
+    this.usedAt.set(threadId, Date.now());
+  }
+  /** Words from elsewhere as they may be shown and saved: known values are in them by their names. */
+  wordsKept(text: string): string {
+    return this.hiding ? this.hiding.hider.deep(text) : text;
   }
 
   /** An item as its log and the app get it, for whoever compares one with what is there: known values are in it by their names. */
@@ -1530,6 +1639,19 @@ export class Store {
     if (!h?.on || !state.threads.some((t) => t.queue?.length)) return state;
     return { ...state, threads: state.threads.map((t) => (t.queue?.length ? { ...t, queue: h.deep(t.queue) } : t)) };
   }
+  /** Saves now what still waits to be saved, if anything does, for a file that must never say more than state.json does. Throws as flush does. */
+  flushDue() {
+    if (this.saveTimer) this.flush();
+  }
+  private onSaved = new Set<() => void>();
+  /**
+    Runs `then` once what waits to be saved is on disk, or now when nothing waits: for such a file whose news can wait. Saving at once
+    would put half of a change of several sessions on disk (a design that moves into a project, design-start.ts), which is one save.
+  */
+  onceSaved(then: () => void) {
+    if (this.saveTimer) this.onSaved.add(then);
+    else then();
+  }
   /** Saves now. Throws when it can't, for whoever goes on only once it is on disk; it is tried again by itself either way. */
   flush() {
     if (this.saveTimer) clearTimeout(this.saveTimer);
@@ -1545,6 +1667,9 @@ export class Store {
     if (this.unsaved) console.error("[store] state.json is saved again");
     this.unsaved = 0;
     this.saveBeside(state);
+    const then = [...this.onSaved];
+    this.onSaved.clear();
+    for (const fn of then) fn();
   }
   /** The bots' part as it stands in BOTS_BESIDE. */
   private beside: string | undefined;

@@ -1,6 +1,6 @@
 /*
   What stands before a project's name: a folder icon in the project's own colour (the default, for everyone who never chose), its
-  initials, or nothing. Picked in the list's Look menu (lc:sb-tile) and followed by the sidebar, Home's project chip and the session's header alike, at once, so
+  initials, or nothing. Picked in the list's View, under Shown on a row (lc:sb-tile), and followed by the sidebar, Home's project chip and the session's header alike, at once, so
   one project never shows as a folder in one place and as letters in another. No React here, so plain Node can test it.
 */
 import { wordRead, type Store } from "./kept.ts";

@@ -20,13 +20,13 @@ const block = (sel: string) => {
   return css.slice(at, css.indexOf("}", at));
 };
 
-test("Bots and Sessions are lists of their own, each with one scroller under its card", () => {
+test("Bots and Sessions are lists of their own, each with one scroller under its title", () => {
   // The rail gives each place its own full-height list (2026-12-22); they were one scroller, Bots over Sessions.
   const sessions = side.slice(side.indexOf("function SessionList("));
   const bots = side.slice(side.indexOf("function BotsPane("), side.indexOf("function SessionList("));
   for (const [name, part] of [["sessions", sessions], ["bots", bots]]) {
     assert.equal(part.split('className="lc-sb-scroll"').length - 1, 1, name);
-    assert.ok(part.indexOf("{top}") > 0 && part.indexOf("{top}") < part.indexOf('className="lc-sb-scroll"'), `the card over the ${name} scrolls away`);
+    assert.ok(part.indexOf("<TabTitle ") > 0 && part.indexOf("</TabTitle>") < part.indexOf('className="lc-sb-scroll"'), `the title over the ${name} scrolls away`);
   }
   assert.ok(bots.indexOf("<BotList ") < bots.indexOf("<GroupList "));
   assert.doesNotMatch(sessions, /<BotList/);
@@ -36,7 +36,7 @@ test("Bots and Sessions are lists of their own, each with one scroller under its
 
 test("A bot's row is 54 high with a face of 36, its name and its line, in no amber while it asks, and the plate when open, and ⌘1 to ⌘9 know it by its data-bot", () => {
   // Step 2b's drawing: 54 and 36 (they were 46 and 34), and the line says in a word that it asks, in place of a tag, with a colour for trouble alone (the owner, 2026-12-27).
-  assert.match(list, /<BotFace face=\{v\.face\} who=\{v\.id\} state=\{v\.state\} size=\{36\} \/>/);
+  assert.match(list, /<BotFace face=\{v\.face\} who=\{v\.id\} state=\{v\.state\} size=\{compact \? 24 : 36\} \/>/);
   assert.match(list, /data-tone=\{v\.tone\}/);
   assert.match(list, /aria-current=\{v\.open \? "page" : undefined\}/);
   assert.match(list, /ctl\.current\.open\(v\.id\)/);
@@ -63,7 +63,7 @@ test("With no bot the list shows your main one asleep, with what it waits for, a
 });
 
 test("A bot's own chat is never a session in the list, and a bot's home is never a folder", () => {
-  assert.match(side, /const threads = useMemo\(\(\) => everyThread\.filter\(\(t\) => !t\.security && !t\.bot\), \[everyThread\]\);/);
+  assert.match(side, /const threads = useMemo\(\(\) => everyThread\.filter\(\(t\) => !t\.security && !t\.bot && !t\.imported\), \[everyThread\]\);/);
   assert.match(side, /const own = projects\.filter\(isOwnProject\);/);
   assert.equal(isOwnProject({ kind: "bot" }), false);
   assert.equal(isOwnProject({ kind: "design" }), false);

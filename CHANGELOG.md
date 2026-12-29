@@ -1,5 +1,151 @@
 # Changelog
 
+## 0.4.0 (beta), 2026-12-29
+
+Update from 0.3.9: on a Mac Liner Code does it by itself (Restart to update), or download the new
+DMG; on Windows, run the new setup. The biggest release so far. **Bots**: helpers with a name, a job
+and a memory, that work in your projects and wake up by themselves. **They stay on with your Mac
+off**, and open on your phone. **A new window**: a rail with Home, Bots, Design and Security, one list
+beside each chat, and new icons. **The Library** of what your agents made. **Vault** for keys and
+logins. **Indonesian.** And your access level holds in many more places, on every agent tool.
+
+### Added
+
+**Bots**
+
+- Make a bot with a name, a face, a model and one job, and talk to it in a chat of its own that never
+  ends. Ask it for work and it starts a session in your project, in a copy of its own; nothing reaches
+  your folder until you press Land. Your first one, your main bot, wakes up with one press.
+- Bots think with your own Claude Code, Codex, OpenCode or Antigravity CLI, or with an API endpoint of
+  yours. A backup model on another plan takes over at 90% of the first.
+- Ask your main bot for another bot and it makes one, or start from one of 19 roles, such as Bug fixer,
+  Reviewer or Docs writer.
+- Bots wake up by themselves: for a routine on a schedule, a failed build, a new pull request, or
+  something you run. A routine runs only once you add it, has a weekly cap, stops after three failures
+  of the same kind, and leaves the last tenth of your plan to you.
+- Your bots can work together. Ask for something that takes several and you see a plan, who does what
+  and who waits for whom; nothing starts until you press Start. They can also write to each other, with
+  a stop after a number of messages you choose.
+- Always on: add a server of your own over SSH, or a computer at Instabox on a paid plan, and your bots
+  go to live there with their chats, memory, routines and the keys they use, so they carry on with your
+  Mac off. You are told what goes along before the first one does, and can say no. Their chats stay
+  where they were in the app, and one switch brings a bot back. This needs a Mac for now: Liner Code on
+  Windows can't reach a computer for bots yet, and says so before anything is made.
+- Your bots on your phone: in Where bots live press Add beside Your phone and point its camera at the
+  picture. Your always-on bots open in the phone's browser, with nothing to install, to write to and to
+  answer.
+- A bot can answer your customers on Telegram, from your own account or as your shop's bot. It writes
+  each reply from the files and answers you gave it, and nothing goes out until you press Send. Later you
+  can let it answer easy ones by itself; refunds, complaints and anything it isn't sure of still come to
+  you. It reads private chats only.
+- A bot can use your apps, such as Gmail, Google Calendar, Drive, Slack and Notion, through your own
+  Composio account. It reads by itself; sending, sharing and deleting always asks, on a card that shows
+  all it would send.
+- Skills, files and a memory you can read, edit and undo, a page of settings for each bot, faces that
+  blink and follow your mouse (drawn by [bloub](https://github.com/meowsora/bloub)), folders and an order
+  for your list, Pause all bots (⌥⌘P), and While you were away.
+- Import bots from Hermes, Grok Bot, Claude Code's agents, a file or another computer of yours, and share
+  a copy of one as a file, without its memory, chats or keys.
+
+**Sessions and agents**
+
+- Bring in your sessions from Claude Code, Codex, OpenCode, T3 Code and Hermes. They wait in one row,
+  Imported, until you send a message to carry one on.
+- Teams of up to 100 agents. Workers at once has Auto, which goes by the job and your free memory. In
+  Swarm and Teamwork the agents' work comes together in your folder by itself, uncommitted, and never
+  over an edit of yours.
+- Fusion has a slider for how much the sidekick does, from only when you ask to all the code, and the
+  sidekick has an effort of its own.
+- Fast: where Codex or Claude Code can run a model faster, its card has a switch, off in every new
+  session, that says what it costs.
+- You choose when a long conversation is summed up by itself, for each model, and the context pop-up says
+  what fills the context on every tool.
+- The speed under the message box opens as a dial, with the lead and its sidekick apart.
+- Split a session's page in two, right (⌘D) or down. Give a session an icon and a colour. Copy a link to
+  it.
+- Regenerate title names a session anew from what was said in it, and Regenerate titles does the older
+  ones. A name you typed stays.
+- @ in the message box finds folders and your bots, not only files.
+- With no internet a session says so, keeps what you write, and goes on by itself when it is back. A
+  tool that is signed out says so on one card with Sign in, and goes on from where it stopped.
+
+**Models, keys and computers**
+
+- Vault, in Settings, holds the keys and secrets your commands need. Agents get them by name, in the
+  projects, bots and sessions you pick, and Liner Code hides them in chats and logs. It keeps logins for
+  your own test pages too, and types one in only when you press Fill.
+- A key pasted into a message, a commit or a comment is caught before it is sent.
+- API endpoints run through OpenCode, list their models with a Scan, and have the effort levels each
+  model takes. Fireworks is new among them.
+- A computer of yours lets you pick the model for its sessions. You can also make a Linux computer in the
+  cloud on your own Instabox account.
+
+**The app**
+
+- The Library shows what your agents made, apps, pages, designs, documents and pictures, with a preview
+  of each. Add-ons live there too. It opens with ⌘⇧O.
+- Liner Design draws matching sets of icons with your own models.
+- Liner Code speaks Indonesian: pick Bahasa Indonesia in Settings › General. Bots answer in the language
+  you write in.
+- What's new is a page of its own, and updates have one button beside your circle, for Liner Code and
+  your agent tools together.
+- A new first-time setup in three steps, a new mark, and app icons in White, Sky, Cobalt or Dark.
+
+### Changed
+
+- The sidebar is a rail: Home, Bots, Design and Security, each with a list of its own, a title and one
+  View menu for how it is sorted, grouped and shown. Hide it and its icons stay, with the page under them.
+- What a session has is in one list at the right of its chat, On this session: files, changes, its pull
+  request, terminal, browser, the Reviewer and its agents. It takes the place of the session details card.
+- The folder menu lists only where you work, one row for each folder, however many tools worked in it. A
+  folder joins your lists once you send a message in it.
+- The Wall is gone: the sessions list and Inbox say what works and what needs you. Inbox is one list of
+  all that waits for you, where you can allow a command, pick an answer or land a bot's work.
+- Settings is thirteen places in roomy rows, with a search that shows the settings themselves, an arrow
+  that puts a changed one back, and Restore defaults with Undo.
+- Search (⌘K) also finds what was said in your bots' chats and files in all your projects.
+- An agent's question is a card over the message box, with the whole command and letters to answer it.
+  What a turn changed stands in a card under its answer.
+- The model picker is one roomy card, with each maker's logo in its own colour and a dot at every effort
+  level. Permissions are on the line under the message box, which starts as one line and grows.
+- Usage fits on one page.
+- Every icon is new, drawn for Liner by one hand, and one look runs through every page, with colours of
+  the canvas to choose from in light and dark.
+- Lists, panels, menus and dialogs open and close smoothly, and everything you press answers at once.
+- You are asked less often: Auto lets everyday commands and your project's tests go, and OpenCode asks
+  once where it asked twice.
+- Until you trust a project, Claude Code, Codex and OpenCode work there without the project's own hooks,
+  servers, plugins, skills and agents, unless the session has Full access.
+- On a Mac, a command you allow on Codex can reach the network at Edits, Manual, Auto and Reviewer, so an
+  install works after one yes. Your keys stay closed.
+
+### Fixed
+
+- At Read only, Claude Code could still change files, commit or push with a shell command. Every step
+  there that isn't known to only read is refused now, and on a Mac the system itself refuses the write.
+- With Auto, a key or a `.env` file outside the project could be read without asking on Claude Code, and
+  a command could leave the project through a link. Both ask now.
+- With Full access, a force push, sudo and other steps that can't be undone ask on Codex too, however the
+  command is written.
+- Nothing an agent asks for or writes after Stop goes through, and lowering a session's level reaches the
+  agents still working in the background.
+- Codex started new sessions on its oldest model. It starts on its best one, or the one your settings name.
+- Quitting while a session worked was taken for your Stop. The work goes on when Liner Code opens again,
+  and a message that waited its turn goes by itself.
+- Stop works while a turn is being prepared or a tool has frozen, and a steer you stopped no longer starts
+  the agent again.
+- OpenCode Go as an API endpoint answers, and a message sent just as a turn ends is always answered.
+- After a VPN or the Wi-Fi changed, the next message no longer waits for minutes.
+- Fast switched off in an open Claude Code session stays off, and is no longer billed.
+- An agent can read and use the page in the Browser from its first try.
+- Undo never removes a file whose name differs only in upper or lower case, and changes nothing behind a
+  link to another folder.
+- A double-click on Merge no longer merges a pull request.
+- Long replies and long sessions stay smooth, a very long history opens at once, and pages that move keep
+  the Mac cooler.
+- A message that failed to send, or an answer cut off as Liner Code stopped, is no longer lost.
+- The first start of this version keeps a copy of your sessions list and settings as 0.3.9 left them.
+
 ## 0.3.9 (beta), 2026-12-15
 
 Update from 0.3.8: on a Mac Liner Code does it by itself (Restart to update), or download the new

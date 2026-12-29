@@ -38,16 +38,12 @@ const botCss = bare("bots/bot-list.css");
 const t = (id: string, more: Partial<Thread> = {}): Thread => ({ id, projectId: "p", title: id, agent: "forge", status: "done", access: "edits", turns: 1, usage: emptyUsage(), createdAt: 1, updatedAt: 1, ...more });
 const now = 1_000_000_000_000;
 
-test("New makes each place's own thing from one row, with a picture of its own in every place and no edge or fill until you point at it", () => {
-  const table = side.slice(side.indexOf("const NEW_ICON: Record<RailPlace, ReactNode> = {"), side.indexOf("};", side.indexOf("const NEW_ICON:")));
-  const drawn = Object.fromEntries([...table.matchAll(/(\w+): <N\.(\w+) size=\{18\} \/>/g)].map((m) => [m[1], m[2]]));
-  assert.deepEqual(drawn, { code: "newSession", bots: "newBot", design: "newDesign", security: "shieldPlus" });
-  assert.deepEqual(Object.keys(drawn), [...RAIL_PLACES]);
+test("New session is one row with no edge or fill until you point at it, and each place's New has its own name", () => {
   assert.deepEqual(RAIL_PLACES.map((p) => NEW_NAME[p]), ["New session", "New bot", "New design", "New check"]);
-  for (const n of ["newSession: n(NotePencilIcon)", "newBot: withPlus(GhostIcon)", "newDesign: withPlus(PaintBrushIcon)", "shieldPlus: n(ShieldPlusIcon)"]) assert.ok(icons.includes(n), n);
-  // Two on one page must not share a mask, or the second loses its corner when the first goes.
-  assert.match(icons.slice(icons.indexOf("const withPlus =")), /^[\s\S]{0,200}const cut = useId\(\);/);
-  // The one row, whichever list is open.
+  for (const n of ["newSession: n(set.NewSession)", "newBot: n(set.NewBot)", "newDesign: n(set.NewDesign)", "shieldPlus: n(set.NewScan)"]) assert.ok(icons.includes(n), n);
+  // Each is one whole drawing of the set (2026-12-28): no corner is cut from another icon by a mask, so two on one page share nothing.
+  assert.doesNotMatch(icons, /withPlus|corner\(/);
+  // The one row, in Sessions; in the other lists New is the title's + (tab-titles.test.ts).
   assert.equal(side.split('className="lc-new l-focus"').length - 1, 1);
   const row = block(rail, ".lc-new");
   assert.match(row, /background: none;/);
@@ -71,15 +67,15 @@ test("New, a folder and a bots' folder stand in the same two columns: an icon's 
   for (const p of ["height", "margin-top"]) assert.equal(px(botFolder, p), p === "height" ? px(folder, p) : px(block(app, ".lc-sb-fd + .lc-sb-fd"), p), `a bots' folder's ${p}`);
   // A row that names its project itself has the same two on its first line.
   assert.equal(px(block(app, ".lc-sb-ln-pj"), "gap"), 8);
-  // Security's pages and its two imports, whose icons are 16.
-  for (const sel of [".lc-sb-place", ".lc-sb-frow"]) assert.deepEqual(column(px(block(app, sel), "padding", 1), 16, px(block(app, sel), "gap")), at, sel);
+  // Security's pages, whose icons are 16.
+  for (const sel of [".lc-sb-place"]) assert.deepEqual(column(px(block(app, sel), "padding", 1), 16, px(block(app, sel), "gap")), at, sel);
   assert.doesNotMatch(read("security/Side.tsx").slice(read("security/Side.tsx").indexOf('className="lc-sb-places"')), /<[IN]\.(?:shield|folder|findings|branch|file) size=\{14\}/);
 });
 
-test("Under its folder a session's row is its title and time, then its sign, words and logo; with no folder its project's icon and name stand over them on a line of their own", () => {
+test("Under its folder a session's row is its title and time, then its words and logo; with no folder its project's icon and name stand over them on a line of their own", () => {
   const row = cards.slice(cards.indexOf("export const LineRow = "), cards.indexOf("\n});\n", cards.indexOf("export const LineRow = ")));
-  assert.match(row, /data-lines=\{project \? 3 : 2\}/);
-  const order = ["{project.mark}", "{project.name}", 'className="lc-sb-ln-t"', 'className="lc-sb-ln-at"', "{sign}", "{words}", "{by}"];
+  assert.match(row, /data-lines=\{lines\}/); // three with its project over it and two without, in a list nobody changed: tab-titles.test.ts
+  const order = ["{project.mark}", "{project.name}", 'className="lc-sb-ln-t"', 'className="lc-sb-ln-at"', "{before}", "{words}", "{logo}"];
   for (let i = 1; i < order.length; i++) assert.ok(row.indexOf(order[i - 1]) >= 0 && row.indexOf(order[i - 1]) < row.indexOf(order[i]), `${order[i - 1]} isn't before ${order[i]}`);
   // Every list hands its row a project only where no folder over it says it.
   assert.match(side, /where=\{named \? whereOf\(t\) : undefined\}/);
@@ -100,7 +96,7 @@ test("With no folders the list is every open session as it last moved, the pinne
   assert.deepEqual(plainOrder(ts, now).map((x) => x.id), ["pin", "newest", "asks", "grouped", "old"]);
   assert.match(side, /\{view === "folder" && groupBy === "none" && flat\.length > 0 && \(\s*<section className="lc-sb-rows" data-flat aria-label="Sessions">\s*\{rows\(flat\)\}/);
   // A pinned one leads whenever it moved, so it says that it is pinned where no Pinned folder does.
-  assert.match(side, /ago=\{where !== undefined && t\.pinned \? <><I\.pin size=\{12\} \/>\{ago\}<\/> : ago\}/);
+  assert.match(side, /pinned=\{where !== undefined && t\.pinned\}/);
 });
 
 test("A row's time is as short as its place: now, minutes, hours, days for a week, then weeks and years, of what the list is sorted by", () => {
@@ -125,9 +121,10 @@ test("A bots' folder is drawn as a project's: its icon and name in a colour of i
 });
 
 test("The apps your bots can use stand at the foot of the Bots list, outside what scrolls, and leave no gap when there is nothing to show", () => {
-  const pane = side.slice(side.indexOf("function BotsPane("), side.indexOf("\n}\n", side.indexOf("function BotsPane(")));
-  assert.match(pane, /<\/div>\s*<\/div>\s*<div className="lc-bl-foot">\s*<AlwaysCard at="list" shown=\{seen\} \/>\s*<AppsPill \/>\s*<\/div>\s*<\/nav>/);
-  assert.match(botCss, /\.lc-bl-foot:empty \{\s*display: none;/);
+  // The foot is one part for every list since 2026-12-29, after the list and never in what scrolls: Update starts its line, and in Bots the apps share it.
+  const foot = side.slice(side.indexOf("function SideFoot("), side.indexOf("\n}\n", side.indexOf("function SideFoot(")));
+  assert.match(foot, /<div className="lc-sb-foot">\s*\{bots && <AlwaysCard at="list" shown=\{seen\} \/>\}[\s\S]*\{bots && <AppsPill \/>\}\s*<\/div>\s*<\/div>/);
+  assert.match(rail, /\.lc-sb-notes:empty,\s*\.lc-sb-foot-ln:empty \{\s*display: none;/);
 });
 
 test("No pop-up of the lists or the rail gives itself a width", () => {

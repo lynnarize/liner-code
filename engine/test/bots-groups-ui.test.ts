@@ -43,7 +43,7 @@ test("A group chat and a member's seat in it are never in the sessions list: the
   assert.match(engine, /case "bot\.group":\s*return set\(\{ botGroups: upsert\(state\.botGroups, e\.group\) \}\);/);
   assert.match(engine, /botGroups: s\.botGroups \?\? \[\]/);
   // The Sidebar's sessions leave out every thread with `bot`, which a group chat has too (its lead).
-  assert.match(ui("Sidebar.tsx"), /everyThread\.filter\(\(t\) => !t\.security && !t\.bot\)/);
+  assert.match(ui("Sidebar.tsx"), /everyThread\.filter\(\(t\) => !t\.security && !t\.bot && !t\.imported\)/);
   assert.deepEqual(liveGroups([group(), group({ id: "g2", ended: 5 })]).map((g) => g.id), ["g1"]);
 });
 

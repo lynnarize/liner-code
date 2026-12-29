@@ -398,6 +398,28 @@
   gap: 2px;
   margin-left: auto;
 }
+/* With agents, their button ends the line after the clock, which stands there with it on every face: after the step's words it would move under
+   the pointer each time those change. What it did so far steps aside for them, but for what didn't work. */
+.lc-ll-row[data-sent] {
+  gap: 0;
+}
+/* The step's words give way to the agents', which are cut only where they would leave no room for the mark and the clock. */
+.lc-ll-row[data-sent] > .lc-ll-head {
+  flex: 1 1 auto;
+  min-width: 96px;
+}
+.lc-ll-row[data-sent] > .lc-sentb {
+  flex: none;
+  max-width: calc(100% - 96px);
+  margin-right: -6px;
+}
+.lc-ll-row[data-sent] > .lc-ll-head > .lc-ll-clock:not([data-wait]) {
+  order: 1;
+  margin-left: auto;
+}
+.lc-ll-row[data-sent] > .lc-ll-tags:not(:has([data-tone="danger"])) {
+  display: none;
+}
 /* What it did so far, the folded line's tags at the row's end, so the row ends the same when the turn does. */
 .lc-ll-tags {
   margin-left: auto;

@@ -160,9 +160,9 @@ test("A row takes plain words, so an answer that streams in one bot's chat redra
   // The state's own lists (tasks, threads, chats) are new objects at every step of any session: a row given one is drawn each time.
   const view = list.match(/type View = \{[^\n]*\};/)![0];
   assert.doesNotMatch(view, /Thread|BotTask|\[\]/);
-  assert.match(list, /const BotRow = memo\(function BotRow\(\{ held, ctl, \.\.\.v \}: View & \{ held: boolean; ctl: CtlRef \}\)/);
+  assert.match(list, /const BotRow = memo\(function BotRow\(\{ held, ctl, worded, compact, \.\.\.v \}: View & \{ held: boolean; ctl: CtlRef; worded: boolean; compact: boolean \}\)/);
   assert.match(list, /const BotPin = memo\(/);
-  assert.match(list, /<BotRow key=\{b\.id\} \{\.\.\.viewOf\(b\)\} held=\{menu\?\.id === b\.id\} ctl=\{ctl\} \/>/, "a row is handed something made anew at each draw");
+  assert.match(list, /<BotRow key=\{b\.id\} \{\.\.\.viewOf\(b\)\} worded=\{shows\(look, "doing"\) && !look\.compact\} compact=\{look\.compact\} held=\{menu\?\.id === b\.id\} ctl=\{ctl\} \/>/, "a row is handed something made anew at each draw");
   const row = list.slice(list.indexOf("const BotRow = memo("), list.indexOf("/** Your main bot's mark"));
   assert.doesNotMatch(row, /useEngine/);
 });

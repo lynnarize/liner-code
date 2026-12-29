@@ -338,7 +338,7 @@ export const runsBots = (p: Pick<ProviderInfo, "id"> & Partial<Pick<ProviderInfo
 export const BOT_RUNS_ON = "Claude Code, Codex, OpenCode, Antigravity CLI or an API endpoint of yours";
 
 /** A project of the person's own, as the lists, pickers and tools mean it: not a design on its own, not a bot's home, not the Demo's stand-in. */
-export const isOwnProject = (p: Pick<Project, "kind" | "demoFor">) => !p.kind && !p.demoFor;
+export const isOwnProject = (p: Pick<Project, "kind" | "demoFor" | "imported">) => !p.kind && !p.demoFor && !p.imported;
 /** A bot's own chat, which no list of sessions holds: the Bots list opens it. */
 export const isBotChat = (t: Pick<Thread, "bot">) => t.bot !== undefined;
 

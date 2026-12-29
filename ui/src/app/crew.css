@@ -1,5 +1,5 @@
 /*
-  Who's on a session's work (Crew.tsx): the fan-out under a turn's work, the card at a chat's end, and the parts of the
+  Who's on a session's work (Crew.tsx): the agents a turn sent, on its line and under it, the card at a chat's end, and the parts of the
   Agents surface that are not a team's rows (those are team-list.css). Liner 2.0: no borders or
   fills, hairline branches, grey words, the accent only for what's at work.
 */
@@ -20,65 +20,80 @@
   color: var(--l-ink-2);
 }
 
-/* ---------- the fan-out under a turn's work ---------- */
-.lc-fan {
-  margin: 6px 0 2px 30px;
-  animation: lc-row-in 180ms ease-out backwards;
+/* ---------- the agents a turn sent, on its line and under it ---------- */
+/* Their button on the turn's line, after how long it worked: words in the line's grey and a chevron, a wash under the pointer. The one
+   that failed is red. The line's time and Stop never give way to it; it is cut before they are, from its end, where what matters least is. */
+.lc-sentb-dot {
+  flex: none;
+  color: var(--l-ink-4);
 }
-/* One quiet line that opens the agents it sent (SPEC rule 6): who works now is the card at the chat's end. */
-.lc-fan-h {
-  display: flex;
+.lc-sentb {
+  display: inline-flex;
+  flex: 0 1 auto;
   align-items: center;
   gap: 8px;
-  max-width: 100%;
-  height: 26px;
-  margin-left: -6px;
+  min-width: 0;
+  height: 28px;
   padding: 0 6px;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
   font: inherit;
   font-size: 13px;
+  white-space: nowrap;
   color: var(--l-ink-3);
   cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
 }
-@media (hover: hover) {
-  .lc-fan-h:hover {
-    background: var(--l-wash);
-    color: var(--l-ink-2);
-  }
-}
-/* In the side chat's narrow column the line stays one line: "With 3 agents" keeps its words, and what follows it is cut to an
-   ellipsis rather than wrap into a stack of its own beside them. */
-.lc-sc .lc-fan-h {
-  min-width: 0;
-  white-space: nowrap;
-}
-.lc-sc .lc-fan-h > .lc-quiet {
-  flex: 0 1 auto;
+.lc-sentb-t {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.lc-sc .lc-fan-h > svg {
-  flex: none;
+.lc-sentb-t > b {
+  font-weight: 400;
+  color: var(--l-danger-text);
 }
-/* Clean vertical indent guide only (no horizontal "L" elbows), matching nested subagent trees. */
+@media (hover: hover) {
+  .lc-sentb:hover {
+    background: var(--l-wash);
+    color: var(--l-ink-2);
+  }
+}
+/* First on the line, its words start on the text's edge as the line's own do. */
+.lc-trail-row > .lc-sentb:first-child {
+  margin-left: -6px;
+}
+/* Open, the agents are rows from the text's own edge to the column's end, as wide as the Plan. The fold cuts at its edges, so it reaches as far
+   as the rows' wash does. */
+.lc-trail-agents {
+  margin: 0 -6px;
+}
+.lc-trail-agents .lc-fan {
+  padding: 2px 6px 4px;
+}
+/* Pinned over the message box they open over the line, as its steps do, and scroll in themselves. */
+.lc-ll-agents {
+  max-height: 236px;
+  margin: 0 -6px 2px;
+  padding: 0 6px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+/* One that another agent sent hangs from that one's mark, on a clean guide with no elbows. */
 .lc-fan-kids {
   position: relative;
   margin-left: 7px;
   padding-left: 14px;
   border-left: 1px solid var(--l-wash-3);
 }
-/* Nested agents hang from their parent's mark with the same clean vertical guide. */
-.lc-fan-kid > .lc-fan-kids {
-  margin-left: 17px;
-}
 .lc-fan-kid {
   position: relative;
 }
-/* An agent's row reads as a step's row beside it (surfaces.css .lc-wk-ln): 13px on 26, the row corner, its wash 6 past
-   its words on both sides, and its time in the steps' right column. */
+/* An agent's row: 13px on 32, a row of the Plan under it and not of a list of steps, the row corner, its wash 6 past its words on both
+   sides, and its time at the column's end. */
 .lc-fan-ag {
   display: grid;
   gap: 1px;
@@ -102,11 +117,11 @@
 .lc-fan-2 {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   min-width: 0;
 }
 .lc-fan-1 {
-  height: 26px;
+  height: 32px;
   font-size: 13px;
 }
 .lc-fan-1 b {
@@ -136,7 +151,8 @@
   color: var(--l-ink-3);
 }
 .lc-fan-2 {
-  padding-left: 22px;
+  margin-top: -6px;
+  padding: 0 0 6px 23px;
   font-size: 13px;
   color: var(--l-ink-3);
 }
@@ -159,8 +175,8 @@
   display: grid;
   justify-items: start;
   gap: 3px;
-  /* Under the row's words, past its mark (14) and the gap (8). */
-  padding: 4px 0 8px 22px;
+  /* Under the row's words, past its mark (14) and the gap (9). */
+  padding: 4px 0 8px 23px;
   font-size: 13px;
   color: var(--l-ink-2);
 }

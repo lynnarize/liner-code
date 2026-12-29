@@ -36,9 +36,9 @@ const label = parts.slice(parts.indexOf("export function FolderLabel("), parts.i
 
 /* ---------- 1. The tools row ---------- */
 
-test("The place's own new thing is one row over its list, 36 high, that never scrolls away, and no key cap is drawn until the key is held", () => {
+test("New session is one row over its list, 36 high, that never scrolls away, and no key cap is drawn until the key is held", () => {
   // The pill and its round neighbours went with the rail (2026-12-22): the Library is in the rail, Add-ons in your menu.
-  assert.match(side, /<button type="button" className="lc-new l-focus"[\s\S]{0,260}\{NEW_ICON\[at\]\}\s*<span>\{NEW_NAME\[at\]\}<\/span>/);
+  assert.match(side, /<button type="button" className="lc-new l-focus"[\s\S]{0,260}<N\.newSession size=\{18\} \/>\s*<span>\{NEW_NAME\.code\}<\/span>/);
   assert.match(read("rail.css"), /\n\.lc-new \{[^}]*flex: none;[^}]*height: 36px;/);
   assert.doesNotMatch(side + read("rail.css"), /lc-sb-kcap|<Kbd>/, "a key cap is still drawn");
 });
@@ -58,26 +58,16 @@ test("Nothing sits over the folders: the Needs you and Working sections, their c
 
 /* ---------- 3. The label row ---------- */
 
-test("The Sessions header splits scope (Active, Settled, Snoozed, Archive, Carry on) from display options (···) with no duplicate session filter, and Add a project is its last", () => {
-  const lrow = side.slice(side.indexOf('<div className="lc-sb-lrow" data-k="sessions">'), side.indexOf("<CarryOn "));
-  assert.match(lrow, /triggerClass="lc-sb-vw"/);
-  assert.match(lrow, /trigger=\{\s*<>\s*<span>Sessions<\/span>\s*<I\.chevD size=\{12\} \/>/);
-  assert.match(lrow, /triggerClass="lc-ib lc-sb-lopt"/);
-  const order = ['<Row title="Active sessions"', '<Row title="Settled"', '<Row title="Snoozed"', '<Row title="Archived"', 'title="Carry on"', // The ··· menu's rows, each choice in a side list beside its row.
-    '<SubMenu title="Group by"', 'title={GROUP_WORD[g]}', '<SubMenu title="Sort by"', '<Row title="Needs you first"', '<SubMenu title="Look"', 'title={LOOK_WORD[l]}', '<Row title="New group"', '<Row title="Add a project"'];
-  for (let i = 1; i < order.length; i++) assert.ok(lrow.indexOf(order[i - 1]) >= 0 && lrow.indexOf(order[i - 1]) < lrow.indexOf(order[i]), `${order[i - 1]} isn't before ${order[i]}`);
-  assert.doesNotMatch(lrow, /Filter the list/, "a duplicate session filter is still in the Sessions header");
+test("The Sessions title has View, with what the list shows and how, and ··· with what can be done with it, and in a put-away place the way back", () => {
+  const title = side.slice(side.indexOf('<TabTitle place="code" away={awayTitle}>'), side.indexOf("<CarryOn "));
+  const order = ["<ViewMenu", 'title="Sort"', 'title="Filter"', 'title: "Active"', 'title: "Settled"', 'title: "Snoozed"', 'title: "Archived"', 'title="Group"', "<PanelHead>Before a folder's name</PanelHead>", "title={LOOK_WORD[l]}", 'title="Needs you first"', 'title="Show forks"', "<TitlesRow close={close} />", "<TitleMenu", 'title="New group"', 'title="Add a project"', 'title="Import sessions…"', 'title="Carry on"'];
+  for (let i = 1; i < order.length; i++) assert.ok(title.indexOf(order[i - 1]) >= 0 && title.indexOf(order[i - 1]) < title.indexOf(order[i]), `${order[i - 1]} isn't before ${order[i]}`);
   assert.doesNotMatch(side, /lc-sb-filter/, "a separate session filter field is still drawn in Code's sidebar");
-  // No line down a folder, so its switches are gone; Add a project is in the ··· and the + beside it went (the rail, 2026-12-22).
   assert.doesNotMatch(side, /Line down each folder|State mark on the line|setLine\(|setMarkAt\(/);
-  assert.doesNotMatch(lrow, /aria-label="Add a project"/);
-  assert.doesNotMatch(side, /lc-sb-tab\b|lc-sb-tabs|lc-sb-lmore|lc-sb-ladd/);
-  // Carry on's hidden opener stays, and its panel's keyboard goes back to the Sessions button.
-  assert.match(side, /<\/Pop>\s*<\/>\s*\)\}\s*<CarryOn /);
-  assert.match(read("CarryOn.tsx"), /side\(\)\?\.querySelector<HTMLElement>\("\.lc-sb-vw"\)/);
-  // In a place, the row is its back row: "‹ Settled 12".
-  assert.match(lrow, /\{away \? \(\s*<div className="lc-sb-lab lc-sb-back">/);
-  assert.match(lrow, /\{\(away === "settled" \|\| away === "snoozed"\) && <em>\{away === "settled" \? byBucket\.settled\.length : byBucket\.snoozed\.length\}<\/em>\}/);
+  assert.doesNotMatch(side + css, /lc-sb-lrow|lc-sb-vw|lc-sb-lopt|lc-sb-back/, "a part of the old grey row is left");
+  // Carry on's hidden opener stands on the title, and its panel's keyboard goes back to the ··· it was opened from.
+  assert.match(side, /<\/TitleMenu>\s*<CarryOn /);
+  assert.match(read("CarryOn.tsx"), /side\(\)\?\.querySelector<HTMLElement>\("\.lc-lt-more"\)/);
   assert.match(side, /const PUT_AWAY: Record<PutAway, string> = \{ snoozed: "Snoozed", settled: "Settled", archive: "Archived" \};/);
 });
 
@@ -91,7 +81,7 @@ test("A folder's label is one line: its name at 13/600 in the project's own colo
   assert.match(block(".lc-sb-fd-tile"), /width: 16px;/);
   assert.match(block(".lc-sb-ln-p"), /calc\(var\(--lc-sb-x\) \+ var\(--lc-sb-in, 0px\)\)/);
   assert.match(block(".lc-sb-fd-n"), /font-size: var\(--lc-t-ui\);\s*font-weight: 600;/);
-  assert.match(side, /tint: x\.id === DESIGNS \? DESIGNS_TINT : x\.id \? projectTint\(x\.id\) : NO_PROJECT_TINT,/);
+  assert.match(side, /tint: x\.id === DESIGNS \? DESIGNS_TINT : tintOf\(x\.id, x\.name\),/);
   // Its buttons lie over the label and show for the pointer and the keyboard, the folded sign and the chevron giving way to them.
   assert.match(block(".lc-sb-fd-acts"), /position: absolute;[\s\S]*opacity: 0;\s*pointer-events: none;/);
   assert.match(bare, /:has\(> \.lc-sb-fd-acts\) > \.lc-sb-fd-b > :is\(\.lc-sb-fd-mk, svg\) \{\s*display: none;/);
@@ -192,7 +182,7 @@ test("A live session is a row like any other, with no fill, ring or border of it
   assert.equal(stepWords({ done: 2, current: 2, total: 5 }), "Step 3 of 5");
   assert.equal(stepWords({ done: 2, current: null, total: 5 }), "Step 3 of 5");
   assert.equal(stepWords({ done: 5, current: null, total: 5 }), "Step 5 of 5");
-  assert.match(lineRow, /<div \{\.\.\.pick\} className=\{cx\("lc-sb-ln-p lc-sb-stop", pick\?\.className\)\} onKeyDown=\{keysThen\(pick\)\}>\s*\{project && !far && \(/);
+  assert.match(lineRow, /<div \{\.\.\.pick\} className=\{cx\("lc-sb-ln-p lc-sb-stop", pick\?\.className\)\} onKeyDown=\{keysThen\(pick\)\}>\s*\{project && lines > 1 && !far && \(/);
 });
 
 test("The open session is a plain fill where it stands, with no ring or lift, joined to nothing, and its working mark keeps moving", () => {
@@ -208,7 +198,7 @@ test("The open session is a plain fill where it stands, with no ring or lift, jo
 });
 
 test("No line runs down a project and no state's mark stands in a column before its rows: the sign is inside the last line, right before its words", () => {
-  assert.match(lineRow, /<span className="lc-sb-ln-s">\s*\{sign && <span className="lc-sb-ln-sg">\{sign\}<\/span>\}\s*<span ref=\{line\} className="lc-sb-ln-w" data-tone=\{tone\}>/);
+  assert.match(lineRow, /<span className="lc-sb-ln-s">\s*\{before && <span className="lc-sb-ln-sg">\{before\}<\/span>\}\s*<span ref=\{line\} className="lc-sb-ln-w" data-tone=\{tone\}>/);
   assert.doesNotMatch(bare, /--lc-sb-rail|--lc-sb-gap|--lc-sb-axis|--lc-sb-words|\.lc-sb-nd\b|\.lc-sb-kids::before|\.lc-sb-kids::after|data-line\b|data-mark/);
   assert.doesNotMatch(side + parts, /data-line=|data-mark=|lc-sb-nd/);
 });
@@ -226,9 +216,9 @@ test("Pointing at a row brings its one ··· in the place of its time, and the 
   assert.match(read("App.tsx"), /"\.lc-sb-row\[aria-current='page'\] \.lc-sb-pick"/);
   assert.match(side, /className: "lc-sb-pick l-focus",/);
   assert.match(row, /<LineRow\s+className="lc-sb-row"\s+\{\.\.\.root\}/);
-  // No time and no count on a label; Settled's row in the Sessions menu keeps its count.
+  // No time and no count on a label; Settled's row in View's Filter keeps its count.
   assert.doesNotMatch(label, /ago|count|Num/);
-  assert.match(side, /<Row title="Settled"[^\n]*end=\{putAwayAll\.settled\}/);
+  assert.match(side, /title: "Settled", count: putAwayAll\.settled \}/);
 });
 
 test("After you answer an ask from its card the keyboard stays on that session's row, else the next row, else New on top, and is never taken from anywhere else", () => {
@@ -243,9 +233,8 @@ test("After you answer an ask from its card the keyboard stays on that session's
   assert.match(home, /\(rowOf\(done\.threadId\) \?\? done\.after\.map\(rowOf\)\.find\(Boolean\) \?\? side\.querySelector<HTMLElement>\("\.lc-new"\)\)\?\.focus\(\);/);
   // One part whatever its state, so a session that stops being live keeps its row and the keyboard on it.
   assert.equal(row.split(/<LineRow\s/).length - 1, 1);
-  // Back to folders goes to the menu button; the foot's rows and the menu's places go to the back button.
-  assert.match(side, /const backToFolders = \(\) => \(\(focusNext\.current = "\.lc-sb-vw"\), setView\("folder"\)\);/);
-  assert.match(side, /const pick = \(v: PutAway\) => \(\) => \(close\(\), \(focusNext\.current = "\.lc-sb-backb"\), setView\(v\)\);/);
+  // Back to the folders goes to View, whose Filter opened the place; a pick there leaves the menu open with the keyboard in it.
+  assert.match(side, /const backToFolders = \(\) => \(\(focusNext\.current = "\.lc-lt-view"\), setView\("folder"\)\);/);
 });
 
 test("A fork sits under its session 16 further in, with no branch drawn, and folds as before", () => {
@@ -284,7 +273,7 @@ test("Only a project with a session to show, or the open session, gets a folder,
   assert.deepEqual(order.map((x) => x.id), ["live-new", "live-old", "new", "old"]);
   assert.equal(lastUsed([t("a", { updatedAt: 5 }), t("b", { updatedAt: 9, done: true }), t("c", { updatedAt: 20, archived: true })]), 9);
   assert.equal(lastUsed([]), null);
-  assert.match(side, /const order = folderOrder\(facts\.filter\(\(f\) => listed\.has\(f\.id\)\)\.map\(\(f\) => \(first \? f : \{ \.\.\.f, live: false \}\)\)\);\s*return \{ shown: hold\(order, \(f\) => f\.id, "folders"\), none: tree\.section\(""\) \};/);
+  assert.match(side, /const inOrder = folderOrder\(facts\.filter\(\(f\) => listed\.has\(f\.id\)\)\.map\(\(f\) => \(first \? f : \{ \.\.\.f, live: false \}\)\), order === "name"\);\s*return \{ shown: hold\(inOrder, \(f\) => f\.id, "folders"\), none: tree\.section\(""\) \};/);
   assert.match(side, /listedProjects\(own\.map\(\(p\) => p\.id\), threads, \{ now, current, groups: new Set\(groups\.map\(\(g\) => g\.id\)\) \}\)/);
   const folders = side.slice(side.indexOf('{view === "folder" && groupBy === "folder" && ('), side.indexOf('{view === "addons" && onAddons && ('));
   const seq = ["{pinned()}", "{groupBlocks()}", "{folders.shown.map(projectFolder)}", "{folders.none && projectFolder("];
@@ -331,7 +320,7 @@ test("Add-ons is a row of your menu and in ⌘K, each app has an icon of its own
   assert.match(read("App.tsx"), /\{ id: "addons", label: "Add-ons"/);
   assert.match(rail, /const Icon = a\.panel\?\.icon \? appIcon\(a\.panel\.icon\) : I\.puzzle;/);
   assert.match(read("App.tsx"), /<LibraryPage [^\n]*onMake=\{\(\) => void createAddon\(\)\}/);
-  // Settled left the foot (2026-12-03): it opens from the Sessions menu.
+  // Settled left the foot (2026-12-03): it opens from View.
   assert.doesNotMatch(side, /lc-sb-feet|lc-sb-fset/, "Settled still has a row at the list's foot");
 });
 
@@ -359,7 +348,7 @@ test("A folder's mark is its folder icon in the project's colour by default (ope
 });
 
 test("No text in the left tab's block uses the fifth ink, which is for marks and rules only", () => {
-  const part = bare.slice(bare.search(/\.lc-sb \{\s*--lc-plate/), bare.indexOf(".lc-sb-feet {"));
+  const part = bare.slice(bare.search(/\.lc-sb \{\s*--lc-plate/), bare.indexOf(".lc-sbc-steps {"));
   assert.ok(part.length > 1000, "the left tab's block isn't found");
   for (const m of part.matchAll(/(^|\n)([^{}\n][^{}]*?) \{([^}]*)\}/g)) assert.doesNotMatch(m[3], /(^|\s)color: var\(--l-ink-5\)/, `"${m[2].trim()}" sets text in the fifth ink`);
 });
@@ -431,7 +420,7 @@ test("Any row you point at, live or quiet, shows it by the same wash and no ring
 
 test("A press beside a card's buttons opens the session, a press on a button never does, and the menu button's spoken name starts with its word", () => {
   assert.match(lineRow, /onClick=\{\(e: MouseEvent<HTMLDivElement>\) => !\(e\.target as HTMLElement\)\.closest\("button, input, a, \.lc-sb-ln-p"\) && pick\?\.onClick\?\.\(e\)\}/);
-  assert.match(side, /label="Sessions: switch between active, settled, snoozed and archived sessions"/);
+  assert.match(side, /label="View: what the list shows and how"/);
 });
 
 test("Nothing dead is left: no rule for a markup that is gone, and no quiet mark for what is live", () => {

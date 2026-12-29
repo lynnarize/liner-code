@@ -83,7 +83,7 @@ test("Home has one h1: the page header's title is plain words there", () => {
   assert.match(head, /plain\?: boolean/);
   assert.match(head, /\{plain \? <span className="lc-phead-t">\{title\}<\/span> : <h1 className="lc-phead-t">\{title\}<\/h1>\}/, "the page header's title is always a heading");
   const home = code("Home.tsx");
-  assert.match(home, /<PageHead plain title=\{project \? kindPick : "New"\}/, "Home's header still draws a second h1");
+  assert.match(home, /<PageHead plain title=\{kindPick\}/, "Home's header still draws a second h1");
   assert.equal(home.match(/<h1\b/g)?.length, 1, "Home doesn't have its one h1 of its own");
 });
 
@@ -116,7 +116,7 @@ test("The rail's dot counts what Inbox's Needs you tab counts, wherever the list
   // Every session that needs you, Liner Security's included, and every bot, on a server too.
   assert.match(app, /useEffect\(\(\) => bridge\.badge\(badgeOn \? railNeeds : 0\), \[railNeeds, badgeOn\]\);/);
   // The sessions' list leaves out only Liner Security's sessions and bots' chats.
-  assert.match(code("Sidebar.tsx"), /const threads = useMemo\(\(\) => everyThread\.filter\(\(t\) => !t\.security && !t\.bot\), \[everyThread\]\);/);
+  assert.match(code("Sidebar.tsx"), /const threads = useMemo\(\(\) => everyThread\.filter\(\(t\) => !t\.security && !t\.bot && !t\.imported\), \[everyThread\]\);/);
 });
 
 test("Open in Liner Design finds a design stored under its squashed title instead of making it again", () => {
@@ -141,7 +141,7 @@ test("The key-hints test lets Liner Design's Play banner keep its one Esc key ca
 test("Liner Design's sidebar says it has no designs in the one empty state, as Code's lists do", () => {
   const drawer = code("design/Drawer.tsx");
   assert.match(drawer, /import \{ Empty \} from "\.\.\/system";/);
-  assert.match(drawer, /<Empty className="lc-sb-none" align="left" icon=\{<I\.design size=\{16\} \/>\} title="No designs yet" line="Say what to draw in the Library: New design above opens it\." \/>/);
+  assert.match(drawer, /<Empty className="lc-sb-none" align="left" icon=\{<I\.design size=\{16\} \/>\} title="No designs yet" line="Say what to draw in the Library: \+ above opens it\." \/>/);
   assert.doesNotMatch(drawer, /<div className="lc-sb-none">/, "the old empty state, whose look is gone, is still drawn");
 });
 

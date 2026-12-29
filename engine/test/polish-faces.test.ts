@@ -98,7 +98,7 @@ test("The HTML tab with a whole frame picked says to pick something inside it an
 
 test("The open designs menu ticks the open one once, at its end, and each design row has a frame's icon", () => {
   const tabs = src("app/design/Tabs.tsx");
-  assert.match(tabs, /<Row title=\{nameOf\(t\)\} icon=\{<HashIcon size=\{16\} weight=\{WEIGHT\} aria-hidden focusable=\{false\} \/>\} on=\{k === at\} keepIcon/, "a design row has no icon of its own, so its tick shows twice");
+  assert.match(tabs, /<Row title=\{nameOf\(t\)\} icon=\{<FrameIcon size=\{16\} \/>\} on=\{k === at\} keepIcon/, "a design row has no icon of its own, so its tick shows twice");
   assert.match(tabs, /triggerClass="lc-tt ld-tt" trigger=\{<><span className="lc-title">\{name\}<\/span><I\.caret size=\{16\} \/><\/>\}/, "the design's title is not the Code face's title pick");
 });
 
@@ -190,26 +190,22 @@ test("A design's thumbnail is given its page without scripts, so its empty sandb
   assert.match(drawer, /<iframe\s+className="ld-dr-thf"[^>]*?\ssandbox=""\s/, "the thumbnail's sandbox is no longer empty");
 });
 
-test("The Design sidebar has one New design control: no + in the list's head and no button in the empty list", () => {
+test("The Design sidebar has one New design control: the title's +, none of the list's own and no button in the empty list", () => {
   const drawer = src("app/design/Drawer.tsx");
-  assert.doesNotMatch(drawer, /trigger=\{<I\.plus size=\{16\} \/>\}/, "the list's head still has its own + for a new design");
-  assert.match(drawer, /<SubMenu title="New design in a folder" icon=\{<I\.plus size=\{16\} \/>\} label="New design in a folder"/, "a new design in a folder has no place in the ··· menu");
+  assert.doesNotMatch(drawer, /trigger=\{<I\.plus|lc-lt-new|N\.plus/, "the list has a + of its own for a new design");
+  assert.match(drawer, /<SubMenu title="New design in a folder" icon=\{<I\.folderPlus size=\{16\} \/>\} label="New design in a folder"/, "a new design in a folder has no place in the ··· menu");
   const none = drawer.slice(drawer.indexOf('<div className="lc-sb-none">'), drawer.indexOf("const body ="));
   assert.doesNotMatch(none, /<button/, "the empty list still has a New design button of its own");
 });
 
-test("The Design and Security list menus use Code's words, Recent or Active, Archived and Filter, with an icon on every row", () => {
-  const drawer = src("app/design/Drawer.tsx");
-  // Since 2026-12-13 Design's list is Recent, and every design is a row away, in the Library.
-  assert.match(drawer, /<Row title="Recent designs" icon=\{<I\.clock size=\{16\} \/>\} keepIcon on onPick=\{close\} \/>/);
-  assert.match(drawer, /<Row title="Every design" note="In the Library" icon=\{<N\.library size=\{16\} \/>\} keepIcon/);
-  assert.match(drawer, /<Row title="Filter designs" icon=\{<N\.search size=\{16\} \/>\} keepIcon/);
-  const side = src("app/security/Side.tsx");
-  assert.match(side, /<Row title="Active scans and fixes" icon=\{<I\.list size=\{16\} \/>\} keepIcon on=\{!inProblems\}/, "the scans' row is a bare Active with no icon");
-  assert.match(side, /<Row title="Archived" icon=\{<I\.box size=\{16\} \/>\} keepIcon/);
-  // The list is the open problems since 2026-12-23, and the scans and fixes are its menu's second row.
-  assert.match(side, /<Row title="Open problems" icon=\{<N\.findings size=\{16\} \/>\} keepIcon on=\{inProblems\}/);
-  assert.match(side, /<Row title="Filter scans and fixes" icon=\{<N\.search size=\{16\} \/>\} keepIcon/);
+test("The View menus of every list use the same words, Sort, Filter, Group and Archived, with an icon on every row", () => {
+  const files = { code: src("app/Sidebar.tsx"), design: src("app/design/Drawer.tsx"), security: src("app/security/Side.tsx"), every: src("app/ViewMenu.tsx") };
+  for (const [name, text] of Object.entries(files)) for (const [row] of text.matchAll(/<PickRow\s[^\n]*(?:\n\s+[^\n]*)??icon=|<PickRow\b(?![\s\S]{0,90}icon=)/g)) assert.match(row, /icon=/, `${name} has a choice with no icon`);
+  for (const w of ["Sort", "Filter", "Group"]) assert.match(files.code, new RegExp(`<PickRow\\s+title="${w}"`), `Sessions has no ${w}`);
+  assert.match(files.design, /<PickRow title="Sort"[\s\S]*<Row title="Filter" [^\n]*icon=\{<I\.filter size=\{16\} \/>\}[\s\S]*<PickRow title="Group"/);
+  assert.match(files.security, /title="In the list"[\s\S]*title: "Open problems"[\s\S]*title: "Scans and fixes"[\s\S]*title: "Archived"[\s\S]*<Row title="Filter" [^\n]*icon=\{<I\.filter size=\{16\} \/>\}[\s\S]*<PickRow title="Group"/);
+  // Every design is a press away, in the Library (2026-12-13).
+  assert.match(files.design, /<Row title="Every design" note="In the Library" icon=\{<N\.library size=\{16\} \/>\}/);
 });
 
 test("Tabs in Code's panel and on Security's pages are one part, 28 high at 13px, and the Design panel uses Code's", () => {

@@ -20,6 +20,14 @@ export const POP_W = 236;
   menu's width from the names. The same wherever a model is picked, in a pop-up or a side menu. app.css says it as --lc-pick-w.
 */
 export const PICK_W = 320;
+/**
+  The pickers over New session's box are wider too (the owner, 2026-12-28): folders' names, a branch's and a computer's need the room, and
+  the three stand side by side, so all of them take it, and so do the lists that open beside them. The speed's dial takes it as well (its
+  board, 2026-12-28): a half circle at a menu's width has no room for the figure in it and the scale round it.
+*/
+export const FOLDER_W = 300;
+/** The list of updates (its board, 2026-12-29): a row has a name, two versions and a button. The same from its button and beside your menu. */
+export const UPDATES_W = 312;
 
 export type Box = { left: number; top: number; right: number; bottom: number };
 export type MenuPlace = { top: number; left: number; side: "top" | "bottom"; max?: number };
@@ -115,4 +123,19 @@ export function sideMenuLeft(m: { left: number; right: number }, w: number, vw: 
 export function sideMenuTop(o: { row: { top: number }; menu: { bottom: number }; h: number; vh: number; up: boolean }): number {
   const foot = o.up ? Math.max(o.menu.bottom, TOP_ROW + o.h) : o.vh - EDGE;
   return Math.max(TOP_ROW, Math.min(o.row.top - 5, foot - o.h, o.vh - EDGE - o.h));
+}
+
+/**
+  Whether a pointer that went from `was` to `at` is on its way to a side list (`box`): inside the wedge from where it was to that list's
+  near edge. Crossing the rows between must not shut the list it goes to, nor open the next one.
+*/
+export function headsFor(was: { x: number; y: number }, at: { x: number; y: number }, box: Box): boolean {
+  const edge = box.left >= was.x ? box.left : box.right <= was.x ? box.right : null;
+  if (edge === null) return false;
+  const far = edge - was.x;
+  const gone = at.x - was.x;
+  // Straight up or down, or away from it.
+  if (!far || !gone || Math.sign(far) !== Math.sign(gone)) return false;
+  const k = Math.min(1, gone / far);
+  return at.y >= was.y + (box.top - 12 - was.y) * k && at.y <= was.y + (box.bottom + 12 - was.y) * k;
 }

@@ -1,7 +1,7 @@
 /*
   Two asks of the app's owner on 2026-12-05 for a session's view: no commit card always on over the message box (a commit is typed, or made
   from Changes), and what stands at the chat's right (the details card then, the session's list now) not hovering over the chat: while it is
-  up the chat and the message box step left of it. How much room they leave is worked out in session-list.test.ts. Run with
+  up the chat and the message box stand in the middle of what it leaves (the owner, 2026-12-28). How much room they leave is worked out in session-list.test.ts. Run with
   `node --test engine/test/polish-b-session-card.test.ts`.
 */
 import assert from "node:assert/strict";
@@ -38,15 +38,15 @@ test("The thread says its list is up by an attribute, and only a change seen her
   const session = src("Session.tsx");
   assert.match(session, /<section ref=\{threadRef\} className="lc-thread"[^>]*data-card=\{cardRoom\}/, "the thread doesn't say the card is up");
   // Since 2026-12-26 what stands there is the session's one list, wide or folded to its rail (session-list.test.ts).
-  assert.match(session, /const roomOf = shape === "none" \? "" : shape;/);
+  assert.match(session, /const roomOf = chatRoom\(shape, room\);/);
   const css = sheet("app.css");
   assert.doesNotMatch(css, /\.lc-thread:has\(|:has\([^)]*\.lc-(pin|dcard)/, "a rule asks the thread with :has() whether the card is up");
   // While it is up (opened here or already up as the session opened) the scroller and the box's foot keep the room free: the
   // whole of it (--lc-room-k 1), else none (its initial 0).
   const up = /\n\.lc-thread:is\(\[data-card="on"\], \[data-card="open"\]\) > \.lc-stage > \.lc-scroll,\n\.lc-thread:is\(\[data-card="on"\], \[data-card="open"\]\) > \.lc-thread-foot \{\s*--lc-room-k: 1;\s*\}/;
   assert.match(css, up);
-  assert.match(css, /\n\.lc-thread > \.lc-stage > \.lc-scroll \{\s*padding-right: calc\(var\(--lc-room-k\) \* var\(--lc-card-room\)\);\s*\}/);
-  assert.match(css, /\n\.lc-thread > \.lc-thread-foot \{\s*right: calc\(var\(--lc-room-k\) \* var\(--lc-card-room\)\);\s*\}/);
+  assert.match(css, /\n\.lc-thread > \.lc-stage > \.lc-scroll \{\s*padding-right: max\(0px, var\(--lc-room-k\) \* var\(--lc-room-w\) - var\(--lc-bar, 0px\)\);/);
+  assert.match(css, /\n\.lc-thread > \.lc-thread-foot \{\s*right: calc\(var\(--lc-room-k\) \* var\(--lc-room-w\)\);\s*\}/);
   // Changed on purpose, 2026-12-23: the room comes and goes on the panel's own clock and curve, where a move of the whole chat ran
   // beside the column's and the two swung the message box past the sheet's edge and back (motion-session.test.ts has the sums).
   assert.doesNotMatch(css, /lc-room-in|lc-room-out/, "the chat is moved beside its column again");

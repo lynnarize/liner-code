@@ -57,6 +57,8 @@ export const anyModal = (found: Iterable<{ closest: (selector: string) => unknow
   lists. They are in MODAL for what is under them, a chat whose keys wait. A pop-up or a dialog opened from them holds the keys still.
 */
 export const butPages = <T extends { matches: (selector: string) => boolean }>(found: Iterable<T>): T[] => [...found].filter((el) => !el.matches(".lc-bsp"));
+/** Those of them that hold a list's own keys (New and ⌘1 to ⌘9): all but the list itself, open over the page (Sidebar.tsx). A menu or a dialog opened from it holds them still. */
+export const butList = <T extends { matches: (selector: string) => boolean }>(found: Iterable<T>): T[] => butPages(found).filter((el) => !el.matches(".lc-list"));
 /** The Settings sheet while it is up (Settings.tsx): one on its way out says data-closing. */
 const SHEET = ".lc-st-pop:not([data-closing]) .lc-st-sheet";
 /**

@@ -107,7 +107,7 @@ test("One of another account says so with the way out, takes no bot and no press
   assert.match(page, /elsewhere\(b\) && lives\.length \? ELSEWHERE_FORGET/);
   assert.match(page, /month !== undefined && !elsewhere\(b\) && <FactRow title="Used this month"/, "the cost is another account's");
   assert.match(page, /b\.stands !== "gone" && !elsewhere\(b\) && <ActionRow title="Delete the computer"/);
-  assert.match(ui("Home.tsx"), /disabled=\{elsewhere\(box\) \|\| Boolean\(box\.apart\)\} note=\{elsewhere\(box\) \? box\.why : box\.apart \? apartWords\(box\.apart, os\.here\)\.line/, "nor one whose sessions run for another computer");
+  assert.match(ui("Home.tsx"), /disabled: elsewhere\(box\) \|\| Boolean\(box\.apart\),\s*note: elsewhere\(box\) \? box\.why : box\.apart \? apartWords\(box\.apart, os\.here\)\.line/, "nor one whose sessions run for another computer");
 });
 
 test("When making one stops there is one thing to do, and a computer that was made all the same is always said to be in the list.", () => {

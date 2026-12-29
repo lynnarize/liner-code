@@ -41,7 +41,7 @@ const FIELD_RING = "inset 0 0 0 1px color-mix(in oklab, var(--l-accent) 70%, tra
 /* ---------- 1. One dialog ---------- */
 
 test("Every pop-up in the app is the one dialog, and none is still Liner's own with its 28 frame and its own title sizes", () => {
-  for (const file of ["CarryOn.tsx", "Modes.tsx", "AddonsPage.tsx", "AppModel.tsx", "Timeline.tsx"]) {
+  for (const file of ["Modes.tsx", "AddonsPage.tsx", "AppModel.tsx", "Timeline.tsx"]) {
     const code = src(file);
     assert.doesNotMatch(code, /from "@liner\/components\/dialog\/dialog"/, `${file} still draws Liner's dialog`);
     assert.match(code, /import \{[^}]*\bDialog\b[^}]*\} from "\.\/system";/, `${file} doesn't use the one dialog`);
@@ -56,19 +56,15 @@ test("Every pop-up in the app is the one dialog, and none is still Liner's own w
   assert.match(src("settings/Addons.tsx").slice(src("settings/Addons.tsx").indexOf("export function AddByHand(")), /return \(\s*<Dialog[\s\S]*?title="Connect a service"[\s\S]*?primary=\{\{ label: busy \? "Adding" : "Add it"/);
 });
 
-test("Import sessions starts at its title like every dialog: no picture over it, and Bring in is the foot's primary, never a full-width bar", () => {
-  const dlg = span(src("CarryOn.tsx"), "function ImportDialog(", "\n}\n");
-  assert.doesNotMatch(dlg, /icon=\{<ImportPair/, "the tools' picture still leads the dialog");
-  assert.doesNotMatch(dlg, /lc-imp-go|data-kind="ink"/, "Bring in is still a full-width ink bar");
-  assert.match(dlg, /summary=\{on\.length \? `\$\{on\.length\} selected`/, "the foot doesn't say how many are ticked");
-  assert.match(dlg, /primary=\{\{ label: busy \? "Bringing in…" : on\.length \? `Bring in \$\{plural\(on\.length, "session"\)\}` : "Bring in", disabled: !on\.length \|\| busy/);
-  // While sessions are on their way in, the dialog can't be left half done.
-  assert.match(dlg, /locked=\{busy\}/);
+test("The import's card is a small one of its own, by the owner's drawing of 2026-12-28: on the app's one sheet, with its scrim, its motion and its way out", () => {
+  // It had the one dialog's head and foot until then: a picture over the title and a full-width button were what that drawing asked for.
+  const card = src("ImportCard.tsx");
+  assert.match(card, /className="lc-sheet lc-im"/);
+  assert.match(card, /<div className="lc-sheet-frame">/);
+  for (const part of ["openSheet(ref.current)", "useSheetParting(ref)", "const leave = () => closeSheet(ref.current, onClose);"]) assert.ok(card.includes(part), `${part} is missing`);
   assert.match(src("system.tsx"), /const leave = \(\) => !locked && \(\(ours\.current = true\), closeSheet\(ref\.current, onClose\)\);/);
-  // The tools are the shared chip, with their count in it.
-  assert.match(dlg, /<Chip key=\{id \|\| "all"\} icon=\{icon\} count=\{n\} on=\{tool === id\}/);
-  const css = sheet("app.css");
-  assert.equal(blocks(css, ".lc-imp-dlg .l-dialog__icon").length + blocks(css, ".lc-imp-dlg .lc-imp-go").length, 0, "the old centred picture or the wide button is still styled");
+  assert.equal(value(blocks(sheet("folders.css"), ".lc-sheet.lc-im")[0], "width"), "min(320px, calc(100vw - 32px))");
+  assert.equal(sheet("app.css").includes(".lc-imp"), false, "the old banner and its dialog are still styled");
 });
 
 test("A dialog shown from inside Settings keeps its 16 title: the groups' heading rule reaches only a group's own header", () => {

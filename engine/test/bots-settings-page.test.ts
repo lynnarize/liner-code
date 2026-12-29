@@ -96,8 +96,8 @@ test("A bot's settings in a server's page keep to their frame, and what is press
 
 test("The top row of a bot's settings moves the window and starts clear of what stands over it: the window's buttons with the lists hidden, its lights in a bot's own window", () => {
   const css = ui("bots/settings/page.css");
-  assert.match(css, /max\(16px, var\(--lc-bsp-in, 0px\), calc\(\(100% - 752px\) \/ 2 \+ 14px\)\)/);
-  assert.match(css, /\.lc-app:not\(\[data-sidebar\]\) \.lc-bsp \{\s*--lc-bsp-in: var\(--lc-wb-in\);/);
+  assert.match(css, /max\(calc\(var\(--lc-in\) \+ 16px\), var\(--lc-bsp-in, 0px\), calc\(\(100% \+ var\(--lc-in\) - 752px\) \/ 2 \+ 14px\)\)/);
+  assert.match(css, /\.lc-app:not\(\[data-sidebar\]\) \.lc-bsp \{\s*--lc-bsp-in: calc\(var\(--lc-in\) \+ var\(--lc-wb-in\)\);/);
   const [hidden, solo] = [css.indexOf(".lc-app:not([data-sidebar]) .lc-bsp"), css.indexOf(".lc-app.lc-solo .lc-bsp")];
   assert.ok(hidden > 0 && solo > hidden, "a bot's own window says nothing of lists, and its lights would lose to the buttons it hasn't");
   assert.match(css.slice(solo), /^[^{]*\{\s*--lc-bsp-in: calc\(var\(--lc-lights-x, 0px\) \+ 4px\);/);
@@ -174,4 +174,23 @@ test("F6 goes from the lists to a bot's settings and back, past the chat that is
 
 test("A switch that is on has one colour in a bot's settings and in its profile, where the same routines stand", () => {
   assert.match(ui("bots/settings/settings.css"), /\.l-scope :is\(\.lc-bs, \.lc-pf\) \.l-switch\[data-on\] \{\s*background: var\(--l-accent\);/);
+});
+
+test("The band in the bot's colour reaches both edges of its settings: it stands behind what scrolls, where the room kept for the scrollbar can't cut it short", () => {
+  const page = ui("bots/BotSettings.tsx");
+  const css = ui("bots/settings/page.css");
+  assert.match(page, /className="lc-bsp-band" aria-hidden \/>\s*<div ref=\{scroller\} className="lc-bs-scroll lc-bsp-scroll"/, "the band is inside what scrolls again, with a white strip at each side of it");
+  assert.match(page, /className="lc-bs-scroll lc-bsp-scroll" onScroll=\{look\}>\s*<div className="lc-bsp-room" aria-hidden \/>/, "nothing keeps the band's height in the column");
+  assert.match(page, /band\.current\.style\.translate = `0 \$\{-Math\.max\(0, at\)\}px`/, "the band no longer goes up with the page");
+  assert.match(/\n\.lc-bsp-band \{([^}]*)\}/.exec(css)![1], /position: absolute;\s*top: 0;\s*right: 0;\s*left: 0;/);
+  for (const at of ["", ".lc-bsp[data-in] "]) {
+    const height = (part: string) => /height: ([^;]+);/.exec(css.slice(css.indexOf(`\n${at}${part} {`)))![1];
+    assert.equal(height(".lc-bsp-room"), height(".lc-bsp-band"), "the column and the band don't agree on its height");
+  }
+});
+
+test("A model's name too long for its chip is cut inside it, so the arrow stays in the box", () => {
+  const css = ui("models.css");
+  assert.match(css, /\.lc-mpop > \.lc-model \{\s*flex: 0 1 auto;\s*min-width: 0;\s*\}/);
+  assert.match(css, /\.lc-mpop > \.lc-model > \.lc-pc-m \{\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;/);
 });

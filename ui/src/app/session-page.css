@@ -13,6 +13,10 @@
 .lc-session {
   --lc-head: var(--lc-top-row);
 }
+.lc-session .lc-thread > .lc-top :is(.lc-title, .lc-title-edit, .lc-top-pj) {
+  font-size: var(--lc-t-read);
+  line-height: 20px;
+}
 .lc-session .lc-thread > .lc-top {
   gap: 6px;
   padding-right: 10px;
@@ -24,8 +28,6 @@
   min-width: 0;
   overflow: hidden;
   color: var(--l-ink-3);
-  font-size: var(--lc-t-ui);
-  line-height: var(--lc-lh-ui);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -103,15 +105,20 @@
 }
 
 /* ---------- On this session ---------- */
-/* The one list of what the session has, at the page's right while the panel is shut: 216 wide, 12 from the edge, or folded to a rail of
-   36 (OnSession.tsx). The chat keeps its room free (app.css data-card): the list's 216, its 12 and 8 more; the rail's 36 and 12. */
-.lc-thread:is([data-room="list"], [data-room="rail"]) > .lc-stage > .lc-scroll,
-.lc-thread:is([data-room="list"], [data-room="rail"]) > .lc-thread-foot {
-  --lc-room-w: 224px;
+/* The one list of what the session has, at the page's right while the panel is shut: 240 wide, 12 from the edge, or folded to a rail of
+   36, 10 from it (OnSession.tsx). The chat keeps its column free (app.css data-card): the list's 240, its 12 and 8 before it; the rail's
+   36, 10 and 8 in a narrow page, and nothing for the rail in a wide one, where the chat stands in the page's middle clear of it. */
+.lc-thread[data-room="list"] > .lc-stage > .lc-scroll,
+.lc-thread[data-room="list"] > .lc-thread-foot {
+  --lc-room-w: 260px;
 }
 .lc-thread[data-room="rail"] > .lc-stage > .lc-scroll,
 .lc-thread[data-room="rail"] > .lc-thread-foot {
-  --lc-room-w: 36px;
+  --lc-room-w: 54px;
+}
+.lc-thread[data-room="middle"] > .lc-stage > .lc-scroll,
+.lc-thread[data-room="middle"] > .lc-thread-foot {
+  --lc-room-w: 0px;
 }
 /* Placed in the session's body and not in the chat's column (Session.tsx), so it stands still while the panel moves the column's edge:
    the panel comes over it as it fades out, and it fades in where the panel was. With the terminal up it ends where that starts. */
@@ -132,7 +139,7 @@
 .lc-on-rail {
   position: absolute;
   right: 0;
-  max-height: calc(100% - 6px);
+  max-height: calc(100% - 14px);
   pointer-events: auto;
   transition: opacity var(--lc-fold-show) var(--lc-ease-out) var(--lc-fold-hide);
 }
@@ -147,10 +154,17 @@
   transition: opacity var(--lc-menu-out) var(--lc-ease-in);
 }
 .lc-on {
-  top: 4px;
+  top: 12px;
   display: flex;
   flex-direction: column;
-  width: 216px;
+  width: 240px;
+}
+/* The tabs the panel was shut with, over the rest. In too little room both parts scroll, each in itself. */
+.lc-on-tabs {
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
 .lc-on-h {
   display: flex;
@@ -158,31 +172,38 @@
   align-items: center;
   justify-content: space-between;
   height: 26px;
-  padding-left: 10px;
+  padding: 0 2px 0 9px;
   color: var(--l-ink-3);
-  font-size: var(--lc-t-meta);
+  font-size: var(--lc-t-ui);
 }
 .lc-on-fd {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
   color: var(--l-ink-3);
   cursor: pointer;
+  transition: opacity 120ms ease;
+}
+/* » waits until the list is pointed at or has the keyboard. Laid over the page it is the way to put the list away and always shows, and so it does where nothing can point. */
+@media (hover: hover) {
+  .lc-on:not([data-over], :hover, :has(:focus-visible)) > .lc-on-h > .lc-on-fd {
+    opacity: 0;
+  }
 }
 /* While its team works the rows are aside and the title opens them: its words stand where the label's did, with the wash round them. */
 .lc-on[data-aside] > .lc-on-h {
   position: relative;
-  padding-left: 4px;
+  padding-left: 3px;
 }
 .lc-on-t {
   display: flex;
   align-items: center;
   gap: 5px;
-  height: 22px;
+  height: 24px;
   padding: 0 6px;
   border: 0;
   border-radius: var(--lc-r-row);
@@ -220,8 +241,8 @@
   transition: opacity var(--lc-fold-hide) var(--lc-ease-out);
 }
 /* 5 in from its edges as in every pop-up, with the icons and the words still in the list's own columns. */
-.lc-on .lc-on-card :is(.lc-on-r, .lc-squad-row) {
-  padding-inline: 5px;
+.lc-on .lc-on-card :is(.lc-on-h, .lc-on-r, .lc-squad-row) {
+  padding-inline: 4px;
 }
 @starting-style {
   .lc-on-card {
@@ -242,17 +263,17 @@
 .lc-on .lc-on-r {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 9px;
   width: 100%;
-  height: 28px;
-  padding: 0 10px;
+  height: 32px;
+  padding: 0 9px;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
   color: var(--l-ink-2);
   font: inherit;
-  font-size: var(--lc-t-ui);
-  line-height: 18px;
+  font-size: var(--lc-t-read);
+  line-height: 20px;
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
@@ -270,7 +291,7 @@
 .lc-on-r > em {
   flex: none;
   color: var(--l-ink-3);
-  font-size: var(--lc-t-meta);
+  font-size: var(--lc-t-ui);
   font-style: normal;
 }
 .lc-on-r > em:is([data-tone="ok"], [data-state="verified"]) {
@@ -285,7 +306,7 @@
   flex: none;
   color: var(--l-ink-3);
   font: inherit;
-  font-size: var(--lc-t-meta);
+  font-size: var(--lc-t-ui);
 }
 .lc-on-r:focus-visible > .lc-on-k {
   display: block;
@@ -317,7 +338,8 @@
   height: max(160px, 100% - var(--lc-on-foot) + 12px);
 }
 .lc-on-over > .lc-on {
-  width: 236px;
+  top: 4px;
+  width: 260px;
   box-sizing: border-box;
   max-height: calc(100% - 8px);
   padding: 5px 10px 10px;
@@ -326,25 +348,17 @@
   box-shadow: var(--lc-float-shadow);
 }
 
-/* The same list, folded: an icon a row, a number under the one that has it, each named by its tip. */
+/* The same list, folded: an icon a row on the page's own ground, a number under the one that has it, each named by its tip. */
 .lc-on-rail {
-  top: 6px;
+  top: 10px;
+  right: -2px;
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  box-sizing: border-box;
+  gap: 2px;
   width: 36px;
-  padding: 4px;
   overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  border-radius: 12px;
-  background: var(--lc-card-solid, var(--lc-card));
-  box-shadow: var(--lc-card-ring), 0 1px 3px rgba(0, 0, 0, 0.04);
-}
-[data-theme="dark"] .lc-on-rail {
-  /* The card's fill lets the chat through in the dark look: over the sheet's own colour it is whole. */
-  background: linear-gradient(var(--lc-card) 0 0), var(--lc-paper);
 }
 .lc-on-rail .lc-on-b {
   position: relative;
@@ -354,21 +368,22 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 28px;
-  min-height: 28px;
+  width: 36px;
+  min-height: 34px;
   padding: 0;
   border: 0;
   border-radius: var(--lc-r-row);
   background: none;
-  color: var(--l-ink-2);
+  color: var(--l-ink-3);
   font: inherit;
   cursor: pointer;
 }
-.lc-on-rail .lc-on-big {
-  color: var(--l-ink-3);
-}
 .lc-on-rail .lc-on-b[data-has] {
-  padding: 6px 0 4px;
+  min-height: 42px;
+}
+/* A pull request whose checks failed is red here too, since the rail has no room for the word. */
+.lc-on-rail .lc-on-b[data-tone="bad"] {
+  color: var(--l-danger-text);
 }
 .lc-on-c {
   margin-top: 1px;
@@ -396,6 +411,7 @@
   :is(.lc-on, .lc-on-rail)[data-closing] {
     transition: none;
   }
+  .lc-on-fd,
   .lc-on-card,
   .lc-on-card[data-closing] {
     transition: none;
@@ -587,20 +603,22 @@
   flex-shrink: 0;
 }
 .lc-under-at > .lc-under-u:not([data-k="branch"]) > .lc-under-t {
-  max-width: 18cqi;
+  max-width: 15cqi;
 }
 .lc-under-at > [data-k="branch"] {
   min-width: 0;
 }
+/* The branch is a button with 6 of its own inside: that hangs out to its left, so the room round the dot is the same on both sides of the project. */
 .lc-under-at > .lc-under-u > .lc-pop {
   display: flex;
   min-width: 0;
+  margin-left: -6px;
 }
 .lc-under-u.lc-under-br {
   flex: 0 1 auto;
   min-width: 0;
 }
-@container (max-width: 520px) {
+@container (max-width: 600px) {
   .lc-under-at > .lc-under-u:not(:last-child) {
     display: none;
   }
@@ -608,9 +626,9 @@
     content: none;
   }
 }
-/* Narrower still (a session on its own in a small window), the access level keeps its icon alone, as it does in the box, and the speed its words, so the branch has a few letters. */
-@container (max-width: 300px) {
-  .lc-under :is(.lc-access .lc-ctl-label, .lc-speed > svg) {
+/* Narrower still (a session on its own in a small window), the speed goes, so the access level keeps its words and the branch a few letters. */
+@container (max-width: 350px) {
+  .lc-under > .lc-under-pre {
     display: none;
   }
 }
@@ -619,8 +637,8 @@
   position: relative;
   display: block;
   flex: none;
-  width: 40px;
-  height: 10px;
+  width: 34px;
+  height: 7px;
   overflow: hidden;
   border-radius: var(--lc-r-pill);
   background: color-mix(in oklab, var(--l-ink) 12%, transparent);
@@ -640,7 +658,7 @@
 }
 .lc-pick.lc-under-u.lc-ctxp-b {
   gap: 8px;
-  height: 22px;
+  height: 26px;
   padding: 0 4px;
 }
 .lc-under-u.lc-ctxp-b[data-open] {
@@ -840,7 +858,7 @@
   padding-bottom: 0;
   box-shadow: none;
 }
-.lc-session .lc-stage .lc-trail:not([data-open], :has(> [data-open])) {
+.lc-session .lc-stage .lc-trail:not([data-open], :has(> [data-open], > .lc-ll > [data-open])) {
   margin-bottom: -6px;
 }
 /* With the fold, so the answer under it doesn't step 6px at either end of it. */
@@ -1077,6 +1095,10 @@ html[data-motion="quick"] .lc-runby {
 .lc-session .lc-stage .lc-ll-row > .lc-ll-head {
   max-width: calc(100% + 12px);
   margin-right: -6px;
+}
+/* The agents' button comes after the clock then, and ends on the column's edge in its place. */
+.lc-session .lc-stage .lc-ll-row[data-sent] > .lc-ll-head {
+  margin-right: 0;
 }
 .lc-session .lc-stage .lc-ll-now .lc-wk-ic {
   display: none;

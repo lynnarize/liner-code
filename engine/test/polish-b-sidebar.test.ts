@@ -53,19 +53,19 @@ test("The lists keep one type scale: rows' titles and bots' names 14/500, last l
   for (const sel of [".lc-sb-ln-t", ".lc-sb-bot-n"]) assert.equal(one(sel, "font-size"), "var(--lc-t-read)", `${sel} is not 14`);
   assert.equal(one(".lc-sb-ln-t", "font-weight"), "500");
   for (const sel of [".lc-sb-ln-s", ".lc-sb-ln-at", ".lc-sb-ln-pn", ".lc-sb-bot-s", ".lc-sb-more"]) assert.ok(blocks(sel).some((b) => value(b, "font-size") === "var(--lc-t-meta)"), `${sel} is not 12`);
-  for (const sel of [".lc-sb-fd-n", ".lc-sb-bh", ".lc-sb-vw"]) assert.equal(one(sel, "font-size"), "var(--lc-t-ui)", `${sel} is not 13`);
+  for (const sel of [".lc-sb-fd-n", ".lc-sb-bh"]) assert.equal(one(sel, "font-size"), "var(--lc-t-ui)", `${sel} is not 13`);
   assert.equal(one(".lc-sb-fd-n", "font-weight"), "600");
-  assert.equal(one(".lc-sb-vw", "color"), "var(--l-ink-3)");
+  assert.equal(one(".lc-sb-bh", "color"), "var(--l-ink-3)");
   // Nothing in the lists' own rules is set at 11.5, 12.5, 13.5 or 14 by a number (the tile's 8.5 letters stay).
   const odd = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /\.lc-(sb|sl)-/.test(m[1]) && /font-size:\s*(11\.5|12\.5|13\.5|14)px/.test(m[2])).map((m) => m[1].trim());
   assert.deepEqual(odd, [], "a rule of the lists is off the scale");
 });
 
 test("A list's small buttons are 24 at the row corner, a row's with a 14px icon", () => {
-  // The heading's amber count is Inbox's dot since the rail (2026-12-22), and its own words are 28 high in the name's type.
+  // The title's own buttons are 30 with 18px icons: tab-titles.test.ts.
   assert.equal(one(".lc-badge", "height"), "18px");
   assert.equal(one(".lc-badge", "border-radius"), "var(--lc-r-pill)");
-  for (const sel of [".lc-sb-a", ".lc-sb-lopt", ".lc-sb-lab .lc-ib"]) {
+  for (const sel of [".lc-sb-a"]) {
     assert.equal(one(sel, "height"), "24px", `${sel} is not 24`);
     assert.equal(one(sel, "border-radius"), "var(--lc-r-row)", `${sel} keeps a corner of its own`);
   }

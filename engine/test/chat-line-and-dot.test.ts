@@ -90,7 +90,7 @@ test("The agent's inline code is a small chip in the mono face, a file's name a 
 test("A finished stretch of work folds to one line with a hairline under it, and what was done as small tags at its end", () => {
   const tl = src("Timeline.tsx");
   const sum = fn(tl, "Summary");
-  assert.match(sum, /const tags = didTags\(tools, sent\);/, "the folded line doesn't say what was done");
+  assert.match(sum, /const tags = didTags\(tools\);/, "the folded line doesn't say what was done");
   // Drawn by DidTags since board 4's "+2" for what doesn't fit; each the app's one Tag.
   assert.match(sum, /<DidTags tags=\{tags\} failed=\{failed\} \/>/);
   assert.match(fn(tl, "DidTags"), /className="lc-trail-tag">/);

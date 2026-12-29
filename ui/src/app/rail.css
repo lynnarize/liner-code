@@ -5,34 +5,30 @@
 */
 
 /* ---------- The window's own buttons ---------- */
-/* The strip the window is dragged by, over the rail and the list. */
+/* The strip the window is dragged by, over the rail and the list; hidden, over the rail, up to where the page's own top row starts. */
 .lc-side-drag {
   position: absolute;
   top: 0;
   left: 0;
-  width: var(--lc-left);
+  width: max(var(--lc-left), var(--lc-rail));
   height: calc(var(--lc-top-at) + var(--lc-top-row));
 }
 /*
-  Hide and Search beside the window's lights, Back and Forward at the list's end; hidden, the four stand together at the start of
-  the page's top row. One row of them that moves, never two sets. Their middle is the top row's, 31 from the window's top.
+  Hide and Search beside the window's lights, where they stay, and Back and Forward at the list's end; hidden, those two come beside
+  them, at the start of the page's top row. One row of them, never two sets. Their middle is the top row's, 31 from the window's top.
 */
 .lc-wb {
   position: absolute;
   z-index: 4;
   top: calc(var(--lc-top-at) + var(--lc-top-row) / 2 - 14px);
-  left: calc(var(--lc-rail-hid) + 10px);
+  left: var(--lc-wb-x);
   display: flex;
   align-items: center;
   width: var(--lc-wb-w);
   height: 28px;
-  transition:
-    left var(--lc-list-ms) var(--lc-ease-settle),
-    width var(--lc-list-ms) var(--lc-ease-settle);
+  transition: width var(--lc-list-ms) var(--lc-ease-settle);
 }
 .lc-app[data-sidebar] .lc-wb {
-  --lc-wb-x: max(12px, calc(var(--lc-lights-x, 0px) + 12px));
-  left: var(--lc-wb-x);
   width: calc(var(--lc-left) - var(--lc-wb-x) - 8px);
 }
 .lc-wb-gap {
@@ -58,7 +54,7 @@
 .lc-app:not([data-sidebar]) > .lc-wb-hole {
   position: absolute;
   top: calc(var(--lc-top-at) + var(--lc-top-row) / 2 - 14px);
-  left: calc(var(--lc-rail-hid) + 10px);
+  left: var(--lc-wb-x);
   display: block;
   width: var(--lc-wb-w);
   height: 28px;
@@ -66,25 +62,42 @@
   -webkit-app-region: no-drag;
 }
 
+/* The same for the rail's icons, which stand on the sheet then: a page's top row that reaches the first of them (a bot's settings) would take its press to move the window. */
+.lc-rail-hole {
+  display: none;
+}
+.lc-app:not([data-sidebar]) > .lc-rail-hole {
+  position: absolute;
+  top: calc(var(--lc-top-at) + var(--lc-top-row) + 2px);
+  bottom: 10px;
+  left: var(--lc-gap);
+  display: block;
+  width: calc(var(--lc-rail) - var(--lc-gap));
+  pointer-events: none;
+  -webkit-app-region: no-drag;
+}
+
 /* ---------- The rail ---------- */
+/*
+  It never moves and its places never change size: with the lists hidden the page's sheet comes in under it (app.css --lc-left), and its
+  icons stand on the sheet with no ground, line or strip of their own, clear of all that is on the page (--lc-in). The three over your
+  circle go into it then (.lc-rail-j).
+*/
 .lc-rail {
   position: absolute;
   z-index: 4;
   top: calc(var(--lc-top-at) + var(--lc-top-row) + 2px);
   bottom: 10px;
-  left: 0;
+  left: var(--lc-gap);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  width: var(--lc-rail);
-  transition:
-    width var(--lc-list-ms) var(--lc-ease-settle),
-    gap var(--lc-list-ms) var(--lc-ease-settle);
-}
-.lc-app:not([data-sidebar]) .lc-rail {
-  gap: 6px;
-  width: var(--lc-rail-hid);
+  width: calc(var(--lc-rail) - var(--lc-gap));
+  /* How far its foot is in your circle, and how long that takes (below). */
+  --lc-joined: 0;
+  --lc-join-ms: 480ms;
+  transition: --lc-joined var(--lc-join-ms) linear;
 }
 /* The places take what room there is and scroll in a very low window, so the foot never leaves it. */
 .lc-rail-top {
@@ -106,9 +119,41 @@
   display: contents;
 }
 /*
-  A place's button: 36 with a 19px icon, and hidden 52 with one of 27, the glyph's own line growing with it. They grow together,
-  on the page's edge's own clock and curve (app.css --lc-list-ms), so the rail and the page move as one thing.
+  The Library, Inbox and plan usage go into your circle as the lists hide, the nearest first, and come out to their own places as they
+  show. One number says how far that has got, 0 to 1, and each works its own share of the way out of it: so pressed again halfway all of
+  it turns round from where it is, with no part waiting for its turn, which a delay on each would have made it do. They start and go with the
+  page's edge, a little longer than it (480ms, each on its way for 340 of them and 45 after the one before), and at Quick shorter, as that
+  edge is. By transform and opacity alone: their places in the rail stay, so nothing over them moves.
 */
+@property --lc-joined {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+html[data-motion="quick"] .lc-rail {
+  --lc-join-ms: 320ms;
+}
+.lc-app:not([data-sidebar]) .lc-rail {
+  --lc-joined: 1;
+}
+.lc-rail-j {
+  /* Its own share of the way, then the same eased at both ends. The last of them is there at nine tenths of the whole. */
+  --lc-j-t: clamp(0, (var(--lc-joined) - var(--lc-n) * 0.094) / 0.708, 1);
+  --lc-j: calc(var(--lc-j-t) * var(--lc-j-t) * (3 - 2 * var(--lc-j-t)));
+  display: grid;
+  flex: none;
+  /* One button and the rail's gap for each step. It shrinks to its middle, and is gone just as it gets there. */
+  transform: translateY(calc(var(--lc-j) * (var(--lc-n) + 1) * 39px)) scale(calc(1 - 0.65 * var(--lc-j)));
+  opacity: calc(1 - clamp(0, (var(--lc-j) - 0.55) / 0.4, 1));
+}
+/* Over them, so they go in behind it, and it swells a little as it takes them in. */
+.lc-rail-me {
+  z-index: 1;
+}
+.lc-rail-me > .lc-rail-mark {
+  scale: calc(1 + 0.12 * sin(clamp(0, (var(--lc-joined) - 0.45) / 0.55, 1) * 180deg));
+}
+/* A place's button: 36 with a 19px icon, the lists shown or hidden. */
 .lc-rail-b {
   position: relative;
   display: grid;
@@ -118,42 +163,35 @@
   height: 36px;
   padding: 0;
   border: 0;
-  /* The board's 10 on a button of 36, between a row's corner and a card's: hidden it is 52 and takes the menus' 16. */
+  /* The board's 10 on a button of 36, between a row's corner and a card's. */
   border-radius: 10px;
   background: none;
   color: var(--l-ink-3);
   cursor: pointer;
   transition:
-    width var(--lc-list-ms) var(--lc-ease-settle),
-    height var(--lc-list-ms) var(--lc-ease-settle),
-    border-radius var(--lc-list-ms) var(--lc-ease-settle),
     background-color 140ms ease,
     color 140ms ease;
 }
 .lc-rail-b > svg {
   width: 19px;
   height: 19px;
-  transition:
-    width var(--lc-list-ms) var(--lc-ease-settle),
-    height var(--lc-list-ms) var(--lc-ease-settle);
-}
-.lc-app:not([data-sidebar]) .lc-rail-b {
-  width: 52px;
-  height: 52px;
-  border-radius: var(--lc-r-menu);
-}
-.lc-app:not([data-sidebar]) .lc-rail-b > svg {
-  width: 27px;
-  height: 27px;
 }
 .lc-rail-b:is([data-on], [data-open]) {
   background: color-mix(in oklab, var(--l-ink) var(--lc-plate-on-ground), var(--lc-ground));
   color: var(--l-ink);
 }
+/* On the sheet the plate is the ink's own share over whatever is under it there: the sheet, a bot's band, a picture. */
+.lc-app:not([data-sidebar]) .lc-rail-b:is([data-on], [data-open]) {
+  background: color-mix(in oklab, var(--l-ink) var(--lc-plate-on-sheet), transparent);
+}
 @media (hover: hover) {
   .lc-rail-b:not([data-on], [data-open]):hover {
     background: var(--l-wash);
     color: var(--l-ink-2);
+  }
+  /* The black canvas gives the tab fainter washes than its sheet (app.css), where this one was hard to see. */
+  html[data-canvas="black"][data-theme="dark"] .lc-app:not([data-sidebar]) .lc-rail-b:not([data-on], [data-open]):hover {
+    background: var(--l-wash-2);
   }
 }
 /* Needs you, in amber on Inbox; something new (the Library, a version of the app), smaller and in the accent. */
@@ -165,13 +203,31 @@
   height: 8px;
   border-radius: 50%;
   background: var(--lc-amber);
-  box-shadow: 0 0 0 2px var(--lc-ground);
   pointer-events: none;
-  /* It comes up in its place, once, so a thing that finishes or asks is noticed and then rests; and it stays on its icon's corner as the icon grows. */
+  /* It comes up in its place, once, so a thing that finishes or asks is noticed and then rests. */
   animation: lc-rail-dot var(--lc-menu-in) var(--lc-ease-out) backwards;
-  transition:
-    top var(--lc-list-ms) var(--lc-ease-settle),
-    right var(--lc-list-ms) var(--lc-ease-settle);
+}
+/* It parts from its icon by 2 of nothing, cut out of the icon, so it reads the same on the ground, on the sheet, on a bot's band and on the open place's plate. */
+.lc-rail-b:has(> .lc-rail-dot:not([data-off])) > :first-child {
+  mask: radial-gradient(circle at var(--lc-dot-x, 20.5px) var(--lc-dot-y, -1.5px), transparent var(--lc-dot-r, 6px), #000 calc(var(--lc-dot-r, 6px) + 0.5px));
+}
+.lc-rail-b:has(> .lc-rail-dot[data-k="new"]) > :first-child {
+  --lc-dot-x: 19.5px;
+  --lc-dot-y: -0.5px;
+  --lc-dot-r: 5px;
+}
+.lc-rail-b[data-place]:has(> .lc-rail-dot) > :first-child {
+  --lc-dot-x: 17.5px;
+  --lc-dot-y: 1.5px;
+  --lc-dot-r: 6px;
+}
+.lc-rail-b:has(> .lc-rail-dot) > .lc-rail-mark {
+  --lc-dot-x: 23px;
+  --lc-dot-y: 1px;
+}
+.lc-rail-b:has(> .lc-rail-dot[data-k="new"]) > .lc-rail-mark {
+  --lc-dot-x: 22px;
+  --lc-dot-y: 2px;
 }
 .lc-rail-dot[data-k="new"] {
   top: 5px;
@@ -179,6 +235,22 @@
   width: 6px;
   height: 6px;
   background: var(--l-accent);
+}
+/* Your circle's, for all that went into it: up once they are in, and away at once as they come out. */
+.lc-rail-me > .lc-rail-dot {
+  animation: none;
+  transition:
+    opacity 160ms var(--lc-ease-out) calc(var(--lc-join-ms) * 0.75),
+    scale 200ms var(--lc-ease-out) calc(var(--lc-join-ms) * 0.75);
+}
+.lc-rail-me > .lc-rail-dot[data-off] {
+  opacity: 0;
+  scale: 0.4;
+  transition-delay: 0s;
+}
+/* What needs you, said in the menu's row as Inbox's dot says it. */
+.lc-rail-needs {
+  color: var(--l-warn-text);
 }
 /* News on a place you can see from anywhere. */
 .lc-rail-b[data-place] > .lc-rail-dot {
@@ -192,10 +264,6 @@
     opacity: 0;
     transform: scale(0.4);
   }
-}
-.lc-app:not([data-sidebar]) .lc-rail-dot {
-  top: 9px;
-  right: 9px;
 }
 /* An icon's name to its right, after a moment under the pointer and at once with the keyboard. Its spoken name is its own (aria-label), so this is drawing. Not on the one that is open, nor while a list is open as a pop-up. */
 .lc-rail-b[data-name]::before {
@@ -243,23 +311,14 @@
   background: oklch(0.88 0.05 60);
   color: oklch(0.42 0.08 55);
   font: 600 12px/1 var(--l-font-body);
-  transition:
-    width var(--lc-list-ms) var(--lc-ease-settle),
-    height var(--lc-list-ms) var(--lc-ease-settle),
-    font-size var(--lc-list-ms) var(--lc-ease-settle);
 }
-/* The letter of the name you gave: a tile, its corner growing with it. */
+/* The letter of the name you gave: a tile. */
 .lc-rail-mark[data-tile] {
   border-radius: 28%;
 }
 .lc-rail-mark > svg {
   width: 62%;
   height: 62%;
-}
-.lc-app:not([data-sidebar]) .lc-rail-b > .lc-rail-mark {
-  width: 34px;
-  height: 34px;
-  font-size: 16px;
 }
 /* ---------- New, on top of a list ---------- */
 /*
@@ -355,14 +414,58 @@
 .lc-hintable[data-jump]::after {
   right: 10px;
 }
+/* The foot of a list: the notes of a release over one line, which has Update at its start, level with your circle, and in Bots the apps they
+   can use (Sidebar.tsx SideFoot). The list ends over it and scrolls behind none of it. */
+.lc-app .lc-list {
+  display: flex;
+  flex-direction: column;
+}
+.lc-app .lc-list > .lc-sb {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+}
+.lc-sb-foot {
+  flex: none;
+  padding: 0 8px;
+}
+.lc-sb-foot > .lc-alw,
+.lc-sb-notes {
+  margin-top: 8px;
+}
+.lc-sb-foot-ln {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin: 8px 0 10px;
+}
+.lc-sb-notes + .lc-sb-foot-ln {
+  margin-top: 10px;
+}
+.lc-sb-notes:empty,
+.lc-sb-foot-ln:empty {
+  display: none;
+}
+.lc-sb-notes:has(+ .lc-sb-foot-ln:empty) {
+  margin-bottom: 12px;
+}
+/* One card at a time: what became of your bots is said first. And in a low window the list has more need of the room; the button stays. */
+.lc-sb-foot > .lc-alw + .lc-sb-notes {
+  display: none;
+}
+@media (max-height: 639px) {
+  .lc-sb-notes {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .lc-wb,
-  .lc-rail,
   .lc-rail-b,
-  .lc-rail-b > svg,
-  .lc-rail-mark,
-  .lc-rail-dot,
   .lc-list,
+  .lc-app .lc-paper,
   .lc-app :is(.lc-top, .ld-bar) {
     transition: none;
   }
@@ -378,5 +481,17 @@
   }
   .l-root.l-scope .lc-app .lc-list[data-as="pop"]:not([data-open]) {
     transition-delay: 0s, var(--lc-reduced) !important;
+  }
+}
+/* The foot of the rail is in your circle at once, and out of it, with nothing that moves. */
+@media (prefers-reduced-motion: reduce) {
+  .lc-rail {
+    transition: none;
+  }
+  .lc-rail-j {
+    transform: none;
+  }
+  .lc-rail-me > .lc-rail-mark {
+    scale: none;
   }
 }

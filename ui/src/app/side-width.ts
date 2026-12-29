@@ -1,5 +1,5 @@
 /*
-  The width of the list beside the rail, which you set by dragging its edge: 252 by default (304 with the rail's 52), 224 at the
+  The width of the list beside the rail, which you set by dragging its edge: 252 by default (312 with the rail's 60), 224 at the
   least, a double-click puts it back, the arrows step 8 and 32 with Shift, and the most leaves the chat its 640 of the window,
   never past 420.
 
@@ -8,8 +8,8 @@
   room: the shell draws the list narrower there, down to its least, so a width kept from a wide screen never squeezes the chat.
 */
 
-/** The rail, which is always there and never changes with the list's width (app.css --lc-rail). */
-export const RAIL_W = 52;
+/** The rail with the window's gap before it, which is always there and never changes with the list's width (app.css --lc-rail). */
+export const RAIL_W = 60;
 /** The width the stylesheet gives the list until you drag it. */
 export const SIDE_DEFAULT = 252;
 /** As narrow as it goes. */

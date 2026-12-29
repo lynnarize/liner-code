@@ -115,7 +115,8 @@ itself yet: run the next setup, which puts the new version in place of the old o
 Maintenance has it on Automatic, and it can be Ask me or Never. The checks are written out under
 [Updates](#updates).
 
-On Windows the Terminal is PowerShell, without full-screen programs for now. Building it from a
+On Windows the Terminal is PowerShell, without full-screen programs for now, and a computer for your
+bots to live on, which Always on and your phone need, can only be added from a Mac. Building it from a
 Mac: `npm run win` (it needs NSIS: `brew install makensis`).
 
 Stuck? Open a [Discussion](https://github.com/lynnarize/liner-code/discussions). Q&A is for
@@ -212,6 +213,18 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   but a command an agent runs can read it, and what a command prints goes to that tool's model.
   A login kept there is typed into its own site's page in the Browser, each time after you press Fill, and goes
   nowhere else from Liner Code.
+- **Sessions from your other tools** are read where those tools keep them on this Mac, and nothing is written there:
+  Claude Code (`~/.claude/projects`), OpenCode (`~/.local/share/opencode`), Codex (`~/.codex/sessions`), T3 Code
+  (`~/.t3/userdata`) and Hermes (`~/.hermes`), or wherever you had a tool put its own. A moment after it comes up, and when you
+  come back to its window (once a minute at most), Liner Code looks there by itself for what you could bring in or carry on; Import offer on
+  Home (Settings › Appearance) turns that off. After an import it goes on looking in the tools you picked, until you take them off the list. It keeps the list in `~/.liner-code/imports.json`: each session's title,
+  time, folder and the tool's own id. What was said in one is copied into Liner Code only once you open it. None of this
+  sends a request anywhere. A message you send in one carries it on in its tool, and what was said goes to that tool's model as it did there.
+- **Regenerate title** (a session's ···) and **Regenerate titles** (View, over the sessions list) send what was
+  said in a session, cut to about 8,000 characters and with Vault's values hidden, to Claude's Haiku on your own
+  account, or without it to the session's own model, which names it. Titles does so for each session you
+  pick it for, one after another. Neither runs until you press it. The names it replaced stay in
+  `~/.liner-code/titles-run.json` until the next run, for Undo.
 - **A voucher** (Settings › Agent tools › Voucher) is the one model that runs through Liner Code's
   site: DeepSeek V4.1 Flash, on the site's OpenCode Go plan, under Promo in the model picker.
   Redeeming it sends only the code to linercode.dev, which says whether it's good; the code is then
@@ -230,7 +243,9 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   Usage or in Settings › General (OpenCode Go limits), and to ask whether it still takes the Go key your
   other computers get (that one, or the one you pasted): while the page of one of them is open in
   Settings, which has the switch for Go, and, once Go is on for any of them, while one is picked on
-  Home or a session of one is open, and as a session starts there; at most every five minutes. Besides its own releases from GitHub and the tools'
+  Home or a session of one is open, and as a session starts there; at most every five minutes. Besides its own releases from GitHub (with
+  what the latest one brings: two small files on that release, words and a picture, and the earlier releases
+  when you go back to them in What's new; with Liner Code's updates on Never, none of that by itself or from What's new) and the tools'
   versions on npm, it fetches the Agent Client Protocol registry when you look for agents to add;
   adding one from it downloads the archive its entry names, or runs `npx -y` or `uvx` on its
   package each time it starts. An add-on from a GitHub address is shallow-cloned from github.com,
@@ -247,7 +262,7 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   (`git fetch origin <branch>`) by itself, at most once a minute for a project. Keep the default branch
   pulled, off until you turn it on in Settings › Projects and git, runs `git pull --ff-only` every 15
   minutes in each project whose folder is on that branch with nothing changed in it. The GitHub list in
-  Add project asks `gh` whether you're signed in, your name and the repositories you can reach
+  Add project, and the folder menu as you search in it or open its GitHub list, asks `gh` whether you're signed in, your name and the repositories you can reach
   (`gh auth status`, `gh api user`, `gh api user/repos`), and `git clone` brings the one you pick.
   Push, and opening a pull request, send your branch with `git push`. Hermes's own update check runs a
   `git fetch`.
@@ -709,8 +724,9 @@ useful line. One of your agents can run alone instead.
   the chat while you go on writing. Settings › General › Compact before the cache expires does that
   by itself for a long session you left, just before its cache runs out. It is off until you turn it
   on: a summary loses some detail, and it uses your plan even if you never come back.
-- **Small things go to the quickest model.** Commit messages, pull request text and Reviewer
-  decides (ALLOW or ASK for one step) run on Haiku or a mini model, not the session's own.
+- **Small things go to the quickest model.** Commit messages, pull request text, a
+  session's new title (··· › Regenerate title, or many at once under View › Regenerate titles) and
+  Reviewer decides (ALLOW or ASK for one step) run on Haiku or a mini model, not the session's own.
 - **Checks have a limit.** At most 2 fix rounds by default (3 at most); after that it's yours.
 - **A spending cap.** Settings › General › Session limit can stop a session at a dollar amount; your
   next message is the go-ahead for another cap's worth. A sidekick's use counts toward it. (Claude
@@ -781,6 +797,7 @@ engine/                    the local backend (Node, TypeScript run directly, one
   src/routines.ts          routines (switched off for now: ROUTINES_ON in contracts): triggers, AI steps, the code gate, actions, test runs
   src/watch.ts             auto-settle, snooze until checks finish or someone replies, running checks kept current
   src/updates.ts           Liner Code's releases on GitHub (download, check, stage) and the agent tools' own updaters
+  src/release-notes.ts     what a release brings: its two files checked, or its text made into a line and points, and where they are kept
   src/surfaces.ts          files, the terminal (a Python pty bridge), gh pull requests, ports, the iOS Simulator
   src/proxy.ts             the Browser surface's proxy: console, element picking, offline
   src/designs.ts           designs: versions, the file each lives in, watching it, keeping .liner/ out of git
@@ -835,9 +852,12 @@ docs/BACKEND.md            what the backend needs, now and later
 | --- | --- |
 | Projects, threads, agents, settings, groups | `~/.liner-code/state.json` |
 | That state as it was before sessions moved over to pairs (0.2.5), copied once | `~/.liner-code/state.before-pairs.json` |
+| That state as the last version before bots (0.3.9) left it, copied once | `~/.liner-code/state.before-bots.json` (only you can read it) |
 | Routines and their runs (kept while routines are off) | `~/.liner-code/routines.json` |
 | Sessions with no project ("No project") | `~/.liner-code/Scratch` (a Git repo) |
 | Each thread's timeline | `~/.liner-code/threads/<id>.jsonl` |
+| Sessions you imported and didn't carry on yet: their titles, folders and times, and which you had already | `~/.liner-code/imports.json` (only you can read it) |
+| The names Regenerate titles took in its last run, for Undo | `~/.liner-code/titles-run.json` (only you can read it) |
 | Bots and the work they were asked for (a bot's job is here), and a copy of that alone, for when an older version of Liner Code saved without it | `~/.liner-code/state.json`, `~/.liner-code/bots-state.json` |
 | The save before the last of that state, and of a bot's memory, skills and answers, and one of them that was damaged | beside each, with `.bak` and `.broken` at the end of its name |
 | That all bots are paused, and what to go on with when you resume | `~/.liner-code/bots-paused.json` |
@@ -871,7 +891,8 @@ docs/BACKEND.md            what the backend needs, now and later
 | Secrets and logins you keep in Vault, the tokens of your Telegram bots and what opens your Composio account | `~/.liner-code/vault/vault.json`, sealed with a key of its own that sits in `keys.json` beside the API keys (run from source: in a file next to it, readable only by you) |
 | The window's frame and material | `~/Library/Application Support/Liner Code/shell.json` |
 | Engine log | `~/Library/Logs/Liner Code/engine.log`, and `engine.previous.log` from the launch before (a test home's own: `$LINER_HOME/logs`) |
-| A downloaded update, waiting to go in | `~/.liner-code/updates/` |
+| A downloaded update, waiting to go in, and which release's notes you have read | `~/.liner-code/updates/` |
+| What the last few releases brought: their words and pictures, for What's new with no connection | `~/.liner-code/updates/notes/` |
 | Apps let in through Liner MCP: their levels, last call, and only the hashes of their keys and sign-ins | `~/.liner-code/mcp-apps.json`, readable only by you |
 | Where a terminal agent finds the engine, and its key and level (only while apps are let in) | `~/.liner-code/outside.json`, readable only by you |
 | What Liner Security found in each project, and what Scan new pull requests has seen: each pull request's head commit and the day's count | `~/.liner-code/security/`, `~/.liner-code/security/watch.json` |
@@ -894,8 +915,8 @@ docs/BACKEND.md            what the backend needs, now and later
 
 ## Updates
 
-Liner Code keeps itself and the agent tools current; both show on Home's corner and in
-Settings › Maintenance, each set to Automatic, Ask me, or Never. Liner Code itself starts on
+Liner Code keeps itself and the agent tools current; both show in one button beside your circle at
+the window's foot, and in Settings › Maintenance, each set to Automatic, Ask me, or Never. Liner Code itself starts on
 Automatic. The tools are yours, so they start on Ask me.
 
 - **Liner Code** looks at the latest release of its GitHub repository (a draft or a release marked
@@ -916,6 +937,16 @@ Automatic. The tools are yours, so they start on Ask me.
   answers an unsigned request with 401, 403 or 404 (a private repository, or running out of
   unsigned requests), it asks again once with the GitHub CLI's sign-in (`gh auth token`), sent
   to api.github.com only.
+- **What's new** stands on a card over the foot of the list while a new version is out, and once
+  after an update went in, until you open it or put it away. A release may carry two files for it,
+  `whats-new.json` (one line and up to four points) and `whats-new.png` (its picture, 2 MB at most).
+  The look above reads them from that same release and checks them: plain words of a set length, no
+  HTML or link, a whole PNG. They are kept in `~/.liner-code/updates/notes`, so they are there with no
+  connection. A release without them has its notes made from its text on GitHub. Earlier releases are
+  asked for only when you press ‹ in What's new: one page of the releases list, once a run, and the
+  files of the one you open. So is this version's own release when you open What's new and it isn't
+  here yet. With updates on Never, What's new asks GitHub for nothing and shows what is already here;
+  Look again in Settings › About still looks, as you press it.
 - **The agent tools** (Claude Code, Codex, OpenCode, Hermes, Grok Build) are compared with where
   each is published (npm; Hermes asks itself). When you press Update (or by themselves, set to
   Automatically), they're updated with their own updaters (`claude update`, `codex update`,
@@ -928,7 +959,11 @@ GitHub origin (`npm run mac` writes it into the app, so build after adding it). 
 ```bash
 npm run release -- 0.2.0             # sets the version, builds, zips, writes the .sha256
 npm run release -- 0.2.0 --publish   # …and creates the release v0.2.0 with gh
+LINER_WHATS_NEW=notes/0.2.0 npm run release -- 0.2.0 --publish   # …with whats-new.json and whats-new.png from that folder
 ```
+
+The top of `scripts/release.sh` says how those two are made. It checks them with the app's own code
+before anything is built, and without them it says so and goes on.
 
 ## Agents and models
 

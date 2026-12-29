@@ -178,7 +178,7 @@ export function TeamRail({ thread }: { thread: Thread }): ReactNode {
       triggerAttrs={{ "data-asks": asks > 0 || undefined }}
       trigger={
         <>
-          <Icon size={16} />
+          <Icon size={18} />
           {(far || n > 0) && <b>{far ?? n}</b>}
         </>
       }

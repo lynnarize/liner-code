@@ -15,7 +15,7 @@ import { page } from "./lang-load.ts";
 
 const app = join(ROOT, "ui/src/app");
 type State = Record<string, unknown>;
-type Built = { state: () => State; draw: (props: object) => string };
+type Built = { state: () => State; draw: (props: object) => string; looks: { set: (place: "code", look: object) => void } };
 
 /** A line put in for another, and an error when the source no longer has it: a test that drew something else would pass for nothing. */
 const swap = (path: string, from: string, to: string) => {
@@ -32,7 +32,7 @@ async function load(): Promise<Built> {
   const out = join(dir, "side.mjs");
   await build({
     stdin: {
-      contents: `import { createElement as h } from "react"; import { renderToStaticMarkup } from "react-dom/server"; import { SessionList } from "./Sidebar.tsx"; import { getState } from "./engine.ts"; export const state = getState; export const draw = (p) => renderToStaticMarkup(h(SessionList, p));`,
+      contents: `import { createElement as h } from "react"; import { renderToStaticMarkup } from "react-dom/server"; import { SessionList } from "./Sidebar.tsx"; import { getState } from "./engine.ts"; export { looks } from "./ViewMenu.tsx"; export const state = getState; export const draw = (p) => renderToStaticMarkup(h(SessionList, p));`,
       resolveDir: app, loader: "tsx",
     },
     outfile: out, bundle: true, format: "esm", platform: "node", jsx: "automatic", logLevel: "error",
@@ -71,15 +71,16 @@ export const session = (id: string, more: Partial<Thread> = {}): Thread => ({ id
 
 /**
   The list as it is drawn with `state` in the app's store and `kept` in localStorage ("lc:sb-group" for its folders, "lc:sb-list" for its place).
-  `rows`: each session's row by its id. `parts`: a list's sections, by the name a screen reader hears, with the ids in each.
+  `look`: its rows Compact, or with some of their parts off (view-settings.ts). `rows`: each session's row by its id. `parts`: a list's sections, by the name a screen reader hears, with the ids in each.
 */
-export async function drawList(state: State, kept: Record<string, string> = {}): Promise<{ html: string; rows: Record<string, string>; parts: Record<string, string[]> }> {
+export async function drawList(state: State, kept: Record<string, string> = {}, look: object = {}): Promise<{ html: string; rows: Record<string, string>; parts: Record<string, string[]> }> {
   const app = await (built ??= load());
   Object.assign(app.state(), { projects: [{ id: "p", name: "foreshore", path: "/p", git: true, createdAt: 1 }], items: {}, bots: [], ...state });
   const none = () => {};
   for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, v);
+  app.looks.set("code", { compact: false, hid: [], ...look });
   try {
-    const html = app.draw({ current: null, onOpen: none, onNew: none, onBeside: none, onPutAway: none, onCarryOn: none });
+    const html = app.draw({ current: null, onOpen: none, onNew: none, onBeside: none, onPutAway: none, onCarryOn: none, make: { on: false, onClick: none } });
     const ids = (s: string) => [...s.matchAll(/ data-row="([^"]+)"/g)].map((m) => m[1]);
     const rows = Object.fromEntries(html.split(/(?=<div data-row=")/).slice(1).map((r) => [ids(r)[0], whole(r)]));
     return { html, rows, parts: Object.fromEntries(html.split(/(?=<section )/).slice(1).map((s) => [/aria-label="([^"]*)"/.exec(s)?.[1] ?? "", ids(s)])) };

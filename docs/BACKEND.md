@@ -107,6 +107,24 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   battery (`maintenance.power`, from Electron's powerMonitor); tool update looks, the watch's pull request looks and pulls,
   and Security's Scan new PRs then wait as Settings.background says (Balanced: while locked; Battery saver: also on
   battery; Always: never). Headless, nothing ever waits.
+- **What a release brings** (`release-notes.ts`, held by `updates.ts`). `updates.check` reads the latest release's `whats-new.json` and
+  `whats-new.png` beside the look, or makes the notes from its Markdown (`notesFromText`: the first sentence with bold in it, then four
+  bullets under Added, else Changed), and keeps them in `<home>/updates/notes/<version>.json` and `.png`, the newest five, with a print of
+  what they were made from so the same release is read once. `Updates.unread` is the one there is still to tell of: a newer version that is
+  out and not put away, unless `updateApp` is `off`, else this version after it took an older one's place (`state.json` keeps `ran`, the
+  version that ran last, and `arrived`). `updates.notes` `{version?, step?: "older"}` → `NotesView` (the notes, the versions beside them, or
+  `missing`: `off`, `offline`, `none`), `updates.picture` `{version}` → `{mime, data}` or null, `updates.notesSeen` `{version}` as they are
+  opened or put away. The list of releases is one page, asked for at the first `older` and held for the run. `scripts/release.sh` checks the
+  two files with `folderProblems`, the same code. The card is `ui/src/app/NotesCard.tsx`, the dialog `PatchNotes.tsx`, what its button does
+  `patch-notes.ts`.
+- **A session's name** (`titles.ts`, what the model is asked in `session-title.ts`). The first message gives it (`memory.ts titleFrom`);
+  `thread.retitle` has the quick model (`runtime.writerFor`) name one session from what was said, and `titles.regenerate` (`unclear` or
+  `all`) goes over many through the same code, one after another, the newest first. It says how it goes in `titles` events and ends at
+  `titles.stop` or after three failures in a row. `Thread.named` says whose a name is: `you` once you typed one, for good, so a run
+  never takes it; `model`; or unset, when it counts as Liner's only if it is what the first message gives. `titles.look` counts them,
+  reading each log only as far as its first message. A new name moves nothing in the list (`store.setTitle`). The old names are written to
+  `titles-run.json` before each session takes its new one, and `titles.undo` puts back those you haven't renamed since, after a restart
+  too; with an `id`, it undoes the last `thread.retitle` of that session.
 - **The Library** (`library.ts`, types in `contracts/src/library.ts`). What agents made that you can open, across projects:
   a page a chat showed, an .html file, a design, a document or a picture a turn added, and an app of a folder's
   `.claude/launch.json` once it has run. The list is kept in `library.json` (never a page's HTML, at most 2,000 things), from
@@ -123,6 +141,16 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   session is gone), and `library.start` through the launcher's Run, which keeps its ask. An app's picture is a PNG of at most
   4 MB in `library-shots/`. Nothing of it goes over the network, and none of it is reachable from Liner MCP, panels or headless.
   `botId` names the bot whose work made a thing, kept in the index so it outlives the session.
+- **Sessions from other tools** (`imports.ts`, a reader a tool in `imports/`, the list in `imported.ts`, types in `contracts/src/imports.ts`). The sources are Claude Code, OpenCode,
+  Codex, T3 Code and Hermes, each read from its own store and never written to (`imports/db.ts` opens a database read-only). `imports.sources` counts what each has, `imports.bring` takes the
+  sources that stand from now on and lets go of the rest, `imports.list` gives the rows, `imports.open` reads one transcript (its newest 4,000 items) and makes its session, and `imports.clear` takes
+  them all off. The event `{type: "imports"}` goes out only when the list changed. Nothing runs on a timer: `imports.list` answers at once and then, at most once a minute, reads the stores of the sources
+  that stand. The list is `<home>/imports.json`: the sources, the rows, and the tools' sessions that were here once, so one deleted here doesn't come back.
+  A session opened and not carried on has `Thread.imported`, keeps its own time and lists no folder (`Project.imported` is one made only for it); its first message takes the mark
+  off (`store.ts`), and it goes on by the tool's own id (an OpenCode or Claude Code one with no folder is told what was said instead). A session T3 Code ran carries on in the tool that ran it. Left out: folders that are gone, temporary ones and Liner Code's own, runs of a program or a
+  sub-agent, archived sessions, and those already here. No request goes out for any of it.
+- **One folder, one row** (`main-folder.ts`). A folder is known by its real path, and a git worktree by the folder it came from, read from git's own files without running it: `project.add`, `projects.scan`,
+  `github.repos` (`path`, `projectId` of a copy that is here) and the imports all go by it. `project.update` with `offRecents` keeps when a folder was taken off Recents (`Project.offRecents`); it is back once a session there is newer.
 - **Search** (`search.ts`, types in `contracts/src/search.ts`). The person's own ⌘K search, never an agent's (theirs is
   `sessions_search`, inside one project). `search.messages` looks through every session that isn't archived and every bot's chat (none
   while bots are hidden), one hit a session; what was said is kept in memory by each log's size and time, at most 40 million

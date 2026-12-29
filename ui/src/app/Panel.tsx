@@ -16,17 +16,17 @@ import { memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from "re
 import { type Item, type Thread } from "@contracts";
 import { Boundary } from "./Boundary";
 import { closeTab, hideDock, openTab, toggleFull, type DockState } from "./dock";
-import { useEngine, useItemsWhere } from "./engine";
-import { AddonView, isPanelAsk } from "./Addon";
+import { useEngine } from "./engine";
+import { AddonView } from "./Addon";
 import { AgentsSurface } from "./Crew";
 import { BrowserSurface } from "./Browser";
 import { DesignSurface } from "./Design";
 import { PrSurface } from "./Pr";
 import { SideChat } from "./SideChat";
-import { surfaceOf, type Tab } from "./Surfaces";
+import type { Tab } from "./Surfaces";
+import { useTabFace } from "./tab-face";
 import { PaneFrame } from "./Pane";
 import { PanelTabs } from "./Switcher";
-import { agentsName } from "./team-list.ts";
 import { PanelStart } from "./PanelStart";
 import { entering } from "./look";
 import { early, lazyAgain } from "./early";
@@ -122,22 +122,9 @@ export function Panel({
   /** Over the whole window, the session's top row's places the head row goes into (Switcher.tsx PanelTabs `into`). */
   head?: { tabs: HTMLElement; end: HTMLElement } | null;
 }) {
-  const runs = useEngine((s) => s.runs);
-  const addons = useEngine((s) => s.addons);
-  // Panel reads no timeline of its own but the add-on asks a preview names: a reply's words don't redraw the panel.
-  const asks = useItemsWhere(thread.id, isPanelAsk) as Extract<Item, { kind: "approval" }>[];
+  // The panel reads no timeline of its own, so a reply's words don't redraw it.
+  const { asks, nameOf } = useTabFace(thread);
   useEffect(preload, []);
-  /** A surface's name, for its head: a built-in one's, a run's, an add-on's, or a preview's. */
-  const nameOf = (t: Tab) => {
-    if (t.startsWith("run:")) {
-      const r = runs.find((x) => x.id === t.slice(4));
-      return r?.subject ? `Run on #${r.subject.number}` : "A run";
-    }
-    if (t.startsWith("app:")) return addons.find((x) => x.id === t.slice(4))?.name ?? "An add-on";
-    if (t.startsWith("preview:")) return asks.find((x) => x.id === t.slice(8))?.addon?.name ?? "A preview";
-    // The agents go by the mode the session works in: Swarm, Teamwork, else Agents.
-    return t === "agents" ? agentsName(thread) : (surfaceOf(t)?.label ?? t);
-  };
   // Only surfaces you've opened mount; once mounted they stay while the panel holds them.
   const shown = dock.panes[dock.at]?.tab;
   const all = [...new Set(dock.panes.flatMap((p) => p.tabs))];

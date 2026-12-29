@@ -44,7 +44,7 @@ test("The header title is one style in every face: 13 at 500 in the ink, the ses
 test("Home, the Library, Inbox and Add-ons each start with the one page header", () => {
   // Home's header title is plain words (polish-b-review-ui.test.ts): the question over the box is its one h1.
   // What starts is that title since 2026-12-23, and its picker.
-  assert.match(src("Home.tsx"), /<PageHead plain title=\{project \? kindPick : "New"\}/);
+  assert.match(src("Home.tsx"), /<PageHead plain title=\{kindPick\}/);
   assert.doesNotMatch(src("Home.tsx"), /lc-home-crumb/);
   // The Library has the shelf's head (shelf.tsx Shelf): the large title in the page, its top row empty.
   assert.match(src("LibraryPage.tsx"), /<Shelf title="Library"/);
@@ -143,7 +143,8 @@ test("Home's pickers and the list filters are the one 28 chip, with no fill or r
 test("Home's row is short and starts with the project: then one picker for the branch or a new worktree, then the computer, and what starts is the title", () => {
   const home = src("Home.tsx");
   const row = home.slice(home.indexOf('className="lc-home-pick"'), home.indexOf("<Composer", home.indexOf('className="lc-home-pick"')));
-  assert.match(row, /^[^\n]*>\s*<ProjectName [^\n]*\/>\s*<TreeChip [^\n]*\/>\s*<WhereChip [^\n]*\/>\s*<\/div>/, "the row isn't the project, the branch and the computer");
+  // The computer steps aside only where one was picked in the folder's place, which names it already (2026-12-28).
+  assert.match(row, /^[^\n]*>\s*<ProjectName [^\n]*\/>\s*<TreeChip [^\n]*\/>\s*(?:\{\/\*[^\n]*\*\/\}\s*)?\{!\(env && isNoProject\(project\)\) && <WhereChip [^\n]*\/>\}\s*<\/div>/, "the row isn't the project, the branch and the computer");
   assert.doesNotMatch(row, /kindPick/, "what starts is still in the row");
   assert.doesNotMatch(home, /function BranchChip/, "the branch and the checkout are two pickers again");
   const chip = span(home, "function TreeChip", "\n}\n");

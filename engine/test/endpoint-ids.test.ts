@@ -5,7 +5,7 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
@@ -25,6 +25,8 @@ const saved = (o: object) => {
   writeFileSync(join(home, "state.json"), JSON.stringify({ projects: [], groups: [], bots: [], agents: [], threads: [], ...o }));
   return home;
 };
+/** Whether a file is there, and only the person can read it. */
+const kept = (file: string) => existsSync(file) && (process.platform === "win32" || (statSync(file).mode & 0o777) === 0o600);
 const settings = (o: Partial<Settings> = {}) => ({ ...defaultSettings, pairVersion: 1, endpoints: [FW, OR], ...o });
 
 test("Everything saved under an endpoint's old id is under its new one, and what a person wrote is left alone", () => {
@@ -185,5 +187,29 @@ test("A key that is kept and didn't open is said on its endpoint until it is pas
     f.restore();
     providers.opencode = was;
     syncProviders(defaultSettings);
+  }
+});
+
+test("The state an older version left is kept whole beside state.json the first time this one opens it, and never written over", () => {
+  // As 0.3.9 saved it: nothing of bots, and a conversation that Claude Code kept for an endpoint, which the move lets go of.
+  const old = JSON.stringify({ projects: [], groups: [], agents: [], settings: settings(), threads: [{ id: "a", projectId: "p", title: "One", agent: "@claude.api-fw:kimi", providerSession: "claude.api-fw:s1", status: "done", access: "ask", turns: 1, createdAt: 1, updatedAt: 1 }] });
+  const home = temp();
+  writeFileSync(join(home, "state.json"), old);
+  const copy = join(home, "state.before-bots.json");
+  const store = new Store(home);
+  store.patchThread("a", { title: "Two" });
+  store.flush();
+  store.flush();
+  assert.equal(store.thread("a").providerSession, undefined);
+  assert.equal(kept(copy), true);
+  assert.equal(readFileSync(copy, "utf8"), old);
+  // Back to the older version for a while, and here again: the first copy stays.
+  writeFileSync(join(home, "state.json"), old.replace("One", "Three"));
+  assert.equal(new Store(home).thread("a").title, "Three");
+  assert.equal(readFileSync(copy, "utf8"), old);
+  // One this version saved, and a new home, have none.
+  for (const at of [saved({ settings: settings() }), temp()]) {
+    new Store(at).flush();
+    assert.equal(existsSync(join(at, "state.before-bots.json")), false);
   }
 });

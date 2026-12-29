@@ -381,9 +381,10 @@ export const sumLines = (files: { added: number; removed: number }[]) => files.r
 export const plural = (n: number, one: string, many?: string) => (many === undefined ? `${n} ${one}${n === 1 ? "" : "s"}` : `${n} ${n === 1 ? one : many}`);
 /**
   The Code face's projects: every one but a design on its own (Project.kind "design"), which lives in Liner Design only, and a
-  bot's hidden home (Project.kind "bot"), which no list shows.
+  bot's hidden home (Project.kind "bot"), which no list shows. Nor is one that is there only for a session opened from Imported
+  (Project.imported): an import adds no folder, so it is in no list or picker until a session there is carried on.
 */
-export const codeProjects = (ps: Project[]) => ps.filter((p) => !p.kind);
+export const codeProjects = (ps: Project[]) => ps.filter((p) => !p.kind && !p.imported);
 /** The projects Code lists and starts sessions in: codeProjects without the folders Liner Security's Demo made for its sample (Project.demoFor). */
 export const listedProjects = (ps: Project[]) => codeProjects(ps).filter((p) => !p.demoFor);
 /**

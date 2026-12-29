@@ -250,6 +250,12 @@ export function rowAskOf(t: Thread, items: Item[], chat = false): RowAsk | null 
   return plan ? { itemId: plan.id, kind: "plan", facts: [], choices: [] } : null;
 }
 
+/**
+  No, beside the row's yes, in the panel under the menu bar item alone (tray/TrayPanel.tsx): Inbox has the session's card one press
+  away, with room there to say why. It is there for every approval, one that can't be shown whole too: a no runs nothing.
+*/
+export const denyOf = (threadId: string, ask: RowAsk): RowChoice[] => (ask.kind === "approval" ? [{ label: "Deny", call: { method: "approval.answer", params: { threadId, itemId: ask.itemId, allow: false } } }] : []);
+
 /* ---------- Words ---------- */
 
 /** A waiting row's title, and the short command that ends it. `who`: the session's title or the bot's name. */

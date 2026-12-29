@@ -100,6 +100,7 @@
  "The engine keeps stopping (exit {0}). Its log is in {1}.": "Mesin Liner Code terus berhenti (exit {0}). Log-nya ada di {1}.",
  "The engine said no.": "Mesin menolaknya.",
  "The keychain didn't give Liner Code its key, so Vault can't be opened now. Quit and open Liner Code again, and allow it if the keychain asks.": "Keychain tidak memberikan kunci Liner Code, jadi Vault tidak bisa dibuka sekarang. Keluar dari Liner Code lalu buka lagi, dan izinkan kalau keychain meminta.",
+ "The menu bar's panel can't do that.": "Panel bilah menu tidak bisa melakukan itu.",
  "The window crashed repeatedly within the last minute. Active engine sessions are still running.": "Jendelanya crash berkali-kali dalam satu menit terakhir. Sesi yang aktif di mesin masih berjalan.",
  "There's no downloaded update to put in.": "Tidak ada pembaruan yang sudah diunduh untuk dipasang.",
  "There's no such chat to open.": "Chat itu tidak ada, jadi tidak bisa dibuka.",

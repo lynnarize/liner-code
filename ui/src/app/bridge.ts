@@ -116,6 +116,13 @@ export const bridge = {
   status(s: { show: boolean; keepAwake: boolean; working: { id: string; title: string }[]; needs: { id: string; title: string; waiting: boolean }[]; running: number; asking: string[] }) {
     if (isNative()) void call("status", s).catch(() => {});
   },
+  /** From the panel under the menu bar item (tray/TrayPanel.tsx), which alone the shell answers: how tall it is, put it away, the app's window, quit. */
+  tray: {
+    height: (px: number) => isNative() && void call("trayHeight", { px }).catch(() => {}),
+    hide: () => isNative() && void call("trayHide").catch(() => {}),
+    open: () => isNative() && void call("trayOpen").catch(() => {}),
+    quit: () => isNative() && void call("trayQuit").catch(() => {}),
+  },
   reveal(path: string) {
     // A path a server named is the server's: on this Mac it is another file, or none.
     if (onServer()) return;

@@ -12,6 +12,7 @@ import "./app/system.css";
 import { App } from "./app/App";
 import { botInWindow } from "./app/bots/bot-window.ts";
 import { PLACE, startsIn } from "./app/place.ts";
+import { inTray } from "./app/tray/tray-window.ts";
 import { lazyAgain } from "./app/early";
 import { Boundary } from "./app/Boundary";
 import { enableWindowDrag, quietFields, quietMenus, ringsForKeys } from "./app/bridge";
@@ -32,6 +33,8 @@ ringsForKeys();
 // One bot's chat alone, when the shell opened this window for it (bots/BotWindow.tsx); its code is never loaded in the app's own window.
 const bot = botInWindow();
 const BotWindow = lazyAgain(() => import("./app/bots/BotWindow").then((m) => m.BotWindow));
+// The panel under the menu bar item (tray/TrayPanel.tsx), in the small window the shell keeps for it.
+const TrayPanel = lazyAgain(() => import("./app/tray/TrayPanel").then((m) => m.TrayPanel));
 // A server's page, in a frame of the window's (place.ts): it draws what lives on that server, never the app round it.
 const ServerFrame = lazyAgain(() => import("./app/bots/ServerFrame").then((m) => m.ServerFrame));
 
@@ -42,6 +45,10 @@ if (startsIn(window)) createRoot(document.getElementById("root")!).render(
       {PLACE ? (
         <Suspense fallback={null}>
           <ServerFrame />
+        </Suspense>
+      ) : inTray() ? (
+        <Suspense fallback={null}>
+          <TrayPanel />
         </Suspense>
       ) : bot ? (
         <Suspense fallback={null}>

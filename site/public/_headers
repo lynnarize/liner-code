@@ -1,3 +1,6 @@
-# Cloudflare: Astro's hashed files never change, so browsers may keep them for a year.
-/_astro/*
-  Cache-Control: public, max-age=31536000, immutable
+# Cloudflare. Astro's files have their contents in their names and never change, so a browser may go on using its copy, and
+# asks for it again only in the background. No longer than that and never "immutable": these words go out with a 404 too, and
+# while a new version rolls out a page can ask for a file its server doesn't have yet. Kept for a year, that answer left the
+# visitor without the picture, or the script, for good.
+/files/*
+  Cache-Control: public, max-age=600, stale-while-revalidate=31536000

@@ -1,12 +1,12 @@
 /*
   The foot of the rail in your circle while the lists are hidden (Rail.tsx, rail.css): the Library, Inbox and plan usage go into it one after
-  another and come out again, its one dot and its name say what is in it, and its menu starts with them. The rules run here (rail-rules.ts),
+  another and come out again, its name says what is in it, and its menu starts with them. The rules run here (rail-rules.ts),
   the way in is worked out from the stylesheet's own numbers, and the rest is read from the source; it was measured in the running app too.
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { circleDot, circleSays } from "../../ui/src/app/rail-rules.ts";
+import { circleSays } from "../../ui/src/app/rail-rules.ts";
 
 const read = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
 const css = read("rail.css").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -15,16 +15,7 @@ const rule = (sel: string) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*+
 const NOTHING = { needs: 0, news: false, fresh: 0, update: null };
 const OUT = { kind: "out", word: "Update", count: "3" };
 
-test("One dot on your circle: amber for what needs you or an update that didn't go in, else blue for something new, else none", () => {
-  assert.equal(circleDot(NOTHING), undefined);
-  assert.equal(circleDot({ ...NOTHING, needs: 1, fresh: 2, update: OUT }), "warn");
-  assert.equal(circleDot({ ...NOTHING, news: true }), "warn");
-  assert.equal(circleDot({ ...NOTHING, update: { kind: "failed", word: "Update", count: "1", bad: "Codex CLI" } }), "warn");
-  assert.equal(circleDot({ ...NOTHING, update: { kind: "ready", word: "Restart", bad: "Codex CLI" } }), "warn", "Restart hid the one that didn't go in");
-  for (const c of [{ fresh: 1 }, { update: OUT }, { notes: "0.4.0" }]) assert.equal(circleDot({ ...NOTHING, ...c }), "new");
-});
-
-test("Its name says what is in it, then all that its dot stands for", () => {
+test("Its name says what is in it, then all of it that is new or needs you", () => {
   assert.equal(circleSays("Lin", { ...NOTHING, needs: 1 }), "Lin: Library, Inbox, usage, settings and more. 1 needs you");
   assert.equal(circleSays("Lin", NOTHING), "Lin: Library, Inbox, usage, settings and more");
   assert.equal(circleSays("Lin", { needs: 2, news: true, fresh: 3, update: OUT, notes: "0.4.0" }), "Lin: Library, Inbox, usage, settings and more. 2 need you. Update 3. New in 0.4.0. 3 new in the Library");

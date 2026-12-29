@@ -49,7 +49,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
                                           ├─ OpenCode      (`opencode serve` on 127.0.0.1, HTTP + SSE, one process shared, bots' chats on one of their own; ACP on older versions)
                                           ├─ git           (snapshots under refs/liner/, worktrees)
                                           ├─ gh            (pull requests, checks; the watch reads a session's open one each minute while its checks run, for two hours at most, or it waits on it; routines poll it; `#` in the message box lists open ones)
-                                          │                (Inbox, the sidebar's Inbox dot, scans of a pull request or an issue, Scan new PRs)
+                                          │                (Inbox, what Inbox's name on the rail says, scans of a pull request or an issue, Scan new PRs)
                                           ├─ Linear        (POST api.linear.app/graphql with the key you added, for Inbox)
                                           ├─ tailscale, cloudflared  (a way in from the internet to Liner MCP's listener, only the one you pick)
                                           ├─ python3 pty   (the Terminal surface)
@@ -314,7 +314,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   (`gh pr list`, `gh pr view`, `gh issue list`, `gh issue view`, `gh api user`), Linear's from its API with your key; each
   list is kept for the refresh Settings › Projects and git sets (`worklistRefresh`, 120 seconds), and a project that can't be
   read is named with why. Inbox shows both. Once it has been opened on this Mac, the sidebar reads the open pull requests
-  and issues every refresh (60 seconds at the least, 0 for never) while the window shows, for its dot. An opened pull
+  and issues every refresh (60 seconds at the least, 0 for never) while the window shows, for what Inbox's name says. An opened pull
   request reads `worklists.checks` (`gh pr checks --json`, whose exit 1 or 8 for failing or pending checks still carries
   the list) and `worklists.comments` (`gh pr|issue view --json comments`, or Linear's `issue.comments`); Fix in a session
   reads `worklists.checkLog` (`gh run view --job N --log-failed`, its last 40 lines). Only a press posts:

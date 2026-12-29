@@ -335,8 +335,8 @@ export function needsYou(it: InboxItem) {
 /** Unread: never opened here, or changed since it was (`read` holds when each was last read, by key). */
 export const isUnread = (it: { key: string; updatedAt: number }, read: Record<string, number>) => (read[it.key] ?? 0) < it.updatedAt;
 
-/** The blue dot on Inbox at the sidebar's foot: something that needs you and that you haven't read since it changed. */
-export function inboxDot(prs: PrItem[] | null, issues: IssueItem[] | null, read: Record<string, number>) {
+/** What Inbox's name on the rail tells: something that needs you and that you haven't read since it changed. */
+export function inboxNews(prs: PrItem[] | null, issues: IssueItem[] | null, read: Record<string, number>) {
   return [...(prs ?? []).map(inboxPr), ...(issues ?? []).map(inboxIssue)].some((it) => needsYou(it) && isUnread(it, read));
 }
 

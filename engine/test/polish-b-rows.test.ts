@@ -67,7 +67,7 @@ test("Words that say a state are kept as they are, each with its own sign before
     [{ turns: 0 }, { text: "Not started" }, "new", undefined],
   ];
   for (const [x, said, sign, tone, o] of kept) assert.deepEqual(row(t(x), said, o), { sign, text: said.text, tone }, said.text);
-  // An answer you haven't opened wears the blue dot Home's icon counts, whatever else could be said of it.
+  // An answer you haven't opened wears the blue dot, whatever else could be said of it.
   assert.deepEqual(row(t({ unread: true, toReview: 2 }), { text: "2 files to review", tone: "strong" }), { sign: "fresh", text: "New answer", tone: undefined });
   assert.equal(row(t({ status: "waiting", held: "review", unread: true }), { text: "Reviewer blocked it" }).sign, "fresh");
 });

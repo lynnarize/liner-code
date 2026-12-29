@@ -26,7 +26,7 @@ test("The rail's icons keep their size and place as the lists hide, and nothing 
     }
   assert.doesNotMatch(rail + app, /--lc-rail-hid/, "the wider rail is back");
   // Nor do they travel: nothing about their boxes is eased.
-  for (const sel of [".lc-rail", ".lc-rail-b", ".lc-rail-b > svg", ".lc-rail-mark", ".lc-rail-dot"]) assert.doesNotMatch(of(rail, sel), /--lc-list-ms/, `${sel} moves with the lists`);
+  for (const sel of [".lc-rail", ".lc-rail-b", ".lc-rail-b > svg", ".lc-rail-mark"]) assert.doesNotMatch(of(rail, sel), /--lc-list-ms/, `${sel} moves with the lists`);
   assert.match(of(rail, ".lc-rail-b"), /width: 36px;\s*height: 36px;/);
   assert.match(of(rail, ".lc-rail-b > svg"), /width: 19px;\s*height: 19px;/);
 });

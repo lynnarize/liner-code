@@ -64,7 +64,7 @@ const atCap = (bot: Bot, h: Stops) => capAsks(bot, h.routines, h.now ?? Date.now
 /**
   Whether a bot waits for an answer of yours: a question of its own, a plan that waits for Start (plan-words.ts planNeeds), what it
   began stopped at the message limit until you press Go on, or its week's part of the plan used up with the card in its chat not
-  answered. One test for its row, its face, Inbox and the dots, so none says another number. Work of a plan that is ready to land isn't here:
+  answered. One test for its row, its face, Inbox and the rail, so none says another number. Work of a plan that is ready to land isn't here:
   each piece is a session, and that is under Ready.
 */
 export const botWaits = (bot: Bot, chat: Thread | undefined, tasks: readonly BotTask[], plans: readonly BotPlan[], stops: Stops) => itsQuestion(bot, chat, tasks) || planNeeds(bot, plans, [], []) === "start" || (!bot.lives && (Boolean(atLimit(bot, stops)) || atCap(bot, stops)));

@@ -744,13 +744,13 @@ export function App() {
   const botTalks = useEngine((s) => s.botTalks);
   const botRoutines = useEngine((s) => s.botRoutines);
   const askingBots = askingChats(chats, bots, botGroups, botTasks, botPlans, { talks: botTalks, routines: botRoutines });
-  // The rail's amber dot on Inbox, and its words: the count of Inbox's own Needs you tab, so the two never disagree (inbox-list.ts).
+  // What Inbox's name on the rail says: the count of Inbox's own Needs you tab, so the two never disagree (inbox-list.ts).
   const there = useThere();
   const railNeeds = useMemo(() => countNeedsYou({ threads, chats, bots, botTasks, botPlans, botTalks, botRoutines, botGroups, there }), [threads, chats, bots, botTasks, botPlans, botTalks, botRoutines, botGroups, there]);
   // The Dock says the same number (statusKind: asking you something; a finished one you haven't read is news, not a need), a bot on a
   // server of yours that asks among them; notifications say which, while you're elsewhere.
   useEffect(() => bridge.badge(badgeOn ? railNeeds : 0), [railNeeds, badgeOn]);
-  // What finished and you haven't opened, for the blue dot on Home and what a screen reader hears of both.
+  // What finished and you haven't opened, for what a screen reader hears on Home and Bots.
   const railDone = useMemo(() => placeNews({ threads, chats, bots, there, asking: new Set(askingBots.map((c) => c.id)) }), [threads, chats, bots, there, railNeeds]);
   // The menu bar item says the same, with which sessions, while the window is out of sight.
   const menuBar = useEngine((s) => s.settings.menuBar !== false);

@@ -3,13 +3,13 @@
   for each add-on app that has a page of its own; at its foot the Library, Inbox, plan usage and you. 52 wide, 8 from the edge, with 36 buttons,
   the one whose list is open filled in. Pressing one of the first four changes the list beside the rail and leaves the page.
   With the lists hidden (⌘\) its places stay exactly as they are, on the page's sheet, which comes in under them, and a press opens that place's
-  list as a pop-up over the page. Switched off in Settings › Bots, the Bots icon isn't there. Home and Bots wear a small blue
-  dot while something finished there that you haven't opened; pointing at them opens nothing (the owner, 2026-12-23).
-  Inbox wears one amber dot while anything needs you, a session or a bot; its name says how many. You are a circle with your
+  list as a pop-up over the page. Switched off in Settings › Bots, the Bots icon isn't there. Pointing at them opens nothing (the
+  owner, 2026-12-23). No icon wears a dot for news (the owner, 2026-12-29): the names of Inbox and the Library say how many need you or are
+  new as you point at them, and those of Home and Bots tell a screen reader what finished there. You are a circle with your
   initial, or a tile with the letter of the name you gave in Settings, and its menu holds Settings, usage, your agent tools and
   Add-ons; last in it Help, with what's new and the keys, and Quit where the app can be quit.
   With the lists hidden the three over your circle go into it, one after another, and come out again as the lists show (the owner,
-  2026-12-29): the circle then wears one dot for all of them, and its menu starts with them, and before them with updates, whose
+  2026-12-29): the circle's menu then starts with them, and before them with updates, whose
   button stands at the lists' foot otherwise (UpdateButton.tsx).
   Styles: rail.css (class prefix lc-rail-b, lc-rail).
 */
@@ -26,13 +26,13 @@ import { shortcutOf } from "./keymap";
 import { openNotes, useNotesFor } from "./NotesCard";
 import * as os from "./os";
 import { initialOf } from "./person-name.ts";
-import { circleDot, circleSays, helpPage, inboxWords, PLACE_NAME, placeSays, railPlaces, type RailPlace } from "./rail-rules.ts";
+import { circleSays, helpPage, inboxWords, PLACE_NAME, placeSays, railPlaces, type RailPlace } from "./rail-rules.ts";
 import { ContextMenu, Pop, Row, Sep, SubMenu } from "./ui";
 import { ALL_IN } from "./update-notices";
 import { UpdateList, updateIcon, useUpdates } from "./Updates";
 import { RailUsage, UsageRow, usageNow, useRing, type Ring } from "./UsageRing";
 import { freshCount, newWords } from "./library-ui";
-import { useInboxDot, useInboxWatch } from "./worklists-store";
+import { useInboxNews, useInboxWatch } from "./worklists-store";
 
 export type RailProps = {
   /** The place whose list is open, or being shown as a pop-up: its icon is filled in. */
@@ -43,7 +43,7 @@ export type RailProps = {
   pop: RailPlace | null;
   onPlace: (place: RailPlace) => void;
   bots: number;
-  /** What finished on Home and with your bots and you haven't opened (rail-rules.ts placeNews): a small dot on Home's icon, and words for a screen reader on both. */
+  /** What finished on Home and with your bots and you haven't opened (rail-rules.ts placeNews): words for a screen reader on both icons. */
   done: { code: number; bots: number };
   /** How many sessions and bots need you (inbox-list.ts countNeedsYou). */
   needs: number;
@@ -81,9 +81,9 @@ const walk = (e: KeyboardEvent<HTMLElement>) => {
 };
 
 export function Rail(p: RailProps) {
-  // Read while the window is open, whichever list is: Inbox's dot is news from every project.
+  // Read while the window is open, whichever list is: what Inbox's name says is news from every project.
   useInboxWatch();
-  const news = useInboxDot();
+  const news = useInboxNews();
   const addons = useEngine((s) => s.addons);
   const apps = addons.filter((a) => a.panel?.place === "page" && a.enabled && !a.removed);
   const libraryNew = useEngine((s) => freshCount(s.library));
@@ -114,10 +114,9 @@ export function Rail(p: RailProps) {
   );
 
   /** One icon: its name to its right after a moment. */
-  const icon = (o: { key: string; name: string; say?: string; on: boolean; icon: ReactNode; lit?: ReactNode; dot?: "warn" | "new"; page?: boolean; onClick: () => void; extra?: React.ButtonHTMLAttributes<HTMLButtonElement> }) => (
+  const icon = (o: { key: string; name: string; say?: string; on: boolean; icon: ReactNode; lit?: ReactNode; page?: boolean; onClick: () => void; extra?: React.ButtonHTMLAttributes<HTMLButtonElement> }) => (
     <button key={o.key} type="button" className="lc-rail-b l-focus" data-name={o.name} aria-label={o.say ?? o.name} aria-current={o.on ? (o.page ? "page" : "true") : undefined} data-on={o.on || undefined} onClick={o.onClick} {...o.extra}>
       {o.on && o.lit ? o.lit : o.icon}
-      {o.dot && <i className="lc-rail-dot" data-k={o.dot} aria-hidden />}
     </button>
   );
 
@@ -129,8 +128,6 @@ export function Rail(p: RailProps) {
             key: k,
             name: PLACE_NAME[k],
             say: placeSays(k, k === "code" ? done.code : k === "bots" ? done.bots : 0),
-            // Finished there while you were elsewhere. What asks you something is on Inbox, and a bot that wrote wears no dot, here or in its list.
-            dot: k === "code" && done.code ? "new" : undefined,
             on: p.at === k,
             icon: PLACE_ICON[k][0],
             lit: PLACE_ICON[k][1],
@@ -159,9 +156,9 @@ export function Rail(p: RailProps) {
           return icon({ key: a.id, name: a.name, on: p.appOn === a.id, page: true, icon: <Icon />, onClick: () => p.onApp(a.id) });
         })}
       </div>
-      {ROUTINES_ON && icon({ key: "routines", name: "Routines", say: `Routines${handed ? `, ${handed} waiting` : routines.length ? `, ${routines.filter((r) => r.on).length} on` : ""}`, on: p.routinesOn, page: true, icon: <N.routines />, dot: handed ? "warn" : undefined, onClick: p.onRoutines })}
-      {joins(ring ? 2 : 1, icon({ key: "library", name: libraryNew ? `Library, ${newWords(libraryNew)}` : "Library", on: p.libraryOn, page: true, icon: <N.shelf />, lit: <N.shelfOn />, dot: libraryNew ? "new" : undefined, onClick: p.onLibrary }))}
-      {joins(ring ? 1 : 0, icon({ key: "inbox", name: inbox, on: p.inboxOn, page: true, icon: <N.inbox />, lit: <N.inboxOn />, dot: p.needs > 0 || news ? "warn" : undefined, onClick: p.onInbox }))}
+      {ROUTINES_ON && icon({ key: "routines", name: "Routines", say: `Routines${handed ? `, ${handed} waiting` : routines.length ? `, ${routines.filter((r) => r.on).length} on` : ""}`, on: p.routinesOn, page: true, icon: <N.routines />, onClick: p.onRoutines })}
+      {joins(ring ? 2 : 1, icon({ key: "library", name: libraryNew ? `Library, ${newWords(libraryNew)}` : "Library", on: p.libraryOn, page: true, icon: <N.shelf />, lit: <N.shelfOn />, onClick: p.onLibrary }))}
+      {joins(ring ? 1 : 0, icon({ key: "inbox", name: inbox, on: p.inboxOn, page: true, icon: <N.inbox />, lit: <N.inboxOn />, onClick: p.onInbox }))}
       {ring && joins(0, <RailUsage ring={ring} shown={p.shown} />)}
       <You {...p} news={news} fresh={libraryNew} ring={ring} />
 
@@ -197,12 +194,8 @@ function You(p: YouProps) {
   useEffect(() => setOpen(false), [p.shown]);
   const tap = useDemoTaps();
   const inside = { needs: p.needs, news: p.news, fresh: p.fresh, update: face, notes: notes?.version };
-  const dot = circleDot(inside);
   // The page it was opened from here for: with the lists shown that page has its own icon to light.
   const here = !p.shown && (p.libraryOn || p.inboxOn);
-  // The dot stays drawn, unseen, while there is nothing or the lists show, so it fades both ways; its colour is the last it had.
-  const was = useRef(dot);
-  if (dot) was.current = dot;
   return (
     <span className="lc-rail-you" onClick={tap}>
       <Pop
@@ -214,12 +207,9 @@ function You(p: YouProps) {
         triggerClass="lc-rail-b lc-rail-me"
         triggerAttrs={{ "data-name": name || "You", "data-hint": "settings", "data-on": here || undefined, "aria-current": here ? "page" : undefined }}
         trigger={
-          <>
-            <b className="lc-rail-mark" data-tile={given ? "" : undefined} aria-hidden>
-              {name ? initialOf(name) : <N.you />}
-            </b>
-            <i className="lc-rail-dot" data-k={was.current ?? "new"} data-off={p.shown || !dot || undefined} aria-hidden />
-          </>
+          <b className="lc-rail-mark" data-tile={given ? "" : undefined} aria-hidden>
+            {name ? initialOf(name) : <N.you />}
+          </b>
         }
       >
         {(close) => <YouMenu {...p} close={close} />}

@@ -308,7 +308,7 @@ test("The app keeps the bots' routines, waits and wakes from the snapshot and th
 });
 
 test("A bot's page has its Routines with a named switch each, its Waits, and what its wakes used under Limits; the offer card and the wait row are drawn in its chat", () => {
-  assert.match(ui("bots/BotPage.tsx"), /<RoutinesCard bot=\{bot\} \/>/);
+  assert.match(ui("bots/BotPage.tsx"), /<RoutinesCard bot=\{bot\} short \/>/);
   // Its limits are settings, behind the gear.
   assert.match(ui("bots/settings/Overview.tsx"), /<Group name="Limits">\s*<WakeLimits bot=\{bot\} \/>/);
   const r = ui("bots/BotRoutines.tsx");

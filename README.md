@@ -33,9 +33,9 @@ beside the lead for the work it can hand over.
 
 <br>
 
-<img src=".github/readme/hero.webp" width="100%" alt="Liner Code 0.3.2: Run the coding agents you already pay for, above a light-mode Code screen with a plan and agents at work">
+<img src=".github/readme/hero.webp" width="100%" alt="Liner Code 0.4.0: Run the coding agents you already pay for, above a light-mode window with its rail, the sessions list, a plan and agents at work">
 
-<p align="center"><sub>Liner Code 0.3.2 · the coding agents you already pay for</sub></p>
+<p align="center"><sub>Liner Code 0.4.0 · the coding agents you already pay for</sub></p>
 
 </div>
 
@@ -176,21 +176,30 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset=".github/readme/diff-dark.webp">
-        <img src=".github/readme/diff-light.webp" width="100%" alt="Liner Code 0.3.2: the Changes panel with a turn's diff, Undo and Commit">
+        <img src=".github/readme/diff-light.webp" width="100%" alt="Liner Code 0.4.0: the Changes panel beside a session, with a turn's diff, Undo and Commit">
       </picture>
       <p align="center"><sub><b>Diffs</b>: every turn, undoable</sub></p>
     </td>
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset=".github/readme/design-dark.webp">
-        <img src=".github/readme/design-light.webp" width="100%" alt="Liner Code 0.3.2: a phone design of the tide screen beside the session">
+        <img src=".github/readme/design-light.webp" width="100%" alt="Liner Code 0.4.0: a phone design of the tide screen beside the session">
       </picture>
       <p align="center"><sub><b>Designs</b>: a screen beside the session</sub></p>
     </td>
   </tr>
+  <tr>
+    <td colspan="2">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset=".github/readme/bots-dark.webp">
+        <img src=".github/readme/bots-light.webp" width="100%" alt="Liner Code 0.4.0: a chat with the Bug fixer bot, the session it started and what it changed, with its job and routines beside it">
+      </picture>
+      <p align="center"><sub><b>Bots</b>: ask for work, and land what comes back</sub></p>
+    </td>
+  </tr>
 </table>
 
-<sub>Screenshots are Liner Code 0.3.2 on the sample project, with the scripted Demo. They follow your system's light or dark theme.</sub>
+<sub>Screenshots are Liner Code 0.4.0 on the sample project, with the scripted Demo; the bot's replies are scripted too. They follow your system's light or dark theme.</sub>
 
 ## Your accounts and your data
 

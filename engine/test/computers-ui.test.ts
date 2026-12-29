@@ -17,8 +17,10 @@ test("The app keeps the computers in its store: read on each connect, then kept 
   assert.match(store, /case "computers":\s*computersAt\+\+;\s*set\(\{ computers: e\.computers \}\);\s*for \(const fn of streamListeners\) fn\(e\);/);
 });
 
-test("A mirrored session's chat says over its box that it runs on that computer, and since when that computer sleeps, in amber.", () => {
-  assert.match(mirror, /Mirrored from \{of\.name\}, the bot's own computer\. It runs there; what you send goes there\./);
+test("A mirrored session names its computer once, on the line under its box, and says over the box only that the computer sleeps and since when, in amber.", () => {
+  assert.match(mirror, /if \(!of\?\.computer \|\| isAwake\(of\.computer, now\)\) return null;/, "a line over the box while there is nothing to say");
+  assert.doesNotMatch(mirror, /what you send goes there|· on \{where\}/);
+  assert.match(ui("Session.tsx"), /\{project && !thread\.remote && <Where project=\{project\} \/>\}/, "its computer is named beside the title too");
   assert.match(mirror, /`Asleep since \$\{clockAt\(of\.computer\.seenAt, now\)\}`/);
   assert.match(ui("Session.tsx"), /\{thread\.remote && <MirrorNote thread=\{thread\} \/>\}/);
   assert.match(ui("mirror.css"), /\.lc-mirror-sleep \{[^}]*color: var\(--l-warn-text\);/);
@@ -126,28 +128,30 @@ test("A mirror whose computer sleeps is not live anywhere: it doesn't work, By s
   assert.match(store, /whenAsleep\(\(t\) => \{\s*const c = state\.computers\.find\(\(x\) => x\.id === t\.remote\?\.computerId\);\s*return Boolean\(c\) && !isAwake\(c\);\s*\}\);/);
 });
 
-test("A mirror's message box has a chip for the model as its computer runs it, with no +, effort or access menu, and takes no files.", () => {
+test("A mirror's message box has a chip for the model as its computer runs it, with a + and files only where its computer takes them; its speed, access and context stand under it as a session of this Mac's.", () => {
   const composer = ui("Composer.tsx");
-  assert.match(composer, /\{mirrored && thread \? \(\s*\/\/[^\n]*\n\s*<MirrorChip thread=\{thread\} align=\{hang\} \/>\s*\) : remoteWho \? \([\s\S]*?\) : \(\s*<>\s*\{plus\}/);
-  assert.match(composer, /if \(mirrored\) return void toast\("Files can't go to another computer"/);
-  // Its context is shown and opens nothing: Compact is that computer's to press (ContextPop.tsx `still`).
-  assert.match(composer, /<ContextPill thread=\{thread\} still=\{mirrored\} \/>/);
-  assert.match(ui("ContextPop.tsx"), /if \(still\)\s*return \(\s*<span /, "a mirror's context opens a pop-up with Compact, which that computer's context can't take");
+  assert.match(composer, /\{mirrored && thread \? \(\s*\/\/[^\n]*\n\s*<>\s*\{takes && plus\}\s*<MirrorChip thread=\{thread\} align=\{hang\} \/>\s*<\/>\s*\) : remoteWho \? \([\s\S]*?\) : \(\s*<>\s*\{plus\}/);
+  assert.match(composer, /if \(!takes\) return void toast\("Files can't go there yet"/);
+  // Compact now goes as the message "/compact", which its computer takes as any other, so the context opens as here.
+  assert.match(composer, /\n\s*<Speed thread=\{thread\} model=\{modelNow\} \/>/);
+  assert.match(composer, /\{!takes && \(\s*<span className="lc-under-u lc-access"[^\n]*\n\s*<span className="lc-ctl-label">\{accessOf\(thread\.access\)\.short\}/);
+  assert.match(composer, /<ContextPill thread=\{thread\} \/>/);
+  assert.match(composer, /if \(mirrored\) return stepThere\(thread!, stepUp\);/, "the keys for the effort change this Mac's");
   // The model: this Mac's label when it knows it, else the last part of its id; the maker's mark, else the service in the id, else the cube.
   assert.match(mirror, /const label = \(known \? modelLabel\(ref, providers\) : \(hostedName\(model\) \?\? model\.split\("\/"\)\.pop\(\)\)\) \|\| model \|\| "Its own model";/);
   assert.match(mirror, /const mark = maker !== "other" && maker !== toolMarkOf\(provider\) \? maker : sourceMarkOf\(model\.includes\("\/"\) \? model\.split\("\/"\)\[0\] : provider\);/);
-  assert.match(mirror, /<span className="lc-mirror-chip-w">· on \{where\}<\/span>/);
-  assert.match(mirror, /\{thread\.access && <span className="lc-mirror-chip-w">· \{accessOf\(thread\.access\)\.label\}<\/span>\}/);
 });
 
-test("A mirror's chat says to message it on its computer, and it keeps no list, no panel and no menu that would act on this Mac.", () => {
+test("A mirror's box asks for a message as any session's does, and its list, its panel and its menu have only what its own computer answers for.", () => {
   const session = ui("Session.tsx");
-  assert.match(session, /const placeholder = elsewhere \? `Message this session on \$\{elsewhere\}`/);
-  // The ··· menu is inside the toggles a mirror doesn't have, and the Reviewer, the terminal and the rest are on a list it doesn't have.
-  assert.match(session, /\{!thread\.remote && \(\s*<TopToggles\s*more=\{<SessionMore /);
-  assert.match(session, /const lists = [^\n]*!thread\.remote/, "a mirror lists surfaces that would act on this Mac");
-  assert.match(session, /onDoubleClick=\{thread\.remote \? undefined : /, "its title can be changed here");
-  assert.match(session, /\{\(dock\.open \|\| leaving\) && !thread\.remote && \(/);
+  assert.match(session, /const placeholder = stop && !elsewhere \? /);
+  // Which surfaces those are is remote-panel.ts's to say (vps-sessions-ui.test.ts); with none there is no list and no panel at all.
+  assert.match(session, /const lists = [^\n]*!bare/, "one with no surfaces lists none");
+  assert.match(session, /const dock = useMemo\(\(\) => dockThere\(keptAs, there\)/, "the panel shows a tab it doesn't have");
+  assert.match(session, /onRename=\{named \? /, "its title can be changed only where its computer takes it");
+  assert.match(session, /reviewer=\{there \? undefined : reviewer\}/, "the Reviewer is this Mac's");
+  const top = ui("SessionTop.tsx");
+  for (const row of ['title="Fork"', "<MoveTo t={t}", "<ContinueOn t={t}", "awake`}"]) assert.match(top.split("\n").find((l) => l.includes(row)) ?? "", /!away/, `${row} would act on this Mac`);
 });
 
 test("While a computer is paired, apps' sessions can also be asked about each time, last in the choices.", () => {

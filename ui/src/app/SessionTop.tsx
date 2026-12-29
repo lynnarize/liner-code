@@ -101,7 +101,8 @@ function CopyRows({ t, project, close }: { t: Thread; project?: Project; close: 
     <>
       <Row title="Link to this session" icon={<I.link size={16} />} onPick={() => copy(sessionLink(t.id), "Copied the link")} />
       <Row title="Last answer" icon={<I.comment size={16} />} disabled={!answer} onPick={() => answer && copy(answer, "Copied the last answer")} />
-      <Row title="Everything, as Markdown" icon={<I.text size={16} />} onPick={() => copy(() => rpc("thread.export", { id: t.id, copy: true }).then((r) => r.text ?? ""), "Copied the whole session")} />
+      {/* All of it is written where it is kept: another computer's session has only what was pushed here. */}
+      {!t.remote && <Row title="Everything, as Markdown" icon={<I.text size={16} />} onPick={() => copy(() => rpc("thread.export", { id: t.id, copy: true }).then((r) => r.text ?? ""), "Copied the whole session")} />}
       {project && <Sep />}
       {project && <Row title="Folder path" icon={<I.folder size={16} />} onPick={() => copy(folderOf(t, project), "Copied the path")} />}
       {branch && <Row title="Branch name" icon={<I.branch size={16} />} onPick={() => copy(branch, "Copied the branch name")} />}
@@ -118,11 +119,13 @@ function CopyRows({ t, project, close }: { t: Thread; project?: Project; close: 
   Liner Security puts its sessions away and forks none, so those rows stay out there. An archived one offers the way back in Archive's
   place, and nothing of where it stands in the list it isn't in, as its row's menu in the sidebar has it.
 */
-export function SessionMore({ thread: t, project, splits, onRename, onOpen, reviewer }: { thread: Thread; project?: Project; splits?: boolean; onRename: () => void; /** Shows another session: the fork, once it is made. */ onOpen: (id: string) => void; reviewer?: ReviewerSay }) {
+export function SessionMore({ thread: t, project, splits, onRename, onOpen, reviewer }: { thread: Thread; project?: Project; splits?: boolean; /** Unset where it can't be renamed from here. */ onRename?: () => void; /** Shows another session: the fork, once it is made. */ onOpen: (id: string) => void; reviewer?: ReviewerSay }) {
   const keepAwake = useEngine((s) => s.settings.keepAwake !== false);
   // A window that shows a server's own engine: its folders open in nothing here, and the computer that would stay awake isn't this one.
   const there = useEngine((s) => Boolean(s.server));
   const own = !t.security;
+  // One that runs on another computer: that computer stays awake, forks and moves it by itself, and its folder is there.
+  const away = Boolean(t.remote);
   return (
     <Pop label="More for this session" menu align="end" triggerClass="lc-sw-b lc-top-more" tip="More" trigger={<I.more size={16} />}>
       {(close) => (
@@ -144,24 +147,24 @@ export function SessionMore({ thread: t, project, splits, onRename, onOpen, revi
             </>
           )}
           {!t.archived && inYourList(t) && <Row title={t.pinned ? "Unpin" : "Pin"} icon={<I.pin size={16} />} onPick={() => (close(), void rpc("thread.update", { id: t.id, pinned: !t.pinned }).catch(fail))} />}
-          <Row title="Rename" icon={<I.edit size={16} />} end="F2" onPick={() => (close(), onRename())} />
+          {onRename && <Row title="Rename" icon={<I.edit size={16} />} end="F2" onPick={() => (close(), onRename())} />}
           <RetitleRow t={t} close={close} size={16} />
           {own && (
             <SubMenu title="Edit icon" icon={<I.smile size={16} />} label="Edit icon">
               {() => <EditIconMenu thread={t} close={close} />}
             </SubMenu>
           )}
-          {!there && <Row title={`Keep ${os.here} awake`} note="While a session works, for every session" icon={<I.coffee size={16} />} sw={keepAwake} onPick={() => void rpc("settings.save", { keepAwake: !keepAwake }).catch(fail)} />}
+          {!there && !away && <Row title={`Keep ${os.here} awake`} note="While a session works, for every session" icon={<I.coffee size={16} />} sw={keepAwake} onPick={() => void rpc("settings.save", { keepAwake: !keepAwake }).catch(fail)} />}
           {canFollow(t) && <Row title={`Follow #${t.pr!.number}`} note="The agent gets a turn when its checks fail, a teammate comments or it stops merging cleanly" icon={<I.pr size={16} />} sw={Boolean(t.follow)} onPick={() => void rpc("thread.update", { id: t.id, follow: !t.follow }).catch(fail)} />}
-          <Sep />
-          {own && <Row title="Fork" note="A copy of this session, which goes on by itself" icon={<I.fork size={16} />} onPick={() => (close(), void rpc("thread.create", { projectId: t.projectId, forkOf: t.id }).then((f) => onOpen(f.id), fail))} />}
-          {!t.archived && inYourList(t) && (own || t.lives) && <ContinueOn t={t} close={close} />}
-          {!t.archived && inYourList(t) && <MoveTo t={t} close={close} />}
+          {!away && <Sep />}
+          {own && !away && <Row title="Fork" note="A copy of this session, which goes on by itself" icon={<I.fork size={16} />} onPick={() => (close(), void rpc("thread.create", { projectId: t.projectId, forkOf: t.id }).then((f) => onOpen(f.id), fail))} />}
+          {!t.archived && !away && inYourList(t) && (own || t.lives) && <ContinueOn t={t} close={close} />}
+          {!t.archived && !away && inYourList(t) && <MoveTo t={t} close={close} />}
           {(own || Boolean(t.lives)) && <Sep />}
           <SubMenu title="Copy" icon={<I.copy size={16} />} label="Copy">
             {() => <CopyRows t={t} project={project} close={close} />}
           </SubMenu>
-          {project && !there && (
+          {project && !there && !away && (
             <SubMenu title="Open in" icon={<I.openIn size={16} />} label="Open its folder in">
               {() => <OpenInRows cwd={folderOf(t, project)} close={close} />}
             </SubMenu>

@@ -42,12 +42,12 @@ const value = (body: string, prop: string) => new RegExp(`(?:^|[\\s;{])${prop.re
 test("Over the whole window the panel's tabs and + go into the session's top row after its title, and Back and Hide into its right end, so there is one 44 row before the surface's own bar", () => {
   const sw = app("Switcher.tsx");
   const tabs = span(sw, "export function PanelTabs(", "function SurfaceMenu(");
-  assert.match(tabs, /if \(dock\.full && into\)\s*return \(\s*<>\s*\{createPortal\(\s*<>\s*\{tabList\}\s*<SurfaceMenu [^\n]*\/>\s*<span className="lc-grow" data-drag \/>\s*<\/>,\s*into\.tabs,\s*\)\}\s*\{createPortal\(\s*<>\s*\{fill\}\s*\{hide\}\s*<\/>,\s*into\.end,/, "the head row doesn't go into the top row over the whole window");
+  assert.match(tabs, /if \(dock\.full && into\)\s*return \(\s*<>\s*\{createPortal\(\s*<>\s*\{tabList\}\s*\{!there && <SurfaceMenu [^\n]*\/>\}\s*<span className="lc-grow" data-drag \/>\s*<\/>,\s*into\.tabs,\s*\)\}\s*\{createPortal\(\s*<>\s*\{fill\}\s*\{hide\}\s*<\/>,\s*into\.end,/, "the head row doesn't go into the top row over the whole window");
   // The session gives it the two places only over the whole window, and hands them to the panel.
   const session = app("Session.tsx");
   assert.match(session, /const wide = dock\.open && dock\.full;/);
   assert.match(session, /\{wide && <span ref=\{setTabsAt\} className="lc-top-tabs" \/>\}\s*<span className="lc-grow" data-drag \/>/, "the tabs' place isn't after the title, before the row's own spacer");
-  assert.match(session, /<TopToggles\s[\s\S]*?\/>\s*\)\}\s*\{\/\*[^\n]*\*\/\}\s*\{wide && <span ref=\{setEndAt\} className="lc-top-end" \/>\}/, "Back and Hide's place isn't after the row's own buttons");
+  assert.match(session, /<TopToggles\s[\s\S]*?\/>\s*\{\/\*[^\n]*\*\/\}\s*\{wide && <span ref=\{setEndAt\} className="lc-top-end" \/>\}/, "Back and Hide's place isn't after the row's own buttons");
   assert.match(session, /head=\{wide && tabsAt && endAt \? \{ tabs: tabsAt, end: endAt \} : null\}/);
   assert.match(app("Panel.tsx"), /<PanelTabs [^\n]*into=\{head\} \/>/);
   const css = app("app.css");
@@ -134,7 +134,7 @@ test("An app's tile on the start page keeps letters at 11, the app's floor, not 
 
 test("An empty surface draws no bar: Pull request's and Files' Look again is the note's own button, and the Browser keeps its bar to type an address in", () => {
   const pr = app("Pr.tsx");
-  assert.match(pr, /if \(!st \|\| st\.gh !== "ready"\) return !st \? <SurfaceNote icon=\{<I\.pr size=\{20\} \/>\} title="Asking GitHub" \/> : <GhNote gh=\{st\.gh\} detail=\{st\.detail\} onRetry=\{again\} \/>;/, "Pull request's empty state has a bar, or its note no Look again");
+  assert.match(pr, /if \(!st \|\| st\.gh !== "ready"\) return !st \? <SurfaceNote icon=\{<I\.pr size=\{20\} \/>\} title="Asking GitHub" \/> : <GhNote gh=\{st\.gh\} detail=\{st\.detail\} onRetry=\{again\} there=\{away\} \/>;/, "Pull request's empty state has a bar, or its note no Look again");
   assert.doesNotMatch(pr, /<PaneHead tools=\{lookAgain\} \/>/, "Pull request still draws a bar with only a refresh");
   const files = app("Files.tsx");
   const empty = span(files, "if (tree && !tree.length && !err && !sel)", "const copy =");

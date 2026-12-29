@@ -22,7 +22,8 @@ import { Composer, type Outgoing, type RunSettings } from "./Composer";
 import { AskDock, useDockAsk } from "./Ask";
 import { ShipCard } from "./Ship";
 import { I, ModelMark } from "./icons";
-import { computerOf, MirrorNote } from "./mirror";
+import { computerOf, MirrorNote, useProjectOf, useThere } from "./mirror";
+import { dockThere, hasSurface } from "./remote-panel.ts";
 import { leaveProblem, sendsAs } from "./cloud-models.ts";
 import { andList } from "./list-words";
 import { agentOf, checkpointsOf, markOf, modelLabel, sumLines, threadModel } from "./model";
@@ -150,10 +151,16 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const loaded = useEngine((s) => s.items[thread.id] !== undefined);
   const agents = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
-  const project = useEngine((s) => s.projects.find((p) => p.id === thread.projectId));
+  const project = useProjectOf(thread);
+  // What a session on another computer has here (remote-panel.ts); undefined for this Mac's own, which has all of it.
+  const there = useThere(thread);
+  const thereNow = useRef(there);
+  thereNow.current = there;
+  const bare = there?.surfaces.length === 0;
   // A kept layout that names Linked pull requests, gone into Pull request's picker on 2026-11-25, has Pull request in its place.
   // One that names Session, gone from the panel on 2026-11-27, loses it as it is read (dock.ts readDock).
-  const [dock, setDockState] = useState<DockState>(() => replaceTab(keptDock(thread.id), "linked", "pr"));
+  const [keptAs, setDockState] = useState<DockState>(() => replaceTab(keptDock(thread.id), "linked", "pr"));
+  const dock = useMemo(() => dockThere(keptAs, there), [keptAs, there]);
   /*
     The list at the page's right: wide or its small rail, as you left it for every session, and the rail by itself in a half or a page too
     narrow for the wide one (session-list.ts). `over`: the wide one laid over the page, where the page has room for the rail alone.
@@ -211,6 +218,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const fromPanel = (d: DockState) => (paneOf(d, "terminal") >= 0 && paneOf(dock, "terminal") < 0 ? setBelow(true) : setDock(d));
   const [focus, setFocus] = useState<{ id: string; path?: string } | null>(null);
   const [renaming, setRenaming] = useState(false);
+  /** Whether it can be renamed from here. */
+  const named = !there || there.asks;
   // The panel's width, while you drag its edge and after: one width for every surface (the one you dragged it to, else 500),
   // so going from one surface to another never moves the edge. Changes once kept a width of its own, and the panel jumped each
   // time you went to it or from it.
@@ -566,14 +575,16 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!keysOn.current) return;
-      // A mirror has no list, panel or terminal here: each would act on this Mac, not the computer it runs on.
-      if (thread.remote) return;
+      const has = thereNow.current;
+      // One on another computer that neither answers for it nor lets this Mac in has no list, panel or terminal here.
+      if (has && !has.surfaces.length) return;
       // The Session key (its id kept, so a binding of yours still works) folds the list and opens it.
       if (is(e, "surface.session")) return void (e.preventDefault(), !e.repeat && foldRef.current());
       // The panel's own key (⌥⌘\) is its toggle at the top row's right end, and Hide the panel in its head.
       if (is(e, "panel")) return void (e.preventDefault(), !e.repeat && setDock((d) => (d.open ? hideDock(d) : showDock(d))));
       const s = SURFACES.find((x) => is(e, `surface.${x.id}`));
-      if (!s) return;
+      // A surface it doesn't have there keeps its key to itself: the Linked picker, the agents and the designs are this Mac's.
+      if (!s || !hasSurface(has, s.id)) return;
       e.preventDefault();
       // The Terminal's key shows the bottom panel, and hides it when it's up, as its button's tip says.
       if (s.id === "terminal") setBelow((b) => !b);
@@ -590,7 +601,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
 
   // F2 names the session you are in, as it names the row you are on in the list. A field, the terminal, a menu or a dialog that has the keyboard keeps its own F2.
   useEffect(() => {
-    if (thread.remote) return;
+    if (!named) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "F2" || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat || e.defaultPrevented || !keysOn.current) return;
       if (anyModal(document.querySelectorAll(MODAL)) || settingsOver(e.target, document)) return;
@@ -600,11 +611,11 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [thread.id, thread.remote]);
+  }, [thread.id, named]);
 
   const send = async (m: { text: string; files: { name: string; data: string }[]; mode: "queue" | "steer"; once?: Outgoing["once"] }) => {
     try {
-      const tw = !thread.sideOf && !thread.security ? /^\/(teamwork|swarm)(?:\s+([\s\S]*))?$/i.exec(m.text.trim()) : null;
+      const tw = !thread.sideOf && !thread.security && !thread.remote ? /^\/(teamwork|swarm)(?:\s+([\s\S]*))?$/i.exec(m.text.trim()) : null;
       if (tw) {
         const wantMode = tw[1].toLowerCase() === "swarm" ? "swarm" : "teamwork";
         if (!isSwarm(thread) || (thread.swarm?.mode ?? "teamwork") !== wantMode) await rpc("swarm.enable", { threadId: thread.id, enabled: true, mode: wantMode });
@@ -645,9 +656,9 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   };
 
   // The dock beside the thread, rather than over the whole paper.
-  const beside = dock.open && !dock.full && !thread.remote;
-  // A mirror has no list: its files, branch and agents are on its own computer. Under an app's own view, and beside the open panel, it steps aside.
-  const lists = !dock.open && !thread.remote && view === "chat";
+  const beside = dock.open && !dock.full;
+  // One on another computer that has none of what the list names has no list. Under an app's own view, and beside the open panel, it steps aside.
+  const lists = !dock.open && !bare && view === "chat";
   const shape = lists ? listShape({ room, half, small }) : "none";
   if (over && shape !== "rail") setOver(false);
   /** The wide list, as « and ⌘K ask for it: over the page where the page has no room for it, and with the panel open in the panel's place. */
@@ -666,7 +677,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   };
   const foldRef = useRef(fold);
   foldRef.current = fold;
-  useEffect(() => onFoldList(() => (!keysOn.current || thread.remote ? false : (foldRef.current(), true))), [thread.remote]);
+  useEffect(() => onFoldList(() => (!keysOn.current || bare ? false : (foldRef.current(), true))), [bare]);
   // » and « are each where the other was not: the keyboard goes on on the one that took the pressed one's place.
   useEffect(() => {
     if (!pressed.current) return;
@@ -783,7 +794,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const [endAt, setEndAt] = useState<HTMLElement | null>(null);
   const wide = dock.open && dock.full;
   // A pair is spoken to through its lead, which hands its sidekick the work.
-  // A mirrored session is messaged on its own computer, by that computer's name (mirror.tsx), not one of this Mac's agents.
+  // A mirrored session's empty page names its computer (mirror.tsx), not one of this Mac's agents.
   const elsewhere = thread.remote ? (computerOf(thread)?.name ?? "another computer") : null;
   // What the box asks for: a card over it says it first (signed out, offline), then whose session it is.
   const stop = useStopCard(thread);
@@ -793,7 +804,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   const empty = loaded && count === 0;
   // Work a bot started (Thread.work): its bot, for the chip back to its chat and the words on a lock it holds.
   const workBot = useEngine((s) => botById(s.bots, thread.work?.botId));
-  const placeholder = elsewhere ? `Message this session on ${elsewhere}` : stop ? stopWords(stop, os.here).box : (slot?.placeholder ?? boxWords(thread.work?.helper ? undefined : workBot));
+  const placeholder = stop && !elsewhere ? stopWords(stop, os.here).box : (slot?.placeholder ?? boxWords(thread.work?.helper ? undefined : workBot));
 
   // ⌥↑ and ⌥↓ go to the prompt before or after the one you're reading (in the composer, only while it's empty).
   useEffect(() => {
@@ -849,7 +860,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     ("over") it lies over the foot of a page laid out as if it weren't there; up, it has its own row. One that is up as the session
     opens is there at once, and so is one under Reduce motion.
   */
-  const belowOn = below && !thread.remote;
+  const belowOn = below && hasSurface(there, "terminal");
   const [belowAt, setBelowAt] = useState<"shut" | "over" | "up">(belowOn ? "up" : "shut");
   const [belowWas, setBelowWas] = useState(belowOn);
   const belowTop = useRef(0);
@@ -874,8 +885,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
     <SideKeys.Provider value={keys}>
     <div
       className={slot?.className ? `lc-session ${slot.className}` : "lc-session"}
-      data-panel={(dock.open && !thread.remote) || undefined}
-      data-wide={(dock.open && dock.full && !thread.remote) || undefined}
+      data-panel={dock.open || undefined}
+      data-wide={(dock.open && dock.full) || undefined}
       data-left-wide={leaving?.full || undefined}
       data-refit={refit || undefined}
       data-panes={dock.open && dock.panes.length > 1 ? 2 : undefined}
@@ -911,11 +922,12 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             ) : (
               <>
                 {!slot && <SessionIcon thread={thread} size={17} />}
-                {/* A mirror is named on its own computer, not here. */}
-                <h1 className="lc-title" key={thread.title} onDoubleClick={thread.remote ? undefined : () => setRenaming(true)} title={thread.remote ? undefined : "Double-click to rename"}>
+                {/* One on another computer is named there, which only a newer Liner Code there does for this Mac. */}
+                <h1 className="lc-title" key={thread.title} onDoubleClick={named ? () => setRenaming(true) : undefined} title={named ? "Double-click to rename" : undefined}>
                   <SessionName id={thread.id}>{slot?.title ?? thread.title}</SessionName>
                 </h1>
-                {project && <Where project={project} />}
+                {/* A mirror's project is its computer, which the line under its box names. */}
+                {project && !thread.remote && <Where project={project} />}
               </>
             )}
             {!thread.remote && <ModeChip thread={thread} />}
@@ -934,13 +946,11 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             <span className="lc-grow" data-drag />
             {/* Work of a group chat goes back to the group; any other bot's work says who runs it. */}
             {thread.work?.groupId ? <TalkChip thread={thread} /> : thread.work && <RunBy thread={thread} />}
-            {/* A mirror keeps none of these: each would act on this Mac. In a half the rail holds the ways into the panel, so its button stays out. */}
-            {!thread.remote && (
-              <TopToggles
-                more={<SessionMore thread={thread} project={project} splits={splits} onRename={() => setRenaming(true)} onOpen={onOpenSession} reviewer={shape === "none" ? reviewer : undefined} />}
-                panel={half && shape === "rail" ? undefined : { open: dock.open, onShow: () => setDock((d) => showDock(d)) }}
-              />
-            )}
+            {/* In a half the rail holds the ways into the panel, so its button stays out. */}
+            <TopToggles
+              more={<SessionMore thread={thread} project={project} splits={splits} onRename={named ? () => setRenaming(true) : undefined} onOpen={onOpenSession} reviewer={shape === "none" && !there ? reviewer : undefined} />}
+              panel={bare || (half && shape === "rail") ? undefined : { open: dock.open, onShow: () => setDock((d) => showDock(d)) }}
+            />
             {/* …and Back beside the chat and Hide the panel at its end, where Fill the window and Hide were. */}
             {wide && <span ref={setEndAt} className="lc-top-end" />}
             {onCloseSide && (
@@ -1028,7 +1038,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
             )}
             {/* A working turn's live line, pinned over the tray only while the turn's own first row is scrolled out of view (Timeline.tsx TurnLive). */}
             {loaded && <LiveLine threadId={thread.id} />}
-            {/* A mirrored session runs on another computer: said over its box, with that computer asleep in amber (mirror.tsx). */}
+            {/* A mirrored session whose computer sleeps: said over its box, in amber (mirror.tsx). */}
             {thread.remote && <MirrorNote thread={thread} />}
             {thread.goal?.status === "active" && (
               <div className="lc-goal" role="status">
@@ -1073,14 +1083,14 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
               </div>
             )}
           </div>
-          {belowAt !== "shut" && !thread.remote && (
+          {belowAt !== "shut" && (
             <div className="lc-below" role="region" aria-label="Bottom panel" inert={!below || undefined}>
               <TerminalGrip thread={threadRef} height={belowH} onHeight={setBelowH} onDrag={setResizing} />
               {/* Its contents show as they are at Quick motion; the drawer itself moves (rideBelow). */}
               <div ref={entering} className="lc-below-in">
                 <Boundary label="Terminal" quiet>
                   <Suspense fallback={null}>
-                    <TerminalSurface thread={thread} visible below lead={project && <ScriptsPick project={project} onRun={(x) => (runScript(thread.id, x), setBelow(true))} />} onHide={() => setBelow(false)} />
+                    <TerminalSurface thread={thread} visible below lead={project && !there && <ScriptsPick project={project} onRun={(x) => (runScript(thread.id, x), setBelow(true))} />} onHide={() => setBelow(false)} />
                   </Suspense>
                 </Boundary>
               </div>
@@ -1090,17 +1100,17 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
         {/* Over the page and not in the chat's column, whose edge moves with the panel: it stands still while it comes and goes. */}
         {(listLife.mounted || railLife.mounted || overLife.mounted) && (
           <div className="lc-on-at" data-below={belowAt === "up" || undefined} style={{ ...(under !== undefined ? { "--lc-on-top": `${under}px` } : {}), ...(belowAt === "up" && belowH ? { "--lc-below-h": `${belowH}px` } : {}) } as CSSProperties}>
-            {railLife.mounted && <OnSessionRail thread={thread} changes={openFiles || wtChanges} reviewer={reviewer} onOpen={bring} below={below} onBig={() => ((pressed.current = true), over ? setOver(false) : openList())} lit={over} came={listMoved.current} closing={railLife.closing} />}
-            {listLife.mounted && <OnSession thread={thread} changes={openFiles || wtChanges} reviewer={reviewer} onOpen={bring} tabs={tabs} below={below} onSmall={() => ((pressed.current = true), setListSmall(true))} came={listMoved.current} closing={listLife.closing} />}
+            {railLife.mounted && <OnSessionRail thread={thread} changes={openFiles || wtChanges} reviewer={there ? undefined : reviewer} onOpen={bring} below={below} onBig={() => ((pressed.current = true), over ? setOver(false) : openList())} lit={over} came={listMoved.current} closing={railLife.closing} />}
+            {listLife.mounted && <OnSession thread={thread} changes={openFiles || wtChanges} reviewer={there ? undefined : reviewer} onOpen={bring} tabs={tabs} below={below} onSmall={() => ((pressed.current = true), setListSmall(true))} came={listMoved.current} closing={listLife.closing} />}
             {overLife.mounted && (
               <div ref={overAt} className="lc-on-over" style={{ "--lc-on-foot": `${foot.current?.offsetHeight ?? 132}px` } as CSSProperties}>
-                <OnSession thread={thread} changes={openFiles || wtChanges} reviewer={reviewer} onOpen={(t) => (setOver(false), bring(t))} tabs={tabs} below={below} onSmall={() => ((pressed.current = true), setOver(false))} over came closing={overLife.closing} />
+                <OnSession thread={thread} changes={openFiles || wtChanges} reviewer={there ? undefined : reviewer} onOpen={(t) => (setOver(false), bring(t))} tabs={tabs} below={below} onSmall={() => ((pressed.current = true), setOver(false))} over came closing={overLife.closing} />
               </div>
             )}
           </div>
         )}
         {beside && <PanelGrip body={body} width={panelW} onWidth={setPanelW} onDrag={setResizing} />}
-        {(dock.open || leaving) && !thread.remote && (
+        {(dock.open || leaving) && (
           <SessionPanel
             thread={thread}
             dock={dock.open ? dock : leaving!}

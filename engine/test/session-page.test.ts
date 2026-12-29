@@ -352,9 +352,9 @@ test("The panel's head and On this session name the same five surfaces, whether 
   assert.deepEqual([...PANEL_FIRST], ["changes", "files", "terminal", "browser", "design"]);
   // The list has them in its own order, Files first and the pull request among them (the owner, 2026-12-28).
   assert.deepEqual([...LIST_ORDER].filter((id) => id !== "pr").sort(), [...PANEL_FIRST].sort());
-  assert.match(code("Switcher.tsx"), /\[\.\.\.PANEL_FIRST, \.\.\.open\.filter\(/);
+  assert.match(code("Switcher.tsx"), /: PANEL_FIRST;[\s\S]{0,400}?\[\.\.\.first, \.\.\.open\.filter\(/);
   // One place at a time: the list gives way to the panel, and to an add-on's view in the chat's place.
-  assert.match(code("Session.tsx"), /const lists = !dock\.open && !thread\.remote && view === "chat";/);
+  assert.match(code("Session.tsx"), /const lists = !dock\.open && !bare && view === "chat";/);
   // Too narrow for both, the list is its rail by itself. By the page's width, which the panel doesn't take past it on its way (2026-12-23; session-list.test.ts has the widths).
   assert.match(code("Session.tsx"), /const el = body\.current;[\s\S]{0,200}roomOfPage\(el\.clientWidth\)/);
 });

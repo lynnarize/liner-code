@@ -21,7 +21,7 @@ import type { SwarmConfig, SwarmMax, SwarmMode, SwarmPreset, SwarmSnapshot, Swar
 import type { McpApp, McpAppKind, McpAsk, McpEvent, McpLevel, McpNewKey, McpReach, McpSignIn, McpStatus } from "./mcp.ts";
 import type { Restored, RestoredSettings } from "./restore.ts";
 import type { ScmSettings, ScmTool, ScmTokenId } from "./sourcecontrol.ts";
-import type { AppSessionsOn, Computer, ComputerPairing, EnvTools, GoKeySource, RemoteOf, SshHost, SshLink, SshRun } from "./computers.ts";
+import type { AppSessionsOn, Computer, ComputerPairing, EnvTools, GoKeySource, RemoteOf, SshHost, SshLink, SshRun, ThereOf } from "./computers.ts";
 import type { LibraryContent, LibraryItem, LibraryPicture } from "./library.ts";
 import type { FileHit, MessageHit } from "./search.ts";
 import type { BotPlan, BotTalk, Bot, BotAsk, BotAsks, BotDefaults, BotDraft, BotFace, BotFolder, BotGroup, BotLimit, BotMemory, BotMemoryChange, BotPick, BotTask, Sender } from "./bots.ts";
@@ -727,6 +727,8 @@ export type Thread = {
     answer in it goes to that computer's inbox, and nothing of it runs on this Mac.
   */
   remote?: RemoteOf;
+  /** Where such a session works on that computer, as it says it; nothing here opens or runs by it. */
+  there?: ThereOf;
   /**
     How the agent works in it, fixed for the session's life:
     unset is Standard; "creator" is Workshop, which adds to Liner Code itself (its connections,
@@ -2593,7 +2595,7 @@ export type Rpc = {
     and the computer starts it from the project's git origin (cloned there), or a folder of the project's name without one.
     Nothing runs on this Mac. Words only: files picked on this Mac don't travel.
   */
-  "environments.start": [{ computerId: string; projectId: string; text: string; /** The model it runs on there, one of EnvTools' refs; none: that computer's first. */ agent?: string }, Thread];
+  "environments.start": [{ computerId: string; projectId: string; text: string; /** What was attached to it (ComputerFacts.asks). */ files?: { name: string; data: string }[]; /** The model it runs on there, one of EnvTools' refs; none: that computer's first. */ agent?: string; /** How hard it thinks there, one of that model's levels (ToolModel). */ effort?: string }, Thread];
   /** By computer id, what a session there can run on, and what it runs on when none is picked (EnvTools). Every paired computer is in it. */
   "environments.agents": [Record<string, never>, Record<string, EnvTools>];
   /** Puts this Mac's Liner Code on an environment it reaches over SSH, and starts it again there: a run like add's, read with environments.run. Refused while a session works there. */
@@ -2623,7 +2625,7 @@ export type Rpc = {
   "thread.sendAnyway": [{ id: string }, null];
   /** The app's word on whether this computer has internet (navigator.onLine): said as it changes, and again while there is none. No request is made to find out. */
   "net.online": [{ online: boolean }, null];
-  "thread.send": [{ id: string; text: string; /** To a session on another computer alone: the model it goes on with from this message (EnvTools.switches). */ agent?: string; files?: { name: string; data: string }[]; mode?: "queue" | "steer"; anchor?: { file: string; line: number; endLine?: number }; /** Sent from Liner Design: the design file (its slug) and what is selected, for the turn's "## Design" note (lean.ts designNote). */ design?: { file: string; sel?: DesignSelection }; /** What the person reads of it (UserShown): kept on the item, never sent to the agent. */ shown?: UserShown; /** This message only, on this model of the session's own tool ("<provider>:<model>"): the prompt check's "Use <fast model>". With an effort too, it runs at that. */ once?: string | OnceRun; /** To a bot's chat, with @ in a session's box or on the New session page: where you wrote it, told to the bot beside your words. */ about?: { threadId?: string; projectId?: string }; /** In a bot's own chat: the id of the message there it answers. The engine reads and quotes its words itself, and refuses an id that isn't in the chat; a card with one question that still asks takes the words as its answer, with what is ticked on it. */ reply?: string }, null];
+  "thread.send": [{ id: string; text: string; /** To a session on another computer alone: the model it goes on with from this message (EnvTools.switches). */ agent?: string; /** To such a session alone too: the level it thinks at from this message, "" for its model's own default (ToolModel). */ effort?: string; files?: { name: string; data: string }[]; mode?: "queue" | "steer"; anchor?: { file: string; line: number; endLine?: number }; /** Sent from Liner Design: the design file (its slug) and what is selected, for the turn's "## Design" note (lean.ts designNote). */ design?: { file: string; sel?: DesignSelection }; /** What the person reads of it (UserShown): kept on the item, never sent to the agent. */ shown?: UserShown; /** This message only, on this model of the session's own tool ("<provider>:<model>"): the prompt check's "Use <fast model>". With an effort too, it runs at that. */ once?: string | OnceRun; /** To a bot's chat, with @ in a session's box or on the New session page: where you wrote it, told to the bot beside your words. */ about?: { threadId?: string; projectId?: string }; /** In a bot's own chat: the id of the message there it answers. The engine reads and quotes its words itself, and refuses an id that isn't in the chat; a card with one question that still asks takes the words as its answer, with what is ticked on it. */ reply?: string }, null];
   /** Puts one of the reactions (reactions.ts isReaction) on a message of a bot's own chat, or takes it off (`on`: false). Starts no turn: the bot hears of it with the person's next message, once. */
   "thread.react": [{ id: string; itemId: string; emoji: string; on: boolean }, null];
   /** You started writing in a session: its tool opens ahead of the message (Runtime.warm). Answers at once. */
@@ -2884,7 +2886,7 @@ export type Rpc = {
   /** The app shows this session: its folder's servers stay up, and those stopped while no one looked start again. */
   "launch.seen": [{ threadId: string }, null];
   /** A proxy onto a local port, for the Browser surface: the page reports its console and answers picks. */
-  "browser.proxy": [{ port: number }, { url: string }];
+  "browser.proxy": [{ port: number; /** A session on another computer: the port is that computer's, reached through an SSH line of its own. */ threadId?: string }, { url: string }];
   /** The session folder's own files, served for the Browser (no dev server needed): `path` as asked, in the folder, and its HTML pages. */
   "browser.files": [{ threadId: string; path?: string }, { url: string; path: string; pages: string[] }];
   /**

@@ -7,10 +7,11 @@
   tunnel, inside this computer's own 0700 Liner home. A TCP port on 127.0.0.1 could be taken by any other account here
   while the tunnel is down, and that account would then be the Mac; a socket in a folder only this account can enter can't.
 */
+import { createHash } from "node:crypto";
 import { request } from "node:http";
 import { isAbsolute, normalize, sep } from "node:path";
 import { homeOf } from "./home.ts";
-import { COMPUTERS_PATH, INBOX_WAIT_MS, type ComputerConfig, type InboxAck, type InboxResponse, type PairRequest, type PairResponse, type PushRequest, type PushResponse } from "../../../contracts/src/computers.ts";
+import { ANSWER_PATH, COMPUTERS_PATH, FILE_PATH, INBOX_WAIT_MS, SENT_FILE_BYTES, type SentFile, type ComputerConfig, type InboxAck, type InboxResponse, type PairRequest, type PairResponse, type PushRequest, type PushResponse } from "../../../contracts/src/computers.ts";
 
 /** An answer the door gave that wasn't a yes; `status` 0 when it didn't answer at all. */
 export class DoorError extends Error {
@@ -86,6 +87,8 @@ export function doorFetch(to: string, path: string, init: RequestInit, f: typeof
 /** How long one call may take; a long-poll gets the door's own wait and some. */
 const CALL_MS = 30_000;
 const POLL_MS = INBOX_WAIT_MS + 20_000;
+/** An answer or a file may be many megabytes over a slow line. */
+const ANSWER_MS = 2 * 60_000;
 
 export class Door {
   readonly to: string;
@@ -97,14 +100,14 @@ export class Door {
     this.fetch = f;
   }
 
-  private async call<T>(method: "GET" | "POST", path: string, body?: unknown, o: { ms?: number; signal?: AbortSignal } = {}): Promise<T> {
+  private async call<T>(method: "GET" | "POST", path: string, body?: unknown, o: { ms?: number; signal?: AbortSignal; /** `body` holds its JSON as text, sent as it is. */ raw?: true } = {}): Promise<T> {
     const signal = o.signal ? AbortSignal.any([o.signal, AbortSignal.timeout(o.ms ?? CALL_MS)]) : AbortSignal.timeout(o.ms ?? CALL_MS);
     let r: Response;
     try {
       r = await doorFetch(this.to, path, {
         method,
         headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...(this.key ? { authorization: `Bearer ${this.key}` } : {}), accept: "application/json" },
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        ...(body !== undefined ? { body: o.raw ? (body as { json: string }).json : JSON.stringify(body) } : {}),
         redirect: "error",
         signal,
       }, this.fetch);
@@ -143,5 +146,23 @@ export class Door {
   }
   ack(ids: string[]) {
     return this.call<unknown>("POST", "/inbox/ack", { ids } satisfies InboxAck);
+  }
+  /** What the Mac asked (InboxCommand "ask"), answered. `body` is JSON already: it was cleaned of keys as text. */
+  answer(id: string, body: string) {
+    return this.call<unknown>("POST", `${ANSWER_PATH}/${encodeURIComponent(id)}`, { json: body }, { ms: ANSWER_MS, raw: true });
+  }
+  /** A file the person attached to a message, by the id the message names it with; only the very bytes the Mac said it sent. */
+  async file(f: SentFile): Promise<Buffer> {
+    if (!/^[0-9a-z]{10}$/.test(f.id) || !(f.size <= SENT_FILE_BYTES)) throw new DoorError(0, "That isn't a file the Mac sent.");
+    let r: Response;
+    try {
+      r = await doorFetch(this.to, `${FILE_PATH}/${f.id}`, { method: "GET", headers: { ...(this.key ? { authorization: `Bearer ${this.key}` } : {}) }, redirect: "error", signal: AbortSignal.timeout(ANSWER_MS) }, this.fetch);
+    } catch (e) {
+      throw new DoorError(0, `The Mac didn't answer (${e instanceof Error ? e.message : String(e)}).`);
+    }
+    if (!r.ok) throw new DoorError(r.status, "The Mac doesn't have it any more.");
+    const bytes = Buffer.from(await r.arrayBuffer());
+    if (bytes.length !== f.size || createHash("sha256").update(bytes).digest("hex") !== f.sha256) throw new DoorError(r.status, "It didn't arrive whole.");
+    return bytes;
   }
 }

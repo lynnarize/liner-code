@@ -29,10 +29,18 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - What a bot asks you in its chat (a routine, a skill, something in an app, a reply on Telegram) is a smaller card with bigger buttons. Long
   words are cut to their first lines, with the rest one press or a scroll away, and an answered routine is one line.
 - Help with meetings, in a bot's profile, asks it what it can do before and after your meetings with the apps you connected.
+- A session on your server or another computer shows how fast its model writes and how full its context is, with the same pop-ups as one on this
+  Mac, Compact now too. You can also pick how hard the model thinks, there and on Home, once Liner Code on that computer is updated.
+- With that update, a session on your server or another computer works like one on this Mac. See its changed files and diffs, undo a turn, commit,
+  push and open a pull request. Browse its files, attach files and pictures, use that computer's own commands and skills from the / menu, rename it, and
+  change what it may do. Merging a pull request is done on GitHub.
+- For a server you reach over SSH, a session there also has a Terminal on that server, and the Browser shows the sites running on it.
 
 ### Fixed
 
 - Pop-ups of a bot that lives on your server open in the middle of the window, not off to the right.
+- A session on another computer names that computer once, under the message box, and no longer in four places. A line above the box shows only
+  while the computer sleeps.
 - A routine that waits for your plan's week to start afresh no longer runs right after its bot moved to or from a server, days too early.
 - Adding or updating a server again after its connection dropped in the middle of an install no longer fails because the first install still runs there.
 - Undo no longer deletes a file that git ignored, such as `.env`, when the turn took it out of `.gitignore` or added it to git.

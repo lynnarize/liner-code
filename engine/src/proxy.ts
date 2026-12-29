@@ -88,15 +88,18 @@ const frameAgent = () => {
 */
 const agentTag = () => `<script data-liner-agent>window.__linerComputed=${JSON.stringify(COMPUTED)};${frameAgent().replace(/<\/script/gi, "<\\/script")}</script>`;
 
+/** The proxy's address under the name a page is given, also where this machine has no IPv6 and the address is 127.0.0.1's. */
+const called = (address: string, name?: string) => (name === undefined ? address : address.replace(/\/\/(?:localhost|127\.0\.0\.1):/, `//${name}.localhost:`));
+
 /**
   A request for the proxy itself. A web page that points a name of its own at 127.0.0.1 (DNS
   rebinding) sends that name as its Host, and the dev server's own check for it never sees it,
   since the proxy writes localhost there.
 */
-function addressed(server: Server, host?: string) {
+function addressed(server: Server, host?: string, name?: string) {
   const a = server.address();
   const port = typeof a === "object" && a ? a.port : -1;
-  return host === `127.0.0.1:${port}` || host === `localhost:${port}`;
+  return host === `127.0.0.1:${port}` || host === `localhost:${port}` || (name !== undefined && host === `${name}.localhost:${port}`);
 }
 
 /**
@@ -274,6 +277,8 @@ export class Proxies {
   /** Each with its servers, so a second ask while one opens gets the same one, not a server nothing will close. */
   private open = new Map<number, Served>();
   private folders = new Map<string, Served>();
+  /** The ports whose pages are given under a name of their own (url). */
+  private names = new Map<number, string>();
   /** What a fill types, waiting for its page: the port it is for, and how long it is good for. */
   private fills = new Map<string, { port: number; body: string; until: number; taken?: () => void }>();
 
@@ -400,13 +405,20 @@ export class Proxies {
     return served.address;
   }
 
-  /** The proxy's address for a local port, opening one the first time. */
-  async url(target: number): Promise<string> {
+  /**
+    The proxy's address for a local port, opening one the first time. `name`: the port is another computer's site, brought here
+    (env-reach.ts), and its page is given as <name>.localhost, a site of its own: cookies are kept by the name alone and not the
+    port, so on plain localhost that computer's pages would be sent the cookies of this Mac's.
+  */
+  async url(target: number, name?: string): Promise<string> {
     if (!Number.isInteger(target) || target < 1024 || target > 65535) throw new Error("That isn't a port on this Mac.");
+    if (name !== undefined && !/^[a-z0-9][a-z0-9-]{0,40}$/.test(name)) throw new Error("That isn't a name a page can have.");
+    if (name === undefined) this.names.delete(target);
+    else this.names.set(target, name);
     const have = this.open.get(target);
-    if (have) return have.address;
+    if (have) return called(await have.address, name);
     const server = createServer((req, res) => {
-      if (!addressed(server, req.headers.host)) return void res.writeHead(403).end();
+      if (!addressed(server, req.headers.host, this.names.get(target))) return void res.writeHead(403).end();
       if (req.url === PROBE_PATH) {
         res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end(PROBED);
         return;
@@ -430,7 +442,7 @@ export class Proxies {
     });
     // Hot reload and anything else that upgrades: the raw socket goes straight through.
     server.on("upgrade", (req, socket, head) => {
-      if (!addressed(server, req.headers.host)) return void socket.destroy();
+      if (!addressed(server, req.headers.host, this.names.get(target))) return void socket.destroy();
       const up = connect({ host: "localhost", port: target }, () => {
         const lines = [`${req.method} ${req.url} HTTP/1.1`];
         for (let i = 0; i < req.rawHeaders.length; i += 2) {
@@ -450,12 +462,12 @@ export class Proxies {
       socket.on("error", end);
     });
     let address = "";
-    const own = () => address;
+    const own = () => called(address, this.names.get(target));
     const served = serve(server);
     served.address.catch(() => this.open.delete(target));
     this.open.set(target, served);
     address = await served.address;
-    return address;
+    return own();
   }
 
   private answer(r: IncomingMessage, res: import("node:http").ServerResponse, target: number, own: string, frame = false) {

@@ -28,6 +28,7 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import type { Thread } from "../../contracts/src/index.ts";
 import { COMPUTERS_PATH, SSH_STEPS, type Computer, type SshHost, type SshLink, type SshProblem, type SshProblemKind, type SshRun, type SshStepKey, type SshVia } from "../../contracts/src/computers.ts";
 import type { Computers } from "./computers.ts";
+import { EnvReach } from "./env-reach.ts";
 import { cleanName } from "./mcp-apps.ts";
 import { titleFrom } from "./memory.ts";
 import { originOf } from "./outside-tools.ts";
@@ -687,6 +688,8 @@ export class SshEnv {
   readonly now: () => number;
   readonly retry: { first: number; max: number };
   readonly sshBin = "ssh";
+  /** A Terminal and a site on a computer reached over SSH, for the app (env-reach.ts). */
+  readonly opens: EnvReach;
   private o: SshEnvOptions;
   private runs = new Map<string, Live>();
   private links = new Map<string, Link>();
@@ -702,6 +705,7 @@ export class SshEnv {
     this.env = o.env;
     this.now = o.now ?? Date.now;
     this.retry = o.retryMs ?? { first: 2000, max: 60_000 };
+    this.opens = new EnvReach(this);
   }
 
   private log(line: string) {
@@ -902,6 +906,7 @@ export class SshEnv {
     daemon stopped over ssh (best effort), and the tunnel goes, and the door with it once nothing needs it.
   */
   forgotten(id: string, via?: SshVia) {
+    this.opens.leave(id);
     const l = this.links.get(id);
     if (!l && !via) return;
     if (via) this.going.set(id, via.target);
@@ -936,6 +941,7 @@ export class SshEnv {
   /** Every tunnel and run stopped, and the door closed: the engine is quitting. */
   stop() {
     this.quitting = true;
+    this.opens.stop();
     for (const t of this.holds) clearTimeout(t);
     this.holds.clear();
     for (const l of this.links.values()) l.stop();
@@ -1337,7 +1343,7 @@ export class SshEnv {
   for an app (outside-tools.ts): the project's git origin to clone there, or a folder of its name; titled from the words;
   the model the person picked, checked against what that computer can run, else its first. Nothing runs on this Mac.
 */
-export async function startOn(computers: Pick<Computers, "list" | "ofProject" | "startFor" | "pickFor">, store: Store, p: { computerId?: unknown; projectId?: unknown; text?: unknown; agent?: unknown }): Promise<Thread> {
+export async function startOn(computers: Pick<Computers, "list" | "ofProject" | "startFor" | "pickFor" | "effortFor">, store: Store, p: { computerId?: unknown; projectId?: unknown; text?: unknown; agent?: unknown; effort?: unknown; files?: unknown }): Promise<Thread> {
   const c = computers.list().find((x) => x.id === p.computerId);
   if (!c) throw new Error("That environment isn't paired with this Mac any more.");
   if (computers.ofProject(p.projectId)) throw new Error("That project is an environment's own sessions. Pick one of this Mac's projects to start from.");
@@ -1347,8 +1353,9 @@ export async function startOn(computers: Pick<Computers, "list" | "ofProject" | 
   if (!message) throw new Error("Write what the session should do.");
   if (message.length > 100_000) throw new Error("That message is too long to send to another computer.");
   const agent = p.agent === undefined || p.agent === null ? undefined : await computers.pickFor(c.id, p.agent);
+  const effort = agent === undefined ? undefined : computers.effortFor(c.id, agent, p.effort);
   const repo = await originOf(project.path);
-  const t = await computers.startFor({ computerId: c.id, message, title: titleFrom(message), folder: project.path.split(/[\\/]/).filter(Boolean).pop() ?? project.name, ...(repo ? { repo } : {}), ...(agent ? { agent } : {}) });
+  const t = await computers.startFor({ computerId: c.id, message, title: titleFrom(message), folder: project.path.split(/[\\/]/).filter(Boolean).pop() ?? project.name, ...(repo ? { repo, own: true } : {}), ...(p.files !== undefined ? { files: p.files } : {}), ...(agent ? { agent } : {}), ...(effort !== undefined ? { effort } : {}) });
   if (!t) throw new Error("The session wasn't started.");
   return t;
 }

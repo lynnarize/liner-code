@@ -213,15 +213,26 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
     ack is a repeat and is dropped; `ack` is the highest seq kept. A notification is titled with the computer's name first.
   - `GET /inbox?wait=1` → `{commands}`: at once when something waits, else after 50 seconds with none; one long-poll per
     computer (a newer one ends the older). Commands: `send`, `stop`, `approval` (with `grant` and `scope` as given),
-    `proposal`, `question` (what you did to a mirror; `send` has `agent` when you picked another model, which the session goes on
-    with as when it is changed in the app: `thread.update`, then the message. One it can't run is said in the session with the words
+    `proposal`, `question` (what you did to a mirror; `send` has `agent` when you picked another model and `effort` when you picked how
+    hard it thinks, `""` for the model's own default, which the session goes on with as when it is changed in the app: `thread.update`, then the message. One it can't run is said in the session with the words
     you wrote, and the message isn't sent),
     `config` (after `computers.update`), `forget`. `POST /inbox/ack` `{ids}` drops them; one handed out and not acked is
     handed out again after a minute, and at once with any later one of its session, or when that Liner just started (`&fresh=1`), so a
     session's commands always go together and in order; the computer knows by its id one it works at already.
+    `send` and `start` carry `files` (`{id, name, size, sha256}`, 25 MB each, 20 at most) for what was attached; the computer fetches each with
+    `GET /file/<id>`, only while that message waits in its own inbox, and drops one whose SHA-256 is another.
+  - `POST /answer/<id>` `{result}` or `{error}`: what an `ask` command was asked. An `ask` `{method, threadId, params}` is one of the calls in
+    `ASKS` (`contracts/src/computers.ts`: the changes, commit, push and pull request of a session's folder, its files, its commands and
+    skills, its ports, its title and access), handed out once, never kept and never acked. The computer runs it with its own engine for a session it has told this
+    Mac of (`headless/asks.ts`), and both sides take the params field by field (`askParams`). Here the answer is waited for (30 seconds, 4 minutes
+    where a model writes or the network is asked), taken once, from that computer alone, and made again field by field (`computer-asks.ts`). A
+    computer says it can with `ComputerFacts.asks`; one that sleeps or runs an older Liner Code is refused at once with why.
   On a mirror `thread.send`, `thread.stop`, `approval.answer`, `proposal.answer` and `question.answer` queue a command and never run here (the ask
   shows as answered once the computer's push says so); reads of its timeline and your own sorting (pin, snooze, settle, group,
-  archive, read) work; `thread.remove` removes only the mirror (later pushes don't bring it back); anything else is refused
+  archive, read) work; `thread.remove` removes only the mirror (later pushes don't bring it back); a call in `ASKS` is asked of its computer; `term.open` and `browser.proxy` go over the person's
+  `ssh` to a computer reached that way (`env-reach.ts`, `Computer.shell`): a Terminal is `ssh` itself in the session's folder there, and a site is
+  `ssh -L` from a free port of 127.0.0.1 to that computer's localhost, shown under `<computer id>.localhost` so it shares no cookies with this
+  Mac's pages; anything else is refused
   (`api.ts`, and `Runtime.mirror` as the last line). Neither the restart's carrying on, a limit's reopening, warm-ups, prompt
   checks nor the Reviewer touch a mirror, and the store keeps a mirror's asks and status as the computer last said across
   this engine's restarts; one not heard from for 10 minutes has its working mirrors shown idle with a notice
@@ -278,7 +289,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
     cancelled after the computer paired runs the same script.
   - `environments.agents` → `{[computerId]: EnvTools}`, for every paired computer (`Computers.agents`): what a session there can run
     on. The computer says it in its facts (`ComputerFacts.tools`: Go, each endpoint, and Claude Code and Codex where they are
-    installed there, each with its models by the names a session's agent has, or `why` it runs nothing now), checked field by field
+    installed there, each with its models by the names a session's agent has and the efforts each takes, or `why` it runs nothing now), checked field by field
     (`toolsOf`) and held to what it may use now: an endpoint's name and models are Settings' own, and one switched on since is
     there at once. One on an older Liner Code says none: it is told by what 0.3.9 runs (chat endpoints through OpenCode, Anthropic's
     protocol through the Claude Code fetched for it, Responses not at all) and the Go models this Mac's OpenCode
@@ -296,7 +307,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
     list is asked for again a minute after it failed, OpenCode's fetch after 15. Claude Code and Codex join the engine's tools only once their program is there (PATH, else `~/.local/bin`) and
     their sign-in file is (`sign-ins.ts`), looked at every 5 seconds by `stat` alone; they get neither the relay's tokens nor
     OpenCode's folders (`Runtime.envFor`), and no `ANTHROPIC_API_KEY` of a shell's. The facts go at once when any of it changes.
-  - `environments.start` `{computerId, projectId, text, agent?}` → the mirror `Thread`: a session of the person's own started there
+  - `environments.start` `{computerId, projectId, text, agent?, effort?, files?}` → the mirror `Thread`: a session of the person's own started there
     from Home, queued as `liner_start` does on a computer (`repo` the project's origin with credentials out, `folder` its
     folder's name, the title from the text, `agent` the model picked, checked against `environments.agents` first and refused with why). With none
     picked the computer chooses, but where this Mac knows better (an older Liner Code there, a key known here to be refused) it is

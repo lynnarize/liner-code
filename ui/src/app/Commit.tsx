@@ -12,6 +12,7 @@ import { toast } from "@liner/components/toast/toast";
 import { isCheckpoint, rpc, saidBy, useEngine, useItemsWhere } from "./engine";
 import { checkpointsOf, modelLabel, plural } from "./model";
 import { I, StateMark } from "./icons";
+import { useProjectOf } from "./mirror";
 import { ship } from "./Ship";
 import { Lines, Pop, PopActs, PopTitle, Row, StillRow, SubMenu } from "./ui";
 
@@ -52,7 +53,8 @@ function CommitForm({ thread, files, onDone }: { thread: Thread; files: number; 
   const providers = useEngine((s) => s.providers);
   // What follows the commit: nothing, a push, or a push and a pull request.
   const [then, setThen] = useState<Then>("commit");
-  const branch = useEngine((s) => thread.worktree?.branch ?? s.projects.find((p) => p.id === thread.projectId)?.branch);
+  const at = useProjectOf(thread);
+  const branch = thread.worktree?.branch ?? at?.branch;
   // The files still to commit, each once with its lines from every turn; unticked ones wait.
   const items = useItemsWhere(thread.id, isCheckpoint);
   const { open, key } = useMemo(() => {

@@ -40,7 +40,7 @@ export type PrOverOf = PrHeadOf & { checks: PrCheck[]; conflicts: number; landed
   section goes), `what` is the section before the commits (the title and description, before one exists), `more`
   the sections after the checks (Reviews), and `by` who opened it.
 */
-export function PrCard({ title, branch, base = "main", agent, diff, start, variant = "chat", head, over, what, more, by }: { title: string; branch: string; base?: string; agent: PrAgent; diff?: { add: number; del: number }; start?: boolean; variant?: "chat" | "panel"; head?: (s: PrHeadOf) => ReactNode; over?: (s: PrOverOf) => ReactNode; what?: ReactNode; more?: ReactNode; by?: string }) {
+export function PrCard({ title, branch, base = "main", agent, diff, start, merges = true, variant = "chat", head, over, what, more, by }: { title: string; branch: string; base?: string; agent: PrAgent; diff?: { add: number; del: number }; start?: boolean; /** Not for one that is only merged on GitHub: ready, it goes there. */ merges?: boolean; variant?: "chat" | "panel"; head?: (s: PrHeadOf) => ReactNode; over?: (s: PrOverOf) => ReactNode; what?: ReactNode; more?: ReactNode; by?: string }) {
   const [stage, setStage] = useState<PrStage>("idle");
   const [commits, setCommits] = useState<PrCommit[]>([]);
   const [conflicts, setConflicts] = useState<PrConflict[]>([]);
@@ -95,7 +95,7 @@ export function PrCard({ title, branch, base = "main", agent, diff, start, varia
   const open = conflicts.filter((k) => !k.resolved).length;
   const files = [...new Set(conflicts.map((k) => k.file))];
   const settled = conflicts.length > 0 && open === 0;
-  const want: Act | null = paused ? "resume" : stage === "idle" ? "open" : stage === "conflicts" ? "resolve" : stage === "ready" ? "merge" : merged && pr?.url ? "view" : null;
+  const want: Act | null = paused ? "resume" : stage === "idle" ? "open" : stage === "conflicts" ? "resolve" : stage === "ready" && merges ? "merge" : (merged || stage === "ready") && pr?.url ? "view" : null;
   const line = stage === "idle" ? `Opens ${branch} into ${base}` : paused ? "Stopped. Continue when you're ready." : status || SAYS[stage];
   // Ready with a check failed is yours to decide, not a green tick: the note says you can merge anyway.
   const failing = stage === "ready" && checks.some((k) => k.state === "failed");
@@ -109,7 +109,7 @@ export function PrCard({ title, branch, base = "main", agent, diff, start, varia
     const passed = checks.filter((k) => k.state === "passed").length;
     // The one thing to press, in ink and last; merged, Open on GitHub is the head's tool.
     const act =
-      want === "open" ? { say: "Open a pull request", go: begin } : want === "resolve" ? { say: "Resolve conflicts", go: () => void run("resolve") } : want === "merge" ? { say: "Squash and merge", go: () => void run("merge") } : want === "resume" ? { say: "Continue", go: () => void run(step.current) } : null;
+      want === "open" ? { say: "Open a pull request", go: begin } : want === "resolve" ? { say: "Resolve conflicts", go: () => void run("resolve") } : want === "merge" ? { say: "Squash and merge", go: () => void run("merge") } : want === "resume" ? { say: "Continue", go: () => void run(step.current) } : want === "view" && !merged ? { say: "Merge on GitHub", go: () => bridge.openExternal(pr!.url!) } : null;
     const said: PrHeadOf = { number: pr?.number, url: pr?.url, word: merged ? "Merged" : stage === "ready" ? "Open" : SAYS[stage], tone: stage === "conflicts" || failing ? "warn" : stage === "ready" || merged || (pr && !busy) ? "ok" : undefined };
     const noteNode = note && (
       <p className="lc-pr-note" key={note}>
@@ -381,7 +381,7 @@ export function PrCard({ title, branch, base = "main", agent, diff, start, varia
         )}
         {want === "view" && pr?.url && (
           <PaneButton ink icon={<I.external size={14} />} onClick={() => bridge.openExternal(pr.url!)}>
-            Open on GitHub
+            {merged ? "Open on GitHub" : "Merge on GitHub"}
           </PaneButton>
         )}
         {/* A merge asked for can't be called back, so there's nothing for Stop to stop. */}

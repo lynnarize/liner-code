@@ -189,8 +189,14 @@ anything running there can read its pairing key and the keys it keeps (`keys.jso
   prompt checks, the restart's carrying on, a limit's reopening and the Reviewer skip mirrors in the runtime itself. The
   desktop's Open file confines a path to the session's folder, which for a mirror is an empty folder made here.
 - Its words are data: nothing in the engine resolves a mirror's paths, links or commands against this Mac's file system,
-  and its items keep no field that names a file (a message's attachments, anchor and edits, a step's file and its agent's
+  and its items keep no field that names a file (a message's attachments but the ones sent from here, shown as this Mac's own copies; its anchor and edits, a step's file and its agent's
   files, a finding's file, which is said in its note instead, an add-on's path, a hand-over's note).
+- It answers what this Mac asks about one of its sessions (`ASKS`, `POST /answer/<id>`), and only that: a question is asked by the app's window,
+  handed to that computer once and answered once, under an id made here; any other answer is refused before its body is read. The answer is made again
+  field by field (`computer-asks.ts`): texts and lists cut to size, a pull request's address only on https, a file's bytes shown as a picture only with a
+  picture's type, everything as data and nothing of it opened, run or written on this Mac. It can lie in an answer (say a diff is
+  small, or a push went well), as it can in its pushes. A file goes there only when the person attaches it to a message for it, and is fetched
+  only by that computer while the message waits (`GET /file/<id>`). Tested in `engine/test/vps-sessions.test.ts`.
 - Liner MCP's apps never see or reach its sessions, except those an app started there: `liner_sessions` and
   `liner_projects` leave them out, and every tool that names one answers as for no session. The person's rule
   (`Settings.appSessionsOn`, unset or "mac" by default) can send apps' new sessions to a paired computer instead: then
@@ -265,6 +271,12 @@ anything running there can read its pairing key and the keys it keeps (`keys.jso
   else on it, and hold the tunnel open as long as this Mac lets ssh run: neither reaches past the door. Another account on
   an uncompromised shared server can't reach the socket or take its path (see the SSH door above). This Mac's own SSH
   sign-in to that server is the person's, used as their `ssh` uses it; Liner Code adds no key there and stores none.
+- A Terminal and a site of such a server (`env-reach.ts`) are opened only by the person's press in the app, with that same `ssh`, never through the
+  door, and never for a computer paired with a code. The Terminal is `ssh` in place of a shell of this Mac's, so it ends with the sign-in there; the
+  session's folder, which that server names, reaches its shell as one quoted word. What the server prints there and the pages it serves are its own: a
+  page is brought to a port of 127.0.0.1 (`ssh -L`, ports from 1024, 8 at most, closed with the engine or as the server is forgotten) and shown
+  through the panel's proxy as `<id>.localhost`, a site of its own that gets no cookie of this Mac's pages. As with any dev server, other programs on
+  this Mac can reach that port while it is open. Tested in `engine/test/env-reach.test.ts`.
 
 ## Vault: what could go wrong, and what holds it
 Vault (`contracts/src/vault.ts`; `vault.ts`, `vault-box.ts`, `vault-hide.ts`) keeps secrets by name and puts them in the

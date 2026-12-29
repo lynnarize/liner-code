@@ -46,6 +46,7 @@ export async function factsOf(o: { maxAgents: number; runners: string[]; tools: 
     runners: o.runners,
     maxAgents: o.maxAgents,
     tools: o.tools,
+    asks: true,
   };
 }
 

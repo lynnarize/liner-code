@@ -17,6 +17,7 @@ import { toast } from "@liner/components/toast/toast";
 import { browseTo } from "./agentBrowser";
 import { bridge } from "./bridge";
 import { EngineAway, onStream, rpc, useEngine } from "./engine";
+import { useProjectOf } from "./mirror";
 import { I } from "./icons";
 import { cssVar, hexOf, takeScripts, onScript } from "./Surfaces";
 import { FindBar, toComposer, type FindSearch } from "./Find";
@@ -182,7 +183,9 @@ function TermPane({ thread, pane, visible, onRestart, slot }: { thread: Thread; 
   latest.current = pane;
   const [st, setSt] = useState<{ cwd?: string; exited?: number; error?: string }>({});
   const [picked, setPicked] = useState("");
-  const project = useEngine((s) => s.projects.find((p) => p.id === thread.projectId));
+  const project = useProjectOf(thread);
+  const at = useRef<string | undefined>(undefined);
+  at.current = thread.there?.folder;
 
   /** Where a ⌘-click goes: this Mac's pages to the Browser, files to Files, the rest to your browser. */
   const follow = (e: MouseEvent, text: string) => {
@@ -284,8 +287,10 @@ function TermPane({ thread, pane, visible, onRestart, slot }: { thread: Thread; 
         seen = a.end;
         for (const e of held ?? []) take(e.data, e.at);
         held = null;
-        cwdRef.current = a.cwd;
-        setSt({ cwd: a.cwd, exited: a.exited });
+        // One on another computer is ssh, run from a folder here; the shell itself stands in the session's folder there.
+        const cwd = thread.remote ? (at.current ?? a.cwd) : a.cwd;
+        cwdRef.current = cwd;
+        setSt({ cwd, exited: a.exited });
         // The shell hears this view's size, which may not be the one it last had.
         if (a.exited === undefined) tell(true);
       })
@@ -362,7 +367,7 @@ function TermPane({ thread, pane, visible, onRestart, slot }: { thread: Thread; 
     return () => cancelAnimationFrame(r);
   }, [visible]);
 
-  const where = st.cwd && project ? (st.cwd.startsWith(project.path) ? `${project.name}${st.cwd.slice(project.path.length) || ""}` : st.cwd) : "";
+  const where = st.cwd && project && !thread.remote ? (st.cwd.startsWith(project.path) ? `${project.name}${st.cwd.slice(project.path.length) || ""}` : st.cwd) : (st.cwd ?? "");
   // ⌘F counts in: each press while it's open puts the keys back in its field (FindBar's `asked`).
   const [finding, setFinding] = useState(0);
   const findLife = usePresence(finding > 0, MOTION.menuOut);

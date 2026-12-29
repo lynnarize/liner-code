@@ -276,6 +276,7 @@ const computers = new Computers({
   goModels: () => runtime.providerInfo.find((p) => p.id === "opencode")?.models ?? [],
   // One at Instabox that sleeps is woken by what the person sent it.
   waits: (id) => boxes?.waitsFor(id),
+  shell: (target): boolean => environments.opens.can(target),
   door: (): Door => ({ on: mcp.on && mcp.port > 0, port: mcp.port, ...(mcp.tunnel.host ? { publicOrigin: `https://${mcp.tunnel.host}` } : {}) }),
   log: (line) => console.error(line),
 });
@@ -284,7 +285,7 @@ extras.computers = computers;
 // One at Instabox is reached another way (instabox/boxes.ts), here and below for the servers.
 // A server added with its address and password is reached with a key and a config of Liner Code's own (vps/own.ts), here and below too.
 const ownSsh = serving ? undefined : new OwnSsh(store.home);
-const environments = new SshEnv({ computers, store, env, log: (line) => console.error(line), ...(ownSsh ? { own: ownSsh } : {}), get route() { return boxes?.route; } });
+const environments: SshEnv = new SshEnv({ computers, store, env, log: (line) => console.error(line), ...(ownSsh ? { own: ownSsh } : {}), get route() { return boxes?.route; } });
 extras.environments = environments;
 // An app's liner_start goes where the person's rule says (Settings.appSessionsOn): this Mac, or a computer of theirs.
 outside.now.computers = computers;

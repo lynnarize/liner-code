@@ -400,3 +400,55 @@ test("A message whose answer was lost on the way goes again with the Stop that c
   r.computers.command(r.store.thread(m.id), "thread.stop", {});
   assert.deepEqual(await kinds(), [["start", at, "Fix it"], ["stop", at, undefined]], "its own only: the other session's isn't due yet");
 });
+
+const LEVELS = [{ id: "low", label: "Low" }, { id: "high", label: "High" }];
+test("How hard a model thinks on a computer is picked among the levels that computer says it takes, goes with the next message and shows at once; without its word none is sent", async (t) => {
+  const r = await rig(t);
+  const c = await r.pair("main");
+  await c.says([fw({ models: [{ ref: "opencode.fw:glm-5p4", label: "glm-5p4", efforts: LEVELS, defaultEffort: "high" }] }), CLAUDE]);
+  const there = (await r.rpc("environments.agents", {})) as Record<string, { tools: ComputerTool[] }>;
+  assert.deepEqual(there[c.id].tools.find((x) => x.id === "fw")!.models.map((m) => [m.ref, m.efforts?.map((e) => e.id), m.defaultEffort]), [["opencode.fw:glm-5p4", ["low", "high"], "high"], ["opencode.fw:tide-2", undefined, undefined]]);
+  await c.pushes([{ id: "th_a", agent: "@opencode.fw:glm-5p4" }]);
+  const id = `r-${c.id}-th_a`;
+  await r.rpc("thread.send", { id, text: "Think less", effort: "low" });
+  assert.equal(r.store.thread(id).effort, "low");
+  await r.rpc("thread.send", { id, text: "As you like", effort: "" });
+  assert.equal(r.store.thread(id).effort, undefined);
+  assert.deepEqual((await c.inbox()).map((x) => x.kind === "send" && [x.text, x.effort, x.agent]), [["Think less", "low", undefined], ["As you like", "", undefined]]);
+  await assert.rejects(r.rpc("thread.send", { id, text: "x", effort: "max" }), /has no such effort/);
+  await assert.rejects(r.rpc("thread.send", { id, text: "x", agent: "claude:claude-opus-5-6", effort: "low" }), /Updating Liner Code there may help/);
+  assert.equal(r.store.thread(id).agent, "@opencode.fw:glm-5p4", "a message that was refused moves nothing");
+  // From Home as well.
+  const made = (await r.rpc("environments.start", { computerId: c.id, projectId: "p_tide", text: "Fix the tide table", agent: "opencode.fw:glm-5p4", effort: "low" })) as Thread;
+  assert.equal(made.effort, "low");
+  assert.ok((await c.inbox()).some((x) => x.kind === "start" && x.effort === "low"));
+});
+
+test("Levels a hostile computer makes up are cut to short words, and its speed to numbers", async (t) => {
+  const odd = toolsOf([fw({ models: [{ ref: "opencode.fw:glm-5p4", label: "g", efforts: [{ id: "low", label: "Low\n<b>" }, { id: "a b", label: "x" }, { id: 4 }, null, { id: "x".repeat(60), label: "x" }], defaultEffort: "gone" } as never] })], ["fw"])!;
+  assert.deepEqual(odd[0].models[0], { ref: "opencode.fw:glm-5p4", label: "g", efforts: [{ id: "low", label: "Low <b>" }] });
+  const r = await rig(t);
+  const c = await r.pair("main");
+  await c.pushes([{ id: "th_a", speed: { tps: "fast" } as never }, { id: "th_b", speed: { tps: 80, turn: 2, live: "yes", more: { a: 1 } } as never }]);
+  assert.equal(r.store.thread(`r-${c.id}-th_a`).speed, undefined);
+  assert.deepEqual(r.store.thread(`r-${c.id}-th_b`).speed, { tps: 80, turn: 2 });
+});
+
+test("How fast a session on a computer writes and what fills its context are there on this Mac, and asking reads no file here", async (t) => {
+  const r = await rig(t);
+  const c = await r.pair("main");
+  const usage = { ...emptyUsage(), contextTokens: 9000, contextWindow: 200_000, contextAt: 5, contextWrote: 40, contextCut: { at: 3, kept: 10 } };
+  await c.pushes([{ id: "th_a", speed: { tps: 210, live: true, turn: 1 }, usage }]);
+  const id = `r-${c.id}-th_a`;
+  assert.deepEqual(r.store.thread(id).speed, { tps: 210, live: true, turn: 1 });
+  assert.deepEqual(r.store.thread(id).usage, usage);
+  await c.pushes([{ id: "th_a", speed: { tps: 180, turn: 1 }, usage }]);
+  assert.deepEqual(r.store.thread(id).speed, { tps: 180, turn: 1 }, "a new figure alone is news");
+  assert.ok(Array.isArray(((await r.rpc("usage.speed", { threadId: id })) as { models: unknown[] }).models), "its pop-up opens");
+  // Instructions of this Mac's in the folder a mirror stands for would be counted as that computer's.
+  mkdirSync(r.store.project(r.store.thread(id).projectId).path, { recursive: true });
+  writeFileSync(join(r.store.project(r.store.thread(id).projectId).path, "AGENTS.md"), "word ".repeat(2000));
+  const info = (await r.rpc("thread.info", { id })) as { context: { used: number; max: number; sources?: { name: string }[] } };
+  assert.deepEqual([info.context.used, info.context.max], [9000, 200_000]);
+  assert.ok(!JSON.stringify(info.context).includes("AGENTS.md"));
+});

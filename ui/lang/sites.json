@@ -39,6 +39,10 @@
   "ui/src/app/DeleteSession.tsx": [
    "e7004d8 r.kept 1"
   ],
+  "ui/src/app/EnvModel.tsx": [
+   "5cea9dc level.label 1",
+   "e903547 level.label 1"
+  ],
   "ui/src/app/Home.tsx": [
    "87cf868 box.why 1",
    "87cf868 box.why 2"
@@ -883,7 +887,7 @@
    "309eeac pair 2"
   ],
   "ui/src/app/PrCard.tsx": [
-   "4c2534a main 1"
+   "c2eff78 main 1"
   ],
   "ui/src/app/Review.tsx": [
    "5f4602d all 1",

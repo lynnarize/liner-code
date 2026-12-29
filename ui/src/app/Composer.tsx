@@ -36,7 +36,9 @@ import { tr } from "./lang.ts";
 import { serverName } from "./bots/server-words";
 import { turnStartOf } from "./stop-clock";
 import { Glyph, I, ModelMark, StateMark } from "./icons";
+import { stepThere } from "./EnvModel";
 import { computerOf, MirrorChip } from "./mirror";
+import { thereOf } from "./remote-panel.ts";
 import { ACCESS_LEVELS, accessOf, ago, agentOf, compact, designPart, effortIn, effortsFor, isModelAgent, levelName, keepHandOver, markOf, modelLabel, pairEffortFor, pairReady, plural, shortName, wayOf, whoOf, type AccessLevel, type Way, toolMarkOn } from "./model";
 import { onComposerInsert, toComposer } from "./Find";
 import { loadDraftFiles, saveDraftFiles } from "./draftFiles";
@@ -152,9 +154,10 @@ type Props = {
   /**
     Home, with one of your environments picked over the box: the chip that picks what runs there (EnvModel.tsx EnvWho), or words that say it
     still ("devbox's own model") until that computer's models are known, in place of this Mac's picker, the access menu, the + and the mode,
-    none of which travel there (only the words and the model go).
+    none of which travel there (only the words, the model and, with `remoteFiles`, what is attached go).
   */
   remoteWho?: ReactNode;
+  remoteFiles?: boolean;
   /** A session's own box and the New session page: @ offers your bots too, and `onHanded` hears that a message went to them. */
   mates?: { onHanded?: (bots: Bot[]) => void };
   /**
@@ -331,7 +334,12 @@ const LINER_SAYS: Record<string, string> = { goal: "Works until it's done", team
 const commandCache = new Map<string, Promise<{ commands: CommandInfo[]; skills: SkillInfo[] }>>();
 const commandsFor = (projectId: string, agent: string, threadId: string | undefined, aside: boolean) => {
   const { key, ask } = commandsAsk(projectId, agent, threadId, aside);
-  if (!commandCache.has(key)) commandCache.set(key, rpc("agent.commands", ask).catch(() => ({ commands: [], skills: [] })));
+  if (!commandCache.has(key)) {
+    const asked = rpc("agent.commands", ask).catch(() => ({ commands: [], skills: [] }));
+    commandCache.set(key, asked);
+    // None at all is a tool that didn't answer, or a computer that sleeps: it is asked again the next time, not remembered as having none.
+    void asked.then((r) => !r.commands.length && !r.skills.length && commandCache.get(key) === asked && commandCache.delete(key));
+  }
   return commandCache.get(key)!;
 };
 
@@ -581,9 +589,11 @@ const toBase64 = (f: File) =>
     r.readAsDataURL(f);
   });
 
-export function Composer({ variant, project, thread, draftKey: draftAt, settings: runsNow, onSettings: change, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, dock, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false, remoteWho, bot, mates }: Props) {
-  // A session mirrored from another computer (Thread.remote): it takes words only, and runs on what that computer has.
+export function Composer({ variant, project, thread, draftKey: draftAt, settings: runsNow, onSettings: change, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, dock, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false, remoteWho, remoteFiles, bot, mates }: Props) {
+  // A session mirrored from another computer (Thread.remote): it runs on what that computer has, and takes words only where Liner Code there is an older one (`takes`).
   const mirrored = variant === "session" && Boolean(thread?.remote);
+  const asksThere = useEngine((s) => Boolean(thread?.remote && thereOf(thread, s.computers)?.asks));
+  const takes = !mirrored || asksThere;
   // Whether the line under the box shows the session's changes and pull request (Settings, Appearance).
   const agents = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
@@ -1201,8 +1211,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     // Read now: the file picker's list empties as its field is cleared, before an update waiting its turn runs.
     const added = Array.from(list ?? []);
     if (!added.length) return;
-    // A mirrored session's computer takes words only: a file here would never reach it.
-    if (mirrored) return void toast("Files can't go to another computer", { description: "Only words go to a session that runs there." });
+    // An older Liner Code there takes words only: a file here would never reach it.
+    if (!takes) return void toast("Files can't go there yet", { description: `Update Liner Code on ${computerOf(thread!)?.name} first.` });
     const hasImages = added.some((f) => f.type.startsWith("image/") || /\.(?:png|jpe?g|gif|webp|avif|bmp)$/i.test(f.name));
     if (hasImages) {
       const ref = (settings.model || (settings.agent.startsWith("@") ? settings.agent.slice(1) : "")).trim();
@@ -1282,7 +1292,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   // ⌘⇧Enter sends the first queued message now, wherever the focus is in the session; beside another, only in the side you're in.
   const keys = useContext(SideKeys);
   const root = useRef<HTMLDivElement>(null);
-  const near = useFilesNear(root, !mirrored && !canvas && !bot?.paused);
+  const near = useFilesNear(root, takes && !canvas && !bot?.paused);
   const live = useRef({ queue, sendNow, keys, aside });
   /*
     A session started from Home just now: its box starts where Home's stood and travels to its place here, the line under
@@ -1557,7 +1567,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const full = ACCESS_LEVELS.find((l) => l.id === "full")!;
   // In a session the permissions stand on the line under the box, after its speed (the owner's ask, 2026-12-23): the box holds what
   // you write, who works and Send. Where there is no such line (Home, a side chat, a bot's chat, the canvas) they stay in the box.
-  const accessUnder = variant === "session" && Boolean(thread) && !canvas && !aside && !bot && !mirrored;
+  const accessUnder = variant === "session" && Boolean(thread) && !canvas && !aside && !bot && takes;
   const accessPick = accessLock ? (
     // Held where it is (a scan stays at Read only): a chip that says so, with nothing to open.
     <span className={accessUnder ? "lc-under-u lc-access" : "lc-seg-b lc-access"} data-locked="" role="note" title={accessLock} aria-label={`Permissions: ${lev.label}. ${accessLock}`}>
@@ -1645,9 +1655,15 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
         </span>
       )}
       <span className="lc-grow" />
-      {!mirrored && <Speed thread={thread} model={modelNow} />}
+      <Speed thread={thread} model={modelNow} />
       {accessUnder && accessPick}
-      <ContextPill thread={thread} still={mirrored} />
+      {/* An older Liner Code there can't be told another level: a word, with nothing to open. */}
+      {!takes && (
+        <span className="lc-under-u lc-access" title={`Update Liner Code on ${computerOf(thread)?.name} to change its access from here`}>
+          <span className="lc-ctl-label">{accessOf(thread.access).short}</span>
+        </span>
+      )}
+      <ContextPill thread={thread} />
     </div>
   );
 
@@ -1753,8 +1769,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     { key: "$", label: "Skills", icon: <I.notes size={16} />, kbd: "$", onPick: () => typeKey("$") },
     { key: "@", label: nameable.length ? "A bot, a folder or a file" : "A folder or a file", icon: <I.file size={16} />, kbd: "@", onPick: () => typeKey("@") },
   ];
-  const plus = bot ? (
-    // A bot's box adds files and nothing else: the + is that, named for it, with no menu of one row.
+  const plus = bot || remoteWho ? (
+    // A bot's box, and Home's for another computer, add files and nothing else: the + is that, named for it, with no menu of one row.
     <button type="button" className="lc-plus-b l-focus" aria-label="Attach files" title="Attach files" onClick={() => clip.current?.click()}>
       <I.plus size={16} />
     </button>
@@ -2097,11 +2113,12 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
                 return;
               }
               // ⌃⇧, and ⌃⇧. step the session's effort as the picker's track would, never round past an end (picker.ts stepEffort).
-              // A mirrored session runs at what its own computer set, so it has no effort to change here.
+              // In a mirrored session they step what its model takes on its own computer, for the next message (EnvModel.tsx).
               const stepUp = is(e.nativeEvent, "effort.up");
               if (stepUp || is(e.nativeEvent, "effort.down")) {
                 e.preventDefault();
-                const id = mirrored ? undefined : stepEffort(levels.list, settings.effort, levels.fallback, stepUp);
+                if (mirrored) return stepThere(thread!, stepUp);
+                const id = stepEffort(levels.list, settings.effort, levels.fallback, stepUp);
                 if (id !== undefined) onSettings({ effort: id });
                 return;
               }
@@ -2191,18 +2208,24 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
           */}
           <div className="lc-card-row" ref={tray}>
             {mirrored && thread ? (
-              // A mirrored session runs on its computer, on a model of that computer's: its chip, with no +, effort or access menu (mirror.tsx).
-              <MirrorChip thread={thread} align={hang} />
+              // A mirrored session runs on its computer, on a model of that computer's: its chip, with its effort (mirror.tsx), after a + of that computer's commands and files.
+              <>
+                {takes && plus}
+                <MirrorChip thread={thread} align={hang} />
+              </>
             ) : remoteWho ? (
               // Home on one of your environments: what runs there is picked from what that computer has, so nothing of this Mac's is offered here.
-              typeof remoteWho === "string" ? (
-                <span className="lc-mirror-chip lc-remote-who" title="Set on that computer; only your words go there">
-                  <I.server size={14} />
-                  <span className="lc-mirror-chip-m">{remoteWho}</span>
-                </span>
-              ) : (
-                remoteWho
-              )
+              <>
+                {remoteFiles && plus}
+                {typeof remoteWho === "string" ? (
+                  <span className="lc-mirror-chip lc-remote-who" title="Set on that computer">
+                    <I.server size={14} />
+                    <span className="lc-mirror-chip-m">{remoteWho}</span>
+                  </span>
+                ) : (
+                  remoteWho
+                )}
+              </>
             ) : bot ? (
               plus
             ) : (

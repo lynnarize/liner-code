@@ -27,6 +27,7 @@ import { serverName } from "./bots/server-words";
 import { noPagesWords, PLACE } from "./place";
 import { I, StateMark } from "./icons";
 import { launchNote, useLaunch } from "./launch";
+import { computerOf } from "./mirror";
 import { SurfaceNote } from "./Surfaces";
 import { EnvLine, MenuFoot, PanelHead, Pop, Row, Sep, SubMenu, usePresence } from "./ui";
 import { Over, PANE_TOOL, PaneButton, PaneDrawer, PaneField, PaneHead, PaneNote, PaneTool } from "./Pane";
@@ -203,6 +204,9 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
   const [driving, setDriving] = useState(0);
   // The folder's launch.json servers: run from here, stopped by the engine while no one looks, back when you do.
   const [launch] = useLaunch(thread.id);
+  // A session on another computer: the ports are that computer's, each reached through an SSH line of its own.
+  const away = thread.remote ? (computerOf(thread)?.name ?? "that computer") : undefined;
+  const proxied = (port: number) => rpc("browser.proxy", { port, ...(thread.remote ? { threadId: thread.id } : {}) });
   const servers = launch?.servers ?? [];
   // One you pressed Run on, to open once it answers (and when you pressed); a row a press is under way for ("*": all of them).
   const [opening, setOpening] = useState<{ name: string; at: number } | null>(null);
@@ -232,7 +236,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
     async (anyway) => {
       const { target: t, proxy: had } = now.current;
       if (!t) return false;
-      const { url } = await (t.port === null ? rpc("browser.files", { threadId: thread.id }) : rpc("browser.proxy", { port: t.port }));
+      const { url } = await (t.port === null ? rpc("browser.files", { threadId: thread.id }) : proxied(t.port));
       if (url === had && !anyway) return false;
       setServed({ at: t.port ?? `files:${thread.id}`, url });
       setNonce((n) => n + 1);
@@ -302,7 +306,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
     // Asked again after a reconnect: a restarted engine serves from new ports.
     if (!connected) return;
     let live = true;
-    void (target.port === null ? rpc("browser.files", { threadId: thread.id }) : rpc("browser.proxy", { port: target.port }))
+    void (target.port === null ? rpc("browser.files", { threadId: thread.id }) : proxied(target.port))
       .then((r) => live && setServed({ at: where!, url: r.url }))
       .catch((e) => live && setFailed(e instanceof Error ? e.message : String(e)));
     return () => {
@@ -399,7 +403,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
         const a = parseAddress(String(args.url ?? ""));
         if (!a || "external" in a) throw new Refused(`Only pages on this ${os.machine}: localhost:<port>/<path>, a port, or an HTML file in this session's folder. For a page of the web use your own web tools, or curl.`, `Only pages on ${os.here}: localhost:<port>/<path>, a port, or an HTML file in this session's folder.`);
         // Asked afresh: the engine may have restarted since, with a new proxy for the port.
-        const { url, path } = "file" in a ? await rpc("browser.files", { threadId: thread.id, path: a.file }) : { ...(await rpc("browser.proxy", { port: a.port })), path: a.path };
+        const { url, path } = "file" in a ? await rpc("browser.files", { threadId: thread.id, path: a.file }) : { ...(await proxied(a.port)), path: a.path };
         const past = { turn: now.current.nonce, frame: frame.current };
         chosen.current++;
         setPicked(null);
@@ -513,7 +517,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
     if (!a) return toast("Type a port, a local address or a page", { description: "Like 5173, localhost:3000/settings, or index.html" });
     if ("external" in a) {
       bridge.openExternal(a.external);
-      return toast("Opened in your browser", { description: `Only pages on ${os.here} open beside the session.` });
+      return toast("Opened in your browser", { description: `Only pages on ${away ?? os.here} open beside the session.` });
     }
     let next: Target;
     try {
@@ -693,7 +697,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
 
   // What runs the page shown: the dot in the field, and the server ··· can stop.
   const up = target?.port != null && (shownServer ? shownServer.status === "running" : Boolean(own));
-  const stoppable = target?.port != null && (own || (shownServer && shownServer.status !== "stopped"));
+  const stoppable = !away && target?.port != null && (own || (shownServer && shownServer.status !== "stopped"));
   const openPage = (t: Target) => {
     setPicked(null);
     setLogs([]);
@@ -743,6 +747,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
                 pages={pages}
                 own={sessionPorts(ports, servers)}
                 others={elsewhere(ports)}
+                where={away ?? os.here}
                 error={tr(launch?.error)}
                 // Run closes the list: a run that needs a yes shows its card under where the list was.
                 onRun={(n, again) => (close(), void runServer(n, again))}
@@ -776,7 +781,7 @@ function LocalBrowser({ thread, agentName, hidden }: { thread: Thread; agentName
           <Pop label="More for the page" menu align="end" triggerClass={PANE_TOOL} disabled={!target} trigger={<I.more size={16} />}>
             {(close) => (
               <>
-                <Row title="Open in your browser" icon={<I.external size={14} />} disabled={!target || (target.port === null && !proxy)} onPick={() => (close(), target && bridge.openExternal(target.port === null ? `${proxy}${target.path}` : `http://localhost:${target.port}${target.path}`))} />
+                <Row title="Open in your browser" icon={<I.external size={14} />} disabled={!target || ((target.port === null || away !== undefined) && !proxy)} onPick={() => (close(), target && bridge.openExternal(target.port === null ? `${proxy}${target.path}` : away ? `${proxy?.replace(/\/\/[^/:]+/, "//localhost")}${target.path}` : `http://localhost:${target.port}${target.path}`))} />
                 <Sep />
                 {/* Each width with its size; one drawn smaller than its pixels says by how much, here and in Zoom, so no number in the menu is wrong. */}
                 <SubMenu title="Width" icon={<I.device size={14} />} value={fit < 1 ? `${WIDTH_WORD[width]} · ${scaleWord(scale)}` : WIDTH_WORD[width]} label="Page width">
@@ -995,7 +1000,7 @@ export function RunAsk({ asked: { name, ask }, onYes, onNo }: { asked: { name: s
   hold on this Mac wait behind one row, Other ports on this Mac, since they are almost never it; and a grey foot line on
   where this session's servers come from.
 */
-function AddressList({ address, setAddress, onGo, servers, pressing, pages, own, others, error, onRun, onStop, onStopAll, onOpenServer, onOpenPage }: { address: string; setAddress: (a: string) => void; onGo: (a: string) => void; servers: LaunchServer[]; pressing: string | null; pages: string[]; own: LocalServer[]; others: LocalServer[]; error?: string; onRun: (name: string, again?: boolean) => void; onStop: (name: string) => void; onStopAll: () => void; onOpenServer: (s: LaunchServer) => void; onOpenPage: (t: Target) => void }) {
+function AddressList({ address, setAddress, onGo, servers, pressing, pages, own, others, where, error, onRun, onStop, onStopAll, onOpenServer, onOpenPage }: { address: string; setAddress: (a: string) => void; onGo: (a: string) => void; servers: LaunchServer[]; pressing: string | null; pages: string[]; own: LocalServer[]; others: LocalServer[]; /** The computer they are on. */ where: string; error?: string; onRun: (name: string, again?: boolean) => void; onStop: (name: string) => void; onStopAll: () => void; onOpenServer: (s: LaunchServer) => void; onOpenPage: (t: Target) => void }) {
   const running = servers.filter((s) => s.status !== "stopped" && !s.problem).length;
   // With a launch.json server up, the Dev servers group says where the app is; else the first group says nothing listens yet.
   const none = own.length === 0 && running === 0;
@@ -1072,7 +1077,7 @@ function AddressList({ address, setAddress, onGo, servers, pressing, pages, own,
       {others.length > 0 && (
         <>
           <Sep />
-          <SubMenu title="Other ports" note={`What else listens on ${os.here}`} icon={<I.globe size={14} />} value={others.length} label={`Other ports on ${os.here}`}>
+          <SubMenu title="Other ports" note={`What else listens on ${where}`} icon={<I.globe size={14} />} value={others.length} label={`Other ports on ${where}`}>
             {() =>
               others.map((p) => <Row key={p.port} title={`localhost:${p.port}`} icon={<I.globe size={14} />} end={p.process} onPick={() => onOpenPage({ port: p.port, path: "/" })} />)
             }

@@ -22,6 +22,7 @@ import { CommitButton } from "./Commit";
 import { is, shortcutOf } from "./keymap";
 import { settingsOver } from "./menu-keys";
 import { isCheckpoint, rpc, useEngine, useItemsWhere } from "./engine";
+import { useProjectOf } from "./mirror";
 import { I, ModelMark } from "./icons";
 import { tr } from "./lang.ts";
 import { Late } from "./Late";
@@ -186,7 +187,7 @@ function PushButton({ thread, branch }: { thread: Thread; branch?: string }) {
 export function Review({ thread, focus, onFocus, wide = false, visible = true }: { thread: Thread; focus: { id: string; path?: string } | null; onFocus: (f: { id: string; path?: string } | null) => void; /** In the full canvas: the files keep a column of their own, and the branch and "Change N of M" have room. */ wide?: boolean; /** Showing: a Changes tab out of sight takes no keys. */ visible?: boolean }) {
   const agents = useEngine((s) => s.agents);
   const providers = useEngine((s) => s.providers);
-  const project = useEngine((s) => s.projects.find((p) => p.id === thread.projectId));
+  const project = useProjectOf(thread);
   const cps = useItemsWhere(thread.id, isCheckpoint) as Checkpoint[];
   const lineAsks = useItemsWhere(thread.id, isLineAsk);
   const reviews = useItemsWhere(thread.id, isReview) as Extract<Item, { kind: "review" }>[];
@@ -345,7 +346,8 @@ export function Review({ thread, focus, onFocus, wide = false, visible = true }:
   const fold = useStable((path: string) => (holdStrip(path), setFolded((f) => (f.has(path) ? new Set([...f].filter((x) => x !== path)) : new Set(f).add(path)))));
   const allFolded = shown.length > 0 && shown.every((p) => folded.has(p.file.path));
   // In the desktop app a file of the turn opens in your editor; the shell checks it's inside the session's folder.
-  const canOpen = bridge.opensFiles();
+  // One of another computer's isn't on this Mac to open.
+  const canOpen = bridge.opensFiles() && !thread.remote;
   const openFile = useStable((path: string) => void bridge.openFile({ threadId: thread.id }, path).catch((e) => toast.error(e instanceof Error ? e.message : String(e))));
 
   // The file pressed elsewhere scrolls into view, unfolded; pressed again after scrolling away, it does again. Once a press:

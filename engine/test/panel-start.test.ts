@@ -37,7 +37,8 @@ test("The panel open with nothing in it draws the start page, with none of its n
   const sw = read("Switcher.tsx");
   assert.match(sw, /<div className="lc-ptabs" data-empty=\{open\.length === 0 \|\| undefined\}>/, "the head doesn't know it is empty");
   // Its five main surfaces are always named since the redesign (2026-12-22), so the list never goes.
-  assert.match(sw, /const tabs: Tab\[\] = \[\.\.\.PANEL_FIRST, \.\.\.open\.filter\(/);
+  assert.match(sw, /const first: readonly string\[\] = there \? there\.surfaces : PANEL_FIRST;/);
+  assert.match(sw, /const tabs: Tab\[\] = \[\.\.\.first, \.\.\.open\.filter\(/);
   assert.doesNotMatch(sw, /className="lc-ptabs-list" role="tablist" hidden=/, "an empty panel's head names nothing");
   const css = read("dock.css");
   assert.match(css, /\n\.lc-ptabs\[data-empty\] \{\s*border-bottom-color: transparent;\s*\}/, "the hairline stays under an empty panel's head");

@@ -4505,7 +4505,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   transition: background 160ms ease;
 }
 .lc-seg-b.lc-who {
-  max-width: 260px;
+  max-width: 320px;
 }
 .lc-seg-b > svg {
   flex: none;

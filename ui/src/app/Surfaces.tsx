@@ -10,7 +10,7 @@
 import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { ROUTINES_ON, type Item, type Thread } from "@contracts";
 import { closeWhere, emptyDock, readDock, type DockState, type DockTab } from "./dock";
-import { useEngine } from "./engine";
+import { useProjectOf } from "./mirror";
 import { I } from "./icons";
 import { ago, plural, sumLines } from "./model";
 import { Pop, Row as PickRow, Sep } from "./ui";
@@ -307,7 +307,7 @@ export const cssVar = (name: string) => getComputedStyle(document.documentElemen
 
 /** The session's working folder, for surfaces that open things there. */
 export function useCwd(thread: Thread) {
-  const project = useEngine((s) => s.projects.find((p) => p.id === thread.projectId));
+  const project = useProjectOf(thread);
   return useMemo(() => thread.worktree?.path ?? project?.path ?? "", [thread.worktree?.path, project?.path]);
 }
 

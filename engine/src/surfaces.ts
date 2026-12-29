@@ -45,6 +45,8 @@ const PTY = String.raw`
 import os, pty, sys, select, signal, fcntl, termios, struct
 pid, fd = pty.fork()
 if pid == 0:
+    if len(sys.argv) > 3:
+        os.execvp(sys.argv[3], sys.argv[3:])
     shell = os.environ.get("SHELL", "/bin/zsh")
     os.execvp(shell, [shell, "-l"])
 def size(cols, rows):
@@ -250,7 +252,7 @@ export class Terminals {
     this.env = env;
   }
 
-  open(cwd: string, cols: number, rows: number, command?: string, threadId?: string, title?: string) {
+  open(cwd: string, cols: number, rows: number, command?: string, threadId?: string, title?: string, /** Run in place of a shell of this Mac's: a program and its arguments (ssh, for a session on another computer). It ends the terminal as it ends. */ program?: string[]) {
     // Refused here, where the app can say so.
     if (!existsSync(cwd)) throw new Error("This session's folder isn't there any more.");
     const size = clampTermSize(cols, rows);
@@ -274,12 +276,14 @@ export class Terminals {
       timer ??= setTimeout(flush, 16);
     };
     // Windows prefers ConPTY when available, else PowerShell on pipes with line editing.
+    if (program && process.platform === "win32") throw new Error("A Terminal on another computer isn't there on Windows yet.");
     const win = process.platform === "win32" ? winShell(cwd, size.cols, env, (s) => push(s), size.rows) : null;
     let child: ChildProcessWithoutNullStreams | null = win?.child ?? null;
     let ctl: NodeJS.WritableStream | null = null;
     if (!win) {
       const py = which("python3", this.env) ?? (existsSync("/usr/bin/python3") ? "/usr/bin/python3" : null);
       const scriptBin = !py ? which("script", this.env) : null;
+      if (!py && program) throw new Error("Python 3 isn't installed on this machine, and the Terminal needs it to reach another computer.");
       if (!py && !scriptBin) {
         const hint = process.platform === "darwin" ? "Install Xcode Command Line Tools (`xcode-select --install`) or Python 3 to use the Terminal." : "Install `python3` (or `util-linux` `script`) to use the Terminal.";
         throw new Error(`Python 3 isn't installed on this machine. ${hint}`);
@@ -289,7 +293,7 @@ export class Terminals {
       const { stdio, done } = marking(baseStdio, threadId ? [threadMark(threadId)] : []);
       try {
         if (py) {
-          child = spawn(py, ["-I", "-c", PTY, String(size.cols), String(size.rows)], { cwd, env, stdio: stdio as ["pipe", "pipe", "pipe", "pipe"] }) as unknown as ChildProcessWithoutNullStreams;
+          child = spawn(py, ["-I", "-c", PTY, String(size.cols), String(size.rows), ...(program ?? [])], { cwd, env, stdio: stdio as ["pipe", "pipe", "pipe", "pipe"] }) as unknown as ChildProcessWithoutNullStreams;
           ctl = (child as unknown as { stdio: NodeJS.WritableStream[] }).stdio[3];
         } else {
           const sh = this.env.SHELL || "/bin/sh";

@@ -637,7 +637,7 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
                 ) : !file ? (
                   <Wait>Opening {baseOf(sel)}</Wait>
                 ) : file.binary ? (
-                  <p className="lc-quiet lc-files-none">{!file.size ? file.text : file.size > SHOWS_UP_TO ? `Too large to show here, at ${sizeOf(file.size)}. Open it in your editor.` : `A binary file, ${sizeOf(file.size)}.`}</p>
+                  <p className="lc-quiet lc-files-none">{!file.size ? file.text : file.size > SHOWS_UP_TO ? thread.remote ? `Too large to show here, at ${sizeOf(file.size)}.` : `Too large to show here, at ${sizeOf(file.size)}. Open it in your editor.` : `A binary file, ${sizeOf(file.size)}.`}</p>
                 ) : kind === "markdown" && !asSource ? (
                   // Rendered with the app's own Markdown.
                   <div className="lc-files-md">
@@ -651,9 +651,12 @@ export function FilesSurface({ thread, onShowChanges, reveal }: { thread: Thread
               {/* Where it stands, then what to do with it: the turn that changed it (its lines are tinted as Changes tints what it added), Show changes, your editor. */}
               <PaneFoot say={c ? <span title={`${turnAgent}, turn ${c.turn}`}>Changed in turn {c.turn}</span> : undefined}>
                 {c && <PaneButton onClick={() => onShowChanges(c.cp, sel)}>Show changes</PaneButton>}
-                <PaneButton icon={<I.external size={14} />} disabled={!cwd} onClick={() => cwd && bridge.openIn(`${cwd}/${sel}`, "editor")}>
-                  Open in editor
-                </PaneButton>
+                {/* One of another computer's isn't on this Mac to open. */}
+                {!thread.remote && (
+                  <PaneButton icon={<I.external size={14} />} disabled={!cwd} onClick={() => cwd && bridge.openIn(`${cwd}/${sel}`, "editor")}>
+                    Open in editor
+                  </PaneButton>
+                )}
               </PaneFoot>
             </>
           )}

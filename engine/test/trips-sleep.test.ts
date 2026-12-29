@@ -205,7 +205,7 @@ test("Every way a turn can start is refused for a session that is away, and what
     await r.mac.call(m, { ...p, text: "x", itemId: "x", queue: [], title: "Another" }).then(() => went.push(m), () => {});
   }
   // Only what reads or sorts, and the queue; the rest of these answer as for a session with nothing there.
-  const may = ["thread.items", "thread.load", "thread.output", "thread.shares", "thread.info", "question.partial", "approval.rules", "checkpoint.diff", "thread.send", "thread.queue", "thread.warm", "precheck.draft", "launch.seen", "agent.commands", "ports.list", "launch.list", "term.list", "swarm.get", "design.list"];
+  const may = ["thread.items", "thread.load", "thread.output", "thread.shares", "thread.info", "usage.speed", "question.partial", "approval.rules", "checkpoint.diff", "thread.send", "thread.queue", "thread.warm", "precheck.draft", "launch.seen", "agent.commands", "ports.list", "launch.list", "term.list", "swarm.get", "design.list"];
   assert.deepEqual(went.filter((m) => !may.includes(m)), []);
   await r.mac.call("thread.queue", { id, queue: [] });
   // The engine's own ways in, past the calls.

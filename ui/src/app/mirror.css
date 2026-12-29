@@ -1,5 +1,5 @@
-/* The line over a mirrored session's message box (mirror.tsx MirrorNote): plain and quiet, set where the goal strip sits,
-   with the computer's sleep in amber at its end. */
+/* The line over a mirrored session's message box while its computer sleeps (mirror.tsx MirrorNote): plain and quiet, set where the
+   goal strip sits, with since when in amber. */
 .lc-mirror {
   display: flex;
   align-items: center;
@@ -29,7 +29,7 @@
 }
 
 /* What a mirrored session's message box shows in place of this Mac's picker (mirror.tsx MirrorChip): the model as plain words, or, where that
-   computer takes another one, the box's own chip, which opens; then where it runs and its access. */
+   computer takes another one, the box's own chip, which opens. */
 .lc-mirror-chip {
   display: inline-flex;
   align-items: center;
@@ -44,15 +44,7 @@
 .lc-mirror-chip > svg {
   flex: none;
 }
-/* The chip has room of its own round its words, so what follows stands as near as after a plain one. */
-.lc-mirror-chip[data-opens] > .lc-seg {
-  margin-right: -4px;
-}
 .lc-mirror-chip-m {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.lc-mirror-chip-w {
-  flex: none;
-  color: var(--l-ink-4);
 }

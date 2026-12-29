@@ -98,6 +98,7 @@ const DesignIntro = lazyAgain(() => import("./design/Intro").then((m) => m.Desig
 import { tr } from "./lang.ts";
 import * as os from "./os";
 import { watchJumpHints } from "./jump-hints";
+import { hasSurface, thereOf } from "./remote-panel";
 import { inYourList, markUnread, stopShows, unreadRow } from "./row-menu";
 import { anyModal, butList, butPages, MODAL } from "./menu-keys";
 import { toastRight } from "./toast-place";
@@ -493,6 +494,8 @@ export function App() {
         : besideThread && sideFocus === 1
           ? besideThread
           : current;
+  // What it has, when it runs on another computer.
+  const hereThere = useEngine((s) => (here ? thereOf(here, s.computers) : undefined));
   // What the second half shows while it has no session: the question what goes there, or a new session. One whose session has gone shows none.
   const half = view.kind === "session" && !besideThread && current ? view.other : undefined;
   const split = Boolean(besideThread || half);
@@ -976,6 +979,7 @@ export function App() {
   };
   /** Opens a surface in the open session's panel, or in its kept panel for when it opens; the Terminal, in its bottom panel. */
   const showSurface = (id: string, tab: SurfaceId) => {
+    if (id === here?.id && !hasSurface(hereThere, tab)) return;
     if (openSurface(id, tab)) return;
     if (tab === "terminal") (showBelow(id), openSession(id));
     // Linked pull requests is Pull request with its picker open, which it takes as it shows (pr-pick.ts).
@@ -1264,13 +1268,13 @@ export function App() {
       ...botsMenu({ bots: liveBots(bots).length, shown: showBots, pause: pauseMenu, onNewGroup }).map(({ parts: _parts, note: _note, keys, onPick, ...x }) => ({ ...x, group: "Do", ...(x.id === "pause-bots" ? { care: true as const } : {}), shortcut: keys ? shortcutOf(keys) : undefined, onSelect: onPick })),
     ];
     if (here) {
-      const branch = here.worktree?.branch ?? projects.find((p) => p.id === here.projectId)?.branch;
+      const branch = here.remote ? here.there?.branch : here.worktree?.branch ?? projects.find((p) => p.id === here.projectId)?.branch;
       items.push(
         // The panel's surfaces, opened beside this session.
-        // The list on the session first, under the Session key it had as a surface. Only where one is on the page: in Liner Design or on
-        // another computer's session it would only turn the choice kept for the next page.
-        ...(face === "code" && view.kind === "session" && !here.remote ? [{ id: "surface-session", label: "Fold or open the session's list", group: "This session", keywords: ["session details", "on this session"], icon: <I.details size={16} />, shortcut: shortcutOf("surface.session"), onSelect: () => foldList() }] : []),
-        ...SURFACES.map((s) => ({ id: `surface-${s.id}`, label: s.id === "linked" ? "Pick a pull request in this project" : `Open ${s.label}`, group: "This session", icon: <s.icon size={16} />, shortcut: shortcutOf(`surface.${s.id}`), onSelect: () => showSurface(here.id, s.id) })),
+        // The list on the session first, under the Session key it had as a surface. Only where one is on the page: in Liner Design it would
+        // only turn the choice kept for the next page. Another computer's session has only what that computer answers for (remote-panel.ts).
+        ...(face === "code" && view.kind === "session" ? [{ id: "surface-session", label: "Fold or open the session's list", group: "This session", keywords: ["session details", "on this session"], icon: <I.details size={16} />, shortcut: shortcutOf("surface.session"), onSelect: () => foldList() }] : []),
+        ...SURFACES.filter((s) => hasSurface(hereThere, s.id)).map((s) => ({ id: `surface-${s.id}`, label: s.id === "linked" ? "Pick a pull request in this project" : `Open ${s.label}`, group: "This session", icon: <s.icon size={16} />, shortcut: shortcutOf(`surface.${s.id}`), onSelect: () => showSurface(here.id, s.id) })),
         ...(branch ? [{ id: "copy-branch", label: "Copy branch name", group: "This session", hint: branch, icon: <I.branch size={16} />, onSelect: () => copy(branch, "the branch name") }] : []),
         { id: "copy-id", label: "Copy session id", group: "This session", hint: here.id, icon: <I.copy size={16} />, onSelect: () => copy(here.id, "the session id") },
         // A session's own rows in the words and order of its row menu in the sidebar (board RowMenu, row-menu.ts): Pin, Mark unread, Settle; Open beside, Export as Markdown; Stop it while it works, Archive.
@@ -1282,7 +1286,7 @@ export function App() {
         { id: "settle", label: "Settle", group: "This session", care: true, keywords: ["done"], icon: <I.settle size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, done: true, unread: false }) },
         ]),
         { id: "beside", label: "Open beside", group: "This session", keywords: ["split", "two sessions"], icon: <I.split size={16} />, keepOpen: true, onSelect: () => setBesideOf(besideSideOf(besideThread?.id, sideFocus)) },
-        {
+        ...(here.remote ? [] : [{
           id: "export",
           label: "Export as Markdown",
           group: "This session",
@@ -1294,7 +1298,7 @@ export function App() {
               ({ path }) => toast.success("Saved as Markdown", { description: os.tilde(path), action: { label: "Show", onClick: () => bridge.reveal(path) } }),
               (e: Error) => toast.error(e.message),
             ),
-        },
+        }]),
         // Search is the one place the spend limit is set and cleared, so it is here for every session of this computer, whatever its tool has said of its context.
         ...(here.remote || here.lives
           ? []
@@ -1306,23 +1310,24 @@ export function App() {
         ...(here.remote ? [] : [{ id: "notes", label: "Save notes to MEMORY.md", group: "This session", care: true, keywords: ["memory", "remember", "distill"], hint: notesWait(here) ?? "For later sessions", icon: <I.notes size={16} />, onSelect: () => (notesWait(here) ? toast(`Its notes can be saved ${notesWait(here)!.toLowerCase()}`) : saveNotes(here.id)) }]),
         ...(stopShows(here) ? [{ id: "stop", label: "Stop it", group: "This session", care: true, keywords: ["cancel", "interrupt", "stop this session"], icon: <I.stop size={16} />, onSelect: () => void rpc("thread.stop", { id: here.id }) }] : []),
         { id: "archive", label: "Archive", group: "This session", care: true, keywords: ["put away", "hide"], icon: <I.box size={16} />, onSelect: () => void rpc("thread.update", { id: here.id, archived: true }).then(() => leave(here.id)) },
-        {
+        ...(here.remote ? [] : [{
           id: "fork",
           label: "Fork it",
           group: "This session",
           care: true,
           icon: <I.fork size={16} />,
           onSelect: () => void rpc("thread.create", { projectId: here.projectId, forkOf: here.id }).then((t) => openSession(t.id)),
-        },
-        {
+        }]),
+        ...(hereThere && !hereThere.asks ? [] : [{
           id: "access",
           label: "Permissions",
           group: "This session",
           keywords: ["access", "what it may do"],
           icon: <I.lock size={16} />,
-          items: ACCESS_LEVELS.map((l) => ({ id: `access-${l.id}`, care: true, label: l.label, hint: l.note, onSelect: () => void rpc("thread.update", { id: here.id, access: l.id }) })),
-        },
-        {
+          items: ACCESS_LEVELS.map((l) => ({ id: `access-${l.id}`, care: true, label: l.label, hint: l.note, onSelect: () => void rpc("thread.update", { id: here.id, access: l.id }).catch((e: Error) => toast.error(e.message)) })),
+        }]),
+        // Its folder is on that computer: this Mac has nothing of it to show or to open a terminal in.
+        ...(here.remote ? [] : [{
           id: "reveal",
           label: `Show the project in ${os.fileManager}`,
           group: "This session",
@@ -1342,7 +1347,7 @@ export function App() {
             const p = projects.find((x) => x.id === here.projectId);
             if (p) bridge.openIn(here.worktree?.path ?? p.path, "terminal");
           },
-        },
+        }]),
         {
           id: "delete",
           label: DELETE_ASK,
@@ -1363,7 +1368,7 @@ export function App() {
     lastCommands.current = items;
     return items;
     // New session and New routine read where you are and your last project, so they're here too.
-  }, [menu, ...[threads, projects, agents, providers, current, here, sidebar, view, lastProject, keysSeen, face, sideFocus, bots, botGroups, showBots, pauseMenu?.title].map(whileOpen)]);
+  }, [menu, ...[threads, projects, agents, providers, current, here, hereThere, sidebar, view, lastProject, keysSeen, face, sideFocus, bots, botGroups, showBots, pauseMenu?.title].map(whileOpen)]);
   const besidePicks = useMemo<SearchItem[]>(
     () =>
       besideOf === null

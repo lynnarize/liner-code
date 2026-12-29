@@ -29,12 +29,14 @@ test("An Escape that puts the details card away stops no turn and answers no ask
   assert.ok(guard < keys.indexOf('e.key === "Escape" && busy'), "Stop still hears the card's Escape first");
 });
 
-test("A mirrored session's keys open no details card, panel or terminal on this Mac, and neither is drawn for it", () => {
+test("A mirrored session's keys open only what its own computer has for it, never a panel or a terminal on this Mac", () => {
   const session = code("Session.tsx");
-  const from = session.search(/if \(!keysOn\.current\) return;\s*if \(thread\.remote\) return;\s*if \(is\(e, "surface\.session"\)\)/);
+  const from = session.search(/if \(!keysOn\.current\) return;\s*const has = thereNow\.current;\s*(?:\/\/[^\n]*\s*)?if \(has && !has\.surfaces\.length\) return;\s*(?:\/\/[^\n]*\s*)?if \(is\(e, "surface\.session"\)\)/);
   assert.ok(from >= 0, "the surface keys still act for a mirror");
-  assert.match(session, /data-panel=\{\(dock\.open && !thread\.remote\) \|\| undefined\}/, "a mirror still makes room for a panel it never draws");
-  assert.match(session, /\{belowAt !== "shut" && !thread\.remote && \(\s*<div className="lc-below"/, "a mirror still opens a terminal on this Mac");
+  assert.match(session, /if \(!s \|\| !hasSurface\(has, s\.id\)\) return;/, "a key opens a surface a mirror doesn't have");
+  // Its dock is shut where it has no surface (remote-panel.ts dockThere), so no room is made for a panel that is never drawn.
+  assert.match(session, /const dock = useMemo\(\(\) => dockThere\(keptAs, there\)/, "a mirror still makes room for a panel it never draws");
+  assert.match(session, /const belowOn = below && hasSurface\(there, "terminal"\);/, "a mirror still opens a terminal on this Mac");
 });
 
 test("Security's Archived rows bring a fix or a question back, rather than archive it again", () => {

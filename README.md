@@ -486,8 +486,11 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   a paired computer sends and gets, as above, with the keys of the API endpoints it may use (all of
   yours by default, for a server you add by hand; change it on its page). Only if you press Fetch
   Node does that server download Node from nodejs.org, checked against a SHA-256 Liner Code pins.
-  A session you start there from Home sends its words, the project's repository address (passwords
-  taken out) and its folder's name, never its files. That computer clones the repository, or fetches it
+  A session you start there from Home sends its words, the files you attach, the project's repository address (passwords
+  taken out) and its folder's name, never the project's files. In a session there, your messages and what you attach go to that
+  computer, and what you open of it (its changes, files, commands and pull request) is asked of it; a commit, a push or a pull
+  request you press for is made there, with its own git and GitHub sign-in. Its Terminal and its sites in the Browser open over your
+  own `ssh` to it, only when you open them. That computer clones the repository, or fetches it
   again, with the git sign-in it has there. Update on its page copies this Liner Code there again the
   same way and starts it anew. Forgetting that server runs one more `ssh`
   there, which removes what Liner Code set up to start it and stops it.

@@ -1,19 +1,19 @@
 /*
   The model a session on another computer runs on, in the message box: the box's own chip for who works, opening the app's one model picker
   (Models.tsx) on what that computer can run instead of what this Mac can (PickFrom). A tool of it that can't run now is there too, its models
-  grey under why and the way on. Home has it while a computer is picked, and so does a session that runs there (mirror.tsx MirrorChip). It has
-  no effort, Fast or Fusion: that computer runs a model as its tool does by itself.
+  grey under why and the way on. Home has it while a computer is picked, and so does a session that runs there (mirror.tsx MirrorChip). How hard
+  the model thinks is there too, in the levels that computer says it takes. It has no Fast or Fusion.
   The rules and the words are cloud-models.ts's, so a test can read them.
 */
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { Computer, ComputerTool, EnvTools, Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
-import { asProviders, envPick, envPickKeep, envPickRead, labelHere, labelThere, modelNext, nextModel, noneTip, pickTip, providerOf, readying, readyingTip, soon, toolFor, toolOf, waitsFor, watchNext, wayTo, whyWords, type PagePart } from "./cloud-models.ts";
+import { asProviders, effortNext, envEffortKeep, envEffortRead, envPick, envPickKeep, envPickRead, labelHere, labelThere, levelThere, modelNext, modelThere, nextEffort, nextModel, noneTip, pickEffort, pickTip, providerOf, readying, readyingTip, soon, toolFor, toolOf, waitsFor, watchNext, wayTo, whyWords, type PagePart } from "./cloud-models.ts";
 import { rpc, useEngine } from "./engine";
 import { I, ModelMark, type MarkKind } from "./icons";
 import { sourceMarkOf, toolMarkOf } from "./model";
 import { CardRow, ModelPicker, PickFrom, type PickPlace } from "./Models";
-import { pickCloses, pickSends } from "./picker";
+import { effortIn, levelName, pickCloses, pickSends, stepEffort } from "./picker";
 import { ENV_PART_KEY, envWho } from "./settings/environments.ts";
 import { Pop } from "./ui";
 
@@ -53,9 +53,9 @@ export function openWay(to: { place: string; part?: PagePart }) {
 }
 export const openEnvPage = (computerId: string, part: PagePart) => openWay({ place: `computer:${computerId}`, part });
 
-type At = { computer: Pick<Computer, "id" | "name">; tools: EnvTools; value?: string; onPick: (ref: string) => void };
+type At = { computer: Pick<Computer, "id" | "name">; tools: EnvTools; value?: string; /** The level it thinks at, "" for the model's own default. */ effort: string; onPick: (ref: string) => void; /** A level picked, on the model it runs or on another, which is then picked with it. */ onEffort: (ref: string, id: string) => void };
 /** The picker itself, on that computer's tools. */
-function EnvModels({ computer, tools: t, value, onPick, close }: At & { close: () => void }) {
+function EnvModels({ computer, tools: t, value, effort, onPick, onEffort, close }: At & { close: () => void }) {
   const from = useMemo((): PickPlace => {
     const at = new Map(t.tools.map((x) => [providerOf(x), x] as const));
     return {
@@ -96,6 +96,7 @@ function EnvModels({ computer, tools: t, value, onPick, close }: At & { close: (
         autoFocus
         side="foot"
         first={why}
+        effort={{ of: () => effort, held: (ref) => ref === value, pick: onEffort }}
         onClose={close}
         onPick={(ref, how) => {
           const w = waitsFor(t, ref) ? undefined : whyWords(toolOf(t.tools, ref) ?? ({} as ComputerTool), computer.name);
@@ -114,7 +115,7 @@ function EnvModels({ computer, tools: t, value, onPick, close }: At & { close: (
   it says so, and still opens the picker. With nothing to run, it says that and opens that computer's page. `named`: what a session is called by
   that has no model of that computer's list, one it hasn't got any more or none it has said yet.
 */
-export function EnvWho({ computer, tools: t, value, named, tip, side, align, onPick }: At & { named?: { label: string; mark: MarkKind }; tip: string; side: "top" | "bottom"; align: "start" | "end" }) {
+export function EnvWho({ computer, tools: t, value, effort, named, tip, side, align, onPick, onEffort }: At & { named?: { label: string; mark: MarkKind }; tip: string; side: "top" | "bottom"; align: "start" | "end" }) {
   const ready = !value && !named && readying(t);
   if (!value && !named && !ready)
     return (
@@ -127,10 +128,13 @@ export function EnvWho({ computer, tools: t, value, named, tip, side, align, onP
   const tool = toolFor(t.tools, value);
   const label = tool || !named ? (value ? labelThere(t.tools, value) : "Getting ready…") : named.label;
   const mark = tool ? markThere(tool) : named?.mark;
+  const takes = modelThere(t.tools, value);
+  const at = effortIn(takes?.efforts ?? [], effort, takes?.defaultEffort);
+  const level = takes?.efforts?.find((e) => e.id === at);
   return (
     <span className="lc-seg">
       <Pop
-        label={`Who works on this: ${label}, on ${computer.name}. Change it`}
+        label={`Who works on this: ${label}${level ? `, ${levelName(level.label)}` : ""}, on ${computer.name}. Change it`}
         side={side}
         align={align}
         bare
@@ -141,10 +145,11 @@ export function EnvWho({ computer, tools: t, value, named, tip, side, align, onP
           <>
             {mark && <ModelMark kind={mark} size={14} />}
             <span className="lc-chip-name">{label}</span>
+            {level && <span className="lc-who-eff">{levelName(level.label)}</span>}
           </>
         }
       >
-        {(close) => <EnvModels computer={computer} tools={t} value={value} onPick={onPick} close={close} />}
+        {(close) => <EnvModels computer={computer} tools={t} value={value} effort={effort} onPick={onPick} onEffort={onEffort} close={close} />}
       </Pop>
     </span>
   );
@@ -164,16 +169,30 @@ export function useHomeEnv(env: Computer | undefined, here: string | undefined) 
   const providers = useEngine((s) => s.providers);
   const kept = env && envPickRead(localStorage, env.id);
   const pick = envPick(tools, { kept, here });
+  const effort = (env && envEffortRead(localStorage, env.id)) ?? "";
   return {
     runs: async () => {
       const t = env && (tools ?? (await soon(() => said[env.id], listen, TOOLS_WAIT_MS)));
-      return t ? envPick(t, { kept, here }).ref : kept;
+      const agent = t ? envPick(t, { kept, here }).ref : kept;
+      const level = t && levelThere(t.tools, agent, effort);
+      return { ...(agent ? { agent } : {}), ...(level ? { effort: level } : {}) };
     },
     still: env && (kept ? labelHere(providers, kept) : envWho(env.name)),
-    chip: env && tools && <EnvWho computer={env} tools={tools} value={pick.ref} tip={pickTip(tools, pick, env.name)} side="bottom" align="start" onPick={(ref) => (envPickKeep(localStorage, env.id, ref), redraw((n) => n + 1))} />,
+    chip: env && tools && <EnvWho computer={env} tools={tools} value={pick.ref} effort={effort} tip={pickTip(tools, pick, env.name)} side="bottom" align="start" onPick={(ref) => (envPickKeep(localStorage, env.id, ref), redraw((n) => n + 1))} onEffort={(ref, id) => (ref !== pick.ref && envPickKeep(localStorage, env.id, ref), envEffortKeep(localStorage, env.id, id), redraw((n) => n + 1))} />,
   };
 }
 
+/** The level a session on another computer shows, one picked for its next message included, drawn again as it changes. */
+export function useEffortNext(t: Pick<Thread, "id" | "effort">) {
+  useSyncExternalStore(watchNext, () => nextEffort(t.id));
+  return effortNext(t);
+}
+/** One level up or down for a session there, by the keys that step this Mac's (Composer.tsx): among the levels its model takes there, and nothing where that isn't known. */
+export function stepThere(t: Pick<Thread, "id" | "agent" | "model" | "effort" | "remote">, up: boolean) {
+  const m = modelThere(said[t.remote?.computerId ?? ""]?.tools ?? [], modelNext(t));
+  const id = stepEffort(m?.efforts ?? [], effortNext(t), m?.defaultEffort, up);
+  if (id !== undefined) pickEffort(t, id);
+}
 /** The model a session on another computer shows, one picked for its next message included, drawn again as it changes. */
 export function useModelNext(t: Pick<Thread, "id" | "agent" | "model">) {
   useSyncExternalStore(watchNext, () => nextModel(t.id));

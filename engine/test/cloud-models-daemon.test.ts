@@ -321,3 +321,30 @@ test("A message with another model moves its session: a turn at work is stopped,
     await w.down();
   }
 });
+
+test("A level the Mac names is the session's from its first message or its next one on, and what each model takes is in the facts", async (t) => {
+  const { turns } = signInStandIns(t);
+  const { claude } = await import("../src/providers/claude.ts");
+  const listed = await claude.models!({}, "", undefined as never);
+  claude.detect = async () => ({ id: "claude", label: "claude", available: true, adapter: true, login: "", signedIn: true, models: listed.map((m) => ({ ...m, efforts: [{ id: "low", label: "Low", description: "Quick" }, { id: "high", label: "High" }], defaultEffort: "high" })), modelsFrom: "builtin", supports: { approvals: true, resume: true, effort: true, plan: false } });
+  claude.models = undefined;
+  const w = await world("effort", {}, { install: ["claude"] });
+  try {
+    signIn(w.root, "claude");
+    await until(() => Boolean(tool(w, "claude")?.models.length), 8000, "signed in");
+    assert.deepEqual(tool(w, "claude")!.models[0].efforts, [{ id: "low", label: "Low" }, { id: "high", label: "High" }]);
+    assert.equal(tool(w, "claude")!.models[0].defaultEffort, "high");
+    await sent(w, { kind: "start", threadId: "th_e", text: "Paint the shed", agent: "claude:claude-opus-5-6", effort: "low" });
+    await until(() => turns.length === 1 && w.d.store.thread("th_e").status === "done", 8000, "the first turn");
+    assert.equal(w.d.store.thread("th_e").effort, "low");
+    await sent(w, { kind: "send", threadId: "th_e", text: "Now the fence", effort: "high" });
+    await until(() => turns.length === 2, 8000, "the second turn");
+    assert.equal(w.d.store.thread("th_e").effort, "high");
+    // No word of one leaves it, and one that is no level is as none.
+    await sent(w, { kind: "send", threadId: "th_e", text: "And the gate" });
+    await sent(w, { kind: "send", threadId: "th_e", text: "And the roof", effort: "a b; c" });
+    assert.equal(w.d.store.thread("th_e").effort, "high");
+  } finally {
+    await w.down();
+  }
+});

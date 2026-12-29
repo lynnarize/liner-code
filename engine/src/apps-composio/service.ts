@@ -34,7 +34,7 @@ import { Account, type AppsVault, composios, composioUrl, type Page, SIGN_AGAIN 
 import { AppsError, Client, fieldOf, given, type Opens, TOOLS } from "./client.ts";
 import { byItself, headOf, levelOf, stricter, titleOf, verbOf } from "./levels.ts";
 import { publicPost } from "./public.ts";
-import { backWords, didWords, fieldsFor, nameOf, needOf, oneLine, resultOf, shortSchema, signedOut, slugOf, toolOf, unfit, unsure, wholeSchema } from "./words.ts";
+import { aboutOf, backWords, didWords, fieldsFor, nameOf, needOf, oneLine, resultOf, shortSchema, signedOut, slugOf, toolOf, unfit, unsure, wholeSchema } from "./words.ts";
 
 type P<M extends keyof AppsRpc> = AppsRpc[M][0];
 type Ask = Extract<Item, AppAskItem>;
@@ -1068,14 +1068,14 @@ export class Apps {
   /** Runs what needs no yes, with a quiet line of it in the chat. */
   private async does(chat: Thread, b: Bot, a: ConnectedApp, tool: string, level: AppLevel, title: string, input: Record<string, unknown>, signal: AbortSignal, as: Opens): Promise<McpResult> {
     const app = { slug: a.slug, name: a.name };
-    const line = (words: string, ok: boolean, note?: string) => this.store.threads.some((t) => t.id === chat.id) && this.item(b, { kind: "appuse", id: uid("it"), turn: this.store.thread(chat.id).turns, at: this.now(), app, title: words, level, ok, ...(note ? { note } : {}) });
+    const line = (words: string, ok: boolean, note?: string, about: { sought?: string; thing?: string } = {}) => this.store.threads.some((t) => t.id === chat.id) && this.item(b, { kind: "appuse", id: uid("it"), turn: this.store.thread(chat.id).turns, at: this.now(), app, title: words, level, ok, ...(note ? { note } : {}), ...about });
     try {
       const got = await this.run(tool, a.slug, input, { looks: level === "reads", signal, session: this.sessions.get(chat.id), as });
       if (got.error) {
         line(title, false, got.out ? "its sign-in ended, so it has to be connected again" : oneLine(got.error, 160));
         return fail(`${tool} didn't work.${this.app(a.slug)?.trouble ? ` ${this.stands(b, a.slug)}` : ""} ${backWords(a.name, got.error, this.hide)}`);
       }
-      line(didWords(tool, a.slug, level, title, got.data), true);
+      line(didWords(tool, a.slug, level, title, got.data), true, undefined, aboutOf(level, input, got.data, this.hide));
       return text(backWords(a.name, got.data, this.hide));
     } catch (e) {
       const why = oneLine(plainError(e, "It didn't work."), 300);

@@ -219,7 +219,7 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
   // The sessions it started together stand on one card, drawn at the first of them.
   const works = useMemo(() => workGroups(items, unseen), [items]);
   const workKey = [...works].map(([id, l]) => `${id}:${l.length}`).join();
-  // And what it read in one app, one after the other, on one line.
+  // And what it read in its apps, one after the other, on one row.
   const reads = useMemo(() => readGroups(items, unseen), [items]);
   const readKey = [...reads].map(([id, l]) => `${id}:${l.length}`).join();
   // What of it is on the page: its newest turns, from the first card that waits for you, and more as you ask for it. All that is worked out here is worked out from the whole chat.

@@ -288,3 +288,25 @@ export function didWords(tool: string, app: string, level: AppLevel, title: stri
   const one = n === 1 ? what.replace(/ies$/, "y").replace(/([^s])s$/, "$1") : what;
   return `${LOOKED[all[at]] ?? "Read"} ${n === undefined ? "" : `${n} `}${THINGS.find((x) => x === one) ?? one}`.slice(0, 80);
 }
+
+/** What a tool calls the words it looks for, and what an app calls the name of a thing. Whole names only: a field nobody here knows is said to nobody. */
+const SOUGHT = ["query", "q", "search", "search_query", "search_term", "search_text", "term", "keyword", "keywords"];
+const CALLED = ["subject", "title", "name", "summary"];
+const ABOUT_MAX = 160;
+/** Letters and digits that only a program reads, as the name some apps give a thing. */
+const isId = (s: string) => /^(?=.*\d)[\w/.:-]{16,}$/.test(s);
+/**
+  What a tool that ran was about, so that two reads of one app don't say the same: the words it looked for, or what the one thing it opened
+  or made is called. Several things that came back have no one name. Known values are out of it (`hide`), as they are of what a model is told.
+*/
+export function aboutOf(level: AppLevel, input: Record<string, unknown>, data: unknown, hide: (s: string) => string): { sought?: string; thing?: string } {
+  // Hidden before it is cut: half a key left at the end of a line would be known by nobody.
+  const textIn = (x: Record<string, unknown> | undefined, keys: readonly string[]) => keys.map((k) => oneLine(hide(asText(x?.[k], 4000)), ABOUT_MAX)).find(Boolean);
+  const sought = level === "reads" ? textIn(input, SOUGHT) : undefined;
+  if (sought) return { sought };
+  if (level === "reads" && countIn(data) !== undefined) return {};
+  const got = asRecord(data);
+  const inner = Object.values(got ?? {}).map(asRecord).filter(Boolean);
+  const thing = [level === "reads" ? undefined : textIn(input, CALLED), textIn(got, CALLED), inner.length === 1 ? textIn(inner[0], CALLED) : undefined].find((x) => x && !isId(x));
+  return thing ? { thing } : {};
+}

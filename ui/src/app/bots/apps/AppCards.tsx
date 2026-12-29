@@ -1,11 +1,11 @@
 /*
   What a bot does in the person's apps, in its chat (contracts/src/apps.ts): the card that asks before it changes or sends something,
-  the card that asks for an app, and one quiet line for what it read by itself. What a card shows is what the engine keeps to send,
+  the card that asks for an app, and one row, the same for every app, for what it read by itself. What a card shows is what the engine keeps to send,
   never the bot's own telling of it: its words stand apart, as what it says. A press runs exactly that, once; it says Sent only when
-  the app took it, and when nobody can know it says so and does nothing more by itself. Settled, a card folds to one line. A card that
+  the app took it, and when nobody can know it says so and does nothing more by itself. Settled, a card folds to such a row. A card that
   waits has the plain ring of every other (the owner, 2026-12-23).
 */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { AppField } from "@contracts";
 import { bridge } from "../../bridge";
 import { loadItems, rpc, useEngine } from "../../engine";
@@ -17,7 +17,7 @@ import { linesIn } from "../settings/kit-words";
 import { Whole } from "../settings/Whole";
 import { AppLogo } from "./AppLogo";
 import { onward } from "./AppsPopUp";
-import { askDone, DOES, fieldsOf, offerDone, offerNow, readsWords, readWords, toWords, VERB, viaGoogle, waitName, waitNote, type Ask, type Offer, type Use } from "./app-words";
+import { aboutWords, appsOf, askDone, DOES, fieldsOf, lookedLines, lookedWords, offerDone, offerNow, opens, toWords, VERB, viaGoogle, waitName, waitNote, type App, type Ask, type Offer, type Use } from "./app-words";
 import { openApps } from "./open-apps";
 import { toolTitle } from "./tool-title";
 import { wordsOf } from "./use-apps";
@@ -49,7 +49,6 @@ export function AppAskCard({ it, threadId, who, away }: { it: Ask; threadId: str
   const [pressed, setPressed] = useState(false);
   const [failed, setFailed] = useState("");
   const [all, setAll] = useState(false);
-  const [shown, setShown] = useState(false);
   const fresh = useFreshPress(`${it.id}:${it.state}`);
   const mine = useOnward(Boolean(done));
   // What the engine says now is what counts, not what was pressed before it. A second try can end as the first did, in the same words and
@@ -92,22 +91,13 @@ export function AppAskCard({ it, threadId, who, away }: { it: Ask; threadId: str
         </p>
       )}
       {done ? (
-        <div className="lc-app-done">
-          <p className="lc-sko-done lc-app-line" data-came={asked || undefined}>
-            {done.ok ? <I.check size={14} /> : it.state === "failed" ? <I.alert size={14} /> : <I.close size={14} />}
-            <span>{done.text}</span>
-            {it.fields.length > 0 && (
-              <button type="button" className="lc-bs-ul l-focus" aria-expanded={shown} aria-label={`${shown ? "Hide" : "Show"} what it was: ${toolTitle(it.title)} with ${it.app.name}`} onClick={() => setShown(!shown)}>
-                {shown ? "Hide" : "Show"}
-              </button>
-            )}
-          </p>
-          <Unfold open={shown}>
+        <AppRow app={it.app} words={done.text} came={asked}>
+          {it.fields.length > 0 && (
             <div className="lc-ccard lc-app-was">
               <Fields fields={it.fields} />
             </div>
-          </Unfold>
-        </div>
+          )}
+        </AppRow>
       ) : (
         <section ref={card} {...fresh} className="lc-ccard lc-sko lc-app-card" data-asking={!going || undefined} tabIndex={-1} aria-label={`${who} asks: ${toolTitle(it.title)} with ${it.app.name}?`}>
           <div className="lc-sko-h">
@@ -220,10 +210,7 @@ export function AppOfferCard({ it, threadId, bot, away }: { it: Offer; threadId:
         </p>
       )}
       {line ? (
-        <p className="lc-sko-done lc-app-line" data-came={asked || undefined}>
-          {now.state === "added" ? <I.check size={14} /> : <I.close size={14} />}
-          <span>{line}</span>
-        </p>
+        <AppRow app={it.app} words={line} came={asked} />
       ) : (
         <section ref={card} {...fresh} className="lc-ccard lc-app-card lc-app-offer" data-asking={!waits || undefined} tabIndex={-1} aria-label={title}>
           <div className="lc-app-o">
@@ -259,28 +246,61 @@ export function AppOfferCard({ it, threadId, bot, away }: { it: Offer; threadId:
 
 /* ---------- What it read or did by itself ---------- */
 
-/** One quiet line. Several reads in a row are one, which opens to say each. */
-export function AppUses({ rows }: { rows: Use[] }) {
+/**
+  The one row of whatever happened in an app: the app's logo, what happened, and, where there is more to see, a chevron that opens it
+  right under. Every app is said this way, one with no logo here by its letter. One logo at most, so the words of all rows start in one line.
+*/
+function AppRow({ app, words, about, came, children }: { app: App; words: string; /** What it was about, cut where the row ends. */ about?: string; /** In the place of a card that was answered just now. */ came?: boolean; children?: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const one = rows.length === 1 ? rows[0] : undefined;
+  const row = (
+    <>
+      <AppLogo app={app} size={14} />
+      <span className="lc-app-did">{words}</span>
+      {about && (
+        <span className="lc-app-about" dir="auto" title={about}>
+          {about}
+        </span>
+      )}
+    </>
+  );
   return (
-    <div className="lc-app-uses">
-      <p className="lc-sko-done lc-app-line">
-        <AppLogo app={rows[0].app} size={14} />
-        <span>{one ? readWords(one) : readsWords(rows)}</span>
-        {!one && (
-          <button type="button" className="lc-bs-ul l-focus" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} what it read in ${rows[0].app.name}`} onClick={() => setOpen(!open)}>
-            {open ? "Hide" : "Show"}
-          </button>
-        )}
-      </p>
-      <Unfold open={open && !one}>
+    <div className="lc-app-row" data-came={came || undefined}>
+      {children ? (
+        <button type="button" className="lc-app-say l-focus" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {row}
+          <I.chevR size={10} className="lc-sum-chev" />
+        </button>
+      ) : (
+        <p className="lc-app-say">{row}</p>
+      )}
+      {children && <Unfold open={open}>{children}</Unfold>}
+    </div>
+  );
+}
+
+/** What it read or did by itself, one row, which says what it was about. Reads one after the other are one, which opens to that of each. */
+export function AppUses({ rows }: { rows: Use[] }) {
+  const apps = appsOf(rows);
+  const more = opens(rows);
+  return (
+    <AppRow app={apps[0]} words={lookedWords(rows)} about={more ? undefined : aboutWords(rows[0])}>
+      {more && (
         <ul className="lc-app-each">
-          {rows.map((r) => (
-            <li key={r.id}>{readWords(r)}</li>
+          {lookedLines(rows).map((r) => (
+            <li key={r.id}>
+              {apps.length > 1 && <AppLogo app={r.app} size={14} />}
+              <span className="lc-app-what">{r.did}</span>
+              {r.about ? (
+                <span className="lc-app-about" dir="auto" title={r.about}>
+                  {r.about}
+                </span>
+              ) : (
+                r.times > 1 && <span className="lc-app-n">{r.times} times</span>
+              )}
+            </li>
           ))}
         </ul>
-      </Unfold>
-    </div>
+      )}
+    </AppRow>
   );
 }

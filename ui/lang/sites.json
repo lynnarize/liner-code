@@ -599,7 +599,6 @@
    "c4e50d0 q.question 1\tQuestion.question"
   ],
   "ui/src/app/bots/apps/AppCards.tsx": [
-   "1034eeb it.title 1",
    "6478686 it.title 1",
    "c6cafaf it.why 1\tAppAskItem.why<\"appask\">",
    "c6cafaf it.why 2\tAppAskItem.why<\"appask\">",
@@ -613,6 +612,7 @@
    "2451d87 it.title 3",
    "3b49b91 it.title 1\tAppUseItem.title<\"appuse\">",
    "3b49b91 it.title 2\tAppUseItem.title<\"appuse\">",
+   "7302d10 r.title 1\tAppUseItem.title<\"appuse\">",
    "7bf7ec4 it.title 1",
    "9c85728 it.title 1",
    "d511c35 it.title 1",

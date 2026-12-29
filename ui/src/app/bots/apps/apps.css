@@ -441,7 +441,7 @@
   margin: 0;
 }
 /* As far from what was said over it as the chat's other cards are. */
-.lc-onebot .lc-blk:has(> :is(.lc-app-card, .lc-app-done)):not(:first-child) {
+.lc-onebot .lc-blk:has(> :is(.lc-app-card, .lc-app-row)):not(:first-child) {
   margin-top: 12px;
 }
 .lc-app-why {
@@ -510,30 +510,108 @@
 .lc-app-err {
   margin: 0;
 }
-.lc-app-line {
-  padding: 2px 4px;
+/* What happened in an app, one row for every app: its logo, the words, and a chevron where it opens. Plain words on the page, with
+   no line round them and no fill, under the pointer too: only what is said has a shape in a chat (the owner, 2026-12-29). */
+.lc-app-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
 }
-.lc-app-line > span:not(.lc-app-logo) {
+.lc-app-row[data-came] {
+  animation: lc-fade 160ms ease 60ms backwards;
+}
+.lc-app-row > .lc-unfold {
+  align-self: stretch;
+}
+.lc-app-say {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--lc-r-tag);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-meta);
+  line-height: 20px;
+  text-align: left;
+  color: var(--l-ink-3);
+}
+.lc-app-say > .lc-sum-chev {
+  flex: none;
+  margin-left: -2px;
+}
+button.lc-app-say {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  button.lc-app-say:hover {
+    color: var(--l-ink);
+  }
+}
+.lc-app-did {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.lc-app-line > button {
+/* The words stand whole; what they are about gives way. */
+.lc-app-say:has(> .lc-app-about) > .lc-app-did {
   flex: none;
-  font-size: inherit;
+  max-width: 70%;
 }
+.lc-app-say > .lc-app-about {
+  min-width: 0;
+}
+/* Two of them, one after the other, stand together. */
+.lc-onebot .lc-blk:has(> .lc-app-row) + .lc-blk:has(> .lc-app-row) {
+  margin-top: -4px;
+}
+/* What was sent keeps the edge of the card it was asked on (the owner, 2026-12-29). */
 .lc-app-was {
   max-width: 560px;
   box-sizing: border-box;
-  margin: 6px 0 2px;
+  margin: 6px 0 10px;
   padding: 12px 14px;
 }
+/* What it opens to: what it did in grey, and beside it what that was about, all from one edge. */
 .lc-app-each {
+  display: grid;
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
+  gap: 4px 14px;
+  max-width: 560px;
   margin: 0;
-  padding: 0 0 2px 26px;
+  padding: 4px 4px 6px 26px;
   list-style: none;
   font-size: var(--lc-t-meta);
   line-height: 18px;
+}
+.lc-app-each:has(> li > .lc-app-logo) {
+  grid-template-columns: auto fit-content(45%) minmax(0, 1fr);
+  padding-left: 4px;
+}
+.lc-app-each > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.lc-app-each > li > .lc-app-logo {
+  margin-right: -6px;
+  color: var(--l-ink);
+}
+.lc-app-what,
+.lc-app-n {
+  min-width: 0;
   color: var(--l-ink-3);
+  overflow-wrap: anywhere;
+}
+.lc-app-about {
+  overflow: hidden;
+  color: var(--l-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ---------- In a bot's settings, and in Settings ---------- */

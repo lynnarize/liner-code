@@ -1,8 +1,8 @@
 /*
   A bot's profile, beside its chat: its face and name, what it is to you, then Work and Library, and before them Customers while it
-  answers on Telegram (telegram/CustomersTab.tsx). Work: About, its whole job as it is told it, then your main bot's
-  teammates, the sessions it runs or ran and every bot's part of a plan it leads (each opening its session), what you could set up next, its routines and waits
-  (BotRoutines.tsx), what its sessions run on (SessionModels.tsx), what it thinks with (ThinksWith.tsx) and where it lives.
+  answers on Telegram (telegram/CustomersTab.tsx). Work: About, its whole job as it is told it, and where it lives right under it, as
+  what follows grows with what the bot does (the owner, 2026-12-29: the computer lay buried at the bottom). Then the sessions it runs or ran and every bot's part of a plan it leads (each opening its session), what you could set up next, its routines and waits
+  (BotRoutines.tsx), and Models, one row that unfolds what it thinks with (ThinksWith.tsx) and what its sessions run on (SessionModels.tsx).
   Library: what its sessions made that you can open. The gear opens the bot's settings over the chat (BotSettings.tsx).
 */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -17,8 +17,8 @@ import { KIND_WORD } from "../library-ui";
 import { Unfold } from "../ui";
 import { BotFace } from "./Face";
 import { FoldsAway, useGrow } from "./leaving";
-import { botState, jobLine, liveBots } from "./words";
-import { profileParts, SESSIONS_SHOWN, whoLine, type ProfilePart } from "./page-words";
+import { botState, liveBots } from "./words";
+import { modelsLine, profileParts, SESSIONS_SHOWN, whoLine, type ProfilePart } from "./page-words";
 import { RoutinesCard } from "./BotRoutines";
 import { ComputerCard } from "./Places";
 import { LockedNote } from "./Opening";
@@ -115,10 +115,10 @@ function Part({ name, end, folds, children }: { name: string; end?: ReactNode; /
   );
 }
 
-/** Eight lines of a job, as the card shows it at first (bot-page.css .lc-pf-about). */
-const ABOUT_PX = 8 * 19;
+/** Five lines of a job, as the card shows it at first (bot-page.css .lc-pf-about). */
+const ABOUT_PX = 5 * 19;
 /**
-  Its whole job as it is written, which is what the bot itself is told: eight lines of it, and the rest under Show more, which is there
+  Its whole job as it is written, which is what the bot itself is told: five lines of it, and the rest under Show more, which is there
   only when there is more. Edit opens its settings where the job is written.
 */
 function AboutPart({ bot }: { bot: Bot }) {
@@ -167,7 +167,8 @@ function WorkTab({ bot }: { bot: Bot }) {
   const bots = useEngine((s) => s.bots);
   const all = useEngine((s) => s.botTasks);
   const routines = useEngine((s) => s.botRoutines.some((r) => r.botId === bot.id) || s.botWaits.some((w) => w.botId === bot.id && w.state === "waiting"));
-  const mates = bot.main ? liveBots(bots).filter((b) => b.id !== bot.id) : [];
+  // Your other bots stand in the list beside the chat, so the profile names none (the owner, 2026-12-29): it only offers the first one.
+  const alone = !liveBots(bots).some((b) => b.id !== bot.id);
   const plans = useEngine((s) => s.botPlans);
   const threads = useEngine((s) => s.threads);
   const talk = useEngine((s) => s.botTalks.find((t) => t.botId === bot.id));
@@ -177,10 +178,13 @@ function WorkTab({ bot }: { bot: Bot }) {
   const [hidden, setHidden] = useState(() => wordRead(localStorage, "lc:bot-suggested", ["0", "1"], "1") === "0");
   const hid = useRef(false);
   const [adding, setAdding] = useState(false);
-  const suggests = Boolean(bot.main) && !hidden && !bot.lives && (!mates.length || !routines);
+  const suggests = Boolean(bot.main) && !hidden && !bot.lives && (alone || !routines);
   return (
     <>
       <AboutPart key={bot.id} bot={bot} />
+      <Part name="Computer">
+        <ComputerCard bot={bot} />
+      </Part>
       {!bot.lives && (bot.telegram || bot.telegramAsk) && (
         <Part name="Customers">
           <div className="lc-pf-card">
@@ -203,44 +207,25 @@ function WorkTab({ bot }: { bot: Bot }) {
           </div>
         </Part>
       )}
-      {mates.length > 0 && (
-        <Part name="Teammates">
+      {tasks.length > 0 && (
+        <Part name="Sessions">
           <div className="lc-pf-card">
-            {mates.map((b) => (
-              <button key={b.id} type="button" className="lc-pf-row l-focus" aria-label={`${b.name}. ${jobLine(b.job)}. Open its chat`} onClick={() => open(b.threadId)}>
-                <BotFace face={b.face} who={b.id} state={b.paused ? "asleep" : "awake"} size={20} />
-                <span className="lc-pf-t">{b.name}</span>
-                <span className="lc-pf-e">{jobLine(b.job)}</span>
-              </button>
+            {tasks.slice(0, SESSIONS_SHOWN).map((t) => (
+              <SessionRow key={t.key} part={t} bot={bot} />
             ))}
+            <Unfold open={more} className="lc-pf-rest">
+              {tasks.slice(SESSIONS_SHOWN).map((t) => (
+                <SessionRow key={t.key} part={t} bot={bot} />
+              ))}
+            </Unfold>
+            {!more && tasks.length > SESSIONS_SHOWN && (
+              <button type="button" className="lc-pf-row lc-pf-more l-focus" onClick={() => setMore(true)}>
+                Show {tasks.length - SESSIONS_SHOWN} more
+              </button>
+            )}
           </div>
         </Part>
       )}
-      <Part name="Sessions">
-        <div className="lc-pf-card">
-          {!tasks.length && (
-            <p className="lc-pf-row lc-pf-none">
-              <span className="lc-pf-k">
-                <i className="lc-pf-ring" />
-              </span>
-              <span className="lc-pf-t">None yet</span>
-            </p>
-          )}
-          {tasks.slice(0, SESSIONS_SHOWN).map((t) => (
-            <SessionRow key={t.key} part={t} bot={bot} />
-          ))}
-          <Unfold open={more} className="lc-pf-rest">
-            {tasks.slice(SESSIONS_SHOWN).map((t) => (
-              <SessionRow key={t.key} part={t} bot={bot} />
-            ))}
-          </Unfold>
-          {!more && tasks.length > SESSIONS_SHOWN && (
-            <button type="button" className="lc-pf-row lc-pf-more l-focus" onClick={() => setMore(true)}>
-              Show {tasks.length - SESSIONS_SHOWN} more
-            </button>
-          )}
-        </div>
-      </Part>
       {suggests && (
         <Part
           name="Suggested"
@@ -252,7 +237,7 @@ function WorkTab({ bot }: { bot: Bot }) {
           }
         >
           <div className="lc-pf-card">
-            {!mates.length && (
+            {alone && (
               <button type="button" className="lc-pf-row l-focus" onClick={() => window.dispatchEvent(new CustomEvent("lc:new-bot"))}>
                 <I.agents size={16} className="lc-pf-ic" />
                 <span className="lc-pf-t">Make a teammate</span>
@@ -268,22 +253,50 @@ function WorkTab({ bot }: { bot: Bot }) {
         </Part>
       )}
       {/* One that lives on another computer is changed there: here its routines and models are only read, as its settings are (BotSettings.tsx). */}
-      <fieldset className="lc-pf-locked" disabled={Boolean(bot.lives)} aria-label="Routines and models">
+      <fieldset className="lc-pf-locked" disabled={Boolean(bot.lives)} aria-label="Routines">
         <LockedNote bot={bot} />
         {/* Its own card and its own words (BotRoutines.tsx), in the profile's look (bot-page.css). Left out while Suggested offers the first one. */}
-        {(routines || !suggests) && <RoutinesCard bot={bot} />}
-        <Part name="Sessions it starts">
-          <SessionModels bot={bot} />
-        </Part>
-        <Part name="Thinks with">
-          <ThinksWith bot={bot} />
-        </Part>
+        {(routines || !suggests) && <RoutinesCard bot={bot} short />}
       </fieldset>
-      <Part name="Computer">
-        <ComputerCard bot={bot} />
-      </Part>
+      <ModelsPart bot={bot} />
       {adding && <NewRoutine bot={bot} onClose={() => setAdding(false)} />}
     </>
+  );
+}
+
+/**
+  What it thinks with and what its sessions run on, as one row that says both; pressed, it unfolds the two cards they are changed on. Open or
+  shut is kept, as one choice for every bot. Its press stands outside the fieldset, so a bot that lives on another computer can still be read.
+*/
+function ModelsPart({ bot }: { bot: Bot }) {
+  const providers = useEngine((s) => s.providers);
+  const settings = useEngine((s) => s.settings);
+  const [open, setOpen] = useState(() => wordRead(localStorage, "lc:bot-models", ["0", "1"], "0") === "1");
+  const words = modelsLine(bot, settings, providers);
+  const flip = () => (wordWrite(localStorage, "lc:bot-models", open ? "0" : "1"), setOpen(!open));
+  return (
+    <Part name="Models">
+      <div className="lc-pf-card">
+        <button type="button" className="lc-pf-row l-focus" data-two="" aria-expanded={open} aria-label={`Models. ${words.model}. ${words.line}`} onClick={flip}>
+          <I.chip size={16} className="lc-pf-ic" />
+          <span className="lc-pf-tw">
+            <span className="lc-pf-t">{words.model}</span>
+            <span className="lc-pf-s">{words.line}</span>
+          </span>
+          <I.chevR size={12} className="lc-pf-ic lc-pf-turn" />
+        </button>
+      </div>
+      <Unfold open={open}>
+        <fieldset className="lc-pf-locked" disabled={Boolean(bot.lives)} aria-label="Models">
+          <Part name="Thinks with">
+            <ThinksWith bot={bot} />
+          </Part>
+          <Part name="Sessions it starts">
+            <SessionModels bot={bot} />
+          </Part>
+        </fieldset>
+      </Unfold>
+    </Part>
   );
 }
 

@@ -92,7 +92,8 @@ export class Watch {
           // One that follows its pull request waits for a review, however long that takes.
           if (s.settleDays > 0 && !t.follow && !t.done && !t.pinned && !t.imported && t.status === "done" && !t.toReview && !t.unread && !stillGoes(t) && !t.teamAsks && now - t.updatedAt > s.settleDays * 86400000) this.settle(t, `Nothing happened for ${s.settleDays} days`);
           // Settled by you, or the turn it was given was stopped: you have had enough of it.
-          if (t.follow && (t.done || (t.stopped && t.follow.turn === t.turns))) this.store.patchThread(t.id, { follow: undefined });
+          // Merged or closed, however that was learned (opening the session reads it too): nothing looks at it again, and a follow left there would keep the session from settling.
+          if (t.follow && (t.done || (t.stopped && t.follow.turn === t.turns) || t.pr?.state === "MERGED" || t.pr?.state === "CLOSED")) this.store.patchThread(t.id, { follow: undefined });
           // Checks still running are followed on their own too, but only their facts change for that: nothing settles or wakes.
           const running = t.pr?.checks?.state === "running" && now - (t.pr.checks.since ?? now) < CHECKS_FOR;
           if (!paused && t.pr && t.pr.state === "OPEN" && (s.settleOnMerge || t.wake || running || this.follows(t))) await this.followPr(this.store.thread(t.id));
@@ -129,7 +130,9 @@ export class Watch {
     const t = this.store.thread(id);
     if (!t.follow || !t.pr || !this.follows(t)) return;
     // Another pull request than the one it began on (the agent opened a new one): that one is followed from now on, from how it stands.
-    const f = t.follow.pr === t.pr.number ? t.follow : { pr: t.pr.number, seen: Date.now() };
+    const kept = t.follow.pr === t.pr.number ? t.follow : { pr: t.pr.number, seen: Date.now() };
+    // The person has had a turn since: they know what goes on there, so the turns that only answer comments count from now.
+    const f = kept.talks && kept.turn !== undefined && t.turns > kept.turn ? { ...kept, talks: undefined } : kept;
     const read = readFollowed(v, me);
     const { next, news, passed, stop } = lookAt(f, read, Date.now());
     const say = (kind: "done" | "error", title: string, body: string) => {
@@ -141,6 +144,8 @@ export class Watch {
       return say("error", `Stopped following #${t.pr.number}`, stop === "fix" ? `The agent tried ${FIX_TURNS} times in a row and it still isn't ready. Have a look at ${t.title}.` : `The agent only answered comments for ${TALK_TURNS} turns in a row. Have a look at ${t.title}.`);
     }
     if (news) {
+      // Another session works in the same folder: its branch and its changes aren't pulled away under it. The next minute looks again.
+      if (!t.worktree && this.busy(this.cwd(t))) return;
       // While it can't start (a turn runs, a question waits on you, a limit), nothing is kept as told: the next minute looks again, at what is news then.
       if (!this.tell(id, newsFrom(t.pr.number, news), newsPrompt(t.pr, read, news), newsLine(t.pr.number, news))) return;
       this.store.patchThread(id, { follow: { ...next, turn: t.turns + 1 } });

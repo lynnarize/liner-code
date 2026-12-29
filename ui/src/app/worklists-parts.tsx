@@ -17,6 +17,7 @@ import { projectSaid } from "./no-project";
 import { copyText, PanelHead, Pop, Row, saidCopied, Sep } from "./ui";
 import { ChipFace, Empty } from "./system";
 import { openSession } from "./Addon";
+import { GhWords } from "./GhWords";
 import { avatarOf, headShaOf, labelColor, prStart } from "./worklists-logic";
 import "./worklists.css";
 
@@ -228,10 +229,9 @@ export function Unavailable({ list }: { list: { projectId: string; project: stri
   );
 }
 
-/** The body as its author wrote it, as plain text (no Markdown is run), or a quiet line when there is none. */
+/** The body as GitHub shows it (GhWords.tsx), or a quiet line when it says nothing. */
 export function Body({ text }: { text?: string }) {
-  const t = text?.trim();
-  return t ? <p className="lc-wl-prose">{t}</p> : <p className="lc-wl-prose lc-quiet">No description.</p>;
+  return <GhWords text={text} none="No description." />;
 }
 
 /** Copies a link, and says so. */

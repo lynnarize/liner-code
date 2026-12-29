@@ -66,7 +66,7 @@ type Ended = Exclude<BotTaskState, "line" | "working">;
 /** What the bots need of the runtime (runtime.ts), named here so a test can stand in for it. */
 export type BotsRuntime = {
   /** The person's add-ons, whose names a move says stay here (bot-move.ts). */
-  addons?: Pick<Addons, "list" | "off">;
+  addons?: Pick<Addons, "list" | "off" | "same" | "giveBot" | "botGone">;
   /** Vault's hiding of known values: a bot's memory and chat are looked through with them out. And the tokens of the person's Telegram bots, and what opens their Composio account. */
   vault?: Pick<Vault, "hider"> & Partial<TokenVault> & Partial<AppsVault>;
   /** A model that is only a model, with nothing it can open or do: what writes a reply to a customer (telegram/draft.ts). */
@@ -639,6 +639,7 @@ export class Bots {
     // Its customers' line ends first, so nothing is read or sent for it while it goes, and its token goes.
     this.telegram.botGone(b.id);
     this.apps.botGone(b.id);
+    this.runtime.addons?.botGone(b.id);
     this.wakes.botGone(b.id);
     // It leaves its groups as a take-out does, so its group work ends in the group's words and the next bot leads; a group
     // with no bot left ends, and its chat goes with the home.

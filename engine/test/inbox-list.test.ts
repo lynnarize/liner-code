@@ -86,7 +86,7 @@ test("Ready is a bot's work only you can land: not landed work, work that only r
   assert.deepEqual(w({ snoozedUntil: NOW + MIN }), []);
 });
 
-test("The number behind the rail's amber dot is the number of rows under Needs you, and counts sessions as the Dock does", () => {
+test("The number in Inbox's name on the rail is the number of rows under Needs you, and counts sessions as the Dock does", () => {
   const plan = { id: "g", name: "Release", leadId: "gull", members: [], state: "plan", threadId: "th_g", plan: { id: "pl", rows: [] } } as unknown as BotGroup;
   const s = state({
     threads: [thread("a", { status: "waiting" }), thread("b", { status: "error" }), thread("held", { status: "waiting", held: "review" }), thread("put", { status: "waiting", done: true }), thread("arch", { status: "waiting", archived: true }), thread("news", { unread: true }), thread("new", { turns: 0 })],

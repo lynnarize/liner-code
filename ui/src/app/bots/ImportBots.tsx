@@ -1,15 +1,19 @@
 /*
-  Import bots: one pop-up that asks where your bots are now (Hermes, Grok Bot, Claude Code's agents, a bot file, or another
-  computer of yours), then shows every bot it read there, whole, and makes nothing before you press Import. From another computer
-  bots move rather than being copied: those steps are ImportComputer.tsx's, in this same pop-up.
-  Each part of a bot opens under it to read; a file somebody gave you opens with them all shown. Bots come with their routines off,
+  Import bots: one pop-up that finds the bots in every app on this computer (OpenBot, Hermes, OpenClaw, Claude Code's agents) and
+  shows them all in one review, or takes them from Grok Bot, a file, or another computer of yours. Every bot is shown whole, and
+  nothing is made before you press Import. From another computer bots move rather than being copied: those steps are
+  ImportComputer.tsx's, in this same pop-up, as are ImportMemory.tsx's, for what ChatGPT and Claude remember of you.
+  Each part of a bot opens under it to read, and has a tick to leave it out; a file somebody gave you opens with them all shown. What
+  is said of a bot is one short line that opens to the sentences, so a list of bots reads at a glance. Bots come with their routines off,
   a name you have already gets a number. Lines and text files with a key in them are left out; what the words name is said, so you
   can add it. What the file says for itself stands as said by the file, never as Liner's words. The engine reads and checks
   (engine/src/bot-import.ts), and makes exactly the review shown here.
+  With bots in your other apps it opens on them, and Back has the other ways in. BringBots.tsx is the same import in the whole window,
+  for the first time: it draws the review and what they think with from here, so both ask and show the same.
 */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Bot, ImportBot, ImportedBot, ImportFound, ImportFrom, ImportReview } from "@contracts";
-import { BOT_LIMITS, BOT_RUNS_ON, IMPORT_BYTES_MAX, runsBots, startOf } from "@contracts";
+import type { Bot, ImportApp, ImportBot, ImportedBot, ImportFound, ImportFrom, ImportPart, ImportReview } from "@contracts";
+import { BOT_LIMITS, BOT_RUNS_ON, IMPORT_BYTES_MAX, IMPORT_HERE, runsBots, startOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "../engine";
 import { ColourMark } from "../colour-logos";
@@ -22,11 +26,14 @@ import { EXPORT_ASK, EXPORT_HELPER, EXPORT_HOW, EXPORT_SKILL } from "./export-sk
 import { BotFace } from "./Face";
 import { botModels, firstModel } from "./NewBot";
 import { useFromComputer } from "./ImportComputer";
+import { useMemories } from "./ImportMemory";
+import { hasBots, NONE_FOUND } from "./bring-rules";
+import { openBringBots } from "./import-nav";
 import { ImportRow } from "./ImportRow";
 import { useSheetGrow } from "./leaving";
-import { serverName } from "./server-words";
+import { joinNames, serverName } from "./server-words";
 import { fileData } from "./settings/file-data";
-import { kitWhenWords, linesIn, partsOf, plural, sizeWords, warnsOf, type PartKey } from "./settings/kit-words";
+import { firstPicks, kitWhenWords, linesIn, partsOf, plural, sizeWords, todoLine, warnsOf, type PartKey } from "./settings/kit-words";
 import { appZone } from "./zone";
 import { locale, tr } from "../lang.ts";
 import { inShapes } from "../shapes.ts";
@@ -35,28 +42,50 @@ import "./settings/settings.css";
 import "./newbot.css";
 import "./import.css";
 
-type Step = { k: "where" } | { k: "grok" } | { k: "review"; r: ImportReview } | { k: "computer" } | { k: "done"; made: ImportedBot[] };
-const FROM: Record<ImportFrom, string> = { hermes: "From Hermes", grok: "From Grok Bot", claude: "Claude Code agents", file: "From a bot file" };
+type Step = { k: "where" } | { k: "grok" } | { k: "review"; r: ImportReview } | { k: "computer" } | { k: "memory" } | { k: "done"; made: ImportedBot[] };
+const FROM: Record<ImportFrom, string> = { here: "Bots in your other apps", openbot: "From OpenBot", hermes: "From Hermes", openclaw: "From OpenClaw", grok: "From Grok Bot", claude: "Claude Code agents", file: "From a bot file" };
+/** Stands for OpenClaw, whose own mark isn't among Liner's: a claw, drawn as the other icons are. */
+export function Claw({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="#c8372d" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M8 14v-3.5M8 10.5c-3.5 0-5.5-2.2-5.5-5 0-1.8 1.2-3 2.6-3.3-.5 1.7.1 3 1.4 3.7M8 10.5c3.5 0 5.5-2.2 5.5-5 0-1.8-1.2-3-2.6-3.3.5 1.7-.1 3-1.4 3.7" />
+    </svg>
+  );
+}
+/** Each app's name over its bots, and its mark: one with none of its own here has a bot's. */
+export const APPS: Record<ImportApp, { name: string; mark: ReactNode }> = {
+  openbot: { name: "OpenBot", mark: <I.robot size={16} /> },
+  hermes: { name: "Hermes", mark: <ModelMark kind="hermes" size={16} /> },
+  openclaw: { name: "OpenClaw", mark: <Claw size={16} /> },
+  claude: { name: "Claude Code agents", mark: <ColourMark kind="claude" size={16} /> },
+  grok: { name: "Grok Bot", mark: <ModelMark kind="grok" size={16} /> },
+  file: { name: "A bot file", mark: <I.file size={16} /> },
+};
 
-export function ImportBots({ onClose, onOpen }: { onClose: () => void; /** Opens a bot's chat. */ onOpen: (id: string) => void }) {
+export function ImportBots({ ways, onClose, onOpen }: { /** Opens on the ways in, whatever was found. */ ways?: boolean; onClose: () => void; /** Opens a bot's chat. */ onOpen: (id: string) => void }) {
   const [step, setStep] = useState<Step>({ k: "where" });
   const [found, setFound] = useState<ImportFound | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Which bots come, by their place in the review, and what they all run on.
   const [picks, setPicks] = useState<number[]>([]);
-  const providers = useEngine((s) => s.providers);
-  const settings = useEngine((s) => s.settings);
-  const ready = useMemo(() => botModels(providers), [providers]);
-  const [byHand, setByHand] = useState<string | undefined>(undefined);
-  const model = byHand ?? firstModel(startOf(settings, providers)?.agent, ready);
+  // What each of them leaves behind, by its key.
+  const [without, setWithout] = useState<Record<number, ImportPart[]>>({});
+  const thinks = useImportModel();
+  const model = thinks.model;
   const file = useRef<HTMLInputElement>(null);
   // Which source the file picker was opened for: read as the file comes back, so not a state of the page.
   const asked = useRef<ImportFrom>("file");
   const title = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     let on = true;
-    void rpc("bots.importFound", {}).then((f) => on && setFound(f), () => on && setFound({ hermes: 0, claude: 0 }));
+    void rpc("bots.importFound", {})
+      .catch(() => NONE_FOUND)
+      .then((f) => {
+        if (!on) return;
+        setFound(f);
+        if (!ways && hasBots(f)) void read("here");
+      });
     return () => void (on = false);
   }, []);
   // A new step is said and read from its title, not from wherever the last step's button stood.
@@ -76,7 +105,8 @@ export function ImportBots({ onClose, onOpen }: { onClose: () => void; /** Opens
     try {
       if (f && f.size > IMPORT_BYTES_MAX) throw new Error(`That file is too big: ${sizeWords(IMPORT_BYTES_MAX)} at most.`);
       const r = await rpc("bots.importRead", { from, ...(f ? { name: f.name, data: await fileData(f) } : {}) });
-      setPicks(r.bots.map((b) => b.key));
+      setPicks(firstPicks(r.bots, from === "here"));
+      setWithout({});
       setStep({ k: "review", r });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -96,7 +126,7 @@ export function ImportBots({ onClose, onOpen }: { onClose: () => void; /** Opens
     setBusy(true);
     setError(null);
     try {
-      setStep({ k: "done", made: await rpc("bots.importMake", { id: step.r.id, picks, agent: `@${model}`, zone: appZone() }) });
+      setStep({ k: "done", made: await rpc("bots.importMake", { id: step.r.id, picks, without, agent: `@${model}`, zone: appZone() }) });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -105,18 +135,21 @@ export function ImportBots({ onClose, onOpen }: { onClose: () => void; /** Opens
 
   const leave = () => (setError(null), setStep({ k: "where" }));
   const from = useFromComputer({ on: step.k === "computer", title, onBack: leave, onClose, onOpen });
+  const memory = useMemories({ on: step.k === "memory", onBack: leave, onClose, onError: setError });
+  // A source with steps of its own draws the title, Back and foot of whichever it is on.
+  const own = step.k === "computer" ? from : step.k === "memory" ? memory : undefined;
 
-  const head = step.k === "computer" ? from.head : step.k === "where" ? "Import bots" : step.k === "grok" ? FROM.grok : step.k === "review" ? FROM[step.r.from] : `${plural(step.made.length, "bot")} imported`;
+  const head = own ? own.head : step.k === "where" ? "Import bots" : step.k === "grok" ? FROM.grok : step.k === "review" ? FROM[step.r.from] : step.k === "done" ? `${plural(step.made.length, "bot")} imported` : "";
   return (
     <Dialog
       onClose={onClose}
-      locked={busy || from.busy}
-      width={step.k === "computer" ? from.width : step.k === "review" ? 500 : step.k === "grok" ? 480 : 460}
+      locked={busy || Boolean(own?.busy)}
+      width={own ? own.width : step.k === "review" ? 500 : step.k === "grok" ? 480 : 460}
       className="lc-newbot lc-bim"
       title={
-        <span className="lc-nb-back" data-first={step.k === "where" || step.k === "done" || (step.k === "computer" && !from.back) || undefined}>
-          {(step.k === "grok" || step.k === "review" || (step.k === "computer" && from.back)) && (
-            <button type="button" className="lc-ib l-focus" aria-label="Back" title="Back" disabled={busy || from.busy} onClick={step.k === "computer" ? from.back : back}>
+        <span className="lc-nb-back" data-first={step.k === "where" || step.k === "done" || (own && !own.back) || undefined}>
+          {(step.k === "grok" || step.k === "review" || own?.back) && (
+            <button type="button" className="lc-ib l-focus" aria-label="Back" title="Back" disabled={busy || own?.busy} onClick={own ? own.back : back}>
               <I.chevL size={16} />
             </button>
           )}
@@ -125,13 +158,13 @@ export function ImportBots({ onClose, onOpen }: { onClose: () => void; /** Opens
           </span>
         </span>
       }
-      primary={step.k === "computer" ? from.primary : step.k === "review" ? { label: picks.length ? `Import ${plural(picks.length, "bot")}` : "Import", disabled: busy || !picks.length || !model, onClick: () => void make() } : undefined}
+      primary={own ? own.primary : step.k === "review" ? { label: picks.length ? `Import ${plural(picks.length, "bot")}` : "Import", disabled: busy || !picks.length || !model, onClick: () => void make() } : undefined}
       actions={
         step.k === "done" ? (
           <button type="button" className="lc-btn" data-kind="accent" data-size="lg" onClick={onClose}>
             Done
           </button>
-        ) : step.k === "computer" ? from.actions : step.k === "review" ? undefined : (
+        ) : own ? own.actions : step.k === "review" ? undefined : (
           <></>
         )
       }
@@ -146,34 +179,14 @@ export function ImportBots({ onClose, onOpen }: { onClose: () => void; /** Opens
           if (f) void read(asked.current, f);
         }}
       />
-      {step.k === "where" && <Where found={found} busy={busy} onRead={(from) => void read(from)} onChoose={choose} onGrok={() => (setError(null), setStep({ k: "grok" }))} onComputer={() => (setError(null), setStep({ k: "computer" }))} />}
-      {step.k === "computer" && from.body}
+      {step.k === "where" && <Where found={found} busy={busy} onRead={(from) => void read(from)} onChoose={choose} onGrok={() => (setError(null), setStep({ k: "grok" }))} onMemory={() => (setError(null), setStep({ k: "memory" }))} onComputer={() => (setError(null), setStep({ k: "computer" }))} />}
+      {own?.body}
       {step.k === "grok" && <Grok busy={busy} onChoose={() => choose("grok")} />}
-      {step.k === "review" && <Review r={step.r} picks={picks} onPicks={setPicks} busy={busy} onZip={() => choose("hermes")} />}
+      {step.k === "review" && <Review r={step.r} picks={picks} onPicks={setPicks} without={without} onWithout={setWithout} busy={busy} onZip={() => choose("hermes")} onWelcome={() => (onClose(), openBringBots())} />}
       {step.k === "review" && (
         <>
-          <div className="lc-bim-with">
-            <span className="lc-nb-l">Thinks with</span>
-            {ready.length ? (
-              <div className="lc-nb-with">
-                <ColourMarks.Provider value>
-                  <ModelPop label="What they think with" value={model} only={runsBots} onPick={setByHand} align="start" />
-                </ColourMarks.Provider>
-              </div>
-            ) : (
-              <p className="lc-bs-warn" role="note">
-                A bot runs on {BOT_RUNS_ON}, and none is ready on {os.here}. Set one up in Settings first.
-              </p>
-            )}
-          </div>
-          {step.r.left.length > 0 && (
-            <div className="lc-bim-left">
-              <b>Won't come</b>
-              {step.r.left.map((x) => (
-                <span key={x}>{tr(x)}</span>
-              ))}
-            </div>
-          )}
+          <ThinkWith {...thinks} />
+          <WontCome left={step.r.left} whole={step.r.from === "file"} />
         </>
       )}
       {step.k === "done" && <Done made={step.made} onOpen={(id) => (onClose(), onOpen(id))} />}
@@ -184,7 +197,66 @@ export function ImportBots({ onClose, onOpen }: { onClose: () => void; /** Opens
   );
 }
 
-function Where({ found, busy, onRead, onChoose, onGrok, onComputer }: { found: ImportFound | null; busy: boolean; onRead: (from: ImportFrom) => void; onChoose: (from: ImportFrom) => void; onGrok: () => void; onComputer: () => void }) {
+/** What bots that come in would think with: the model your own sessions start with where a bot can run on it, until another is picked. */
+export function useImportModel() {
+  const providers = useEngine((s) => s.providers);
+  const settings = useEngine((s) => s.settings);
+  const ready = useMemo(() => botModels(providers), [providers]);
+  const [byHand, setByHand] = useState<string | undefined>(undefined);
+  return { model: byHand ?? firstModel(startOf(settings, providers)?.agent, ready), any: ready.length > 0, onPick: setByHand };
+}
+export function ThinkWith({ model, any, onPick }: ReturnType<typeof useImportModel>) {
+  return (
+    <div className="lc-bim-with">
+      <span className="lc-nb-l">Thinks with</span>
+      {any ? (
+        <div className="lc-nb-with">
+          <ColourMarks.Provider value>
+            <ModelPop label="What they think with" value={model} only={runsBots} onPick={onPick} align="start" />
+          </ColourMarks.Provider>
+        </div>
+      ) : (
+        <p className="lc-bs-warn" role="note">
+          A bot runs on {BOT_RUNS_ON}, and none is ready on {os.here}. Set one up in Settings first.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** What of the whole import stays behind, whichever bots are ticked. */
+export function WontCome({ left, whole }: { left: string[]; whole?: boolean }) {
+  if (!left.length) return null;
+  return (
+    <div className="lc-bim-stays">
+      <Notes label="What stays behind" whole={whole}>
+        {left.map((x) => (
+          <p key={x} className="lc-bim-note">
+            {tr(x)}
+          </p>
+        ))}
+      </Notes>
+    </div>
+  );
+}
+
+/** A short line that opens to the sentences behind it. `whole`: open from the start. */
+function Notes({ label, whole, children }: { label: string; whole?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(Boolean(whole));
+  return (
+    <>
+      <button type="button" className="lc-bim-more l-focus" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {label}
+        <I.chevR size={10} />
+      </button>
+      <Unfold open={open} className="lc-bim-notes">
+        {children}
+      </Unfold>
+    </>
+  );
+}
+
+function Where({ found, busy, onRead, onChoose, onGrok, onMemory, onComputer }: { found: ImportFound | null; busy: boolean; onRead: (from: ImportFrom) => void; onChoose: (from: ImportFrom) => void; onGrok: () => void; onMemory: () => void; onComputer: () => void }) {
   const here = useEngine((s) => serverName(s)) ?? "this Mac";
   const card = (icon: ReactNode, name: string, line: string, go: () => void, badge?: string) => (
     <button key={name} type="button" className="lc-bim-src l-focus" disabled={busy} onClick={go}>
@@ -197,8 +269,7 @@ function Where({ found, busy, onRead, onChoose, onGrok, onComputer }: { found: I
       <I.chevR size={12} className="lc-bs-go" />
     </button>
   );
-  const hermes = found?.hermes ?? 0;
-  const claude = found?.claude ?? 0;
+  const there = found ? IMPORT_HERE.filter((a) => found[a]) : [];
   return (
     <>
       <div className="lc-bim-lead">
@@ -206,10 +277,23 @@ function Where({ found, busy, onRead, onChoose, onGrok, onComputer }: { found: I
         <p>Liner copies them here. You see every part before anything is made.</p>
       </div>
       <div className="lc-bim-srcs">
-        {card(<ModelMark kind="hermes" size={18} />, "Hermes", hermes ? `Reads the Hermes folder on ${here}.` : `There is no Hermes folder on ${here}. Choose a .zip with its SOUL.md, memories, skills and cron.`, () => (hermes ? onRead("hermes") : onChoose("hermes")), hermes ? `${plural(hermes, "bot")} found` : undefined)}
+        {there.length ? (
+          card(<I.search size={18} />, `Your other apps on ${here}`, `${joinNames(there.map((a) => APPS[a].name))}. See every bot at once.`, () => onRead("here"), "Found")
+        ) : (
+          <div className="lc-bim-src" data-still role="status">
+            <span className="lc-bim-ic">
+              <I.search size={18} />
+            </span>
+            <span className="lc-bs-tx">
+              <span className="lc-bs-nm">{`Your other apps on ${here}`}</span>
+              <span className="lc-bs-ln">{found ? "No bots in OpenBot, Hermes, OpenClaw or Claude Code." : "Looking for bots…"}</span>
+            </span>
+          </div>
+        )}
         {card(<ModelMark kind="grok" size={18} />, "Grok Bot", "In the cloud. A helper there packs your bots into one file.", onGrok)}
-        {card(<ColourMark kind="claude" size={18} />, "Claude Code agents", claude || !found ? "Agents in ~/.claude/agents and in your projects." : "None in ~/.claude/agents or in your projects.", () => onRead("claude"), claude ? `${claude} found` : undefined)}
+        {card(<I.brain size={18} />, "ChatGPT or Claude", "What it remembers about you, for a bot of yours.", onMemory)}
         {card(<I.file size={18} />, "A bot file", "A copy someone shared with you, or one you saved.", () => onChoose("file"))}
+        {found && !found.hermes && card(<ModelMark kind="hermes" size={18} />, "A Hermes folder", "A .zip with its SOUL.md, memories, skills and cron.", () => onChoose("hermes"))}
         {/* A move, not a copy: said here, as the lead speaks of copies. */}
         {card(<I.server size={18} />, "Another computer of yours", "Moves them with their chats, never a copy.", onComputer)}
       </div>
@@ -291,36 +375,64 @@ function Grok({ busy, onChoose }: { busy: boolean; onChoose: () => void }) {
 /** Where the engine says it found them: a file by its name, a folder on this computer in the language on screen. */
 const foundIn = inShapes([
   [/^(~\/\.hermes) on (.+)$/, (folder, here) => `${folder} on ${tr(here)}`],
-  [/^((?:its folder|Claude Code's agents) on .+)$/, (where) => tr(where, "ImportReview.where")],
+  [/^((?:its folder|Claude Code's agents|the apps|OpenBot|OpenClaw) on .+)$/, (where) => tr(where, "ImportReview.where")],
 ]);
 
-function Review({ r, picks, onPicks, busy, onZip }: { r: ImportReview; picks: number[]; onPicks: (p: number[]) => void; busy: boolean; onZip: () => void }) {
+type Picking = { r: ImportReview; picks: number[]; onPicks: (p: number[]) => void; without: Record<number, ImportPart[]>; onWithout: (w: Record<number, ImportPart[]>) => void };
+
+function Review({ busy, onZip, onWelcome, ...p }: Picking & { busy: boolean; onZip: () => void; onWelcome: () => void }) {
+  const { r } = p;
+  const hermes = r.from === "here" ? r.bots.some((b) => b.app === "hermes") : r.from === "hermes" && !/\.zip$/i.test(r.where);
   return (
     <>
       <div className="lc-bim-lead">
         <p>
-          Found in {foundIn(r.where)}. {r.from === "file" ? "Someone else may have written it: read it before you say yes." : "Pick what comes along."}
-          {r.from === "hermes" && !/\.zip$/i.test(r.where) && (
+          {r.from !== "here" && <>Found in {foundIn(r.where)}. </>}
+          {r.from === "file" ? "Someone else may have written it: read it before you say yes." : "Tick what comes along."}
+          {hermes && (
             <>
               {" "}
               <button type="button" className="lc-bs-ul l-focus" disabled={busy} onClick={onZip}>
-                Use a .zip instead
+                {r.from === "here" ? "Use a .zip of Hermes instead" : "Use a .zip instead"}
+              </button>
+            </>
+          )}
+          {r.from === "here" && (
+            <>
+              {" "}
+              <button type="button" className="lc-bs-ul l-focus" disabled={busy} onClick={onWelcome}>
+                Play the welcome
               </button>
             </>
           )}
         </p>
       </div>
-      <ul className="lc-bim-bots">
-        {r.bots.map((b) => (
-          <One key={b.key} id={r.id} b={b} on={picks.includes(b.key)} whole={r.from === "file"} onPick={(on) => onPicks(on ? [...picks, b.key] : picks.filter((k) => k !== b.key))} />
-        ))}
-      </ul>
+      <ReviewBots {...p} />
     </>
   );
 }
 
+/** Every bot of a review, those of several apps under each app's name. `size`: their faces'. */
+export function ReviewBots({ r, picks, onPicks, without, onWithout, size }: Picking & { size?: number }) {
+  const row = (b: ImportBot) => {
+    const out = without[b.key] ?? [];
+    return <One key={b.key} id={r.id} b={b} size={size} on={picks.includes(b.key)} whole={r.from === "file"} out={out} onOut={(k) => onWithout({ ...without, [b.key]: out.includes(k) ? out.filter((x) => x !== k) : [...out, k] })} onPick={(on) => onPicks(on ? [...picks, b.key] : picks.filter((k) => k !== b.key))} />;
+  };
+  if (r.from !== "here") return <ul className="lc-bim-bots">{r.bots.map(row)}</ul>;
+  return [...new Set(r.bots.map((b) => b.app))].map((a) => (
+    <section key={a} className="lc-bim-app" aria-labelledby={`lc-bim-${a}`}>
+      <h3 id={`lc-bim-${a}`}>
+        {APPS[a].mark}
+        {APPS[a].name}
+        <span>{r.bots.filter((b) => b.app === a).length}</span>
+      </h3>
+      <ul className="lc-bim-bots">{r.bots.filter((b) => b.app === a).map(row)}</ul>
+    </section>
+  ));
+}
+
 /** One bot of a review: its tick, its face, and its parts, each opening whole under it. `whole`: all shown from the start. */
-function One({ id, b, on, whole, onPick }: { /** The review it is in. */ id: string; b: ImportBot; on: boolean; whole: boolean; onPick: (on: boolean) => void }) {
+function One({ id, b, size, on, whole, out, onOut, onPick }: { /** The review it is in. */ id: string; b: ImportBot; size?: number; on: boolean; whole: boolean; /** The parts of it that stay behind. */ out: ImportPart[]; onOut: (k: ImportPart) => void; onPick: (on: boolean) => void }) {
   const body: Record<PartKey, { lines: number; body: ReactNode }> = {
     job: {
       lines: linesIn(b.job.trim() || "-"),
@@ -353,21 +465,54 @@ function One({ id, b, on, whole, onPick }: { /** The review it is in. */ id: str
       )),
     },
     files: { lines: b.files.length, body: b.files.map((f) => <InFile key={f.name} id={id} bot={b.key} f={f} />) },
+    chat: {
+      lines: linesIn(...(b.chat?.last ?? []).map((l) => l.text)),
+      body: b.chat && (
+        <>
+          <b>{b.chat.title || "Its last conversation"}</b>
+          <span>{`Last written in on ${new Date(b.chat.at).toLocaleDateString(locale("en-GB"), { day: "numeric", month: "long", year: "numeric" })}. It goes on here from its last message.${b.chat.messages > b.chat.last.length ? ` These are the last ${b.chat.last.length} of ${b.chat.messages}.` : ""}`}</span>
+          {b.chat.last.map((l, i) => (
+            <p key={i} className="lc-bim-say">
+              <b>{l.who === "you" ? "You" : b.name}</b> {l.text}
+            </p>
+          ))}
+        </>
+      ),
+    },
+    connections: { lines: b.connections?.length ?? 0, body: b.connections?.map((c, i) => <Link key={i} c={c} />) },
   };
+  // The number in its name says already that you have one of that name.
+  const warns = warnsOf(whole ? b : { ...b, was: undefined });
+  const notes = warns.length + b.left.length;
   return (
-    <ImportRow name={b.name} face={b.face} limit={BOT_LIMITS[b.limit].name} on={on} whole={whole} parts={partsOf(b).map((p) => ({ ...p, ...body[p.k] }))} tick={`Bring in ${b.name}`} onPick={onPick}>
-      {warnsOf(b).map((w) => (
-        <p key={w} className="lc-bs-warn">
-          {w}
-        </p>
-      ))}
-      {b.left.map((w, i) => (
-        <p key={i} className="lc-bim-note">
-          {tr(w)}
-        </p>
-      ))}
+    <ImportRow name={b.name} face={b.face} size={size} limit={b.limit === "shows" && !whole ? undefined : BOT_LIMITS[b.limit].name} on={on} whole={whole} parts={partsOf(b).map(({ fixed, ...p }) => ({ ...p, ...body[p.k], ...(fixed || p.k === "job" ? {} : { out: out.includes(p.k), flip: () => onOut(p.k as ImportPart) }) }))} tick={`Bring in ${b.name}`} onPick={onPick}>
+      {notes > 0 && (
+        <Notes label={plural(notes, "note")} whole={whole}>
+          {warns.map((w) => (
+            <p key={w} className="lc-bs-warn">
+              {w}
+            </p>
+          ))}
+          {b.left.map((w, i) => (
+            <p key={i} className="lc-bim-note">
+              {tr(w)}
+            </p>
+          ))}
+        </Notes>
+      )}
       <Said said={b.said} />
     </ImportRow>
+  );
+}
+
+/** One connection a bot had: what it reaches or runs, all of it, and what has to be typed in for it. */
+function Link({ c }: { c: NonNullable<ImportBot["connections"]>[number] }) {
+  return (
+    <div className="lc-bim-link">
+      <b>{c.name}</b>
+      <span className="lc-mono">{c.reaches}</span>
+      <span>{[c.have ? "Already added" : c.kind === "http" ? "" : "Runs here", c.keys.length ? `Needs ${c.keys.join(", ")}` : ""].filter(Boolean).join(" · ")}</span>
+    </div>
   );
 }
 
@@ -406,35 +551,39 @@ function InFile({ id, bot, f }: { id: string; bot: number; f: ImportBot["files"]
 }
 
 function Done({ made, onOpen }: { made: ImportedBot[]; onOpen: (id: string) => void }) {
+  return (
+    <MadeBots made={made} onOpen={onOpen} />
+  );
+}
+
+/** The bots that came in, each with what waits for you in one line, which opens to the whole of it, and the way to its chat. */
+export function MadeBots({ made, onOpen }: { made: ImportedBot[]; onOpen: (id: string) => void }) {
   const bots = useEngine((s) => s.bots) as readonly Bot[];
   return (
-    <>
-      <div className="lc-bim-lead">
-        <p>They live here now. {made.some((b) => b.check.length) ? "A few things to check before they work alone:" : "Nothing needs a look first."}</p>
-      </div>
-      <ul className="lc-bim-made">
-        {made.map((b) => (
-          <li key={b.id}>
-            <BotFace face={b.face} who={b.id} size={26} />
-            <span className="lc-bs-tx">
-              <b>{b.name}</b>
-              {(b.check.length ? b.check.map((c) => tr(c)) : ["Nothing to check."]).map((c, i) => (
-                <span key={i} className="lc-bs-ln">
-                  {c}
-                </span>
-              ))}
-              <Said said={b.said} />
-            </span>
-            <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" aria-label={`Open ${b.name}`} disabled={!bots.some((x) => x.id === b.id)} onClick={() => onOpen(b.id)}>
-              Open
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="lc-bim-foot">
-        <I.sparkle size={14} />
-        Give each a small job first, to see it works the way it did.
-      </p>
-    </>
+    <ul className="lc-bim-made">
+      {made.map((b) => (
+        <li key={b.id}>
+          <BotFace face={b.face} who={b.id} size={26} />
+          <div className="lc-bim-x">
+            <b>{b.name}</b>
+            {b.check.length + b.said.length ? (
+              <Notes label={todoLine(b.todo)}>
+                {b.check.map((c, i) => (
+                  <p key={i} className="lc-bim-note">
+                    {tr(c)}
+                  </p>
+                ))}
+                <Said said={b.said} />
+              </Notes>
+            ) : (
+              <span className="lc-bim-note">{todoLine(b.todo)}</span>
+            )}
+          </div>
+          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" aria-label={`Open ${b.name}`} disabled={!bots.some((x) => x.id === b.id)} onClick={() => onOpen(b.id)}>
+            Open
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import type { Bot, BotMemoryChange, ImportBot, Thread } from "../../contracts/src/index.ts";
-import { agoWords, botsWith, fileLine, keyRows, kitWhenWords, lastChange, lineChanges, memoryLines, memoryText, modelThere, partsOf, shuffled, sizeWords, skillChanges, skillFrom, skillsLine, warnsOf } from "../../ui/src/app/bots/settings/kit-words.ts";
+import { agoWords, botsWith, fileLine, firstPicks, keyRows, kitWhenWords, lastChange, lineChanges, memoryLines, memoryText, modelThere, partsOf, shuffled, sizeWords, skillChanges, skillFrom, skillsLine, todoLine, warnsOf } from "../../ui/src/app/bots/settings/kit-words.ts";
 import { EXPORT_ASK, EXPORT_EXAMPLE, EXPORT_HELPER, EXPORT_HOW, EXPORT_SKILL } from "../../ui/src/app/bots/export-skill.ts";
 import { MEMORY_SHOWN_MAX } from "../../ui/src/app/bots/settings/kit-words.ts";
 import { botLine, botState } from "../../ui/src/app/bots/words.ts";
@@ -53,10 +53,39 @@ test("Days, sizes, versions and schedules read as a person says them", () => {
 });
 
 test("An import's chips name every part it brings, and the person is warned of a key it names and a name they have already", () => {
-  const b: ImportBot = { key: 0, name: "Pilot 2", was: "Pilot", face: { shape: "round", tint: "teal" }, job: "Lead.", limit: "shows", skills: [{ name: "a", when: "b", text: "c" }], routines: [], memory: ["x", "y"], files: [], said: [], keys: ["MARKET_API_KEY"], left: [] };
+  const b: ImportBot = { key: 0, app: "file", name: "Pilot 2", was: "Pilot", face: { shape: "round", tint: "teal" }, job: "Lead.", limit: "shows", skills: [{ name: "a", when: "b", text: "c" }], routines: [], memory: ["x", "y"], files: [], said: [], keys: ["MARKET_API_KEY"], left: [] };
   assert.deepEqual(partsOf(b).map((p) => p.label), ["Its job", "1 skill", "2 memories"]);
   assert.deepEqual(partsOf({ ...b, job: " ", skills: [], memory: [] }).map((p) => p.label), ["No job"]);
   assert.match(warnsOf(b).join(" "), /MARKET_API_KEY[\s\S]*You already have a Pilot: this one comes as Pilot 2/);
+});
+
+test("A bot's chat and connections are parts of their own in an import, its job always comes, and so do skills that only hold the rest of it", () => {
+  const b: ImportBot = { key: 0, name: "Deno", face: { shape: "round", tint: "blue" }, job: "Ships.", limit: "shows", skills: [{ name: "The rest", when: "always", text: "x" }], ofJob: 1, memory: [], routines: [], files: [], left: [], app: "openbot", chat: { title: "Ship", at: 1, messages: 1, last: [{ who: "you", text: "Hi" }] }, connections: [{ name: "Notes", kind: "http", reaches: "https://notes.example/mcp", keys: [] }] } as unknown as ImportBot;
+  assert.deepEqual(partsOf(b).map((p) => [p.label, Boolean(p.fixed)]), [["Its job", true], ["Chat", false], ["1 skill", true], ["1 connection", false]]);
+  assert.equal(partsOf({ ...b, ofJob: undefined }).find((p) => p.k === "skills")!.fixed, undefined, "skills of its own can stay behind");
+});
+
+test("A review of every app starts with all its bots ticked but Claude Code's agents, and with those when there is nothing else", () => {
+  const bots = [{ key: 0, app: "openbot" as const }, { key: 1, app: "claude" as const }, { key: 2, app: "hermes" as const }];
+  assert.deepEqual(firstPicks(bots, true), [0, 2]);
+  assert.deepEqual(firstPicks(bots, false), [0, 1, 2]);
+  assert.deepEqual(firstPicks([bots[1]], true), [1]);
+});
+
+test("What waits for you on a bot that came in is one short line, and nothing waiting says Ready", () => {
+  const none = { job: false, off: 0, keys: 0, signIns: 0 };
+  assert.equal(todoLine(none), "Ready");
+  assert.equal(todoLine({ ...none, off: 1, keys: 2 }), "2 keys to add · 1 routine off");
+  assert.equal(todoLine({ job: true, off: 3, keys: 1, signIns: 1 }), "Needs a job · 1 key to add · 3 routines off · 1 connection may not work");
+});
+
+test("What is said of a bot in a review is one line that opens to the sentences, but a file somebody gave you shows all of it, and what was unticked is what the engine is told to leave", () => {
+  const box = ui("bots/ImportBots.tsx");
+  assert.match(box, /<Notes label=\{plural\(notes, "note"\)\} whole=\{whole\}>/);
+  assert.match(box, /whole=\{r\.from === "file"\}/);
+  assert.match(box, /<WontCome left=\{step\.r\.left\} whole=\{step\.r\.from === "file"\} \/>/);
+  assert.match(box, /rpc\("bots\.importMake", \{ id: step\.r\.id, picks, without,/);
+  assert.match(ui("bots/ImportRow.tsx"), /\(whole \? parts\.map\(\(p\) => p\.k\) : \[\]\)/);
 });
 
 test("Shuffle gives another body and another colour that no bot of yours has, while there is one", () => {
@@ -186,7 +215,8 @@ test("Nothing on these screens is a class another screen has already, so neither
   const names = new Set([...mine.matchAll(/\.(lc-(?:bim|bs-|rl|sko|qa|share|roles|tick|whole)[a-z0-9-]*)/g)].map((m) => m[1]));
   // Every other stylesheet the app has: a leftover rule for the same name in one of them once squashed the fields here to a line.
   const root = new URL("../../ui/src/app/", import.meta.url);
-  const own = ["bots/import.css", "bots/newbot.css", "bots/settings/settings.css", "bots/settings/page.css"];
+  // bring.css is the same import in the whole window, which draws these very rows and dresses them for it.
+  const own = ["bots/import.css", "bots/bring.css", "bots/newbot.css", "bots/settings/settings.css", "bots/settings/page.css"];
   const others = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".css") && !own.includes(f.split("\\").join("/"))).map(ui).join("\n");
   assert.deepEqual([...names].filter((n) => new RegExp(`\\.${n}(?![\\w-])`).test(others)), []);
 });

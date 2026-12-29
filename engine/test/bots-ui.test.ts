@@ -194,7 +194,7 @@ test("Where its page would cover the chat, it never opens by itself", () => {
   assert.match(ui("bots/BotChat.tsx"), /if \(open && narrow\(\)\) setOpen\(false\);/);
 });
 
-// The Sessions heading has no count of its own since the rail (2026-12-22): Inbox's amber dot says it, at any width (rail.test.ts).
+// The Sessions heading has no count of its own since the rail (2026-12-22): Inbox's name says it, at any width (rail.test.ts).
 
 /** White's contrast on an oklch colour (WCAG), worked out from the colour itself. */
 function whiteOn(oklch: string) {

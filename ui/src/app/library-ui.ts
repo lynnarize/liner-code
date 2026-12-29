@@ -81,7 +81,7 @@ export function whenWords(at: number, now = Date.now()): string {
   return whenText(at, locale("en-GB"), d.getFullYear() === today.getFullYear() ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
 }
 
-/** How many things are new to you: the small dot on the rail's Library, and its name's "2 new". */
+/** How many things are new to you: its name on the rail says "2 new". */
 export const freshCount = (all: readonly LibraryItem[]) => all.reduce((n, t) => n + (t.fresh ? 1 : 0), 0);
 /** That count in words, or nothing when none is new. */
 export const newWords = (n: number) => (n > 0 ? `${n} new` : "");

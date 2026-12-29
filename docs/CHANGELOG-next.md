@@ -9,6 +9,16 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   its agent gets a turn when a check fails, when someone who works on the repository comments, or when it
   stops merging cleanly. It pushes the fix and never merges. You hear when the checks pass, and when it
   has tried five times in a row and needs you.
+- Import bots finds the bots in your other apps by itself: OpenBot, Hermes, OpenClaw and Claude Code's agents,
+  all in one list. A bot can now bring its last chat and its connections too, and each part has a tick, so you
+  choose what comes along. Press a part to read it, a connection's whole address or command too. Only that bot gets
+  the connection, and you type its keys in again.
+- The first time you open Bots with no bot here and some in your other apps, Liner Code offers to bring them in the
+  whole window: your apps light up, you pick what comes along, and each bot flies across with its chat, skills and
+  memories behind it. It comes up by itself once. Settings › Bots › Set up has it again, and so does Import bots,
+  which now opens right on the bots it found.
+- Import bots also takes what ChatGPT or Claude remembers about you: paste its answer, tick the lines you
+  want and pick the bot that should know them.
 
 ### Changed
 
@@ -24,6 +34,8 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   row still says what it asks.
 - Bots no longer wear a blue dot, in their list or on the Bots icon. One that wrote to you has its name
   in bold until you look, and its row in Inbox.
+- The icons at the left edge no longer wear dots: not Home, the Library or Inbox, nor your circle with the
+  left bar hidden. Point at Inbox or the Library to see how many need you or are new.
 - The menu bar icon opens a small panel in place of a plain menu. Each session or bot that needs you is a
   name and a line on what it wants. Press one and it opens to its answers: Allow once and Deny for a command,
   shown whole, or the choices of a question. Under them is what works now, with Stop as you point at it. A
@@ -37,6 +49,9 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 
 ### Fixed
 
+- A pull request's or an issue's description and its latest comment read as they do on GitHub: headings, lists,
+  links and tables in place of their marks. Hidden comments and the data bots leave for themselves no longer show,
+  and a part GitHub folds opens when you press it. A picture is a link to it.
 - A page that loads three.js, or any script beside it, showed only its background in the Library, and a
   design that draws itself by script came out half empty. Both show as they look now, in the list, in the
   rows and opened.

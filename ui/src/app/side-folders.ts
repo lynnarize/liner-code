@@ -217,7 +217,7 @@ export type RowLine = { text: string; tone?: "warn" | "danger"; sign: RowSign };
   A session's last line, the same in every list: what it does or wants of you, with its sign, and once it rests which computer it
   is on (the owner, 2026-12-25: "instead of answered, stopped"). So an ended session never says that it answered or was stopped,
   nor how many files it left: the card a resting pointer brings has those (cardState). `mark` is its mark (markStateOf), so a row
-  with the blue dot is one that Home's icon counts (rail-rules.ts placeNews). What a bot does is said of the bot. The name of
+  with the blue dot is one that Home's name counts for a screen reader (rail-rules.ts placeNews). What a bot does is said of the bot. The name of
   another computer comes before anything else it says (`elsewhere`), since a press there acts on that computer; `project` is what
   the row's first line says already, for a project named for that computer. `here` is where the sessions here rest (hereIs), a server or not.
 */

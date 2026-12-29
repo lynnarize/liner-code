@@ -5,14 +5,17 @@
   shows a card, two read what the person gave it, one looks up older words of its own chat, and one keeps an answer for customers
   that the person just told it, with Undo.
 */
-import type { Bot, BotFace, BotFile, BotKitFields, BotSkill, FoundSkills, ImportedBot, ImportFound, ImportFrom, ImportReview, Item, KitRoutine, Recalled, SkillDraft, Thread, WakeWhen } from "../../contracts/src/index.ts";
+import type { Bot, BotFace, BotFile, BotKitFields, BotSkill, FoundSkills, ImportedBot, ImportFound, ImportFrom, ImportMemory, ImportPart, ImportReview, Item, KitRoutine, Recalled, SkillDraft, Thread, WakeWhen } from "../../contracts/src/index.ts";
 import { BOT_FILE_MAX, EVENT_COMMANDS, isOwnProject, QUICK_LEN, QUICK_MAX, roleOf, roleSkills, skillKey, WORK_FILES_MAX, WORK_SKILLS_MAX } from "../../contracts/src/index.ts";
 import type { McpResult } from "./agent-tools.ts";
 import { addBotFile, botFiles, FILE_TEXT_MAX, fileForChat, markRead, readBotFile, removeBotFile, replaceBotFiles } from "./bot-files.ts";
-import { findBots, freeName, readBots, type Read } from "./bot-import.ts";
+import { APP_NAMES, findBots, freeName, keysNamed, readBots, type Read } from "./bot-import.ts";
+import { chatItems } from "./bot-imports/chat.ts";
+import { readFrom } from "./bot-imports/here.ts";
+import { readMemory } from "./bot-imports/memory.ts";
 import { foundSkills } from "./bot-found-skills.ts";
 import { asideWords, KEEP_NO, KEEP_SAID, KEEP_YES, keepQuestion, skillAnswered, skillWords } from "./bot-kit-words.ts";
-import { addBotLine, type Aside, botMemory, checkBotLine, onAside, rewriteBotMemory } from "./bot-memory.ts";
+import { addBotLine, type Aside, BOT_MEMORY_MAX, botMemory, checkBotLine, onAside, rewriteBotMemory } from "./bot-memory.ts";
 import { LOOK_MAX, lookUp, notesIn, recalledWords, saidIn } from "./bot-recall.ts";
 import { packShare, personNames, shareBot } from "./bot-share.ts";
 import { ANSWERS_NAME, answersToChange, answersWords, botAnswers, customersFiles, putAnswer, setForCustomers, takeAnswers } from "./telegram/knowledge.ts";
@@ -363,7 +366,7 @@ export class BotKit {
   /* A role, a copy, an import. */
 
   private routine(botId: string, r: KitRoutine, zone?: string) {
-    const when: WakeWhen = r.when.kind === "event" ? { kind: "check", command: EVENT_COMMANDS[r.when.event], minutes: r.when.minutes } : r.when.kind === "daily" && zone ? { ...r.when, zone } : r.when;
+    const when: WakeWhen = r.when.kind === "event" ? { kind: "check", command: EVENT_COMMANDS[r.when.event], minutes: r.when.minutes } : r.when.kind === "daily" && zone ? { zone, ...r.when } : r.when;
     // Always off: it runs only once the person turned it on, having seen it.
     return this.bots.wakes.addRoutine({ botId, title: r.title, what: r.what, when, on: false });
   }
@@ -407,16 +410,37 @@ export class BotKit {
   importFound(): ImportFound {
     return findBots(this.env, this.folders());
   }
-  importRead(p: { from: ImportFrom; name?: string; data?: string }): ImportReview {
-    if (!["hermes", "grok", "claude", "file"].includes(p.from)) throw new Error("Bots can't be brought in from there.");
+  async importRead(p: { from: ImportFrom; name?: string; data?: string }): Promise<ImportReview> {
+    if (!["here", "openbot", "hermes", "openclaw", "grok", "claude", "file"].includes(p.from)) throw new Error("Bots can't be brought in from there.");
     if (p.data !== undefined && (typeof p.data !== "string" || p.data.length > 28_000_000)) throw new Error("That file is too big: 20 MB at most.");
     const have = this.store.bots.filter((b) => !b.retired);
-    const read = readBots({ from: p.from, name: p.name, ...(p.data !== undefined ? { data: Buffer.from(p.data, "base64") } : {}), env: this.env, projects: this.folders(), have, ...(this.bots.server ? { here: this.bots.server.name } : {}) });
+    const read = await readFrom({ from: p.from, name: p.name, ...(p.data !== undefined ? { data: Buffer.from(p.data, "base64") } : {}), env: this.env, projects: this.folders(), have, ...(this.bots.server ? { here: this.bots.server.name } : {}) });
     for (const [id, r] of this.reviews) if (Date.now() - r.at > REVIEW_MS) this.reviews.delete(id);
     while (this.reviews.size >= REVIEWS) this.reviews.delete(this.reviews.keys().next().value!);
     const id = uid("imp");
     this.reviews.set(id, { at: Date.now(), read, from: p.from });
-    return { id, from: p.from, where: read.where, bots: read.bots.map((b) => b.bot), left: read.left };
+    // A connection the person has already is said as theirs: it is used, and no second one is made.
+    const bots = read.bots.map(({ bot, wires }) => (wires ? { ...bot, connections: bot.connections?.map((c, i) => ({ ...c, ...(((have) => (have ? { have: have.name } : {}))(this.runtime.addons?.same(wires[i].manifest))) })) } : bot));
+    return { id, from: p.from, where: read.where, bots, left: read.left };
+  }
+  /** What ChatGPT or Claude remembers, read for the person to look at. Nothing is kept. */
+  importMemory(p: { text?: string; name?: string; data?: string }): ImportMemory {
+    if (p.data !== undefined && (typeof p.data !== "string" || p.data.length > 28_000_000)) throw new Error("That file is too big: 20 MB at most.");
+    return readMemory({ text: String(p.text ?? ""), name: String(p.name ?? "memory.md"), ...(p.data !== undefined ? { data: Buffer.from(p.data, "base64") } : {}) });
+  }
+  /** Those lines given to one bot, as far as it has room. Each is checked as any line of its memory is, before the first is kept. */
+  addMemory(p: { id: string; lines: string[]; from: string }): { added: number; full: number } {
+    const b = this.bots.live(p.id);
+    if (p.from !== "ChatGPT" && p.from !== "Claude") throw new Error("Memories can't be brought in from there.");
+    const lines = (Array.isArray(p.lines) ? p.lines : []).slice(0, BOT_MEMORY_MAX).map((l) => checkBotLine(String(l ?? "")));
+    if (!lines.length) throw new Error("Pick a memory to bring in.");
+    let [added, full] = [0, 0];
+    for (const text of lines) {
+      if (botMemory(this.store.home, b.id).lines.length >= BOT_MEMORY_MAX) full++;
+      else if (addBotLine(this.store.home, b.id, { text, by: "work", from: p.from }, "you").added) added++;
+    }
+    if (added) this.store.putBot({ ...this.store.bot(b.id), memoryAt: Date.now(), updatedAt: Date.now() });
+    return { added, full };
   }
 
   /** The text of a file a review holds, for the person to read before they say yes. */
@@ -434,7 +458,7 @@ export class BotKit {
     plan nobody asked to spend. All a bot brings is checked before it is made, and one that still can't be finished is taken away
     whole, so there is never half a bot; the ones made before it stay, and are named.
   */
-  async importMake(p: { id: string; picks: number[]; agent: string; zone?: string }): Promise<ImportedBot[]> {
+  async importMake(p: { id: string; picks: number[]; agent: string; without?: Record<number, ImportPart[]>; zone?: string }): Promise<ImportedBot[]> {
     const r = this.reviews.get(String(p.id ?? ""));
     if (!r) throw new Error("That review is too old. Read the bots in again.");
     const picks = r.read.bots.filter((b) => Array.isArray(p.picks) && p.picks.includes(b.bot.key));
@@ -442,12 +466,19 @@ export class BotKit {
     // Once: a second press, or another window's, makes no second set.
     this.reviews.delete(p.id);
     const out: ImportedBot[] = [];
-    const from = { hermes: "Hermes", grok: "Grok Bot", claude: "Claude Code", file: "its bot file" }[r.from];
+    let linked = false;
     const home = this.store.home;
     let making: string | undefined;
     try {
-      const ready = picks.map(({ bot: x, data }) => ({ x, data, skills: x.skills.reduce<BotSkill[]>((list, s) => withSkill(list, checkSkill(s), "import"), []), quick: this.quick(x.quick ?? []) }));
-      for (const { x, data, skills, quick } of ready) {
+      const ready = picks.map((b) => {
+        const off = new Set(p.without?.[b.bot.key] ?? []);
+        const has = <T,>(k: ImportPart, list: T[]) => (off.has(k) ? [] : list);
+        // What didn't fit in its job came as skills: without them the job would point at nothing, so they stay with it.
+        const kept = off.has("skills") ? b.bot.skills.slice(0, b.bot.ofJob ?? 0) : b.bot.skills;
+        return { x: { ...b.bot, skills: kept, memory: has("memory", b.bot.memory), routines: has("routines", b.bot.routines) }, data: off.has("files") ? new Map<string, Buffer>() : b.data, chat: has("chat", b.chat ?? []), wires: has("connections", b.wires ?? []) };
+      }).map(({ x, ...rest }) => ({ x, ...rest, skills: x.skills.reduce<BotSkill[]>((list, s) => withSkill(list, checkSkill(s), "import"), []), quick: this.quick(x.quick ?? []) }));
+      for (const { x, data, chat, wires, skills, quick } of ready) {
+        const from = APP_NAMES[x.app];
         // A bot made since the review may have the name now.
         const b = this.bots.create({ name: freeName(this.store.bots.filter((y) => !y.retired), x.name), face: x.face as BotFace, agent: p.agent, job: x.job, limit: x.limit }, { quiet: true });
         making = b.id;
@@ -455,18 +486,34 @@ export class BotKit {
         for (const m of x.memory) addBotLine(home, b.id, { text: m, by: "work", from }, "you");
         for (const [name, bytes] of data) addBotFile(home, b.id, name, bytes);
         for (const k of x.routines) this.routine(b.id, k, p.zone);
+        const said = chat.length ? chatItems(chat, { from: x.app === "file" ? "another app" : from, agent: b.agent, uid }) : undefined;
+        if (said) {
+          this.store.putTimeline(b.threadId, said.items);
+          this.store.patchThread(b.threadId, { turns: said.turns });
+        }
+        // For its work alone, whichever of your other sessions there are.
+        const added = this.runtime.addons ? wires.map((w) => ({ ...w, id: this.runtime.addons!.giveBot(w.manifest, b.id, { agent: "You", from, at: Date.now() }) })) : [];
+        linked ||= added.length > 0;
         this.store.putBot({ ...this.store.bot(b.id), ...(x.talk ? { talk: x.talk } : {}), ...(quick.length ? { quick } : {}), kitAt: Date.now(), memoryAt: Date.now() });
         making = undefined;
         const off = x.routines.length;
+        // Only what came is looked through: a key only a part left out names is nothing to add.
+        const keys = keysNamed([x.job, ...skills.map((s) => s.text), ...x.routines.map((k) => k.what), ...x.memory].join("\n"));
+        const asked = added.map((w) => ({ w, asks: (w.manifest.secrets ?? []).filter((k) => !k.optional).map((k) => k.name) }));
         out.push({
           id: b.id,
           name: b.name,
           face: b.face,
           said: x.said,
+          todo: { job: !x.job.trim(), off, keys: asked.reduce((n, a) => n + a.asks.length, 0) + keys.length, signIns: asked.filter((a) => !a.asks.length && a.w.signsIn).length },
           check: [
             ...(!x.job.trim() ? ["It has no job yet: tell it in its chat."] : []),
             ...(off ? [`${off === 1 ? "Its routine is" : `Its ${off} routines are`} off: turn ${off === 1 ? "it" : "them"} on when the times look right.`] : []),
-            ...(x.keys.length ? [`It mentions ${x.keys.join(", ")}. The value didn't come along: add it in Settings › Vault.`] : []),
+            ...asked.flatMap(({ w, asks }) => {
+              if (asks.length) return [`“${w.manifest.name}” needs ${asks.join(", ")}: type it in Settings › MCP and add-ons.`];
+              return w.signsIn ? [`“${w.manifest.name}” asks for a sign-in in the browser, which Liner Code can't do for a connection yet. It may not work here.`] : [];
+            }),
+            ...(keys.length ? [`It mentions ${keys.join(", ")}. The value didn't come along: add it in Settings › Vault.`] : []),
             ...x.left,
           ],
         });
@@ -477,6 +524,8 @@ export class BotKit {
       if (!out.length) this.reviews.set(p.id, r);
       throw new Error(`${e instanceof Error ? e.message : String(e)}${out.length ? ` Made before that: ${out.map((b) => b.name).join(", ")}.` : ""}`);
     }
+    // Sessions open now belong to none of these bots, but the list of what they may have is asked again as after any change to add-ons.
+    if (linked) void this.runtime.relink?.()?.catch(() => {});
     return out;
   }
 

@@ -108,8 +108,8 @@ test("After âŒ˜K's Delete ask closes, the focus goes back where it was before âŒ
   assert.match(app, /<DeleteSession thread=\{deleting\} onClose=\{deleteAsked\}/, "the Delete ask's close leaves the focus on the page");
 });
 
-test("The rail's dot counts what Inbox's Needs you tab counts, wherever the list is, and the Dock's badge is the same number", () => {
-  // The dot moved from the hidden sidebar's button and the Sessions heading to the rail's Inbox (2026-12-22).
+test("Inbox's name on the rail counts what its Needs you tab counts, wherever the list is, and the Dock's badge is the same number", () => {
+  // The count moved from the hidden sidebar's button and the Sessions heading to the rail's Inbox (2026-12-22), which wears no dot for it since 2026-12-29.
   const app = code("App.tsx");
   assert.match(app, /const railNeeds = useMemo\(\(\) => countNeedsYou\(/);
   assert.match(app, /needs: railNeeds,/);

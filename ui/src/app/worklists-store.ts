@@ -1,5 +1,5 @@
 /*
-  What Inbox last read, kept for the window's life, so the blue dot on Inbox at the sidebar's foot can say something needs
+  What Inbox last read, kept for the window's life, so Inbox's name on the rail can say something needs
   you (a review asked of you, an issue assigned to you) that you haven't read, without the page open. The engine asks gh
   and Linear (worklists.prs, worklists.issues); nothing here asks on its own until you have opened Inbox (or Pull requests,
   before it) once on this Mac (lc:prs-seen), so someone who never uses the page sends nothing to GitHub or Linear for it.
@@ -12,7 +12,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { IssueItem, PrItem, WorklistQuery, WorklistResult } from "@contracts";
 import { scmSettings } from "@contracts";
 import { rpc, useEngine } from "./engine";
-import { inboxDot, inboxIssue, inboxPr } from "./worklists-logic";
+import { inboxNews, inboxIssue, inboxPr } from "./worklists-logic";
 
 let prs: PrItem[] | null = null;
 let issues: IssueItem[] | null = null;
@@ -20,7 +20,7 @@ const subs = new Set<() => void>();
 const tell = () => {
   for (const f of subs) f();
 };
-/** The name is the Pull requests page's from before Inbox, so someone who opened that page needn't open Inbox to keep the dot. */
+/** The name is the Pull requests page's from before Inbox, so someone who opened that page needn't open Inbox for its name to say what needs them. */
 const SEEN = "lc:prs-seen";
 const READ = "lc:inbox-read";
 /** Read marks kept at most: the newest, so the store never grows past a few kilobytes. */
@@ -42,7 +42,7 @@ export function keepIssues(items: IssueItem[], q: WorklistQuery) {
   tell();
 }
 
-/** The open lists as last read, for Inbox to open on: the dot was worked out from them, so what lit it is there at once. `whole`: both were read in this window. */
+/** The open lists as last read, for Inbox to open on: what its name on the rail says was worked out from them, so that is there at once. `whole`: both were read in this window. */
 export const keptOpen = () => ({ pr: (prs ?? []).map(inboxPr), issue: (issues ?? []).map(inboxIssue), whole: prs !== null && issues !== null });
 
 /** Inbox was opened: from now on the sidebar may read the lists on its own. */
@@ -50,7 +50,7 @@ export function markInboxSeen() {
   try {
     localStorage.setItem(SEEN, "1");
   } catch {
-    // private window: the dot shows only while the page has been opened in this window
+    // private window: Inbox's name says it only while the page has been opened in this window
   }
 }
 const seen = () => {
@@ -100,12 +100,12 @@ export function useReadMarks() {
 /** A pull request's title as the open list last had it, for an issue's Linked line; unknown is undefined. */
 export const knownPrTitle = (projectId: string, n: number) => prs?.find((p) => p.projectId === projectId && p.number === n)?.title;
 
-/** Whether something needs you that you haven't read, as last read: the dot on Inbox. */
-export function useInboxDot() {
-  return useSyncExternalStore(sub, () => inboxDot(prs, issues, read));
+/** Whether something needs you that you haven't read, as last read: what Inbox's name on the rail says. */
+export function useInboxNews() {
+  return useSyncExternalStore(sub, () => inboxNews(prs, issues, read));
 }
 
-/** One read of the open lists for the dot; a failure leaves the last answer as it was. */
+/** One read of the open lists for Inbox's name; a failure leaves the last answer as it was. */
 const readOpen = () =>
   Promise.all([
     rpc("worklists.prs", { state: "open" }).then(
@@ -118,7 +118,7 @@ const readOpen = () =>
     ),
   ]);
 
-/** The sidebar's own reads for the dot: a moment after the window is up, then every worklistRefresh seconds while it shows. */
+/** The rail's own reads for Inbox's name: a moment after the window is up, then every worklistRefresh seconds while it shows. */
 export function useInboxWatch() {
   const every = useEngine((s) => scmSettings(s.settings).worklistRefresh);
   useEffect(() => {

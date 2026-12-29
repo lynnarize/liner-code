@@ -234,7 +234,7 @@ html[data-action="ink"] {
   /* No text lighter than this: the fourth grey is the third's, 4.55:1 on the sidebar's ground and 5:1 on the sheet; any
      lighter (#9f9fa9 is 2.4:1) and the small words that use it stop reading. */
   --l-ink-4: #6e6e78;
-  /* Needs you as a mark, brighter than the amber words are set in: the dot on Inbox, a row's hand, a plan nearly used. Never for words. */
+  /* Needs you as a mark, brighter than the amber words are set in: a row's hand, a plan nearly used. Never for words. */
   --lc-amber: oklch(0.72 0.16 62);
   /* What floats (a menu, a pop-up, ⌘K, a dialog): a 0.5px edge and a very soft overlay shadow, three short layers that
      lift it without a dark pool under it (the owner, 2026-11-27: leaner). */

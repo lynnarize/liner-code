@@ -194,76 +194,9 @@ html[data-motion="quick"] .lc-rail {
     background: var(--l-wash-2);
   }
 }
-/* Needs you, in amber on Inbox; something new (the Library, a version of the app), smaller and in the accent. */
-.lc-rail-dot {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--lc-amber);
-  pointer-events: none;
-  /* It comes up in its place, once, so a thing that finishes or asks is noticed and then rests. */
-  animation: lc-rail-dot var(--lc-menu-in) var(--lc-ease-out) backwards;
-}
-/* It parts from its icon by 2 of nothing, cut out of the icon, so it reads the same on the ground, on the sheet, on a bot's band and on the open place's plate. */
-.lc-rail-b:has(> .lc-rail-dot:not([data-off])) > :first-child {
-  mask: radial-gradient(circle at var(--lc-dot-x, 20.5px) var(--lc-dot-y, -1.5px), transparent var(--lc-dot-r, 6px), #000 calc(var(--lc-dot-r, 6px) + 0.5px));
-}
-.lc-rail-b:has(> .lc-rail-dot[data-k="new"]) > :first-child {
-  --lc-dot-x: 19.5px;
-  --lc-dot-y: -0.5px;
-  --lc-dot-r: 5px;
-}
-.lc-rail-b[data-place]:has(> .lc-rail-dot) > :first-child {
-  --lc-dot-x: 17.5px;
-  --lc-dot-y: 1.5px;
-  --lc-dot-r: 6px;
-}
-.lc-rail-b:has(> .lc-rail-dot) > .lc-rail-mark {
-  --lc-dot-x: 23px;
-  --lc-dot-y: 1px;
-}
-.lc-rail-b:has(> .lc-rail-dot[data-k="new"]) > .lc-rail-mark {
-  --lc-dot-x: 22px;
-  --lc-dot-y: 2px;
-}
-.lc-rail-dot[data-k="new"] {
-  top: 5px;
-  right: 5px;
-  width: 6px;
-  height: 6px;
-  background: var(--l-accent);
-}
-/* Your circle's, for all that went into it: up once they are in, and away at once as they come out. */
-.lc-rail-me > .lc-rail-dot {
-  animation: none;
-  transition:
-    opacity 160ms var(--lc-ease-out) calc(var(--lc-join-ms) * 0.75),
-    scale 200ms var(--lc-ease-out) calc(var(--lc-join-ms) * 0.75);
-}
-.lc-rail-me > .lc-rail-dot[data-off] {
-  opacity: 0;
-  scale: 0.4;
-  transition-delay: 0s;
-}
-/* What needs you, said in the menu's row as Inbox's dot says it. */
+/* What needs you, said in the menu's row for Inbox. */
 .lc-rail-needs {
   color: var(--l-warn-text);
-}
-/* News on a place you can see from anywhere. */
-.lc-rail-b[data-place] > .lc-rail-dot {
-  top: 6px;
-  right: 6px;
-  width: 8px;
-  height: 8px;
-}
-@keyframes lc-rail-dot {
-  from {
-    opacity: 0;
-    transform: scale(0.4);
-  }
 }
 /* An icon's name to its right, after a moment under the pointer and at once with the keyboard. Its spoken name is its own (aria-label), so this is drawing. Not on the one that is open, nor while a list is open as a pop-up. */
 .lc-rail-b[data-name]::before {

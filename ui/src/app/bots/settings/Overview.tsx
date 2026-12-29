@@ -59,7 +59,7 @@ export function SettingsTab({ bot, onOpen }: { bot: Bot; onOpen: Open }) {
   // One that lives on another computer is changed there: here its rows open to read, and nothing on them can be pressed.
   const away = Boolean(bot.lives);
   const off = bot.connectionsOff ?? [];
-  const addons = useConnections().filter((a) => !off.includes(a.id)).map((a) => a.name);
+  const addons = useConnections(bot).filter((a) => !off.includes(a.id)).map((a) => a.name);
   const keys = useKeys(bot).rows.filter((r) => r.on).length;
   const tg = telegramRow(bot.telegram);
   return (

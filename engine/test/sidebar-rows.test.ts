@@ -150,7 +150,7 @@ test("The window's own row is Hide and Search, then Back and Forward, at 16 in 2
   assert.doesNotMatch(head, /<Pop/, "a menu is in the top row");
 });
 
-// The top row's pill and round buttons went with the rail (2026-12-22): rail.test.ts has the card, the rail's icons and Inbox's dot.
+// The top row's pill and round buttons went with the rail (2026-12-22): rail.test.ts has the card, the rail's icons and Inbox's name.
 
 // The Sessions title, its View and its ···: sidebar-lines-live.test.ts and sidebar-short-menu.test.ts.
 

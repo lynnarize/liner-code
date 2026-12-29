@@ -525,9 +525,12 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   folder, each off, and one you switch on is a copy of the words you were shown. Share a copy writes a bot's
   face, name, job, skills and routines to a file, with those of its files you tick and no others, and never its
   memory, chats or keys; folders of this Mac and your name are taken out of its words. A ticked file goes as it
-  is, and one that holds a key stops the copy. Import bots reads Hermes' folder, Claude Code's agent files or a file you choose only when you ask,
+  is, and one that holds a key stops the copy. Import bots reads the bots in OpenBot, Hermes, OpenClaw and Claude Code, or a file you choose, only when you ask
+  (the first time you open Bots with none here, it looks whether those apps have any, by the names of files and folders alone, to offer it),
   shows you all of it first, leaves out lines and text files that hold a key, and brings every routine in
-  switched off. A PDF or a picture can't be looked into for keys, and the review says so.
+  switched off. It can bring a bot's last chat, and its connections (MCP servers): press them to read each one's
+  whole address or command first, only that bot's work gets it, and any key it needs you type in again. What ChatGPT or Claude remembers
+  about you comes from what you paste or a file you choose; Liner Code signs in to neither. A PDF or a picture can't be looked into for keys, and the review says so.
   None of this sends a request anywhere. Import bots › Another computer of yours moves bots here from your own
   server, over the same ssh as the point on your own server says, and only once you open it.
 - **Your bots can work together, and you see all of it.** A bot can write to another of your bots, at

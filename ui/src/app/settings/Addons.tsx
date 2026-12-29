@@ -50,7 +50,7 @@ export function ServersGroup({ onOpen }: { onOpen: (id: string) => void }) {
   const projects = useEngine((x) => x.projects);
   const [adding, setAdding] = useState(false);
   const shown = addons.filter((a) => !a.removed);
-  const line = (a: AddonInfo) => (!a.enabled ? "Off." : a.project ? `In ${projects.find((p) => p.id === a.project)?.name ?? "one project"} only.` : "For every agent.");
+  const line = (a: AddonInfo) => (!a.enabled ? "Off." : a.project ? `In ${projects.find((p) => p.id === a.project)?.name ?? "one project"} only.` : a.bots ? "For the bot it came with." : "For every agent.");
   return (
     <Section title="MCP servers" anchor="servers">
       {off && <FactRow title="Add-ons are off" note={<span className="lc-st-whole" data-tone="warn">Until Liner Code starts again, none reach any tool.</span>} />}
@@ -115,8 +115,8 @@ export function AddonPage({ a }: { a: AddonInfo }) {
   return (
     <>
       <Section>
-        <SwitchRow lead={<AddonMark a={a} />} title={a.panel ? "Show it" : "Use it"} note={a.panel ? placeOf(a) : "Every agent tool gets it."} words={a.name} checked={a.enabled} onChange={(enabled) => update(a.id, { enabled })} />
-        <FactRow title="For" note={a.project ? "One project only." : a.panel ? "Every project." : <span className="lc-st-whole">{ALL_TOOLS}, in every project.</span>} fact={a.project ? (projects.find((p) => p.id === a.project)?.name ?? "One project") : undefined} />
+        <SwitchRow lead={<AddonMark a={a} />} title={a.panel ? "Show it" : "Use it"} note={a.panel ? placeOf(a) : a.bots ? "Only the bot it came with gets it." : "Every agent tool gets it."} words={a.name} checked={a.enabled} onChange={(enabled) => update(a.id, { enabled })} />
+        <FactRow title="For" note={a.project ? "One project only." : a.bots ? "The bot it came with." : a.panel ? "Every project." : <span className="lc-st-whole">{ALL_TOOLS}, in every project.</span>} fact={a.project ? (projects.find((p) => p.id === a.project)?.name ?? "One project") : undefined} />
         <FactRow title="Reaches" note={<span className="lc-st-whole">{a.panel ? a.reaches : <Mono>{a.reaches}</Mono>}</span>} />
         <FactRow title="Added by" note={`${a.by.agent}${a.by.title ? `, in “${a.by.title}”` : ""}.`} fact={since(a.by.at)} />
         {a.versions.length > 1 ? (

@@ -49,7 +49,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
                                           ├─ OpenCode      (`opencode serve` on 127.0.0.1, HTTP + SSE, one process shared, bots' chats on one of their own; ACP on older versions)
                                           ├─ git           (snapshots under refs/liner/, worktrees)
                                           ├─ gh            (pull requests, checks; the watch reads a session's open one each minute while its checks run, for two hours at most, or it waits on it; routines poll it; `#` in the message box lists open ones)
-                                          │                (Inbox, the sidebar's Inbox dot, scans of a pull request or an issue, Scan new PRs)
+                                          │                (Inbox, what Inbox's name on the rail says, scans of a pull request or an issue, Scan new PRs)
                                           ├─ Linear        (POST api.linear.app/graphql with the key you added, for Inbox)
                                           ├─ tailscale, cloudflared  (a way in from the internet to Liner MCP's listener, only the one you pick)
                                           ├─ python3 pty   (the Terminal surface)
@@ -314,7 +314,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   (`gh pr list`, `gh pr view`, `gh issue list`, `gh issue view`, `gh api user`), Linear's from its API with your key; each
   list is kept for the refresh Settings › Projects and git sets (`worklistRefresh`, 120 seconds), and a project that can't be
   read is named with why. Inbox shows both. Once it has been opened on this Mac, the sidebar reads the open pull requests
-  and issues every refresh (60 seconds at the least, 0 for never) while the window shows, for its dot. An opened pull
+  and issues every refresh (60 seconds at the least, 0 for never) while the window shows, for what Inbox's name says. An opened pull
   request reads `worklists.checks` (`gh pr checks --json`, whose exit 1 or 8 for failing or pending checks still carries
   the list) and `worklists.comments` (`gh pr|issue view --json comments`, or Linear's `issue.comments`); Fix in a session
   reads `worklists.checkLog` (`gh run view --job N --log-failed`, its last 40 lines). Only a press posts:
@@ -511,11 +511,14 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   `claude-trust.ts` `trusted` holds now, and Liner 2.0), `bots.takeSkill` copies one if its `print` is still the one shown (`BotSkill.src`).
   When a file was last read is `<home>/bots/<id>/files-read.json` (`BotFile.read`).
   `Settings.botDefaults.message` and `pauseAfter` say who may write to whom and when bots stop (`mayMessage`, `betweenMax`). `bots.create` with `role` adds that role's skills (`roleSkills`: one, or a few with `more`), on, and its routine, off.
-- **Sharing and importing bots** (`bot-share.ts`, `bot-import.ts`, `bot-zip.ts`). The bot file is JSON (`BotFileDoc`, `liner:
+- **Sharing and importing bots** (`bot-share.ts`, `bot-import.ts`, `bot-imports/`, `bot-zip.ts`). The bot file is JSON (`BotFileDoc`, `liner:
   "bots"`, `v: 1`), alone or as `liner-bots.json` in a .zip with `files/<n>/`, which is what `bots.share` gives (`data`) with `files` ticked. `bots.importFound` counts, `bots.importRead` reads
   a source into an `ImportReview` kept in memory (three, for an hour), `bots.importFile` gives the text of one of its files,
-  `bots.importMake` makes the bots picked from it, with no
-  first turn. A job longer than a bot's comes whole as skills. A bot that moves takes its skills and files along
+  `bots.importMake` makes the bots picked from it, `without` the parts switched off, with no
+  first turn. `bot-imports/` has a reader an app (`openbot.ts`, `openclaw.ts`; Hermes and Claude Code are in `bot-import.ts`), and `here.ts` reads them all at once for the source `here`: an app
+  that can't be read becomes a line under Won't come. A chat becomes the start of the bot's own (`chat.ts`), and an MCP server an add-on with
+  `bots` (`connections.ts`, `addons.giveBot`), which only the work of those bots gets (`addonFor`); `addons.update` with `bots: null` gives it to every session.
+  `bots.importMemory` reads what ChatGPT or Claude wrote down into lines, and `bots.addMemory` gives the ones picked to a bot. A job longer than a bot's comes whole as skills. A bot that moves takes its skills and files along
   (`MoveBundle.kit`), checked again on the other side; from an engine too old to know them (`ServerFacts.kit` unset) the ones held
   here stay, and the move's plan says so (`MovePlan.kitStays`).
 - **Bots waking by themselves** (`bot-wakes.ts`, `bot-wake-words.ts`, `bot-wake-tools.ts`, types in `contracts/src/wakes.ts`,

@@ -154,6 +154,7 @@ export const PLACES: Place[] = [
     words: "bot bots",
     parts: [
       { at: "app", label: "In the app", words: "show hide sidebar icon" },
+      { at: "setup", label: "Set up", words: "import bring transfer setup other apps first time" },
       { at: "starts", label: "Sessions they start", words: "defaults model stronger tricky jobs asks before a session" },
       { at: "between", label: "Between bots", words: "message each other pause" },
       { at: "plans", label: "Plans", words: "backup model limit" },

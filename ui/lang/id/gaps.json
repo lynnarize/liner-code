@@ -550,6 +550,85 @@
     ["was", "were"]
    ]
   },
+  "engine/src/bot-imports/chat.ts": {
+   "Its chat is long, so the {0} oldest messages stayed behind.": [
+    ["#", "*"]
+   ],
+   "This conversation came from {0}. It goes on here from its last message.": [
+    ["*", "another app", "its bot file"]
+   ],
+   "{0} {1} of its chat that {2} a key or a password {3} left out.": [
+    ["#"],
+    ["message", "messages"],
+    ["held", "hold"],
+    ["was", "were"]
+   ]
+  },
+  "engine/src/bot-imports/connections.ts": {
+   "The connection “{0}” stayed behind: {1}": [
+    ["*", "MCP server"],
+    ["Liner Code can't run it as it is written there. Add it by hand in Settings › MCP and add-ons.", "a key or a password is written in its command or its address. Add it by hand in Settings › MCP and add-ons.", "it has no address and no command.", "it uses SSE, an older way in that Liner Code doesn't have."]
+   ]
+  },
+  "engine/src/bot-imports/here.ts": {
+   "OpenBot has no bots on {0}.": [
+    ["*", "this Mac"]
+   ],
+   "OpenBot on {0}": [
+    ["*", "this Mac"]
+   ],
+   "OpenBot: {0}": [
+    ["!", "*"]
+   ],
+   "OpenClaw has no agents on {0}.": [
+    ["*", "this Mac"]
+   ],
+   "OpenClaw on {0}": [
+    ["*", "this Mac"]
+   ],
+   "OpenClaw: {0}": [
+    ["!", "*"]
+   ],
+   "There are no bots in OpenBot, Hermes, OpenClaw or Claude Code on {0}.": [
+    ["*", "this Mac"]
+   ],
+   "its bot file: {0}": [
+    ["!", "*"]
+   ],
+   "the apps on {0}": [
+    ["*", "this Mac"]
+   ]
+  },
+  "engine/src/bot-imports/memory.ts": {
+   "That is too long: {0} characters at most.": [
+    ["#", "*"]
+   ],
+   "{0} stayed behind: a bot keeps {1} at most.": [
+    ["{0} {1}~40"],
+    ["#"]
+   ],
+   "{0} that {1} a key or a password {2} left out.": [
+    ["{0} {1}~40"],
+    ["held", "hold"],
+    ["was", "were"]
+   ],
+   "{0} {1} too long to keep as one memory.": [
+    ["{0} {1}~40"],
+    ["was", "were"]
+   ]
+  },
+  "engine/src/bot-imports/openbot.ts": {
+   "The routine “{0}” can't move: {1}. Set it up again on the bot's page.": [
+    [],
+    ["it doesn't run at a time Liner Code has", "it runs a script there"]
+   ]
+  },
+  "engine/src/bot-imports/openclaw.ts": {
+   "The routine “{0}” can't move: {1}. Set it up again on the bot's page.": [
+    [],
+    ["it doesn't run at a time Liner Code has", "it runs a script there"]
+   ]
+  },
   "engine/src/bot-kit-words.ts": {
    "The file with {0}'s {1} was damaged and is kept aside as {2}.broken.": [
     [],
@@ -958,10 +1037,10 @@
     ["#"]
    ],
    "It couldn't be pushed: {0}.": [
-    ["*", "{0}\n{1}~14", "{0} {1}~40"]
+    ["*", "{0}\n{1}~14", "{0} {1}~41"]
    ],
    "It couldn't land: {0}. Nothing changed.": [
-    ["*", "{0}\n{1}~14", "{0} {1}~40"]
+    ["*", "{0}\n{1}~14", "{0} {1}~41"]
    ],
    "It was made on top of {0}, which isn't in your folder yet. Land that first.": [
     ["*", "other work"]
@@ -1495,7 +1574,7 @@
   },
   "engine/src/land-here.ts": {
    "It couldn't land: {0}. Nothing changed.": [
-    ["*", "{0}\n{1}~14", "{0} {1}~40"]
+    ["*", "{0}\n{1}~14", "{0} {1}~41"]
    ],
    "You have changes you haven't committed in {0}{1}, which this work changes too. Commit them or put them aside, then land again. Nothing changed.": [
     [],
@@ -4908,7 +4987,7 @@
    ["*", "its hooks ({0})", "the environment {0:variable|variables} it sets ({1})", "the sandbox settings it brings, which may let commands run without asking", "the {0:agent|agents} {1}, which may work without asking", "the {0:command|commands} it names for sign-in ({1})", "the {0:plugin|plugins} it turns on ({1})", "the {0:server|servers} in its .mcp.json ({1})", "the {0:step its allow rule lets|steps its allow rules let} run without asking ({1})", "what its git settings name for git to start ({0})", "what {0} would run, which {1:doesn't|don't} read as JSON", "{0:its skill|its skills} {1}, which may run commands and change files without asking", "{0} and {1}~4", "{0} and {1}~5"]
   ],
   "from {0}": [
-   ["*", "the folder {0}"]
+   ["*", "its bot file", "the folder {0}"]
   ],
   "git couldn't read what's in it ({0})": [
    ["*", "exit {0}"]
@@ -5142,16 +5221,16 @@
    ["- @{0} (branch {1}): {2}", "- {0}: git can't join it (a deleted or a binary file). {1}", "- {0}: the clashes are between git's marks (<<<<<<< {1}, >>>>>>> {2}, with what was there before between them). Keep what both meant, and leave no mark.", "Change only what joining them needs, then run the project's tests or typecheck. Don't commit. If the two can't both hold, or the tests fail in a way you can't settle, post [blocked] with why and leave it: the person decides then.", "Two or more workers changed the same places, and you join them. Your folder holds everyone's work already put together, but for these files:", "What each was asked to do:", "{0}\n{1}"]
   ],
   "{0}\n{1}~10": [
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~11", "{0}\n{1}~6", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15"],
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~11", "{0}\n{1}~6", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15"]
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~11", "{0}\n{1}~6", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15", "{0}{1}~4"],
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~11", "{0}\n{1}~6", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15", "{0}{1}~4"]
   ],
   "{0}\n{1}~11": [
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~11", "{0}{1}~9"],
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~11", "{0}{1}~9"]
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~11", "{0}{1}~4", "{0}{1}~9"],
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~11", "{0}{1}~4", "{0}{1}~9"]
   ],
   "{0}\n{1}~12": [
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~11", "{0}\n{1}~6", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15"],
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~11", "{0}\n{1}~6", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15"]
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~11", "{0}\n{1}~6", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15", "{0}{1}~4"],
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~11", "{0}\n{1}~6", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15", "{0}{1}~4"]
   ],
   "{0}\n{1}~13": [
    ["*", "{0}{1}~34"],
@@ -5190,8 +5269,8 @@
    ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~5", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~11"]
   ],
   "{0}\n{1}~9": [
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~5", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~11", "{0}{1}~9"],
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~5", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~11", "{0}{1}~9"]
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~5", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~11", "{0}{1}~4", "{0}{1}~9"],
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~5", "{0}\n{1}~6", "{0}\n{1}~8", "{0}{1}~10", "{0}{1}~11", "{0}{1}~4", "{0}{1}~9"]
   ],
   "{0} && {1}": [
    [],
@@ -5810,8 +5889,8 @@
    ["*", "{0}\n{1}~7"]
   ],
   "{0} {1}~36": [
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~11", "{0}\n{1}~6", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15"],
-   ["!", "(attached on the Mac: {0})", "*", "{0}\n{1}~11", "{0}\n{1}~6", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15"]
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~11", "{0}\n{1}~6", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15", "{0}{1}~4"],
+   ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~11", "{0}\n{1}~6", "{0}{1}~11", "{0}{1}~14", "{0}{1}~15", "{0}{1}~4"]
   ],
   "{0} {1}~37": [
    ["!", "*"],
@@ -5830,8 +5909,12 @@
    ["*", "a file"]
   ],
   "{0} {1}~40": [
+   ["#"],
+   ["line", "lines"]
+  ],
+  "{0} {1}~41": [
    ["*", "{0}\n{1}~14"],
-   ["*", "{0}\n{1}~14", "{0} {1}~40"]
+   ["*", "{0}\n{1}~14", "{0} {1}~41"]
   ],
   "{0} {1}~5": [
    ["#"],
@@ -6504,18 +6587,19 @@
   "DshFrame.notice": ["?", "It can't save to {0}: {1}.{2}"],
   "EngineEvent.body": ["?", "Add to the plan: {0}", "All {0} pieces of its work have ended.", "Connect {0}?", "Edit {0}", "Fetch {0}", "Find {0}", "Finish step {0}", "Let Codex reach {0}", "Let it use {0}?", "Message {0}{1}", "No progress for {0}{1}", "Reach {0}, outside the project", "Read {0}", "Remember this about you? “{0}”", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Start step {0}", "The wait for {0}", "This session didn't start here: {0}", "This turn couldn't be saved: {0}", "Type {0} in the open terminal", "Update step {0}", "Update {0}", "Use {0}", "Write {0}", "{0} customers wait for you", "{0} stays: {1}. Its branch {2} stays too.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0} waits for you", "{0} with {1}?", "{0} {1}, with {2}.", "{0}. It resets {1}.", "{0}: ${1} spent", "{0}: nothing for {1} minutes.", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1} still blocking after {2}", "{0}: {1} still blocking: the fix changed nothing", "{0}: {1}~12 @engine/src/providers/opencode-server.ts", "{0}: {1}~13 @engine/src/providers/opencode-server.ts", "{0}: {1}~14 @engine/src/bot-wakes.ts", "{0}: {1}~15 @engine/src/bot-wakes.ts", "{0}: {1}~16 @engine/src/bot-wakes.ts", "{0}: {1}~17 @engine/src/trips.ts", "{0}{1}~5 @engine/src/vault-hide.ts", "{0}~{1}~4 @engine/src/providers/types.ts", "“{0}” waits for your answer about its model.", "“{0}”{1} waits for your answer about its model."],
   "EngineEvent.title": ["#{0} merged"],
-  "Error": ["- {0} @engine/src/addons.ts", "- {0}~2 @engine/src/addons.ts", "- {0}~3 @engine/src/addons.ts", "?", "Exited", "Linear: {0}", "Restarted", "Stopped", "Stopped.", "account", "card", "git {0}: {1}", "limit", "other", "package", "stopped", "taken", "{0} ({1})~2 @engine/src/providers/opencode-server.ts", "{0} answered {1}.", "{0} answered {1}{2}.", "{0} ended", "{0} for {1}", "{0} from {1}", "{0} {1} on {2}. {3}", "{0} {1}~38 @engine/src/providers/acp.ts", "{0} {1}~39 @engine/src/canvas.ts", "{0}.~3 @engine/src/always-on.ts", "{0}: {1}~19 @engine/src/providers/plain.ts", "{0}{1}~2 @engine/src/vault-hide.ts", "{0}{1}~34 @engine/src/providers/codex-server.ts", "{0}{1}~34 @engine/src/providers/codex.ts", "{0}{1}~35 @engine/src/bot-kit.ts", "{0}~{1} @engine/src/providers/types.ts", "{0}~{1}~12 @engine/src/providers/types.ts", "{0}~{1}~15 @engine/src/providers/types.ts", "{0}~{1}~18 @engine/src/providers/types.ts", "{0}~{1}~20 @engine/src/providers/types.ts", "{0}…{1} @engine/src/pictures.ts"],
+  "Error": ["- {0} @engine/src/addons.ts", "- {0}~2 @engine/src/addons.ts", "- {0}~3 @engine/src/addons.ts", "?", "Exited", "Linear: {0}", "OpenBot: {0}", "OpenClaw: {0}", "Restarted", "Stopped", "Stopped.", "account", "card", "git {0}: {1}", "limit", "other", "package", "stopped", "taken", "{0} ({1})~2 @engine/src/providers/opencode-server.ts", "{0} answered {1}.", "{0} answered {1}{2}.", "{0} ended", "{0} for {1}", "{0} from {1}", "{0} {1} on {2}. {3}", "{0} {1}~38 @engine/src/providers/acp.ts", "{0} {1}~39 @engine/src/canvas.ts", "{0}.~3 @engine/src/always-on.ts", "{0}: {1}~19 @engine/src/providers/plain.ts", "{0}{1}~2 @engine/src/vault-hide.ts", "{0}{1}~34 @engine/src/providers/codex-server.ts", "{0}{1}~34 @engine/src/providers/codex.ts", "{0}{1}~35 @engine/src/bot-kit.ts", "{0}~{1} @engine/src/providers/types.ts", "{0}~{1}~12 @engine/src/providers/types.ts", "{0}~{1}~15 @engine/src/providers/types.ts", "{0}~{1}~18 @engine/src/providers/types.ts", "{0}~{1}~20 @engine/src/providers/types.ts", "{0}…{1} @engine/src/pictures.ts"],
   "FindingEvent.text": ["?", "Fixed: its pull request #{0} was merged", "Not a problem ({0})", "Not a problem: {0}", "Raised again by {0}"],
   "FindingExplain.lead": ["?", "The package {0}{1} has a known problem: {2}", "The package {0}{1} has {2}: {3}."],
   "FindingExplain.wrong": ["?", "Advisories: {0}.", "Fixed in {0}.", "Reported by {0} ({1}).", "npm audit reports {0} as {1}{2}. {3}{4}"],
   "FindingFixHow.how": ["?", "Update {0} to {1} or later."],
   "FrameBuild.changed": ["Added {0}{1}", "Removed {0}", "{0}: {1}~18 @engine/src/buildlinks.ts"],
   "FreeCheckResult.note": ["from {0}"],
+  "ImportReview.left": ["OpenBot: {0}", "OpenClaw: {0}"],
   "InstaboxStep.fact": ["{0} {1} · {2} GB"],
   "Item.description<\"approval\">": ["?", "{0} is outside the project.", "{0} {1}~33 @engine/src/providers/acp.ts", "{0}, reviewing: {1}"],
-  "Item.text<\"botline\">": ["{0}{1}~10 @engine/src/store.ts", "{0}{1}~11 @engine/src/swarm.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~16 @engine/src/store.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
-  "Item.text<\"groupnote\">": ["{0} begins {1}.", "{0}{1}~10 @engine/src/store.ts", "{0}{1}~11 @engine/src/swarm.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~16 @engine/src/store.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
-  "Item.text<\"notice\">": ["{0} warns: {1}", "{0} {1}~21 @engine/src/bot-kit-words.ts", "{0} {1}~24 @engine/src/api.ts", "{0}: {1}. @engine/src/runtime.ts", "{0}{1}.{2} @engine/src/trips.ts", "{0}{1}~10 @engine/src/store.ts", "{0}{1}~11 @engine/src/swarm.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~16 @engine/src/store.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
+  "Item.text<\"botline\">": ["{0}{1}~10 @engine/src/store.ts", "{0}{1}~11 @engine/src/swarm.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~16 @engine/src/store.ts", "{0}{1}~4 @engine/src/vault-hide.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
+  "Item.text<\"groupnote\">": ["{0} begins {1}.", "{0}{1}~10 @engine/src/store.ts", "{0}{1}~11 @engine/src/swarm.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~16 @engine/src/store.ts", "{0}{1}~4 @engine/src/vault-hide.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
+  "Item.text<\"notice\">": ["{0} warns: {1}", "{0} {1}~21 @engine/src/bot-kit-words.ts", "{0} {1}~24 @engine/src/api.ts", "{0}: {1}. @engine/src/runtime.ts", "{0}{1}.{2} @engine/src/trips.ts", "{0}{1}~10 @engine/src/store.ts", "{0}{1}~11 @engine/src/swarm.ts", "{0}{1}~14 @engine/src/store.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~16 @engine/src/store.ts", "{0}{1}~4 @engine/src/vault-hide.ts", "{0}{1}~7 @engine/src/store.ts", "{0}{1}~9 @engine/src/store.ts"],
   "Item.title<\"approval\">": ["?", "Add to the plan: {0}", "Edit {0}", "Fetch {0}", "Find {0}", "Finish step {0}", "Let Codex reach {0}", "Message {0}{1}", "Reach {0}, outside the project", "Read {0}", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Start step {0}", "Type {0} in the open terminal", "Update step {0}", "Update {0}", "Use {0}", "Write {0}", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1}~12 @engine/src/providers/opencode-server.ts", "{0}: {1}~13 @engine/src/providers/opencode-server.ts"],
   "Item.title<\"tool\">": ["?", "Add to the plan: {0}", "Edit {0}", "Edit {0}{1}", "Fetch {0}", "Find {0}", "Finish step {0}", "Message {0}{1}", "Read {0}", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Sidekick", "Sidekick: {0}", "Start step {0}", "Subagent", "Subagent: {0}", "Update step {0}", "Write {0}", "subagent", "tool", "{0} {1}~6 @engine/src/imports/claude.ts", "{0} {1}~6 @engine/src/imports/tool-steps.ts", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1}~10 @engine/src/swarm.ts", "{0}: {1}~11 @engine/src/imports/claude.ts", "{0}: {1}~2 @engine/src/providers/acp.ts", "{0}: {1}~2 @engine/src/providers/codex-server.ts", "{0}: {1}~2 @engine/src/providers/opencode-server.ts", "{0}: {1}~6 @engine/src/swarm.ts", "{0}: {1}~7 @engine/src/swarm.ts", "{0}: {1}~8 @engine/src/providers/opencode-server.ts", "{0}: {1}~9 @engine/src/providers/codex-server.ts"],
   "ModelInfo.description": ["?", "The model {0} is set up with", "What {0} is set to: {1}", "{0}, through OpenCode"],

@@ -116,7 +116,8 @@ import { PLACES_EVENT } from "./bots/places-nav";
 import { moveGoes } from "./bots/server-words";
 import { openEnvPage } from "./EnvModel";
 import { InstaboxLate } from "./settings/InstaboxParts";
-import { IMPORT_EVENT } from "./bots/import-nav";
+import { bringsItself, broughtItself, hasBots } from "./bots/bring-rules";
+import { BRING_EVENT, IMPORT_EVENT } from "./bots/import-nav";
 import { botRows, ofRow, readShow, rowOf, thereOnly, whereLives, type Show } from "./bots/server-page";
 import { useServerBots, useThere } from "./bots/server-bots";
 // A bot's chat and New bot are fetched at idle where bots show, never for someone who has them off.
@@ -133,6 +134,7 @@ const ServerPageScreen = early(() => import("./bots/ServerPage").then((m) => m.S
 const ServerPage = ServerPageScreen.View;
 const MoveHost = lazyAgain(() => import("./bots/MoveBot").then((m) => m.MoveHost));
 const ImportBots = lazyAgain(() => import("./bots/ImportBots").then((m) => m.ImportBots));
+const BringBots = lazyAgain(() => import("./bots/BringBots").then((m) => m.BringBots));
 const BotPlaces = lazyAgain(() => import("./bots/BotPlaces").then((m) => m.BotPlaces));
 const InstaboxDialog = lazyAgain(() => import("./settings/Instabox").then((m) => m.InstaboxDialog));
 
@@ -588,11 +590,15 @@ export function App() {
     return () => window.removeEventListener(PLACES_EVENT, on);
   }, []);
   // Import bots, from the Bots icon's menu and Search (bots/import-nav.ts).
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState<{ ways?: boolean } | null>(null);
+  // The same in the whole window, from Settings › Bots and that pop-up, and once by itself (below).
+  const [bringing, setBringing] = useState(false);
   useEffect(() => {
-    const on = () => setImporting(true);
+    const on = (e: Event) => setImporting({ ways: (e as CustomEvent<{ ways?: boolean } | null>).detail?.ways });
+    const bring = () => setBringing(true);
     window.addEventListener(IMPORT_EVENT, on);
-    return () => window.removeEventListener(IMPORT_EVENT, on);
+    window.addEventListener(BRING_EVENT, bring);
+    return () => (window.removeEventListener(IMPORT_EVENT, on), window.removeEventListener(BRING_EVENT, bring));
   }, []);
   // New bot, and Change on a bot's page, from anywhere (the sidebar's Bots +, Home, ⌘K, the page's Edit).
   const [botDialog, setBotDialog] = useState<{ edit?: string } | null>(null);
@@ -617,6 +623,17 @@ export function App() {
     const main = mainBot(bots);
     setViewNow(main ? { kind: "bot", id: main.id } : { kind: "home" });
   }, [view.kind, ready, noBots]);
+  // The first time that page is up with bots in your other apps, they are offered over it, in the whole window. Once: Not now leaves you on the page.
+  const offers = view.kind === "firstbot" && noBots && showBots && !settings && !importing && !bringing && !setupIs.up;
+  useEffect(() => {
+    if (!offers || !bringsItself(localStorage)) return;
+    let on = true;
+    void rpc("bots.importFound", {}).then(
+      (f) => on && hasBots(f) && (broughtItself(localStorage), setBringing(true)),
+      () => {},
+    );
+    return () => void (on = false);
+  }, [offers]);
   // Bots switched off (Settings › Bots): their list gives way to your sessions, and so does the page that wakes a first one. A bot's own page stays, for one that needs you.
   useLayoutEffect(() => {
     if (!ready || showBots) return;
@@ -744,13 +761,13 @@ export function App() {
   const botTalks = useEngine((s) => s.botTalks);
   const botRoutines = useEngine((s) => s.botRoutines);
   const askingBots = askingChats(chats, bots, botGroups, botTasks, botPlans, { talks: botTalks, routines: botRoutines });
-  // The rail's amber dot on Inbox, and its words: the count of Inbox's own Needs you tab, so the two never disagree (inbox-list.ts).
+  // What Inbox's name on the rail says: the count of Inbox's own Needs you tab, so the two never disagree (inbox-list.ts).
   const there = useThere();
   const railNeeds = useMemo(() => countNeedsYou({ threads, chats, bots, botTasks, botPlans, botTalks, botRoutines, botGroups, there }), [threads, chats, bots, botTasks, botPlans, botTalks, botRoutines, botGroups, there]);
   // The Dock says the same number (statusKind: asking you something; a finished one you haven't read is news, not a need), a bot on a
   // server of yours that asks among them; notifications say which, while you're elsewhere.
   useEffect(() => bridge.badge(badgeOn ? railNeeds : 0), [railNeeds, badgeOn]);
-  // What finished and you haven't opened, for the blue dot on Home and what a screen reader hears of both.
+  // What finished and you haven't opened, for what a screen reader hears on Home and Bots.
   const railDone = useMemo(() => placeNews({ threads, chats, bots, there, asking: new Set(askingBots.map((c) => c.id)) }), [threads, chats, bots, there, railNeeds]);
   // The menu bar item says the same, with which sessions, while the window is out of sight.
   const menuBar = useEngine((s) => s.settings.menuBar !== false);
@@ -1665,9 +1682,16 @@ export function App() {
         </Boundary>
       )}
       {importing && (
-        <Boundary label="Import bots" quiet place="float" onClose={() => setImporting(false)}>
+        <Boundary label="Import bots" quiet place="float" onClose={() => setImporting(null)}>
           <Suspense fallback={null}>
-            <ImportBots onClose={() => setImporting(false)} onOpen={(id) => go({ kind: "bot", id })} />
+            <ImportBots ways={importing.ways} onClose={() => setImporting(null)} onOpen={(id) => go({ kind: "bot", id })} />
+          </Suspense>
+        </Boundary>
+      )}
+      {bringing && (
+        <Boundary label="Bring your bots" quiet place="float" onClose={() => setBringing(false)}>
+          <Suspense fallback={null}>
+            <BringBots onClose={() => setBringing(false)} onOpen={(id) => go({ kind: "bot", id })} />
           </Suspense>
         </Boundary>
       )}

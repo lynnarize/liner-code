@@ -93,7 +93,7 @@ export function AppAskCard({ it, threadId, who, away }: { it: Ask; threadId: str
       {done ? (
         <AppRow app={it.app} words={done.text} came={asked}>
           {it.fields.length > 0 && (
-            <div className="lc-app-was">
+            <div className="lc-ccard lc-app-was">
               <Fields fields={it.fields} />
             </div>
           )}

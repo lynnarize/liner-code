@@ -43,7 +43,7 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - What a bot reads or does in your apps is one row that looks the same for every app: its logo, what
   happened, and what it was about. Reads one after the other stand on one row, also across apps, and it
   opens to what the bot looked for and what it opened each time, in place of "Read message in Gmail" over
-  and over. Google Calendar has its own logo there.
+  and over. What it sent or changed after asking you still opens as a card. Google Calendar has its own logo there.
 - The Library shows pages and designs as still pictures. Nothing moves or runs there any more, so a three.js
   scene costs nothing while the Library is open. Open runs the page.
 

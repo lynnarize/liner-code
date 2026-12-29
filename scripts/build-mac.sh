@@ -4,7 +4,7 @@
 # Node, so the app needs no Node installed. Output: build/Liner Code.app
 # Signing: a "Developer ID Application" identity in your keychain (or LINER_SIGN_IDENTITY) signs it
 # with the hardened runtime; LINER_NOTARY_PROFILE (from `xcrun notarytool store-credentials`) also
-# notarizes and staples it. With neither, it's signed ad hoc, like the alphas.
+# notarizes and staples it. With neither, it's signed ad hoc, like the alphas. Setting them up: docs/SIGNING.md.
 #   npm run mac            a release build
 #   npm run mac -- --open  …and open it
 set -euo pipefail

@@ -16,6 +16,7 @@ what the agents did.
 
 Node 24 or newer (see `engines` in `package.json`) and npm. Git. On a Mac, building the app also
 needs Xcode's command line tools, for the Mac addon and the icon.
+Signing and notarizing a Mac release is in [docs/SIGNING.md](docs/SIGNING.md).
 
 ```bash
 npm install

@@ -68,7 +68,8 @@ const [app] = await packager({
   ...(extraResource.some((f) => basename(f) === "Assets.car") && { extendInfo: { CFBundleIconName: "AppIcon" } }),
   quiet: true,
   ...(identity && {
-    osxSign: { identity, optionsForFile: () => ({ hardenedRuntime: true, entitlements: join(import.meta.dirname, "entitlements.mac.plist") }) },
+    // Left to itself the packager only warns when signing fails, and quiet hides the warning.
+    osxSign: { identity, continueOnError: false, optionsForFile: () => ({ hardenedRuntime: true, entitlements: join(import.meta.dirname, "entitlements.mac.plist") }) },
     ...(profile && { osxNotarize: { keychainProfile: profile } }),
   }),
 });

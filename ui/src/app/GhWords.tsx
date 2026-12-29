@@ -7,7 +7,7 @@ import { useMemo } from "react";
 import { MarkdownLinks, parseMarkdown, renderMarkdown, type Block, type Run } from "@liner/pro/ai-kit/markdown";
 import "@liner/pro/ai-kit/ai-kit.css";
 import { bridge } from "./bridge";
-import { BREAK, ghParts, type GhPart } from "./gh-words.ts";
+import { BREAK, drawable, ghParts, type GhPart } from "./gh-words.ts";
 
 const LINKS = { openExternal: (href: string) => bridge.openExternal(href) };
 
@@ -26,7 +26,7 @@ function Parts({ parts }: { parts: GhPart[] }) {
   return parts.map((p, i) =>
     "md" in p ? (
       <div key={i} className="l-md lc-md">
-        {renderMarkdown(lined(parseMarkdown(p.md)), { chunks: null })}
+        {drawable(p.md) ? renderMarkdown(lined(parseMarkdown(p.md)), { chunks: null }) : <p>{p.md.replaceAll(BREAK, "\n")}</p>}
       </div>
     ) : (
       <details key={i} className="lc-wl-fold">

@@ -6,6 +6,7 @@
 */
 import { useEffect, useState } from "react";
 import type { Thread } from "@contracts";
+import { addonFor } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "./engine";
 import { I } from "./icons";
@@ -126,7 +127,7 @@ export function EffortMoved({ thread }: { thread: Thread }) {
 export function Connections({ thread }: { thread: Thread }) {
   const addons = useEngine((s) => s.addons);
   const off = useEngine((s) => s.addonsOff);
-  const all = off ? [] : addons.filter((a) => a.enabled && !a.removed && (!a.project || a.project === thread.projectId) && (a.kind === "connection" ? !a.dsh || Boolean(a.dsh.tools?.length) : Boolean(a.panel?.dsh?.host && a.panel.dsh.tools?.length)));
+  const all = off ? [] : addons.filter((a) => a.enabled && !a.removed && (!a.project || a.project === thread.projectId) && addonFor(a, thread.work?.helper ? undefined : thread.work?.botId) && (a.kind === "connection" ? !a.dsh || Boolean(a.dsh.tools?.length) : Boolean(a.panel?.dsh?.host && a.panel.dsh.tools?.length)));
   if (!all.length) return null;
   const offHere = thread.connectionsOff ?? [];
   const on = all.filter((a) => !offHere.includes(a.id)).length;

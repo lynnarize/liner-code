@@ -7,7 +7,7 @@
 */
 import { useMemo } from "react";
 import type { Bot } from "@contracts";
-import { isOwnProject, maySuggest } from "@contracts";
+import { addonFor, isOwnProject, maySuggest } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "../../engine";
 import { I } from "../../icons";
@@ -20,14 +20,14 @@ const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String
 const settings = (place: string) => window.dispatchEvent(new CustomEvent("lc:open-settings", { detail: place }));
 
 /** The connections a bot's work may get: on in Add-ons and with tools to give (the engine's own choice, Addons.connections). */
-export function useConnections() {
+export function useConnections(bot: Bot) {
   const addons = useEngine((s) => s.addons);
   const off = useEngine((s) => s.addonsOff);
-  return useMemo(() => (off ? [] : addons.filter((a) => a.enabled && !a.removed && (a.kind === "connection" ? !a.dsh || Boolean(a.dsh.tools?.length) : Boolean(a.panel?.dsh?.host && a.panel.dsh.tools?.length)))), [addons, off]);
+  return useMemo(() => (off ? [] : addons.filter((a) => a.enabled && !a.removed && addonFor(a, bot.id) && (a.kind === "connection" ? !a.dsh || Boolean(a.dsh.tools?.length) : Boolean(a.panel?.dsh?.host && a.panel.dsh.tools?.length)))), [addons, off, bot.id]);
 }
 
 export function Tools({ bot }: { bot: Bot }) {
-  const all = useConnections();
+  const all = useConnections(bot);
   const projects = useEngine((s) => s.projects);
   const off = bot.connectionsOff ?? [];
   const flip = (id: string, on: boolean) => void rpc("bots.update", { id: bot.id, connectionsOff: on ? off.filter((x) => x !== id) : [...off, id] }).catch(fail);

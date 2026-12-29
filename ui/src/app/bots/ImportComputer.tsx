@@ -330,7 +330,7 @@ function Bots({ there, failed, server, link, picks, onPicks, onAgain }: { there:
 
 /** A bot's parts as they are there, each to open and read. */
 function partsIn(b: MoveParts): RowPart[] {
-  const body: Record<PartKey, { lines: number; body: ReactNode }> = {
+  const body: Record<Exclude<PartKey, "chat" | "connections">, { lines: number; body: ReactNode }> = {
     job: {
       lines: linesIn(b.job.trim() || "-"),
       body: (

@@ -9,6 +9,12 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   its agent gets a turn when a check fails, when someone who works on the repository comments, or when it
   stops merging cleanly. It pushes the fix and never merges. You hear when the checks pass, and when it
   has tried five times in a row and needs you.
+- Import bots finds the bots in your other apps by itself: OpenBot, Hermes, OpenClaw and Claude Code's agents,
+  all in one list. A bot can now bring its last chat and its connections too, and each part has a tick, so you
+  choose what comes along. You see the whole address or command of a connection first, only that bot gets it,
+  and you type its keys in again.
+- Import bots also takes what ChatGPT or Claude remembers about you: paste its answer, tick the lines you
+  want and pick the bot that should know them.
 
 ### Changed
 

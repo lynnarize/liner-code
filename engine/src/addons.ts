@@ -21,7 +21,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { AddonAsk, AddonInfo, AddonManifest, AddonSecret, AnyConnectionManifest, ConnectionAsk, ConnectionManifest, DshConnectionManifest, DshInstructions, DshPlugin, DshSlot, DshTool, DshToolsPlugin, PanelAccess, PanelManifest } from "../../contracts/src/index.ts";
-import { addonKey, PANEL_ICONS } from "../../contracts/src/index.ts";
+import { addonFor, addonKey, PANEL_ICONS } from "../../contracts/src/index.ts";
 import { sandboxed } from "./dsh-hosts.ts";
 import { outside } from "./exec.ts";
 import { writeAtomic } from "./atomic.ts";
@@ -48,6 +48,8 @@ const PLAIN = /^(?:[a-z][a-z-]{0,15}|\d{1,6})$/;
 */
 const TOKENISH =
   /\b(?:sk-[A-Za-z0-9_-]{8,}|[sr]k_(?:live|test)_|pk_live_|gh[pousr]_[A-Za-z0-9]{10,}|github_pat_|glpat-|xox[abposr]-|lin_(?:api|oauth)_|AKIA[0-9A-Z]{12}|AIza[0-9A-Za-z_-]{20,}|ya29\.|npm_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})|(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{32,}/;
+/** Whether a value is a key, or may be one by the name it goes under: such a one is never written into a manifest. */
+export const mayBeSecret = (name: string, value: string) => TOKENISH.test(value) || (SECRETISH.test(name) && !PLAIN.test(value));
 const LOCAL = /^(?:localhost|127\.0\.0\.1|\[::1\])$/i;
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
@@ -519,7 +521,7 @@ process.once("exit", () => {
   for (const a of [...pendingStores]) a.flush();
 });
 
-type Entry = { version: number; enabled: boolean; project?: string; removed?: number; by: AddonInfo["by"]; versions: { v: number; at: number }[] };
+type Entry = { version: number; enabled: boolean; project?: string; bots?: string[]; removed?: number; by: AddonInfo["by"]; versions: { v: number; at: number }[] };
 type Index = { v: 1; addons: Record<string, Entry> };
 
 export class Addons {
@@ -712,6 +714,7 @@ export class Addons {
       enabled: e.enabled,
       ...(e.removed ? { removed: e.removed } : {}),
       ...(e.project ? { project: e.project } : {}),
+      ...(e.bots ? { bots: [...e.bots] } : {}),
       by: e.by,
     };
     if (m.kind === "panel") return { ...base, kind: "panel", reaches: accessWords(m.access, m.place, m.dsh), secrets: [], panel: { place: m.place, access: m.access, entry: m.entry, ...(m.icon ? { icon: m.icon } : {}), ...(m.dsh ? { dsh: { package: m.dsh.package, version: m.dsh.version, host: !!m.dsh.host, ...(m.dsh.tools?.length ? { tools: m.dsh.tools.map((t) => t.name) } : {}) } } : {}) } };
@@ -746,7 +749,7 @@ export class Addons {
     Adds it, as a new version unless one kept is the same, on and in use. A panel brings its files;
     a ported DeepSeek Harness plugin also its package (`pkg`, a folder), kept beside them.
   */
-  install(m: AddonManifest, o: { project?: string; by: AddonInfo["by"] }, files?: PanelFiles, pkg?: { dir: string; modules: boolean }) {
+  install(m: AddonManifest, o: { project?: string; bots?: string[]; by: AddonInfo["by"] }, files?: PanelFiles, pkg?: { dir: string; modules: boolean }) {
     const e = this.index.addons[m.id];
     if (e && this.manifest(m.id)?.kind !== m.kind) throw new Error(`${m.id} is already the id of a ${m.kind === "panel" ? "connection" : "panel"}: give this one an id of its own.`);
     if (m.kind === "panel" && !files) throw new Error("A panel needs its files.");
@@ -771,13 +774,52 @@ export class Addons {
       this.manifests.delete(`${m.id}@${version}`);
     }
     const versions = e ? [...e.versions.filter((x) => x.v !== version), { v: version, at: Date.now() }] : [{ v: version, at: Date.now() }];
-    // Who first added it stays, unless this one comes from somewhere else.
-    this.index.addons[m.id] = { version, enabled: true, ...(o.project ? { project: o.project } : {}), by: e && e.by.from === o.by.from ? e.by : o.by, versions };
+    // Who first added it stays, unless this one comes from somewhere else. One that is for a bot's work alone stays so: a new version is no wider.
+    const bots = o.bots ?? e?.bots;
+    this.index.addons[m.id] = { version, enabled: true, ...(o.project ? { project: o.project } : {}), ...(bots ? { bots } : {}), by: e && e.by.from === o.by.from ? e.by : o.by, versions };
     this.save();
     return version;
   }
 
-  update(id: string, p: { enabled?: boolean; version?: number; removed?: boolean; project?: string | null }) {
+  /** The one of yours that is this same connection already, in use and for every project: by what it runs or reaches and the keys it asks for. */
+  same(m: ConnectionManifest): AddonInfo | undefined {
+    const what = (x: ConnectionManifest) => JSON.stringify([x.server, (x.secrets ?? []).map((k) => k.name).sort()]);
+    return this.list().find((a) => {
+      const own = a.kind === "connection" && !a.dsh && a.enabled && !a.removed && !a.project ? this.manifest(a.id) : null;
+      return own?.kind === "connection" && !own.dsh && what(own) === what(m);
+    });
+  }
+  /**
+    A connection that came with a bot: its work alone gets it. One of yours that is the same is used instead of a second one, and is made
+    no wider or narrower by it: where it was for some bots' work, this bot's is added. It never takes the id of another, a removed one included.
+  */
+  giveBot(m: ConnectionManifest, botId: string, by: AddonInfo["by"]): string {
+    const have = this.same(m);
+    if (have) {
+      const e = this.index.addons[have.id];
+      if (e.bots && !e.bots.includes(botId)) {
+        e.bots = [...e.bots, botId];
+        this.save();
+      }
+      return have.id;
+    }
+    let id = m.id;
+    for (let i = 2; this.index.addons[id] || existsSync(join(this.dir, id)); i++) id = `${m.id.slice(0, 36)}-${i}`;
+    this.install({ ...m, id }, { bots: [botId], by });
+    return id;
+  }
+  /** A bot is gone: what was for its work alone is removed with it, as Remove does (it stays on disk). */
+  botGone(botId: string) {
+    const mine = Object.values(this.index.addons).filter((e) => e.bots?.includes(botId));
+    for (const e of mine) {
+      e.bots = e.bots!.filter((x) => x !== botId);
+      if (!e.bots.length && !e.removed) Object.assign(e, { removed: Date.now(), enabled: false });
+    }
+    if (mine.length) this.save();
+  }
+
+  /** `bots: null`: one that was for some bots' work alone is for every session from now on. */
+  update(id: string, p: { enabled?: boolean; version?: number; removed?: boolean; project?: string | null; bots?: null }) {
     const e = this.index.addons[id];
     if (!e) throw new Error("There's no add-on by that id.");
     // Every project (null), or only one.
@@ -785,6 +827,7 @@ export class Addons {
       if (p.project === null) delete e.project;
       else e.project = p.project;
     }
+    if (p.bots === null) delete e.bots;
     if (p.version !== undefined) {
       if (!e.versions.some((x) => x.v === p.version) || !this.manifest(id, p.version)) throw new Error(`There's no version ${p.version} of it.`);
       e.version = p.version;
@@ -799,13 +842,13 @@ export class Addons {
 
   /**
     The connections a session in `projectId` gets, its keys filled in from `keys` (the engine's, from
-    the keychain). A value whose key isn't set yet is left out rather than sent empty.
+    the keychain). `botId`: whose work it is, for the ones that are for some bots' work alone. A value whose key isn't set yet is left out rather than sent empty.
   */
-  connections(projectId: string, keys: Map<string, string>): Connection[] {
+  connections(projectId: string, keys: Map<string, string>, botId?: string): Connection[] {
     if (this.off) return [];
     const out: Connection[] = [];
     for (const [id, e] of Object.entries(this.index.addons)) {
-      if (!e.enabled || e.removed || (e.project && e.project !== projectId)) continue;
+      if (!e.enabled || e.removed || (e.project && e.project !== projectId) || !addonFor(e, botId)) continue;
       const m = this.manifest(id);
       // A ported plugin's tools, a page's or a connection's: its own program, served by Liner Code.
       if (m?.dsh?.tools?.length && m.dsh.host) {

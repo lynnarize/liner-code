@@ -98,10 +98,29 @@ export const IMPORT_WORDS_MAX = 1_000_000;
 export const IMPORT_LOOK_MAX = 2_000_000;
 export const BOT_ROUTINES_MAX = 12;
 
-export type ImportFrom = "hermes" | "grok" | "claude" | "file";
+/** An app a bot is brought in from. */
+export type ImportApp = "openbot" | "hermes" | "openclaw" | "grok" | "claude" | "file";
+/** Where bots are read from: one app, or every app on this computer at once ("here"). */
+export type ImportFrom = ImportApp | "here";
+/** The apps whose bots are kept on this computer, in the order a review lists them. */
+export const IMPORT_HERE = ["openbot", "hermes", "openclaw", "claude"] as const satisfies readonly ImportApp[];
+/** What the person may leave out of a bot before it is made. Its name, face and job always come. */
+export type ImportPart = "skills" | "memory" | "routines" | "files" | "chat" | "connections";
+/** The most messages of a chat that come along, the newest, and the most characters of one bot's. */
+export const IMPORT_CHAT_MAX = 1000;
+export const IMPORT_CHAT_CHARS = 400_000;
+/** The last conversation a bot had in the other app: the words of the two of you, and none of its steps. `last`: how it ended, to read. */
+export type ImportChat = { title: string; at: number; messages: number; last: { who: "you" | "bot"; text: string }[] };
+/** An MCP server a bot had. `reaches`: its address, or the whole command that would run here. `keys`: what to enter for it, by name. `have`: the add-on of yours that is the same one already. */
+export type ImportConnection = { name: string; kind: "http" | "stdio"; reaches: string; keys: string[]; have?: string };
 /** One bot as it would come in, whole, for the review: nothing is made before the person presses Import. */
 export type ImportBot = BotParts & {
   key: number;
+  app: ImportApp;
+  /** How many of its skills, the first ones, hold what didn't fit in its job: those come with the job, whatever is left out. */
+  ofJob?: number;
+  chat?: ImportChat;
+  connections?: ImportConnection[];
   /** The name it had, when a bot of yours has it already and it comes under another. */
   was?: string;
   memory: string[];
@@ -116,8 +135,10 @@ export type ImportBot = BotParts & {
 };
 /** `id` names it for Import, which makes exactly what was shown. `where`: "~/.hermes on this Mac", a file's name. */
 export type ImportReview = { id: string; from: ImportFrom; where: string; bots: ImportBot[]; left: string[] };
-/** What was found without being asked for: how many bots, by their folders alone. */
-export type ImportFound = { hermes: number; claude: number };
+/** What was found without being asked for: how many bots, by the names of files and folders alone. OpenBot and OpenClaw say theirs only once they are read, so for them it is only whether there is anything. */
+export type ImportFound = { hermes: number; claude: number; openbot: boolean; openclaw: boolean };
+/** What another assistant remembers of the person, as lines a bot may keep, for them to read first. */
+export type ImportMemory = { lines: string[]; left: string[] };
 /** A bot that came in, what to look at before it works alone, each in a sentence of Liner's (none: nothing to check), and what the file said of it (ImportBot.said). */
 export type ImportedBot = { id: string; name: string; face: BotFace; check: string[]; said: string[] };
 
@@ -158,8 +179,12 @@ export type BotKitRpc = {
   "bots.importRead": [{ from: ImportFrom; name?: string; data?: string }, ImportReview];
   /** The text of one of a review's files, for you to read before you say yes: its first part when it is long (`more`: the characters left out). */
   "bots.importFile": [{ id: string; bot: number; name: string }, { text: string; more: number }];
-  /** Makes the bots picked from a review, on one model. `zone`: the app's own, for their daily times. */
-  "bots.importMake": [{ id: string; picks: number[]; agent: string; zone?: string }, ImportedBot[]];
+  /** Makes the bots picked from a review, on one model. `without`: the parts left out, by a bot's key. `zone`: the app's own, for their daily times. */
+  "bots.importMake": [{ id: string; picks: number[]; agent: string; without?: Record<number, ImportPart[]>; zone?: string }, ImportedBot[]];
+  /** Reads what ChatGPT or Claude remembers, from its pasted answer (`text`) or from Claude's export (`data`, base64). Nothing is kept. */
+  "bots.importMemory": [{ text?: string; name?: string; data?: string }, ImportMemory];
+  /** Gives a bot those lines, as from that app. One it knows already isn't added twice. */
+  "bots.addMemory": [{ id: string; lines: string[]; from: "ChatGPT" | "Claude" }, { added: number; full: number }];
 };
 
 /** What a bot's settings change on it, beside bots.update's own fields. */

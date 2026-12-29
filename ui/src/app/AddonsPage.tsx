@@ -129,7 +129,7 @@ function Win({ look, big }: { look: Look; big?: boolean }) {
 // A tab and a dock panel both open in the panel now, under ··· › Your apps (Switcher.tsx), so they are told the same way.
 const SHOWS: Record<PanelPlace, string> = { page: "Its own page, from the sidebar", tab: "In the panel beside your sessions, under ··· › Your apps", dock: "In the panel beside your sessions, under ··· › Your apps" };
 const KIND: Record<PanelPlace, string> = { page: "App · its own page", tab: "App · beside your sessions", dock: "Panel · beside your sessions" };
-const kindOf = (a: AddonInfo) => (a.panel ? KIND[a.panel.place] : "Connection · every agent tool");
+const kindOf = (a: AddonInfo) => (a.panel ? KIND[a.panel.place] : a.bots ? "Connection · came with a bot" : "Connection · every agent tool");
 
 /** What it can touch, a row each with its icon: "This project's files", then the internet, which is always said. */
 function touchRows(a: AddonInfo): { icon: ReactNode; words: string; none?: boolean }[] {
@@ -138,7 +138,7 @@ function touchRows(a: AddonInfo): { icon: ReactNode; words: string; none?: boole
   if (p?.dsh?.host || (!p && a.dsh)) return [{ icon: <I.chip size={14} />, words: "Its own program on this Mac: your files and the internet, as its card said" }, ...(p?.access.ai ? [{ icon: <I.sparkle size={14} />, words: "A model you pick" }] : [])];
   if (!p) {
     return [
-      { icon: <I.plug size={14} />, words: `Every agent tool: ${ALL_TOOLS}` },
+      { icon: <I.plug size={14} />, words: a.bots ? "The work of the bot it came with, and no other session" : `Every agent tool: ${ALL_TOOLS}` },
       a.secrets.length ? { icon: <I.lock size={14} />, words: `Signs in with your ${andList(a.secrets.map((k) => k.label))}` } : { icon: <I.lock size={14} />, words: "It needs no key", none: true },
     ];
   }
@@ -445,6 +445,7 @@ function Story({ a, back, lead, failed, onRetry, onToggle, onClose }: { a: Addon
   const keys = useEngine((x) => x.keys);
   const threads = useEngine((x) => x.threads);
   const home = useEngine((x) => x.home);
+  const bots = useEngine((x) => x.bots);
   const [files, setFiles] = useState<{ path: string; size: number }[] | null>(null);
   useEffect(() => {
     const on = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && onClose();
@@ -453,12 +454,14 @@ function Story({ a, back, lead, failed, onRetry, onToggle, onClose }: { a: Addon
   }, [onClose]);
   // Another version has other files: the list shown was the old one's.
   useEffect(() => setFiles(null), [a.id, a.version]);
-  const update = (p: { version?: number; removed?: boolean }) => rpc("addons.update", { id: a.id, ...p });
+  const update = (p: { version?: number; removed?: boolean; bots?: null }) => rpc("addons.update", { id: a.id, ...p });
   const prev = Math.max(0, ...a.versions.filter((v) => v < a.version));
   const latest = Math.max(...a.versions);
   const day = a.dates?.[a.version];
   const when = day ? (dayWords(day) === "today" ? "updated today" : dayOf(day)) : "";
   const where = a.project ? (projects.find((p) => p.id === a.project)?.name ?? "One project") : "Every project";
+  // One that came with a bot (Import bots) says whose work it is for, and the ··· gives it to every session.
+  const forBots = a.bots && andList(a.bots.flatMap((id) => bots.find((b) => b.id === id)?.name ?? []));
   const missing = a.secrets.filter((k) => !k.optional && !keys.includes(addonKey(a.id, k.name)));
   const look = lookOf(a);
   const facts: [string, ReactNode][] = a.panel
@@ -471,6 +474,7 @@ function Story({ a, back, lead, failed, onRetry, onToggle, onClose }: { a: Addon
       ]
     : [
         ["Works with", ALL_TOOLS],
+        ...(forBots !== undefined ? [["For", forBots ? `${forBots}'s work alone` : "No bot any more"] as [string, ReactNode]] : []),
         ...(a.dsh
           ? ([
               ["Runs", "Its own program on this Mac: your files and the internet, as its card said"],
@@ -523,6 +527,7 @@ function Story({ a, back, lead, failed, onRetry, onToggle, onClose }: { a: Addon
               {a.version < latest && <Row title={`Up to v${latest}`} icon={<I.download size={14} />} onPick={() => (close(), useVersion(latest))} />}
               {/* Someone else's package: it changes with its next version from npm, not by an agent's edit. */}
               {!a.panel?.dsh && <Row title="Ask an agent to change it" icon={<I.mark size={14} />} onPick={() => (close(), change())} />}
+              {a.bots && <Row title="Give it to every session" icon={<I.globe size={14} />} onPick={() => (close(), void update({ bots: null }).then(() => toast(`Every session gets ${a.name} now`), fail))} />}
               <Row title="Its files" note="The list, on this page" icon={<I.file size={14} />} on={Boolean(files)} onPick={() => (close(), void showFiles())} />
               <Sep />
               <ConfirmRow title="Remove" sure="Remove it" sureNote="It turns off everywhere. Its files are kept, so it can come back." icon={<I.trash size={14} />} onConfirm={() => (close(), remove())} />

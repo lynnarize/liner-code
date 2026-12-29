@@ -280,3 +280,120 @@
     background: var(--l-wash);
   }
 }
+/* Bots of several apps, each app's under its name. */
+.lc-bim-app + .lc-bim-app {
+  margin-top: 10px;
+}
+.lc-bim-app > h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 6px;
+  font-size: var(--lc-t-meta);
+  font-weight: 500;
+  color: var(--l-ink-2);
+}
+.lc-bim-app > h3 > span {
+  color: var(--l-ink-3);
+}
+/* A part of a bot: its own tick, where it can stay behind, and the chip that opens it. */
+.lc-bim-part {
+  display: inline-flex;
+}
+.lc-bim-part[data-flips] {
+  position: relative;
+}
+.lc-bim-part[data-flips] > .lc-tick {
+  position: absolute;
+  top: 5px;
+  left: 6px;
+  width: 12px;
+  height: 12px;
+}
+/* Room to press the tick without opening the part. */
+.lc-bim-part[data-flips] > .lc-tick::before {
+  content: "";
+  position: absolute;
+  inset: -5px -3px -5px -6px;
+}
+.lc-bim-part[data-flips] > .lc-nb-chip {
+  padding-left: 23px;
+}
+/* A line of its chat: who, and what they wrote, on one line while it fits. */
+.lc-nb-what .lc-bim-say > b {
+  display: inline;
+  margin-right: 4px;
+}
+/* Connections are counted on their chip already. */
+.lc-whole:has(.lc-bim-link) > .lc-whole-n:not(:has(button)) {
+  display: none;
+}
+.lc-bim-link > .lc-mono {
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+.lc-bim-part[data-out] > .lc-nb-chip {
+  color: var(--l-ink-3);
+  text-decoration: line-through;
+}
+/* What another assistant remembers, a line and a tick each. */
+.lc-bim-lines {
+  max-height: 280px;
+  margin: 0;
+  padding: 4px 0;
+  overflow: auto;
+  border-radius: var(--lc-r-card);
+  box-shadow: var(--lc-card-ring);
+  list-style: none;
+}
+.lc-bim-lines label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 5px 12px;
+  font-size: var(--lc-t-ui);
+  line-height: 19px;
+  color: var(--l-ink);
+  cursor: pointer;
+}
+.lc-bim-lines .lc-tick {
+  flex: none;
+  margin-top: 2px;
+}
+.lc-bim-lines span {
+  overflow-wrap: anywhere;
+}
+.lc-bim-who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0 6px;
+  border: 0;
+}
+.lc-bim-who label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  border-radius: var(--lc-r-pill);
+  box-shadow: var(--lc-card-ring);
+  font-size: var(--lc-t-ui);
+  color: var(--l-ink);
+  cursor: pointer;
+}
+.lc-bim-who label[data-on] {
+  background: var(--l-wash-2);
+}
+.lc-bim-who input {
+  margin: 0;
+  accent-color: var(--l-ink);
+}
+.lc-bim-ask {
+  margin-top: 14px;
+}
+.lc-bim-ask textarea {
+  width: 100%;
+  margin-top: 8px;
+}

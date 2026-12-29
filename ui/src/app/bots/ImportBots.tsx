@@ -3,8 +3,8 @@
   shows them all in one review, or takes them from Grok Bot, a file, or another computer of yours. Every bot is shown whole, and
   nothing is made before you press Import. From another computer bots move rather than being copied: those steps are
   ImportComputer.tsx's, in this same pop-up, as are ImportMemory.tsx's, for what ChatGPT and Claude remember of you.
-  Each part of a bot opens under it to read, and has a tick to leave it out; a file somebody gave you opens with them all shown, and
-  so do connections, whose commands would run here. Bots come with their routines off,
+  Each part of a bot opens under it to read, and has a tick to leave it out; a file somebody gave you opens with them all shown. What
+  is said of a bot is one short line that opens to the sentences, so a list of bots reads at a glance. Bots come with their routines off,
   a name you have already gets a number. Lines and text files with a key in them are left out; what the words name is said, so you
   can add it. What the file says for itself stands as said by the file, never as Liner's words. The engine reads and checks
   (engine/src/bot-import.ts), and makes exactly the review shown here.
@@ -33,7 +33,7 @@ import { ImportRow } from "./ImportRow";
 import { useSheetGrow } from "./leaving";
 import { joinNames, serverName } from "./server-words";
 import { fileData } from "./settings/file-data";
-import { firstPicks, kitWhenWords, linesIn, partsOf, plural, sizeWords, warnsOf, type PartKey } from "./settings/kit-words";
+import { firstPicks, kitWhenWords, linesIn, partsOf, plural, sizeWords, todoLine, warnsOf, type PartKey } from "./settings/kit-words";
 import { appZone } from "./zone";
 import { locale, tr } from "../lang.ts";
 import { inShapes } from "../shapes.ts";
@@ -186,7 +186,7 @@ export function ImportBots({ ways, onClose, onOpen }: { /** Opens on the ways in
       {step.k === "review" && (
         <>
           <ThinkWith {...thinks} />
-          <WontCome left={step.r.left} />
+          <WontCome left={step.r.left} whole={step.r.from === "file"} />
         </>
       )}
       {step.k === "done" && <Done made={step.made} onOpen={(id) => (onClose(), onOpen(id))} />}
@@ -225,15 +225,34 @@ export function ThinkWith({ model, any, onPick }: ReturnType<typeof useImportMod
 }
 
 /** What of the whole import stays behind, whichever bots are ticked. */
-export function WontCome({ left }: { left: string[] }) {
+export function WontCome({ left, whole }: { left: string[]; whole?: boolean }) {
   if (!left.length) return null;
   return (
-    <div className="lc-bim-left">
-      <b>Won't come</b>
-      {left.map((x) => (
-        <span key={x}>{tr(x)}</span>
-      ))}
+    <div className="lc-bim-stays">
+      <Notes label="What stays behind" whole={whole}>
+        {left.map((x) => (
+          <p key={x} className="lc-bim-note">
+            {tr(x)}
+          </p>
+        ))}
+      </Notes>
     </div>
+  );
+}
+
+/** A short line that opens to the sentences behind it. `whole`: open from the start. */
+function Notes({ label, whole, children }: { label: string; whole?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(Boolean(whole));
+  return (
+    <>
+      <button type="button" className="lc-bim-more l-focus" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {label}
+        <I.chevR size={10} />
+      </button>
+      <Unfold open={open} className="lc-bim-notes">
+        {children}
+      </Unfold>
+    </>
   );
 }
 
@@ -368,7 +387,8 @@ function Review({ busy, onZip, onWelcome, ...p }: Picking & { busy: boolean; onZ
     <>
       <div className="lc-bim-lead">
         <p>
-          Found in {foundIn(r.where)}. {r.from === "file" ? "Someone else may have written it: read it before you say yes." : "Tick what comes along. Press a part to read it."}
+          {r.from !== "here" && <>Found in {foundIn(r.where)}. </>}
+          {r.from === "file" ? "Someone else may have written it: read it before you say yes." : "Tick what comes along."}
           {hermes && (
             <>
               {" "}
@@ -459,32 +479,39 @@ function One({ id, b, size, on, whole, out, onOut, onPick }: { /** The review it
         </>
       ),
     },
-    connections: { lines: b.connections?.length ?? 0, body: b.connections?.map((c, i) => <Link key={i} c={c} bot={b.name} />) },
+    connections: { lines: b.connections?.length ?? 0, body: b.connections?.map((c, i) => <Link key={i} c={c} />) },
   };
+  // The number in its name says already that you have one of that name.
+  const warns = warnsOf(whole ? b : { ...b, was: undefined });
+  const notes = warns.length + b.left.length;
   return (
-    <ImportRow name={b.name} face={b.face} size={size} limit={BOT_LIMITS[b.limit].name} on={on} whole={whole} parts={partsOf(b).map(({ fixed, ...p }) => ({ ...p, ...body[p.k], shown: p.k === "connections", ...(fixed || p.k === "job" ? {} : { out: out.includes(p.k), flip: () => onOut(p.k as ImportPart) }) }))} tick={`Bring in ${b.name}`} onPick={onPick}>
-      {warnsOf(b).map((w) => (
-        <p key={w} className="lc-bs-warn">
-          {w}
-        </p>
-      ))}
-      {b.left.map((w, i) => (
-        <p key={i} className="lc-bim-note">
-          {tr(w)}
-        </p>
-      ))}
+    <ImportRow name={b.name} face={b.face} size={size} limit={b.limit === "shows" && !whole ? undefined : BOT_LIMITS[b.limit].name} on={on} whole={whole} parts={partsOf(b).map(({ fixed, ...p }) => ({ ...p, ...body[p.k], ...(fixed || p.k === "job" ? {} : { out: out.includes(p.k), flip: () => onOut(p.k as ImportPart) }) }))} tick={`Bring in ${b.name}`} onPick={onPick}>
+      {notes > 0 && (
+        <Notes label={plural(notes, "note")} whole={whole}>
+          {warns.map((w) => (
+            <p key={w} className="lc-bs-warn">
+              {w}
+            </p>
+          ))}
+          {b.left.map((w, i) => (
+            <p key={i} className="lc-bim-note">
+              {tr(w)}
+            </p>
+          ))}
+        </Notes>
+      )}
       <Said said={b.said} />
     </ImportRow>
   );
 }
 
 /** One connection a bot had: what it reaches or runs, all of it, and what has to be typed in for it. */
-function Link({ c, bot }: { c: NonNullable<ImportBot["connections"]>[number]; bot: string }) {
+function Link({ c }: { c: NonNullable<ImportBot["connections"]>[number] }) {
   return (
     <div className="lc-bim-link">
       <b>{c.name}</b>
       <span className="lc-mono">{c.reaches}</span>
-      <span>{[c.have ? `You have this one already, as ${c.have}.` : c.kind === "http" ? `An address only ${bot} reaches.` : `A command that runs here, for ${bot} alone.`, c.keys.length ? `Type in ${c.keys.join(", ")} after.` : ""].filter(Boolean).join(" ")}</span>
+      <span>{[c.have ? "Already added" : c.kind === "http" ? "" : "Runs here", c.keys.length ? `Needs ${c.keys.join(", ")}` : ""].filter(Boolean).join(" · ")}</span>
     </div>
   );
 }
@@ -525,20 +552,11 @@ function InFile({ id, bot, f }: { id: string; bot: number; f: ImportBot["files"]
 
 function Done({ made, onOpen }: { made: ImportedBot[]; onOpen: (id: string) => void }) {
   return (
-    <>
-      <div className="lc-bim-lead">
-        <p>They live here now. {made.some((b) => b.check.length) ? "A few things to check before they work alone:" : "Nothing needs a look first."}</p>
-      </div>
-      <MadeBots made={made} onOpen={onOpen} />
-      <p className="lc-bim-foot">
-        <I.sparkle size={14} />
-        Give each a small job first, to see it works the way it did.
-      </p>
-    </>
+    <MadeBots made={made} onOpen={onOpen} />
   );
 }
 
-/** The bots that came in, each with what to look at before it works alone and the way to its chat. */
+/** The bots that came in, each with what waits for you in one line, which opens to the whole of it, and the way to its chat. */
 export function MadeBots({ made, onOpen }: { made: ImportedBot[]; onOpen: (id: string) => void }) {
   const bots = useEngine((s) => s.bots) as readonly Bot[];
   return (
@@ -546,15 +564,21 @@ export function MadeBots({ made, onOpen }: { made: ImportedBot[]; onOpen: (id: s
       {made.map((b) => (
         <li key={b.id}>
           <BotFace face={b.face} who={b.id} size={26} />
-          <span className="lc-bs-tx">
+          <div className="lc-bim-x">
             <b>{b.name}</b>
-            {(b.check.length ? b.check.map((c) => tr(c)) : ["Nothing to check."]).map((c, i) => (
-              <span key={i} className="lc-bs-ln">
-                {c}
-              </span>
-            ))}
-            <Said said={b.said} />
-          </span>
+            {b.check.length + b.said.length ? (
+              <Notes label={todoLine(b.todo)}>
+                {b.check.map((c, i) => (
+                  <p key={i} className="lc-bim-note">
+                    {tr(c)}
+                  </p>
+                ))}
+                <Said said={b.said} />
+              </Notes>
+            ) : (
+              <span className="lc-bim-note">{todoLine(b.todo)}</span>
+            )}
+          </div>
           <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" aria-label={`Open ${b.name}`} disabled={!bots.some((x) => x.id === b.id)} onClick={() => onOpen(b.id)}>
             Open
           </button>

@@ -118,7 +118,7 @@ export function BringBots({ onClose, onOpen }: { onClose: () => void; /** Opens 
           </span>
           <div className="lc-bring-hello">
             <Rise id="lc-bring-t" text="Bring your bots with you" />
-            <p>{any === false ? `No bots in OpenBot, Hermes, OpenClaw or Claude Code on ${here}. You can still bring them from somewhere else.` : "Liner Code looks in your other apps for the bots you already have. You choose what comes along, and your old apps keep theirs."}</p>
+            <p>{any === false ? `No bots found in your other apps on ${here}.` : "You choose what comes along. Your old apps keep their copies."}</p>
             <p className="lc-bs-err lc-bring-err" role="alert">
               {error}
             </p>
@@ -152,7 +152,7 @@ export function BringBots({ onClose, onOpen }: { onClose: () => void; /** Opens 
           <h1 id="lc-bring-t" ref={title} tabIndex={-1}>
             What should come along?
           </h1>
-          <p>Untick a part to leave it behind, or press it to read it. Passwords and keys never come.</p>
+          <p>Keys and passwords stay behind.</p>
           <div className="lc-bring-list lc-bim">
             <ReviewBots r={step.r} picks={picks} onPicks={setPicks} without={without} onWithout={setWithout} size={44} />
             <WontCome left={step.r.left} />
@@ -179,7 +179,7 @@ export function BringBots({ onClose, onOpen }: { onClose: () => void; /** Opens 
           <h1 id="lc-bring-t" ref={title} tabIndex={-1}>
             {step.bots.length === 1 ? "Your bot is here" : "Your bots are here"}
           </h1>
-          <p>{step.bots.some((b) => b.made.check.length) ? "Your old apps keep their copies. A few things to look at first:" : "Your old apps keep their copies. Nothing needs a look first."}</p>
+          <p>Your old apps keep their copies.</p>
           <div className="lc-bring-list lc-bim">
             <MadeBots made={step.bots.map((b) => b.made)} onOpen={(id) => leave(() => onOpen(id))} />
           </div>

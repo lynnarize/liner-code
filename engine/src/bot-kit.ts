@@ -499,16 +499,17 @@ export class BotKit {
         const off = x.routines.length;
         // Only what came is looked through: a key only a part left out names is nothing to add.
         const keys = keysNamed([x.job, ...skills.map((s) => s.text), ...x.routines.map((k) => k.what), ...x.memory].join("\n"));
+        const asked = added.map((w) => ({ w, asks: (w.manifest.secrets ?? []).filter((k) => !k.optional).map((k) => k.name) }));
         out.push({
           id: b.id,
           name: b.name,
           face: b.face,
           said: x.said,
+          todo: { job: !x.job.trim(), off, keys: asked.reduce((n, a) => n + a.asks.length, 0) + keys.length, signIns: asked.filter((a) => !a.asks.length && a.w.signsIn).length },
           check: [
             ...(!x.job.trim() ? ["It has no job yet: tell it in its chat."] : []),
             ...(off ? [`${off === 1 ? "Its routine is" : `Its ${off} routines are`} off: turn ${off === 1 ? "it" : "them"} on when the times look right.`] : []),
-            ...added.flatMap((w) => {
-              const asks = (w.manifest.secrets ?? []).filter((k) => !k.optional).map((k) => k.name);
+            ...asked.flatMap(({ w, asks }) => {
               if (asks.length) return [`“${w.manifest.name}” needs ${asks.join(", ")}: type it in Settings › MCP and add-ons.`];
               return w.signsIn ? [`“${w.manifest.name}” asks for a sign-in in the browser, which Liner Code can't do for a connection yet. It may not work here.`] : [];
             }),

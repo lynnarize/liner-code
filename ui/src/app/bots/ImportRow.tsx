@@ -10,12 +10,12 @@ import { BotFace } from "./Face";
 import type { PartKey } from "./settings/kit-words";
 import { Whole } from "./settings/Whole";
 
-/** A part's chip, and what it opens: `lines` is how many lines of words are in `body`. `flip`: it can be left out, and `out` says it is. `shown`: open from the start, as what it holds would run here. */
-export type RowPart = { k: PartKey; label: string; lines: number; body: ReactNode; out?: boolean; flip?: () => void; shown?: boolean };
+/** A part's chip, and what it opens: `lines` is how many lines of words are in `body`. `flip`: it can be left out, and `out` says it is. */
+export type RowPart = { k: PartKey; label: string; lines: number; body: ReactNode; out?: boolean; flip?: () => void };
 
 /** `whole`: every part shown from the start. `held`: it can't be picked now. */
 export function ImportRow({ name, face, size = 30, limit, on, held, whole, parts, tick, onPick, children }: { name: string; face: Face; size?: number; /** What it may do, by name. */ limit?: string; on: boolean; held?: boolean; whole?: boolean; parts: RowPart[]; /** The tick's own words, for a screen reader. */ tick: string; onPick: (on: boolean) => void; children?: ReactNode }) {
-  const [open, setOpen] = useState<PartKey[]>(() => parts.filter((p) => whole || p.shown).map((p) => p.k));
+  const [open, setOpen] = useState<PartKey[]>(() => (whole ? parts.map((p) => p.k) : []));
   const icon: Record<PartKey, ReactNode> = { job: <I.idcard size={12} />, skills: <I.book size={12} />, memory: <I.brain size={12} />, routines: <I.clock size={12} />, files: <I.files size={12} />, chat: <I.think size={12} />, connections: <I.plug size={12} /> };
   const turn = (k: PartKey) => setOpen(open.includes(k) ? open.filter((x) => x !== k) : [...open, k]);
   return (

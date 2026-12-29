@@ -297,6 +297,7 @@ test("A server a bot connected to is for its own work alone: no other session an
     const [atlas, quill] = made.map((m) => e.store.bot(m.id));
     assert.deepEqual(addons(e).map((a) => [a.id, a.bots, a.by.from]), [["linear", [atlas.id], "OpenBot"], ["maps", [atlas.id], "OpenBot"]]);
     assert.match(made[0].check.join(" "), /“Linear” needs LINEAR_TOKEN: type it in Settings › MCP and add-ons/);
+    assert.ok(made[0].todo.keys >= 1, "the keys to type in are counted for its short line");
     const names = (o: object) => {
       const t = e.store.thread(atlas.threadId);
       return (e.runtime as unknown as { connectionsOf(t: object): { name: string }[] }).connectionsOf({ ...t, id: "th_x", bot: undefined, projectId: p.id, ...o }).map((c) => c.name);

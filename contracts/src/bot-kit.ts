@@ -139,8 +139,11 @@ export type ImportReview = { id: string; from: ImportFrom; where: string; bots: 
 export type ImportFound = { hermes: number; claude: number; openbot: boolean; openclaw: boolean };
 /** What another assistant remembers of the person, as lines a bot may keep, for them to read first. */
 export type ImportMemory = { lines: string[]; left: string[] };
-/** A bot that came in, what to look at before it works alone, each in a sentence of Liner's (none: nothing to check), and what the file said of it (ImportBot.said). */
-export type ImportedBot = { id: string; name: string; face: BotFace; check: string[]; said: string[] };
+/**
+  A bot that came in, what to look at before it works alone, each in a sentence of Liner's (none: nothing to check), and what the file said of it
+  (ImportBot.said). `todo`: the part of `check` that waits for the person, counted, for one short line: no job, routines off, keys to add, connections that ask for a sign-in.
+*/
+export type ImportedBot = { id: string; name: string; face: BotFace; check: string[]; todo: { job: boolean; off: number; keys: number; signIns: number }; said: string[] };
 
 /** One place in a bot's own chat or notes where words it looked for were said (bot_recall). `who`: "you", the bot, another bot's name, or what the line is. */
 export type Recalled = { at: number; who: string; text: string };

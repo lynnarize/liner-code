@@ -2,7 +2,7 @@
   What a bot's settings, New bot's role and Import bots say and work out, from plain data alone: no React and no alias imports, so
   plain Node can test it (engine/test/bots-kit-ui.test.ts).
 */
-import type { Bot, BotFile, BotKnowledge, BotMemory, BotMemoryChange, BotSkill, ComputerTool, CustomerTry, Endpoint, ImportBot, ImportPart, KitWhen, KnownFile, ServerMayUse, ServerTool, SkillDraft, VaultEntry, VaultLogin } from "../../../../../contracts/src/index.ts";
+import type { Bot, BotFile, BotKnowledge, BotMemory, BotMemoryChange, BotSkill, ComputerTool, CustomerTry, Endpoint, ImportBot, ImportedBot, ImportPart, KitWhen, KnownFile, ServerMayUse, ServerTool, SkillDraft, VaultEntry, VaultLogin } from "../../../../../contracts/src/index.ts";
 import { GO_KEY, isEndpoint } from "../../../../../contracts/src/index.ts";
 import { siteOf } from "../../../../../contracts/src/vault.ts";
 import { isGo } from "../../cloud-models.ts";
@@ -226,10 +226,10 @@ export type PartKey = "job" | ImportPart;
 export function partsOf(b: ImportBot): { k: PartKey; label: string; fixed?: true }[] {
   return [
     { k: "job" as const, label: b.job.trim() ? "Its job" : "No job", fixed: true as const },
-    ...(b.chat ? [{ k: "chat" as const, label: `Chat, ${plural(b.chat.messages, "message")}` }] : []),
+    ...(b.chat ? [{ k: "chat" as const, label: "Chat" }] : []),
     ...(b.skills.length ? [{ k: "skills" as const, label: plural(b.skills.length, "skill"), ...(b.skills.length === b.ofJob ? { fixed: true as const } : {}) }] : []),
     ...(b.memory.length ? [{ k: "memory" as const, label: plural(b.memory.length, "memory", "memories") }] : []),
-    ...(b.routines.length ? [{ k: "routines" as const, label: `${plural(b.routines.length, "routine")}, off` }] : []),
+    ...(b.routines.length ? [{ k: "routines" as const, label: plural(b.routines.length, "routine") }] : []),
     ...(b.files.length ? [{ k: "files" as const, label: plural(b.files.length, "file") }] : []),
     ...(b.connections?.length ? [{ k: "connections" as const, label: plural(b.connections.length, "connection") }] : []),
   ];
@@ -238,6 +238,10 @@ export function partsOf(b: ImportBot): { k: PartKey; label: string; fixed?: true
 export function firstPicks(bots: readonly Pick<ImportBot, "key" | "app">[], all: boolean): number[] {
   const own = all ? bots.filter((b) => b.app !== "claude") : bots;
   return (own.length ? own : bots).map((b) => b.key);
+}
+/** Under a bot that came in: what waits for you, in as few words as say it. The sentences are behind it (ImportedBot.check). */
+export function todoLine({ job, off, keys, signIns }: ImportedBot["todo"]): string {
+  return [job ? "Needs a job" : "", keys ? (keys === 1 ? "1 key to add" : `${keys} keys to add`) : "", off ? (off === 1 ? "1 routine off" : `${off} routines off`) : "", signIns ? (signIns === 1 ? "1 connection may not work" : `${signIns} connections may not work`) : ""].filter(Boolean).join(" · ") || "Ready";
 }
 /** What to know of one before it comes in, each a sentence in amber. */
 export function warnsOf(b: Pick<ImportBot, "keys" | "was" | "name">): string[] {

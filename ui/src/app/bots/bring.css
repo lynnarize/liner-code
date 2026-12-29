@@ -320,11 +320,8 @@
 .lc-bring-list .lc-bim-app > h3 {
   padding: 6px 12px;
 }
-.lc-bring-list .lc-bim-left {
-  margin: 6px 0 0;
-  border-radius: 18px;
-  background: none;
-  color: var(--bring-soft);
+.lc-bring-list .lc-bim-stays {
+  margin: 8px 14px 6px;
 }
 .lc-bring-with {
   flex: none;

@@ -525,8 +525,8 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   is, and one that holds a key stops the copy. Import bots reads the bots in OpenBot, Hermes, OpenClaw and Claude Code, or a file you choose, only when you ask
   (the first time you open Bots with none here, it looks whether those apps have any, by the names of files and folders alone, to offer it),
   shows you all of it first, leaves out lines and text files that hold a key, and brings every routine in
-  switched off. It can bring a bot's last chat, and its connections (MCP servers): you see each one's whole address or
-  command first, only that bot's work gets it, and any key it needs you type in again. What ChatGPT or Claude remembers
+  switched off. It can bring a bot's last chat, and its connections (MCP servers): press them to read each one's
+  whole address or command first, only that bot's work gets it, and any key it needs you type in again. What ChatGPT or Claude remembers
   about you comes from what you paste or a file you choose; Liner Code signs in to neither. A PDF or a picture can't be looked into for keys, and the review says so.
   None of this sends a request anywhere. Import bots › Another computer of yours moves bots here from your own
   server, over the same ssh as the point on your own server says, and only once you open it.

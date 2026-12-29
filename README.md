@@ -522,7 +522,8 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   folder, each off, and one you switch on is a copy of the words you were shown. Share a copy writes a bot's
   face, name, job, skills and routines to a file, with those of its files you tick and no others, and never its
   memory, chats or keys; folders of this Mac and your name are taken out of its words. A ticked file goes as it
-  is, and one that holds a key stops the copy. Import bots reads the bots in OpenBot, Hermes, OpenClaw and Claude Code, or a file you choose, only when you ask,
+  is, and one that holds a key stops the copy. Import bots reads the bots in OpenBot, Hermes, OpenClaw and Claude Code, or a file you choose, only when you ask
+  (the first time you open Bots with none here, it looks whether those apps have any, by the names of files and folders alone, to offer it),
   shows you all of it first, leaves out lines and text files that hold a key, and brings every routine in
   switched off. It can bring a bot's last chat, and its connections (MCP servers): you see each one's whole address or
   command first, only that bot's work gets it, and any key it needs you type in again. What ChatGPT or Claude remembers

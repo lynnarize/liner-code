@@ -330,7 +330,7 @@
   display: none;
 }
 .lc-bim-link > .lc-mono {
-  font-size: 11.5px;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 .lc-bim-part[data-out] > .lc-nb-chip {

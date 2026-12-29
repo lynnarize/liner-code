@@ -13,7 +13,7 @@ const readme = readFileSync(join(root, "README.md"), "utf8");
 const table = readme.slice(readme.indexOf("<summary>Every file Liner Code keeps, and where</summary>")).split("</details>")[0];
 
 /** Where a plain `home` is another tool's folder, or the person's own. Liner Code headless, on another computer, has a folder of its own. */
-const NOT_OURS = /^(?:headless\/.*|imports\/.*|tool-address\.ts|dsh-hosts\.ts|providers\/(?:acp|claude)\.ts)$/;
+const NOT_OURS = /^(?:headless\/.*|(?:bot-)?imports\/.*|tool-address\.ts|dsh-hosts\.ts|providers\/(?:acp|claude)\.ts)$/;
 /** How those that use Liner Code's folder as well name it. */
 const OURS = /store\.home$|^linerHome$/;
 /** Kept only while Liner Code is run from its source. */

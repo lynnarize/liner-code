@@ -206,7 +206,8 @@ test("Nothing on these screens is a class another screen has already, so neither
   const names = new Set([...mine.matchAll(/\.(lc-(?:bim|bs-|rl|sko|qa|share|roles|tick|whole)[a-z0-9-]*)/g)].map((m) => m[1]));
   // Every other stylesheet the app has: a leftover rule for the same name in one of them once squashed the fields here to a line.
   const root = new URL("../../ui/src/app/", import.meta.url);
-  const own = ["bots/import.css", "bots/newbot.css", "bots/settings/settings.css", "bots/settings/page.css"];
+  // bring.css is the same import in the whole window, which draws these very rows and dresses them for it.
+  const own = ["bots/import.css", "bots/bring.css", "bots/newbot.css", "bots/settings/settings.css", "bots/settings/page.css"];
   const others = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".css") && !own.includes(f.split("\\").join("/"))).map(ui).join("\n");
   assert.deepEqual([...names].filter((n) => new RegExp(`\\.${n}(?![\\w-])`).test(others)), []);
 });

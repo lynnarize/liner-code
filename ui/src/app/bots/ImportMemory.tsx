@@ -35,7 +35,8 @@ export function useMemories({ on, onBack, onClose, onError }: { /** This source 
   const file = useRef<HTMLInputElement>(null);
   const area = useId();
   // One that lives on another computer is given its memories there.
-  const bots = liveBots(useEngine((s) => s.bots) as readonly Bot[]).filter((b) => !b.lives);
+  const all = useEngine((s) => s.bots) as readonly Bot[];
+  const bots = liveBots(all).filter((b) => !b.lives);
   const bot = bots.find((b) => b.id === picked) ?? bots[0];
 
   const go = async (what: () => Promise<void>) => {

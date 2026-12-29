@@ -8,13 +8,14 @@ import { BotDefaults } from "../bots/BotDefaults";
 import { keepThere } from "../bots/keep-there";
 import { useBotsPause } from "../bots/pause-all";
 import { shownWords } from "../bots/safety-words";
+import { openBringBots } from "../bots/import-nav";
 import { BackupDefault } from "../bots/ThinksWith";
 import { liveBots } from "../bots/words";
 import { rpcMac, takeAlwaysOn, useEngine } from "../engine";
 import * as os from "../os";
 import { useSetting } from "./defaults";
 import { computerOfServer } from "./environments.ts";
-import { Row, Section, SettingSwitch, SwitchRow } from "./parts";
+import { ActionRow, Row, Section, SettingSwitch, SwitchRow } from "./parts";
 import { fail } from "./shared";
 
 export function BotsPlace() {
@@ -39,6 +40,11 @@ export function BotsPlace() {
         {/* Hidden, bots go on working: said whole, with the way to pause them. */}
         <SettingSwitch title="Show bots" note={shown || !bots ? said : <span className="lc-st-whole">{said}</span>} words="show bots in the sidebar hide icon" keys="showBots" read={botsShown} />
       </Section>
+      {shown && (
+        <Section title="Set up" anchor="setup">
+          <ActionRow title="Bring your bots" note="From OpenBot, Hermes, OpenClaw and others." words="import setup set up again first time transfer other apps welcome" action="Start" onAct={openBringBots} />
+        </Section>
+      )}
       {!there && servers.length > 0 && bots > 0 && (
         <Section title="Always on" anchor="always">
           <SwitchRow title="Go to your cloud computer by themselves" note={asks && always?.home ? <span className="lc-st-whole">{`To ${always.home.name}, with ${goesAlong(customers, kept)}.`}</span> : goes ? `So they go on with ${os.here} off.` : "Each stays till you turn on its own switch."} words="always on bots live server instabox cloud move" checked={goes} onChange={flip} />

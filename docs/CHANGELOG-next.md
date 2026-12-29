@@ -13,6 +13,10 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   all in one list. A bot can now bring its last chat and its connections too, and each part has a tick, so you
   choose what comes along. You see the whole address or command of a connection first, only that bot gets it,
   and you type its keys in again.
+- The first time you open Bots with no bot here and some in your other apps, Liner Code offers to bring them in the
+  whole window: your apps light up, you pick what comes along, and each bot flies across with its chat, skills and
+  memories behind it. It comes up by itself once. Settings › Bots › Set up has it again, and so does Import bots,
+  which now opens right on the bots it found.
 - Import bots also takes what ChatGPT or Claude remembers about you: paste its answer, tick the lines you
   want and pick the bot that should know them.
 

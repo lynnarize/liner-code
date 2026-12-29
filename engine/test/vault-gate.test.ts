@@ -159,6 +159,7 @@ const UNCHECKED: Record<string, string> = {
   "bots.saveSkill": "The engine refuses a key in a skill.",
   "bots.answerSkill": "The engine refuses a key in a skill.",
   "bots.lookUp": "A search on this computer.",
+  "bots.importMemory": "Read here and kept nowhere: the engine leaves out every line with a key in it, and says how many.",
   "apps.look": "A search for an app by its name.",
   "vault.spot": "Vault's own look.",
   "git.stash": "Stays in this repository, and no agent is told.",

@@ -1,5 +1,5 @@
 ---
-import Mark from './Mark.astro';
+import AppMark from './AppMark.astro';
 import { site } from '../data/site';
 ---
 <footer class="site-footer">
@@ -11,7 +11,7 @@ import { site } from '../data/site';
     <div class="foot-row">
       <div style="display:flex; align-items:center; gap:18px; flex-wrap:wrap;">
         <a class="brand" href="/" style="font-size:13.5px;">
-          <Mark size={17} />
+          <AppMark size={17} />
           <span>{site.name}</span>
         </a>
         <span>© 2026 MIT Licensed</span>

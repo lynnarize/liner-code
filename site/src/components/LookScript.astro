@@ -1,0 +1,69 @@
+---
+// The switches both layouts share: light or dark ([data-theme-toggle]) and background motion ([data-motion-toggle]), each
+// remembered in the browser. It goes after the page's own markup, which it looks through once.
+---
+<script is:inline>
+  (function () {
+    var d = document.documentElement, sys = matchMedia('(prefers-color-scheme: dark)');
+    var meta = document.querySelector('meta[name="theme-color"]');
+    var isDark = function () { return d.dataset.theme ? d.dataset.theme === 'dark' : sys.matches; };
+    var syncSources = function () {
+      var t = d.dataset.theme;
+      document.querySelectorAll('source[data-look="dark"]').forEach(function (s) {
+        var m = s.getAttribute('data-m');
+        var want = t === 'dark' ? (m || 'all') : t === 'light' ? 'not all' : (m ? m + ' and ' : '') + '(prefers-color-scheme: dark)';
+        if (s.getAttribute('media') !== want) s.setAttribute('media', want);
+      });
+    };
+    var paint = function () {
+      var dark = isDark();
+      d.classList.toggle('dark', dark);
+      d.classList.toggle('light', !dark);
+      d.style.colorScheme = dark ? 'dark' : 'light';
+      document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
+        btn.setAttribute('aria-pressed', String(dark));
+        btn.title = dark ? 'Switch to light theme' : 'Switch to dark theme';
+      });
+      if (meta) meta.setAttribute('content', dark ? '#000000' : '#f4f5f6');
+      window.dispatchEvent(new CustomEvent('liner-theme', { detail: { dark: dark } }));
+    };
+    syncSources();
+    paint();
+    document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var next = isDark() ? 'light' : 'dark';
+        d.dataset.theme = next;
+        try { localStorage.setItem('lc:look', next); } catch (e) {}
+        syncSources();
+        paint();
+      });
+    });
+    sys.addEventListener('change', function () { syncSources(); paint(); });
+
+    // Pause / Play background motion toggle (WCAG 2.2.2)
+    var motionBtns = document.querySelectorAll('[data-motion-toggle]');
+    var syncMotionBtn = function () {
+      var paused = d.dataset.motion === 'paused' || d.dataset.static === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      motionBtns.forEach(function (btn) {
+        var pauseIco = btn.querySelector('[data-ico="pause"]');
+        var playIco = btn.querySelector('[data-ico="play"]');
+        if (pauseIco) pauseIco.hidden = paused;
+        if (playIco) playIco.hidden = !paused;
+        var label = paused ? 'Play background motion' : 'Pause background motion';
+        btn.setAttribute('aria-label', label);
+        btn.title = label;
+      });
+    };
+    syncMotionBtn();
+    motionBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var nextPaused = d.dataset.motion !== 'paused';
+        if (nextPaused) d.dataset.motion = 'paused';
+        else delete d.dataset.motion;
+        try { localStorage.setItem('lc:motion', nextPaused ? 'paused' : 'play'); } catch (e) {}
+        syncMotionBtn();
+        window.dispatchEvent(new CustomEvent('liner-motion', { detail: { paused: nextPaused } }));
+      });
+    });
+  })();
+</script>

@@ -1,0 +1,76 @@
+---
+// What every page's <head> holds, for both layouts: the title and its cards, the look (light or dark) before anything is drawn,
+// and which system the visitor is on, for the download buttons.
+import { site } from '../data/site';
+
+interface Props { title?: string; description?: string; noindex?: boolean }
+const { title, description = site.description, noindex = false } = Astro.props;
+const fullTitle = title ? `${title} — ${site.name}` : site.title;
+const canonical = new URL(Astro.url.pathname, Astro.site ?? site.url).href;
+const ogImage = new URL('/og-5.png', Astro.site ?? site.url).href;
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: site.name,
+  description: site.description,
+  applicationCategory: 'DeveloperApplication',
+  operatingSystem: 'macOS, Windows',
+  softwareVersion: site.version,
+  license: 'https://opensource.org/licenses/MIT',
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  downloadUrl: site.releases,
+  codeRepository: site.repo,
+  url: site.url,
+};
+---
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>{fullTitle}</title>
+<meta name="description" content={description} />
+{noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+<meta name="color-scheme" content="light dark" />
+<meta name="theme-color" content="#f4f5f6" />
+<script is:inline>
+  (function () {
+    var d = document.documentElement, t = null;
+    d.classList.add('js');
+    var q = new URLSearchParams(location.search);
+    if (q.get('static') === '1') d.dataset.static = '1';
+    try { if (localStorage.getItem('lc:motion') === 'paused') d.dataset.motion = 'paused'; } catch (e) {}
+    var qt = q.get('theme');
+    if (qt === 'dark' || qt === 'light') t = qt;
+    else { try { t = localStorage.getItem('lc:look'); } catch (e) {} }
+    if (t === 'dark' || t === 'light') d.dataset.theme = t;
+    var dark = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    d.classList.toggle('dark', dark);
+    d.classList.toggle('light', !dark);
+    d.style.colorScheme = dark ? 'dark' : 'light';
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', dark ? '#000000' : '#f4f5f6');
+  })();
+</script>
+<script is:inline>
+  (function () {
+    var ua = navigator.userAgent || '';
+    var p = (navigator.userAgentData && navigator.userAgentData.platform) || '';
+    var os = 'other';
+    if (/iPhone|iPad|iPod/i.test(ua)) os = 'other';
+    else if (/^win/i.test(p) || /Windows/i.test(ua)) os = 'win';
+    else if (/^mac/i.test(p) || /Macintosh|Mac OS X/i.test(ua)) os = 'mac';
+    document.documentElement.dataset.os = os;
+  })();
+</script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="sitemap" href="/sitemap-index.xml" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content={site.name} />
+<meta property="og:title" content={fullTitle} />
+<meta property="og:description" content={description} />
+{!noindex && <meta property="og:url" content={canonical} />}
+<meta property="og:image" content={ogImage} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta name="twitter:card" content="summary_large_image" />
+<script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />

@@ -14,9 +14,9 @@ const STAGE = all.find((r) => r.version === VERSION)?.title || 'beta';
 export const site = {
   name: 'Liner Code',
   url: 'https://linercode.dev',
-  title: 'Liner Code: code it, design it, secure it',
+  title: 'Liner Code: every coding agent, now on your team',
   description:
-    'A free, open-source desktop app for Mac and Windows that runs Claude Code, Codex, OpenCode and Hermes on your own sign-ins, with a canvas they draw on and a security scan that only reads.',
+    'A free, open-source desktop app for Mac and Windows that runs Claude Code, Codex, OpenCode and Hermes on your own sign-ins, with bots for the work that keeps coming back, a canvas agents draw on and a security scan that only reads.',
   version: VERSION,
   stage: STAGE,
   label: `${VERSION} ${STAGE}`,

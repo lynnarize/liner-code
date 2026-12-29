@@ -1,20 +1,18 @@
 ---
-import Mark from './Mark.astro';
+import AppMark from './AppMark.astro';
 import { site } from '../data/site';
 import { hrefFor } from '../lib/downloads';
 import { latestDownloads } from '../lib/latest-release';
 
-interface Props { home?: boolean }
-const { home = false } = Astro.props;
 const path = Astro.url.pathname;
 const latest = await latestDownloads();
 const macHref = hrefFor(latest.mac, site.latest);
 const winHref = hrefFor(latest.win, site.latest);
-const pre = home ? '' : '/';
 const links = [
-  { href: `${pre}#design`, label: 'Design' },
-  { href: `${pre}#security`, label: 'Security' },
-  { href: `${pre}#agents`, label: 'Agents' },
+  { href: '/#bots', label: 'Bots' },
+  { href: '/#code', label: 'Code' },
+  { href: '/#design', label: 'Design' },
+  { href: '/#security', label: 'Security' },
   { href: '/features/', label: 'Features', match: '/features/' },
   { href: '/workshop/', label: 'Workshop', match: '/workshop/' },
   { href: '/changelog/', label: 'Changelog', match: '/changelog/' },
@@ -25,7 +23,7 @@ const links = [
   <div class="wrap nav-inner">
     <div class="nav-left">
       <a class="brand" href="/">
-        <Mark size={22} />
+        <AppMark size={22} />
         <span>{site.name}</span>
       </a>
       <nav class="nav-links" aria-label="Primary">
@@ -47,7 +45,7 @@ const links = [
         <div class="dl-menu" id="dl-menu" role="menu">
           <a href={macHref} role="menuitem"><span>macOS (Apple silicon)</span><span class="meta">.dmg</span></a>
           <a href={winHref} role="menuitem"><span>Windows (x64)</span><span class="meta">.exe</span></a>
-          <a href={`${pre}#download`} role="menuitem"><span>First-open &amp; source</span><span class="meta">v{site.version}</span></a>
+          <a href="/#download" role="menuitem"><span>First-open &amp; source</span><span class="meta">v{site.version}</span></a>
         </div>
       </div>
     </div>

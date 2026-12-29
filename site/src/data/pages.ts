@@ -25,7 +25,7 @@ export const features = {
     rows: [
       { b: 'Liner Design', span: 'The same session as a canvas of real HTML and CSS frames, with free checks and a Build into your code.', code: '⌥⌘E', href: '/#design' },
       { b: 'Liner Security', span: 'Your own agent reads your code for holes at Read only, with a second look and a fix per finding.', code: 'Security', href: '/#security' },
-      { b: 'Teamwork and Swarm', span: 'A team of agents in one session on any tool, each writer in its own worktree, and you commit what they bring together.', code: 'Code', href: '/#agents' },
+      { b: 'Teamwork and Swarm', span: 'A team of agents in one session on any tool, each writer in its own worktree, and you commit what they bring together.', code: 'Code', href: '/#code' },
       { b: 'Fusion', span: 'A lead plans, hands bounded work to a quicker sidekick, then reads the files it really changed.', code: 'Code' },
       { b: 'Bots', span: 'Helpers with a job, a memory and a chat of their own, that work in a copy of your project until you land it.', code: 'New' },
       { b: 'The Library', span: 'The apps, pages, designs, documents and pictures your agents made, each with a preview.', code: '⌘⇧O' },

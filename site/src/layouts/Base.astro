@@ -1,95 +1,22 @@
 ---
 import { site } from '../data/site';
 import { CF_BEACON_TOKEN } from '../data/analytics';
+import SiteHead from '../components/SiteHead.astro';
+import LookScript from '../components/LookScript.astro';
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
 import '../styles/site.css';
 
-interface Props { title?: string; description?: string; home?: boolean; noindex?: boolean }
-const { title, description = site.description, home = false, noindex = false } = Astro.props;
-const fullTitle = title ? `${title} — ${site.name}` : site.title;
-const canonical = new URL(Astro.url.pathname, Astro.site ?? site.url).href;
-const ogImage = new URL('/og-4.png', Astro.site ?? site.url).href;
-const jsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  name: site.name,
-  description: site.description,
-  applicationCategory: 'DeveloperApplication',
-  operatingSystem: 'macOS, Windows',
-  softwareVersion: site.version,
-  license: 'https://opensource.org/licenses/MIT',
-  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-  downloadUrl: site.releases,
-  codeRepository: site.repo,
-  url: site.url,
-};
+interface Props { title?: string; description?: string; noindex?: boolean }
 ---
 <!doctype html>
 <html lang="en" data-version={site.version}>
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>{fullTitle}</title>
-    <meta name="description" content={description} />
-    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
-    <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f4f5f6" />
-    <script is:inline>
-      (function () {
-        var d = document.documentElement, t = null;
-        d.classList.add('js');
-        var q = new URLSearchParams(location.search);
-        if (q.get('static') === '1') d.dataset.static = '1';
-        try { if (localStorage.getItem('lc:motion') === 'paused') d.dataset.motion = 'paused'; } catch (e) {}
-        var qt = q.get('theme');
-        if (qt === 'dark' || qt === 'light') t = qt;
-        else { try { t = localStorage.getItem('lc:look'); } catch (e) {} }
-        if (t === 'dark' || t === 'light') d.dataset.theme = t;
-        var dark = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-        d.classList.toggle('dark', dark);
-        d.classList.toggle('light', !dark);
-        d.style.colorScheme = dark ? 'dark' : 'light';
-        var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', dark ? '#000000' : '#f4f5f6');
-        var isHomeTop = (location.pathname === '/' || location.pathname === '/index.html') && !location.hash;
-        var reducedSys = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        var seenIntro = false;
-        try { seenIntro = sessionStorage.getItem('lc:intro') === '1'; } catch (e) {}
-        if (isHomeTop && !reducedSys && d.dataset.static !== '1' && d.dataset.motion !== 'paused' && (q.get('intro') === '1' || !seenIntro)) {
-          d.classList.add('hero-opening');
-        }
-      })();
-    </script>
-    <script is:inline>
-      (function () {
-        var ua = navigator.userAgent || '';
-        var p = (navigator.userAgentData && navigator.userAgentData.platform) || '';
-        var os = 'other';
-        if (/iPhone|iPad|iPod/i.test(ua)) os = 'other';
-        else if (/^win/i.test(p) || /Windows/i.test(ua)) os = 'win';
-        else if (/^mac/i.test(p) || /Macintosh|Mac OS X/i.test(ua)) os = 'mac';
-        document.documentElement.dataset.os = os;
-      })();
-    </script>
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="sitemap" href="/sitemap-index.xml" />
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content={site.name} />
-    <meta property="og:title" content={fullTitle} />
-    <meta property="og:description" content={description} />
-    {!noindex && <meta property="og:url" content={canonical} />}
-    <meta property="og:image" content={ogImage} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+    <SiteHead {...Astro.props} />
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
-    <Nav home={home} />
+    <Nav />
     <main id="main" tabindex="-1">
       <slot />
     </main>
@@ -107,43 +34,11 @@ const jsonLd = {
         <img id="site-lb-img" src="" alt="Expanded Liner Code screenshot" />
       </div>
     </dialog>
+    <LookScript />
     <script is:inline>
       (function () {
-        var d = document.documentElement, sys = matchMedia('(prefers-color-scheme: dark)');
-        var meta = document.querySelector('meta[name="theme-color"]');
-        var isDark = function () { return d.dataset.theme ? d.dataset.theme === 'dark' : sys.matches; };
-        var syncSources = function () {
-          var t = d.dataset.theme;
-          document.querySelectorAll('source[data-look="dark"]').forEach(function (s) {
-            var m = s.getAttribute('data-m');
-            var want = t === 'dark' ? (m || 'all') : t === 'light' ? 'not all' : (m ? m + ' and ' : '') + '(prefers-color-scheme: dark)';
-            if (s.getAttribute('media') !== want) s.setAttribute('media', want);
-          });
-        };
-        var paint = function () {
-          var dark = isDark();
-          d.classList.toggle('dark', dark);
-          d.classList.toggle('light', !dark);
-          d.style.colorScheme = dark ? 'dark' : 'light';
-          document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
-            btn.setAttribute('aria-pressed', String(dark));
-            btn.title = dark ? 'Switch to light theme' : 'Switch to dark theme';
-          });
-          if (meta) meta.setAttribute('content', dark ? '#000000' : '#f4f5f6');
-          window.dispatchEvent(new CustomEvent('liner-theme', { detail: { dark: dark } }));
-        };
-        syncSources();
-        paint();
-        document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            var next = isDark() ? 'light' : 'dark';
-            d.dataset.theme = next;
-            try { localStorage.setItem('lc:look', next); } catch (e) {}
-            syncSources();
-            paint();
-          });
-        });
-        sys.addEventListener('change', function () { syncSources(); paint(); });
+        var d = document.documentElement;
+        var isDark = function () { return d.classList.contains('dark'); };
 
         // Header split download dropdown
         var dlToggle = document.getElementById('dl-toggle');
@@ -175,32 +70,6 @@ const jsonLd = {
         var syncScroll = function () { d.dataset.scrolled = window.scrollY > 20 ? 'true' : 'false'; };
         syncScroll();
         window.addEventListener('scroll', syncScroll, { passive: true });
-
-        // Pause / Play background motion toggle (WCAG 2.2.2)
-        var motionBtns = document.querySelectorAll('[data-motion-toggle]');
-        var syncMotionBtn = function () {
-          var paused = d.dataset.motion === 'paused' || d.dataset.static === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches;
-          motionBtns.forEach(function (btn) {
-            var pauseIco = btn.querySelector('[data-ico="pause"]');
-            var playIco = btn.querySelector('[data-ico="play"]');
-            if (pauseIco) pauseIco.hidden = paused;
-            if (playIco) playIco.hidden = !paused;
-            var label = paused ? 'Play background motion' : 'Pause background motion';
-            btn.setAttribute('aria-label', label);
-            btn.title = label;
-          });
-        };
-        syncMotionBtn();
-        motionBtns.forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            var nextPaused = d.dataset.motion !== 'paused';
-            if (nextPaused) d.dataset.motion = 'paused';
-            else delete d.dataset.motion;
-            try { localStorage.setItem('lc:motion', nextPaused ? 'paused' : 'play'); } catch (e) {}
-            syncMotionBtn();
-            window.dispatchEvent(new CustomEvent('liner-motion', { detail: { paused: nextPaused } }));
-          });
-        });
 
         // Fallback scroll reveal ONLY when CSS Scroll-Driven Animations are unsupported
         var supportsSda = window.CSS && CSS.supports && CSS.supports('(animation-timeline: view()) and (animation-range: entry)');

@@ -1,24 +1,18 @@
 ---
-// OS-aware direct release download buttons backed by latestDownloads() + bootDownloads().
-import { close, site } from '../data/site';
+// The two downloads, pointed at the latest release's own files (lib/latest-release.ts) and again in the browser, for the visitor's
+// system and chip (lib/download-buttons.ts).
+import { site } from '../data/site';
 import { RELEASE_API, hrefFor } from '../lib/downloads';
 import { latestDownloads } from '../lib/latest-release';
 
 interface Props { place: 'hero' | 'close' }
 const { place } = Astro.props;
 const latest = await latestDownloads();
-const macHref = hrefFor(latest.mac, site.latest);
-const winHref = hrefFor(latest.win, site.latest);
-const macLabel = place === 'hero' ? close.mac : 'Download for macOS (.dmg)';
-const winLabel = place === 'hero' ? 'Windows x64' : 'Windows (.exe)';
+const macLabel = 'Download for macOS';
+const winLabel = 'Windows x64';
 ---
 <div class="os-dl" data-dl data-mac={latest.mac ?? ''} data-win={latest.win ?? ''} data-releases={site.latest} data-api={RELEASE_API}>
-  <a class="btn btn--primary" data-os="mac" data-label={macLabel} href={macHref} title="Apple silicon">
-    <span class="dl-label">{macLabel}</span>
-    <svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" /></svg>
-  </a>
-  <a class="btn btn--soft" data-os="win" data-label={winLabel} href={winHref} title="Windows x64">
-    <span class="dl-label">{winLabel}</span>
-  </a>
+  <a class="pill" data-os="mac" data-label={macLabel} href={hrefFor(latest.mac, site.latest)} title="Apple silicon"><span class="dl-label">{macLabel}</span></a>
+  <a class="pill" data-os="win" data-label={winLabel} href={hrefFor(latest.win, site.latest)}><span class="dl-label">{winLabel}</span></a>
   <p class="dl-note" id={`dl-note-${place}`} data-dl-note hidden></p>
 </div>

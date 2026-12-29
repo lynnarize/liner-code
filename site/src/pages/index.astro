@@ -1,752 +1,216 @@
 ---
-import Base from '../layouts/Base.astro';
+import Home from '../layouts/Home.astro';
+import AppShot from '../components/AppShot.astro';
 import Downloads from '../components/Downloads.astro';
-import Shot from '../components/Shot.astro';
 import ToolMarks from '../components/ToolMarks.astro';
 import { site } from '../data/site';
-import { releases, shortDate } from '../lib/changelog';
+import { face, roles } from '../data/roles';
+import { week, weekSaid } from '../data/week';
+import { highlights, releases, shortDate } from '../lib/changelog';
 
-const recent = releases().slice(0, 4);
-const stripTags = (html: string) =>
-  html
-    .replace(/<br\s*\/?>/gi, ' ')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/\s+/g, ' ')
-    .trim();
-const summaryOf = (html: string) => {
-  const firstP = /<p>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? html;
-  const clean = stripTags(firstP).replace(/^Update from [^:]+:\s*[^.]+\.\s*/i, '');
-  return clean.length > 105 ? clean.slice(0, 102).trimEnd() + '…' : clean;
+const stills = import.meta.glob<string>('../assets/home/films/p-*-light-d.webp', { eager: true, query: '?url', import: 'default' });
+const still = (name: string) => stills[`../assets/home/films/p-${name}-light-d.webp`];
+const films = [
+  { id: 'bots', name: 'Bots', says: 'Ask once. Three bots split the work, and you land it.' },
+  { id: 'code', name: 'Code', says: 'Approve the plan, read the diff and commit.' },
+  { id: 'design', name: 'Design', says: 'It draws the screen. You point at what to change.' },
+];
+const chatSaid = 'A quick chat with Pip in Liner Code. You ask why the midnight test is red, since when, and if it is a quick fix. Pip answers each in a sentence or two, and starts on it.';
+const inWeek = (days: number) => `${((days / 7) * 100).toFixed(3)}%`;
+
+// A release in a line of its own words; one without falls back on what the changelog puts in bold.
+const NEWS: Record<string, string> = {
+  '0.4.0': 'Bots, a new window, the Library, Vault and Indonesian.',
+  '0.3.9': 'Your own server as an environment over SSH.',
+  '0.3.8': 'One Inbox for pull requests and issues.',
 };
+const recent = releases().slice(0, 3).map((r) => ({ ...r, news: NEWS[r.version] ?? `${highlights(r).join('. ')}.` }));
+const night = face('triangle-amber');
+const first = roles[0];
 ---
-<Base home>
-  <!-- ====================================================================
-       SECTION 1: HERO V2 — SPLIT HERO OVER 3D DUAL-RIBBON PARTICLE SCULPTURE
-       ==================================================================== -->
-  <section class="hero" aria-labelledby="hero-h1">
-    <div class="hero-bg-canvas" aria-hidden="true">
-      <canvas id="hero-field" data-field="hero"></canvas>
-    </div>
-
-    <div class="hero-main">
-      <div class="wrap">
-        <div class="hero-split">
-          <div class="hero-copy">
-            <a class="announce" href={`/changelog/#v${site.version}`}>
-              <span class="announce__left">
-                <span class="micro-tag">{site.version}</span>
-                <span>Bots that stay on, the Library &amp; Vault</span>
-              </span>
-              <span class="announce__right">
-                <span>Notes</span>
-                <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" /></svg>
-              </span>
-            </a>
-
-            <h1 class="h1" id="hero-h1">One desktop app for every coding agent.</h1>
-
-            <div class="rule-tick"></div>
-
-            <p class="hero-lead">
-              <span class="strip">Drive Claude Code, Codex, OpenCode, and Hermes on your own sign-ins — free, MIT open source, zero markup.</span>
-            </p>
-
-            <div class="hero-actions">
-              <Downloads place="hero" />
-            </div>
-
-            <ul class="proof-list">
-              <li><span class="proof-dot"></span><span><b>Live Design canvas</b> — agents draw live HTML frames you Build</span></li>
-              <li><span class="proof-dot"></span><span><b>Cross-maker Review</b> — another model family audits diffs &amp; code</span></li>
-              <li><span class="proof-dot proof-dot--red"></span><span><b>Self-extending Workshop</b> — agents build new panels into the app</span></li>
-            </ul>
-          </div>
-
-          <div class="hero-stage is-cycling" id="hero-stage" style="--cycle-ms: 5600ms;">
-            <div class="stage-bar">
-              <div class="face-tabs" role="group" aria-label="Switch app view">
-                <button type="button" class="face-tab" data-face="0" aria-pressed="true"><span class="idx">01</span><span>Code</span></button>
-                <button type="button" class="face-tab" data-face="1" aria-pressed="false"><span class="idx">02</span><span>Design</span></button>
-                <button type="button" class="face-tab" data-face="2" aria-pressed="false"><span class="idx">03</span><span>Security</span></button>
-              </div>
-              <div class="stage-right">
-                <span class="stage-hint">PRESS 1 · 2 · 3</span>
-                <button type="button" class="stage-cycle-btn" id="stage-cycle" title="Pause auto-preview" aria-label="Pause auto-preview" aria-pressed="false">❚❚</button>
-                <button type="button" class="stage-expand" id="stage-expand" title="Expand full-resolution screenshot" aria-label="Expand full-resolution screenshot">⤢</button>
-              </div>
-            </div>
-
-            <div class="stage-viewport" id="app-frame" title="Click to inspect full resolution">
-              <div class="face-pane active" data-pane="0">
-                <Shot name="face-code" alt="Liner Code v0.3.9 running parallel agents under a four-step plan with State mark on the line and the Agents panel beside it" priority widths={[1600, 2400]} sizes="(max-width: 1040px) 100vw, 1200px" />
-              </div>
-              <div class="face-pane" data-pane="1">
-                <Shot name="face-design" alt="Liner Design v0.3.9 redrawn sheet showing Foreshore HTML frames with the short tool rail and Build controls" widths={[1600, 2400]} sizes="(max-width: 1040px) 100vw, 1200px" />
-              </div>
-              <div class="face-pane" data-pane="2">
-                <Shot name="face-security" alt="Liner Security v0.3.9 Overview in plain words with Fix it, 30-day trend line, and Codex double-check confirmations" widths={[1600, 2400]} sizes="(max-width: 1040px) 100vw, 1200px" />
-              </div>
-            </div>
-
-            <div class="stage-foot">
-              <span class="stage-live">
-                <span class="stage-live-mark" aria-hidden="true"></span>
-                <span class="stage-live-text" id="stage-live-text">3 agents working · state mark on the line · 2 waiting</span>
-              </span>
-              <span class="stage-foot-meta">v{site.version} · LOSSLESS</span>
-            </div>
-          </div>
+<Home>
+  <section id="top" class="hero">
+    <canvas id="field" aria-hidden="true"></canvas>
+    <div class="wrap">
+      <a class="news" href="#changelog"><b>{site.name} {site.version}</b><i aria-hidden="true"></i><span>Bots are here</span></a>
+      <div class="hero-words">
+        <div>
+          <h1>Every coding agent, now on your team.</h1>
+          <Downloads place="hero" />
+        </div>
+        <div class="lead">
+          <p><b>Run Claude Code, Codex, OpenCode and Hermes in one app,</b> on your own sign-ins. Give the work that keeps coming back to a bot.</p>
+          <p class="small">Free and open source, MIT. In beta.</p>
         </div>
       </div>
-    </div>
 
-    <div class="hero-foot">
-      <div class="wrap hero-foot-inner">
-        <span class="tools-label">Runs your sign-ins</span>
-        <ToolMarks />
+      <div class="frame"><div class="reel" id="film" role="img" aria-label={`Liner Code at work. ${films[0].says}`}><img src={still('bots')} alt="" fetchpriority="high" /></div></div>
+      <div class="cap">
+        <span id="film-says">{films[0].says}</span>
+        <div role="group" aria-label="What the app shows">
+          {films.map((f, i) => <button type="button" class="tab" data-film={f.id} data-says={f.says} aria-pressed={i === 0 ? 'true' : 'false'}>{f.name}</button>)}
+          <button type="button" class="tab tab--ico" id="film-pause" aria-label="Pause"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3v10M11 3v10" /></svg></button>
+        </div>
+      </div>
+
+      <div class="tools"><span>Runs the agents you have</span><ToolMarks /></div>
+    </div>
+  </section>
+
+  <section id="bots" class="wrap sec">
+    <div class="tick">
+      <h2 class="big">Hand over what comes back every week.</h2>
+      <p class="sub"><b>A bot has a name, a job and a memory.</b> It sleeps until its day comes or something happens, does the work, and shows you before it lands.</p>
+    </div>
+    <div class="week" role="img" aria-label={weekSaid}>
+      <div class="wk-days"><span></span><div>{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <i>{d[0]}<u>{d.slice(1)}</u></i>)}</div></div>
+      {week.map((b) => (
+        <div class={`wk-row t-${b.tint}`}>
+          <span class="wk-face" data-shape={b.shape} data-tint={b.tint}></span>
+          <span class="wk-who"><b>{b.name}</b><small>{b.wakes}</small></span>
+          <span class="wk-track">
+            {b.jobs.map((j) => (
+              <Fragment>
+                {j.due && <b style={`left: ${inWeek(j.at)}; width: ${inWeek(j.long)}`}></b>}
+                <i data-at={j.at} data-len={j.long} data-said={j.said} style={`left: ${inWeek(j.at)}; width: ${inWeek(j.long)}`}>{j.did}</i>
+              </Fragment>
+            ))}
+          </span>
+        </div>
+      ))}
+      <div class="wk-over"><span></span><div class="wk-hit"><div class="wk-line"></div></div></div>
+      <p class="wk-says"></p>
+    </div>
+  </section>
+
+  <section id="talk" class="wrap sec">
+    <div class="talk tick">
+      <div class="tk">
+        <h2>Talk to a bot like you talk to people.</h2>
+        <p class="sub"><b>Bots are designed for ultrafast models.</b> The answer is there before you lose the thread, so you ask, and ask again.</p>
+        <dl>
+          <dt>1,200<small>tokens a second</small></dt>
+          <dd>DeepSeek V4.1 Flash Ultra-fast on Fireworks, by <a href="https://fireworks.ai/blog/ultra-fast-now-generally-available">Fireworks' own test</a>. Add your key and pick it for any bot.</dd>
+        </dl>
+      </div>
+      <div>
+        <div class="frame"><div class="reel reel--chat" id="chat" role="img" aria-label={chatSaid}><img src={still('chat')} alt="" loading="lazy" /></div></div>
+        <p class="aside">An example chat, with scripted answers.</p>
       </div>
     </div>
   </section>
 
-  <!-- ====================================================================
-       SECTION 2: RAW CLI TERMINAL vs. PLAYABLE LINER CODE WORKBENCH
-       ==================================================================== -->
-  <section class="sec" id="compare" aria-labelledby="compare-h2">
-    <div class="wrap">
-      <div class="sec-head">
-        <div>
-          <p class="eyebrow"><span class="eyebrow-sq"></span><span>Why leave the terminal</span></p>
-          <h2 class="h2" id="compare-h2">Stop scrolling raw logs. Drive structured turns.</h2>
-          <p class="sec-sub">Click the live controls on the right — the exact approval gate, per-turn diff, and snapshot rollback Liner Code wraps around every CLI agent.</p>
+  <section class="wrap sec">
+    <div class="tick tick--gap"><h2>They take the job, and you keep the last word.</h2></div>
+    <div class="kards kards--three swipe">
+      <article class="kard">
+        <div class="kt"><h3>They split the work between them</h3><p>Ask for something that takes several and you see who does what. Nothing starts until you press Start.</p></div>
+        <AppShot name="plan" alt="The chat with Pip, showing who does what and a Start button" />
+      </article>
+      <article class="kard">
+        <div class="kt"><h3>They wake up by themselves</h3><p>On a schedule, for a failed build or for a new pull request. Each routine has a weekly cap.</p></div>
+        <AppShot name="routine" alt="The chat with Beacon, which offers a routine that looks into a failed build" />
+      </article>
+      <article class="kard">
+        <div class="kt"><h3>They bring back finished work</h3><p>Each job runs in a copy of its own. Nothing reaches your folder until you press Land.</p></div>
+        <AppShot name="land" alt="The chat with Pip, with two pieces of work ready to land" />
+      </article>
+      <article class="kard">
+        <div class="kt"><h3>They answer your customers on Telegram</h3><p>A bot writes each reply from the files and answers you gave it. It goes out when you press Send.</p></div>
+        <AppShot name="customer" alt="The chat with Harbor, with a message from Dana and a drafted reply to send" />
+      </article>
+      <article class="kard kard--night">
+        <div class="kt"><h3>They stay on with your Mac off</h3><p>Move your bots to a server of your own and they carry on there. Answer them from your phone.</p></div>
+        <div class="days" aria-hidden="true">
+          <span></span><span class="hrs"><i style="flex: 4">18:00</i><i style="flex: 5">23:00</i><i style="flex: 2">07:00</i></span>
+          <span>Your Mac</span><span class="bar"><i style="flex: 4">On</i><i class="off" style="flex: 5">Off</i><i style="flex: 2">On</i></span>
+          <span>Your bots</span><span class="bar"><i class="all" style="flex: 1">On</i></span>
+          <span></span><span class="note">{night && <img src={night.src} alt="" loading="lazy" />}The build fails overnight, and Beacon looks into it</span>
         </div>
-        <a class="sec-link" href="/features/#surfaces">All 10 right-panel surfaces →</a>
-      </div>
-
-      <div class="rule-tick" style="margin-bottom: 24px;"></div>
-
-      <div class="compare-grid" data-reveal>
-        <div class="term-box">
-          <div class="pane-head">
-            <span>RAW CLI TERMINAL · zsh</span>
-            <span>Unstructured log</span>
-          </div>
-          <div class="term-body">
-            <pre class="term-log"><span class="dim">$ claude "fix midnight tide rollover and add tests"</span>
-Thinking... reading 14 files across src/...
-Writing src/tides.js...
-<span class="del">-  if (row.time &gt; now) return row;</span>
-<span class="add">+  if (toMinutes(row.time) &gt; nowMin) return row;</span>
-Writing src/tides.test.js...
-<span class="warn">? Allow tool Bash(npm test) [y/N/always]: _</span>
-<span class="dim">...420 lines scrolled past · 3 other tabs waiting silently...
-...no snapshot before turn · manual git checkout required...</span></pre>
-            <div class="term-pain">
-              <span>Edits buried in scrolling stdout</span>
-              <span>No per-turn undo snapshot</span>
-              <span>One model checking its own bugs</span>
-              <span>Blind to HTML/CSS visual layout</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="live-box">
-          <div class="pane-head">
-            <span>LINER CODE WORKBENCH</span>
-            <span style="color: var(--cobalt);">Interactive</span>
-          </div>
-          <div class="live-body">
-            <div class="ui-card">
-              <div class="ui-card__head">
-                <span>Plan · Wrap round to tomorrow's first high tide</span>
-                <span class="ui-pill" id="demo-plan-status">WAITING FOR APPROVAL</span>
-              </div>
-              <ul class="plan-steps" id="demo-plan-steps">
-                <li><span class="step-mark"><span class="step-dot"></span><span>Compare tide timestamps as minutes, not strings</span></span><span class="file">src/tides.js</span></li>
-                <li><span class="step-mark"><span class="step-dot"></span><span>Add midnight rollover fixture and unit test</span></span><span class="file">src/tides.test.js</span></li>
-              </ul>
-              <div class="ui-card__foot">
-                <span class="ui-card__meta" id="demo-plan-meta">Nothing edits disk until you approve</span>
-                <button type="button" class="btn btn--sm btn--primary" id="demo-approve-btn">Approve and start</button>
-              </div>
-            </div>
-
-            <div class="ui-card">
-              <div class="ui-card__head">
-                <span>Turn diff · src/tides.js</span>
-                <span class="ui-pill ui-pill--ok" id="demo-diff-status">SNAPSHOT READY · +1 −1</span>
-              </div>
-              <div class="diff-lines">
-                <div class="diff-line diff-line--del"><span>41</span><span>-  return list.find((r) =&gt; r.time &gt; now);</span></div>
-                <div class="diff-line diff-line--add"><span>41</span><span>+  return list.find((r) =&gt; toMin(r.time) &gt; nowMin) ?? list[0];</span></div>
-              </div>
-              <div class="ui-card__foot">
-                <span class="ui-card__meta">Git snapshot taken before &amp; after every turn</span>
-                <div style="display:flex; gap:6px;">
-                  <button type="button" class="btn btn--sm btn--soft" id="demo-undo-btn">Undo turn</button>
-                  <button type="button" class="btn btn--sm btn--primary" id="demo-commit-btn">Commit</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      </article>
+      <article class="kard">
+        <div class="kt"><h3>They come with you</h3><p>Bring your bots over, or share a copy of one as a file. Its memory, chats and keys stay behind.</p></div>
+        <AppShot name="import" alt="The Import bots window, listing Hermes, Grok Bot, Claude Code agents, a bot file and another computer" />
+      </article>
     </div>
   </section>
 
-  <!-- ====================================================================
-       SECTION 3: MULTI-AGENT EXECUTION TOPOLOGY
-       ==================================================================== -->
-  <section class="sec" id="agents" aria-labelledby="orch-h2">
-    <div class="wrap">
-      <div class="sec-head">
-        <div>
-          <p class="eyebrow"><span class="eyebrow-sq"></span><span>Teamwork, Fusion &amp; Asks</span></p>
-          <h2 class="h2" id="orch-h2">Parallel worktrees, verified before you merge.</h2>
-          <p class="sec-sub">One lead splits work across faster sidekicks or parallel writers on any model, then a model from another maker reviews the real diff.</p>
-        </div>
-        <a class="sec-link" href="/features/#only">Read orchestration spec →</a>
-      </div>
-
-      <div class="rule-tick" style="margin-bottom: 24px;"></div>
-
-      <div class="topo-wrap" data-reveal>
-        <div class="topo-diagram">
-          <canvas class="topo-wave-canvas" data-field="wave" aria-hidden="true"></canvas>
-          <div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:11px; color:rgba(255,255,255,0.44);">
-            <span>EXECUTION TOPOLOGY · ISOLATED GIT WORKTREES</span>
-            <span>v{site.version}</span>
-          </div>
-
-          <svg class="topo-svg" viewBox="0 0 640 270" fill="none" role="img" aria-label="Diagram showing one prompt routed through a Lead Coordinator into three isolated parallel git worktrees, verified by a Cross-Maker Reviewer before human commit">
-            <path d="M126 135 H188 V52 H234 M188 135 H234 M188 135 V218 H234" stroke="rgba(255,255,255,0.16)" stroke-width="1.5" />
-            <path d="M406 52 H444 V135 H476 M406 135 H476 M406 218 H444 V135" stroke="rgba(255,255,255,0.16)" stroke-width="1.5" />
-
-            <path class="pulse-path" d="M126 135 H188 V52 H234" stroke="#2e77ff" stroke-width="1.8" />
-            <path class="pulse-path" d="M126 135 H234" stroke="#2e77ff" stroke-width="1.8" style="animation-delay:-0.8s" />
-            <path class="pulse-path" d="M126 135 H188 V218 H234" stroke="#2e77ff" stroke-width="1.8" style="animation-delay:-1.5s" />
-            <path class="pulse-path" d="M406 52 H444 V135 H476" stroke="#29c774" stroke-width="1.8" style="animation-delay:-0.4s" />
-            <path class="pulse-path" d="M406 135 H476" stroke="#29c774" stroke-width="1.8" style="animation-delay:-1.1s" />
-
-            <rect x="10" y="96" width="116" height="78" fill="#101319" stroke="rgba(255,255,255,0.18)" />
-            <rect x="10" y="96" width="10" height="2" fill="#ff3629" />
-            <text x="22" y="122" fill="#5b93ff" font-family="Geist Mono, monospace" font-size="10">LEAD</text>
-            <text x="22" y="142" fill="#ffffff" font-family="Instrument Sans, sans-serif" font-size="13" font-weight="600">Coordinator</text>
-            <text x="22" y="160" fill="rgba(255,255,255,0.48)" font-family="Geist Mono, monospace" font-size="10">Plans &amp; splits</text>
-
-            <rect x="234" y="22" width="172" height="60" fill="#101319" stroke="#2e77ff" stroke-opacity="0.52" />
-            <text x="246" y="44" fill="#5b93ff" font-family="Geist Mono, monospace" font-size="10">WORKTREE A · WRITER</text>
-            <text x="246" y="64" fill="#ffffff" font-family="Instrument Sans, sans-serif" font-size="12.5" font-weight="500">Claude Code · src/api</text>
-
-            <rect x="234" y="105" width="172" height="60" fill="#101319" stroke="rgba(255,255,255,0.18)" />
-            <text x="246" y="127" fill="#5b93ff" font-family="Geist Mono, monospace" font-size="10">WORKTREE B · SIDEKICK</text>
-            <text x="246" y="147" fill="#ffffff" font-family="Instrument Sans, sans-serif" font-size="12.5" font-weight="500">Fast Model · fixtures</text>
-
-            <rect x="234" y="188" width="172" height="60" fill="#101319" stroke="rgba(255,255,255,0.18)" />
-            <text x="246" y="210" fill="rgba(255,255,255,0.48)" font-family="Geist Mono, monospace" font-size="10">READ-ONLY · CHECKER</text>
-            <text x="246" y="230" fill="#ffffff" font-family="Instrument Sans, sans-serif" font-size="12.5" font-weight="500">Codex · 5 review rules</text>
-
-            <rect x="476" y="92" width="154" height="86" fill="#0d1520" stroke="#29c774" stroke-opacity="0.62" />
-            <rect x="476" y="92" width="154" height="2" fill="#29c774" />
-            <text x="488" y="118" fill="#29c774" font-family="Geist Mono, monospace" font-size="10">YOU LOOK, YOU COMMIT</text>
-            <text x="488" y="139" fill="#ffffff" font-family="Instrument Sans, sans-serif" font-size="13.5" font-weight="600">Diff + Commit</text>
-            <text x="488" y="159" fill="rgba(255,255,255,0.52)" font-family="Geist Mono, monospace" font-size="10">Zero unreviewed edits</text>
-          </svg>
-
-          <div style="display:flex; gap:24px; font-family:var(--font-mono); font-size:11.5px; color:rgba(255,255,255,0.52); border-top:1px solid rgba(255,255,255,0.08); padding-top:14px;">
-            <span><b style="color:#fff;">7</b> agent tools</span>
-            <span><b style="color:#fff;">10</b> right-panel surfaces</span>
-            <span><b style="color:#fff;">5</b> cross-maker review rules</span>
-          </div>
-        </div>
-
-        <div class="topo-cards">
-          <article class="topo-card" data-shot-reveal style="--shot-delay: 0ms;">
-            <div>
-              <h3>Teamwork &amp; Swarm</h3>
-              <p>Coordinate parallel writers across any tool, each isolated in its own git worktree.</p>
-            </div>
-            <div class="topo-thumb" data-zoom-shot="c-team" data-zoom-title="TEAMWORK & SWARM · ACTIVE PARALLEL AGENTS" title="Click to inspect full resolution"><Shot name="c-team" alt="Active parallel agents status popover in Liner Code v0.3.9" /></div>
-          </article>
-
-          <article class="topo-card" data-shot-reveal style="--shot-delay: 90ms;">
-            <div>
-              <h3>Lead + Sidekick Fusion</h3>
-              <p>The lead plans, delegates mechanical edits to a faster model, then reads the real diff.</p>
-            </div>
-            <div class="topo-thumb" data-zoom-shot="c-fusion" data-zoom-title="FUSION · LEAD HANDING A BOUNDED BRIEF TO ITS SIDEKICK" title="Click to inspect full resolution"><Shot name="c-fusion" alt="Lead handing a bounded brief to its sidekick in Liner Code v0.3.9" /></div>
-          </article>
-
-          <article class="topo-card" data-shot-reveal style="--shot-delay: 180ms;">
-            <div>
-              <h3>Asks where you type</h3>
-              <p>A command waits over the message box with why it came to you, and Inbox gathers what every session waits for.</p>
-            </div>
-            <div class="topo-thumb" data-zoom-shot="f-ask" data-zoom-title="A COMMAND WAITING FOR YOUR YES" title="Click to inspect full resolution"><Shot name="f-ask" alt="A command waiting for a yes over the message box in Liner Code v0.3.9" /></div>
-          </article>
+  <section id="roles" class="wrap sec">
+    <div class="split tick">
+      <div>
+        <h2>Hire from {roles.length} roles, or write your own.</h2>
+        <div class="role-card" aria-live="polite">
+          <div class="role-who"><img id="role-face" src={first.face.src} width="104" height="104" alt="" /><div><h3 id="role-name">{first.says.name}</h3><p id="role-line">{first.says.line}</p></div></div>
+          <p class="role-job" id="role-job">{first.says.job}</p>
+          <dl>
+            <dt>Knows how</dt><dd id="role-skill">{first.says.skill}</dd>
+            <dt>Wakes for</dt><dd id="role-wakes">{first.says.wakes}</dd>
+            <dt>Its limit</dt><dd id="role-limit">{first.says.limit}</dd>
+          </dl>
         </div>
       </div>
-    </div>
-  </section>
-
-  <!-- ====================================================================
-       SECTION 4: DESIGN + SECURITY
-       ==================================================================== -->
-  <section class="sec" id="design" aria-labelledby="pillars-h2">
-    <div class="wrap">
-      <div class="sec-head">
-        <div>
-          <p class="eyebrow"><span class="eyebrow-sq"></span><span>Liner Design &amp; Liner Security</span></p>
-          <h2 class="h2" id="pillars-h2">Draw real UI and audit code in the same window.</h2>
-        </div>
-        <a class="sec-link" href="/features/">Explore full feature set →</a>
-      </div>
-
-      <div class="rule-tick" style="margin-bottom: 24px;"></div>
-
-      <div class="pillars-grid" data-reveal>
-        <article class="pillar pillar--design is-cycling" id="design-pillar" style="--dcycle-ms: 4800ms;">
-          <div class="pillar-head">
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px;">
-              <p class="eyebrow" style="margin:0;"><span class="eyebrow-sq"></span><span>LINER DESIGN · ⌥⌘E</span></p>
-              <div class="mini-tabs" role="group" aria-label="Switch Design inspector view">
-                <button type="button" class="mini-tab" data-dtab="point" aria-pressed="true">Canvas</button>
-                <button type="button" class="mini-tab" data-dtab="style" aria-pressed="false">Style</button>
-                <button type="button" class="mini-tab" data-dtab="checks" aria-pressed="false">0-Token Checks</button>
-              </div>
-            </div>
-            <h3 style="margin:0 0 8px; font-size:21px; line-height:27px; font-weight:500;">Real HTML and CSS frames, one click from Build.</h3>
-            <p style="margin:0; color:var(--muted);">Point at any element on canvas to revise it with an agent, tweak typography by hand in Style, and run local overflow and contrast checks for zero tokens.</p>
-          </div>
-
-          <div class="pillar-stage" id="design-stage" data-shot-reveal>
-            <div class="dtab-view dtab-view--canvas active" data-dview="point" data-zoom-shot="design-point" data-zoom-title="LINER DESIGN v0.3.9 · LIVE HTML & CSS CANVAS" title="Click to inspect full resolution"><Shot name="design-point" alt="Liner Design v0.3.9 canvas showing Foreshore frames and Build controls" /></div>
-            <div class="dtab-view dtab-view--narrow" data-dview="style" data-zoom-shot="f-d-style" data-zoom-title="LINER DESIGN v0.3.9 · STYLE INSPECTOR" title="Click to inspect full resolution"><Shot name="f-d-style" alt="Liner Design v0.3.9 Style inspector for size, fill, corners, and typography" /></div>
-            <div class="dtab-view dtab-view--narrow" data-dview="checks" data-zoom-shot="f-d-checks" data-zoom-title="LINER DESIGN v0.3.9 · FREE LOCAL CHECKS" title="Click to inspect full resolution"><Shot name="f-d-checks" alt="Liner Design v0.3.9 free local overflow and contrast checks panel" /></div>
-          </div>
-        </article>
-
-        <article class="pillar pillar--dark" id="security">
-          <div class="pillar-head">
-            <p class="eyebrow" style="margin:0 0 14px; color:rgba(255,255,255,0.54);"><span class="eyebrow-sq eyebrow-sq--red"></span><span>LINER SECURITY · READ ONLY</span></p>
-            <h3 style="margin:0 0 8px; font-size:21px; line-height:27px; font-weight:500;">Zero proxy server. Second-maker confirmation.</h3>
-            <p style="margin:0; color:rgba(255,255,255,0.60);">Your code only leaves your machine through the CLI tools you installed. Scans run strictly Read only, and a model from another maker double-checks every problem.</p>
-          </div>
-
-          <div class="sec-trust">
-            <div class="boundary-row">
-              <div class="b-node b-node--ok">
-                <b>Your Machine (127.0.0.1)</b>
-                <span>Engine + OS Keychain + Git</span>
-              </div>
-              <span class="b-arrow">──▶</span>
-              <div class="b-node">
-                <b>Your Own Tool Plan</b>
-                <span>Anthropic / OpenAI / Local</span>
-              </div>
-            </div>
-            <a class="b-blocked" href={site.threat}>
-              <span>× NO LINER PROXY · NO CREDENTIAL ACCESS</span>
-              <span>SECURITY_MODEL.md ↗</span>
-            </a>
-          </div>
-
-          <div class="sec-shot" data-shot-reveal style="--shot-delay: 110ms;" data-zoom-shot="s-finding" data-zoom-theme="dark" data-zoom-title="LINER SECURITY v0.3.9 · PROBLEM DETAIL" title="Click to inspect full resolution">
-            <img src="/shots/s-finding-dark.webp" alt="Liner Security v0.3.9 SQL injection problem detail with plain-words explanation" loading="lazy" decoding="async" />
-          </div>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <!-- ====================================================================
-       SECTION 5: INSTALL DOCK + SUPPORT & FUND (lynnarize@gmail.com) + VELOCITY
-       ==================================================================== -->
-  <section class="sec" id="download" aria-labelledby="install-h2" style="border-bottom: 0; padding: 72px 0 28px;">
-    <div class="wrap">
-      <div class="sec-head">
-        <div>
-          <p class="eyebrow"><span class="eyebrow-sq"></span><span>Install beta · v{site.version}</span></p>
-          <h2 class="h2" id="install-h2">Start with one ask.</h2>
-        </div>
-        <a class="sec-link" href="/workshop/">Extend with Workshop add-ons →</a>
-      </div>
-
-      <div class="rule-tick" style="margin-bottom: 24px;"></div>
-
-      <div class="install-grid" data-reveal>
-        <div class="install-pane">
-          <div>
-            <h3 style="margin:0 0 10px; font-size:19px; line-height:26px; font-weight:500;">Free, MIT open source, built-in Demo included.</h3>
-            <p style="margin:0 0 22px; color:var(--muted);">Open the bundled sample project right after install to test plans, diffs, Design canvas, and Security scans before connecting a single API key or CLI login.</p>
-            <Downloads place="close" />
-          </div>
-          <p class="mono" style="margin:0; font-size:11.5px; color:var(--muted-faint);">Apple silicon macOS 13+ (self-updating via SHA-256) · Windows x64</p>
-        </div>
-
-        <div class="install-pane">
-          <div>
-            <div class="cmd-tabs" role="group" aria-label="Install instructions">
-              <button type="button" class="cmd-tab" data-cmd="mac" aria-pressed="true">macOS first open</button>
-              <button type="button" class="cmd-tab" data-cmd="src" aria-pressed="false">Build from source</button>
-              <button type="button" class="cmd-tab" data-cmd="win" aria-pressed="false">Windows note</button>
-            </div>
-            <p id="cmd-note" style="margin:0 0 12px; font-size:13px; color:var(--muted);">Beta builds are ad-hoc signed. If macOS Gatekeeper pauses the first open, drag to Applications and run:</p>
-            <div class="cmd-box">
-              <code class="cmd-code" id="cmd-text">xattr -dr com.apple.quarantine "/Applications/Liner Code.app"</code>
-              <button type="button" class="copy-btn" id="cmd-copy">Copy</button>
-            </div>
-          </div>
-          <p class="mono" style="margin:0; font-size:11.5px; color:var(--muted-faint);">Every release publishes .sha256 digests on GitHub Releases.</p>
-        </div>
-      </div>
-
-      <div class="fund-bar" id="support" data-reveal>
-        <canvas class="sweep-canvas" data-field="sweep" aria-hidden="true"></canvas>
-        <div>
-          <p class="eyebrow" style="margin-bottom:8px;"><span class="eyebrow-sq"></span><span>Support &amp; fund development</span></p>
-          <h3>Built independently. Fund releases, code signing, and the roadmap.</h3>
-          <p>Liner Code is MIT open source with zero subscription markup. Individuals or teams who want to sponsor development, Apple/Windows code signing, or priority support can reach the developer directly.</p>
-        </div>
-        <div class="fund-actions">
-          <div class="fund-email-row">
-            <span class="fund-email-addr">lynnarize@gmail.com</span>
-            <button type="button" class="fund-email-copy" data-copy="lynnarize@gmail.com">Copy</button>
-          </div>
-          <div class="fund-btns">
-            <a class="btn btn--primary" href="mailto:lynnarize@gmail.com?subject=Supporting%20Liner%20Code">
-              <span>Contact developer</span>
-              <svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" /></svg>
-            </a>
-            <a class="btn btn--outline" href={`${site.repo}/discussions`}>Discussions ↗</a>
-          </div>
-        </div>
-      </div>
-
-      <div class="vel-strip" data-reveal>
-        {recent.map((r, i) => (
-          <a class="vel-cell" href={`/changelog/#v${r.version}`}>
-            <div class="vel-top">
-              {i === 0 ? <span class="micro-tag">{r.version}</span> : <span>{r.version}</span>}
-              <span>{shortDate(r.date)}</span>
-            </div>
-            <p class="vel-text">{summaryOf(r.html)}</p>
-          </a>
+      <div class="roles" role="group" aria-label="Roles">
+        {roles.map((r, i) => (
+          <button type="button" class="role" aria-label={r.says.name} aria-pressed={i === 0 ? 'true' : 'false'} data-role={JSON.stringify(r.says)}>
+            <img src={r.face.src} width={r.face.width} height={r.face.height} alt="" loading="lazy" /><span>{r.says.name}</span>
+          </button>
         ))}
+        <a class="role" href="#download" aria-label="Write your own job"><i aria-hidden="true"><b>+</b></i><span>Your own</span></a>
       </div>
     </div>
   </section>
 
-  <script is:inline slot="end" define:vars={{ version: site.version }}>
-    (function () {
-      var d = document.documentElement;
-      var reducedMotion = function () {
-        return matchMedia('(prefers-reduced-motion: reduce)').matches || d.dataset.motion === 'paused' || d.dataset.static === '1';
-      };
+  <section id="code" class="wrap sec">
+    <div class="tick tick--gap"><h2>And when you want to drive, everything is in reach.</h2></div>
+    <div class="kards swipe">
+      <article class="kard kard--wide">
+        <div class="kt">
+          <h3>Code</h3><p>Approve the plan, watch the turn, and read one clean diff. A git snapshot sits on both sides of every turn, so you can undo any of them.</p>
+          <ul>
+            <li><b>A lead and a sidekick.</b> One plans, a quicker model does the bounded work.</li>
+            <li><b>Teams.</b> Each writer works in its own worktree.</li>
+            <li><b>A second opinion.</b> A model from another maker reviews the change.</li>
+          </ul>
+        </div>
+        <AppShot name="code" alt="A session with its change open beside it" />
+      </article>
+      <article id="design" class="kard">
+        <div class="kt"><h3>Design</h3><p>Any agent draws the screen in real HTML and CSS while you watch. Point at a part to change it, then press Build.</p></div>
+        <AppShot name="design" alt="A phone screen drawn in the app, with a comment on the time" />
+      </article>
+      <article id="security" class="kard kard--night">
+        <div class="kt"><h3>Security</h3><p>Your own agent looks for holes, held to Read only. A model from another maker reads each finding again.</p></div>
+        <AppShot name="security" dark alt="A problem found in the station route, and how to fix it" />
+      </article>
+    </div>
+  </section>
 
-      // First-launch Home background-first presentation (shows 3D particle pattern first, then reveals Hero UI)
-      if (d.classList.contains('hero-opening')) {
-        try { sessionStorage.setItem('lc:intro', '1'); } catch (e) {}
-        setTimeout(function () { d.classList.add('hero-reveal'); }, 660);
-        setTimeout(function () {
-          d.classList.remove('hero-opening', 'hero-reveal');
-          d.classList.add('hero-ready');
-        }, 1680);
-      }
+  <section class="wrap sec">
+    <div class="split tick">
+      <div><h2>Nothing between you and your agents.</h2><p class="more"><a href={site.threat}>Read the threat model</a></p></div>
+      <dl class="trust">
+        <div><dt>Your sign-ins</dt><dd>Liner never sees them, and every call bills your own account.</dd></div>
+        <div><dt>Your keys</dt><dd>Vault gives them to agents by name, only where you say, and hides them in chats and logs.</dd></div>
+        <div><dt>Your apps</dt><dd>A bot can read them by itself. Sending, sharing and deleting always ask you first.</dd></div>
+        <div><dt>Your off switch</dt><dd>Pause all bots with one shortcut, ⌥⌘P.</dd></div>
+      </dl>
+    </div>
+  </section>
 
-      // Hero 3-face Grok-style auto-cycling directional showcase + Lightbox gallery
-      var heroStage = document.getElementById('hero-stage');
-      var faceTabs = [].slice.call(document.querySelectorAll('.face-tab'));
-      var facePanes = [].slice.call(document.querySelectorAll('.face-pane'));
-      var liveText = document.getElementById('stage-live-text');
-      var cycleBtn = document.getElementById('stage-cycle');
-      var faceMeta = [
-        { shot: 'face-code', title: '01 CODE · PARALLEL AGENTS, STATE MARK ON THE LINE & DIFFS', live: '3 agents working · state mark on the line · 2 waiting' },
-        { shot: 'face-design', title: '02 DESIGN · LIVE HTML & CSS SHEET, STYLE & 0-TOKEN CHECKS', live: '7 HTML frames · 10 free local checks · Build ready' },
-        { shot: 'face-security', title: '03 SECURITY · READ-ONLY SCAN & CODEX DOUBLE-CHECK', live: 'Read only · Codex double-checked · 1 high priority' }
-      ];
-      var activeFace = 0;
-      var HERO_MS = 5600;
-      var heroTimer = null;
-      var heroPaused = false;
-      var heroHovered = false;
-      var slb = document.getElementById('site-lightbox');
+  <section id="download" class="wrap sec">
+    <div class="get">
+      <div>
+        <h2>Start with one ask.</h2>
+        <p class="get-sub">Liner Code is free. Bring the agents you already pay for.</p>
+        <Downloads place="close" />
+        <p class="small">macOS 13 or later on Apple silicon, and Windows x64. The beta isn't notarized yet, so your computer asks before the first open.</p>
+      </div>
+      <div class="solo" aria-hidden="true"><span data-shape="round" data-tint="ink" data-tilt="6"></span></div>
+    </div>
+  </section>
 
-      function openHeroLb() {
-        if (!window.__openShotLightbox) return;
-        window.__openShotLightbox({
-          shot: faceMeta[activeFace].shot,
-          title: faceMeta[activeFace].title,
-          onPrev: function () { setFace((activeFace + 2) % 3, -1, true); openHeroLb(); },
-          onNext: function () { setFace((activeFace + 1) % 3, 1, true); openHeroLb(); }
-        });
-      }
-
-      function restartTabSweep(tab) {
-        if (!tab) return;
-        tab.style.animation = 'none';
-        void tab.offsetWidth;
-        tab.style.animation = '';
-      }
-
-      function setFace(nextIdx, dirHint, fromUser) {
-        var prevIdx = activeFace;
-        nextIdx = ((nextIdx % 3) + 3) % 3;
-        var dir = dirHint || (nextIdx >= prevIdx ? 1 : -1);
-        activeFace = nextIdx;
-
-        faceTabs.forEach(function (b, n) {
-          var on = n === activeFace;
-          b.setAttribute('aria-pressed', String(on));
-          if (on) restartTabSweep(b);
-        });
-
-        facePanes.forEach(function (p, n) {
-          p.classList.remove('exit-left', 'exit-right');
-          if (n === activeFace) {
-            p.setAttribute('data-dir', dir > 0 ? 'next' : 'prev');
-            if (prevIdx !== nextIdx) void p.offsetWidth;
-            p.classList.add('active');
-          } else {
-            p.classList.remove('active');
-            if (n === prevIdx && prevIdx !== nextIdx) {
-              p.classList.add(dir > 0 ? 'exit-left' : 'exit-right');
-            }
-          }
-        });
-
-        if (liveText && faceMeta[activeFace]) {
-          liveText.classList.remove('is-swapping');
-          void liveText.offsetWidth;
-          liveText.textContent = faceMeta[activeFace].live;
-          liveText.classList.add('is-swapping');
-        }
-
-        if (fromUser) resetHeroCycle();
-      }
-
-      function syncHeroCycleState() {
-        var pausedNow = heroPaused || heroHovered || reducedMotion() || document.hidden || (slb && slb.open);
-        if (heroStage) {
-          heroStage.classList.toggle('is-paused', pausedNow);
-          heroStage.classList.toggle('is-cycling', !heroPaused && !reducedMotion());
-        }
-        if (cycleBtn) {
-          cycleBtn.textContent = heroPaused ? '▶' : '❚❚';
-          cycleBtn.setAttribute('aria-pressed', String(heroPaused));
-          cycleBtn.title = heroPaused ? 'Resume auto-preview' : 'Pause auto-preview';
-          cycleBtn.setAttribute('aria-label', cycleBtn.title);
-        }
-        clearInterval(heroTimer);
-        heroTimer = null;
-        if (!pausedNow) {
-          heroTimer = setInterval(function () { setFace(activeFace + 1, 1, false); }, HERO_MS);
-        }
-      }
-      function resetHeroCycle() {
-        if (heroStage) {
-          heroStage.classList.remove('is-cycling');
-          void heroStage.offsetWidth;
-        }
-        syncHeroCycleState();
-      }
-
-      faceTabs.forEach(function (b) {
-        b.addEventListener('click', function () {
-          var target = Number(b.getAttribute('data-face'));
-          setFace(target, target >= activeFace ? 1 : -1, true);
-        });
-      });
-      if (cycleBtn) {
-        cycleBtn.addEventListener('click', function () {
-          heroPaused = !heroPaused;
-          syncHeroCycleState();
-        });
-      }
-      if (heroStage) {
-        heroStage.addEventListener('mouseenter', function () { heroHovered = true; syncHeroCycleState(); });
-        heroStage.addEventListener('mouseleave', function () { heroHovered = false; syncHeroCycleState(); });
-        heroStage.addEventListener('focusin', function () { heroHovered = true; syncHeroCycleState(); });
-        heroStage.addEventListener('focusout', function (e) {
-          if (!heroStage.contains(e.relatedTarget)) { heroHovered = false; syncHeroCycleState(); }
-        });
-      }
-      var qFace = new URLSearchParams(location.search).get('face');
-      if (qFace) { heroPaused = true; setFace(Number(qFace), 1, false); }
-      syncHeroCycleState();
-      window.addEventListener('liner-motion', syncHeroCycleState);
-      document.addEventListener('visibilitychange', syncHeroCycleState);
-      if (slb) slb.addEventListener('close', syncHeroCycleState);
-
-      window.addEventListener('keydown', function (e) {
-        if (e.metaKey || e.ctrlKey || e.altKey || /input|textarea/i.test(e.target.tagName)) return;
-        if (e.key >= '1' && e.key <= '3') {
-          var target = Number(e.key) - 1;
-          setFace(target, target >= activeFace ? 1 : -1, true);
-          if (slb && slb.open) openHeroLb();
-        }
-      });
-
-      var appFrame = document.getElementById('app-frame');
-      var expandBtn = document.getElementById('stage-expand');
-      if (appFrame) appFrame.addEventListener('click', function () { openHeroLb(); syncHeroCycleState(); });
-      if (expandBtn) expandBtn.addEventListener('click', function () { openHeroLb(); syncHeroCycleState(); });
-
-      // Section 2 Playable controls with crisp staggered feedback
-      var approveBtn = document.getElementById('demo-approve-btn');
-      var planStatus = document.getElementById('demo-plan-status');
-      var planSteps = [].slice.call(document.querySelectorAll('#demo-plan-steps li'));
-      var planMeta = document.getElementById('demo-plan-meta');
-      var approved = false;
-      var stepTimers = [];
-      if (approveBtn) {
-        approveBtn.addEventListener('click', function () {
-          stepTimers.forEach(clearTimeout);
-          stepTimers = [];
-          approved = !approved;
-          if (approved) {
-            planSteps.forEach(function (li, idx) {
-              stepTimers.push(setTimeout(function () { li.classList.add('step-done'); }, idx * 170));
-            });
-          } else {
-            planSteps.forEach(function (li) { li.classList.remove('step-done'); });
-          }
-          planStatus.textContent = approved ? '2 OF 2 DONE · 1.4S' : 'WAITING FOR APPROVAL';
-          planStatus.classList.toggle('ui-pill--ok', approved);
-          approveBtn.textContent = approved ? 'Reset demo' : 'Approve and start';
-          planMeta.textContent = approved ? 'Sidekick finished edits · diff ready below' : 'Nothing edits disk until you approve';
-        });
-      }
-      var undoBtn = document.getElementById('demo-undo-btn');
-      var commitBtn = document.getElementById('demo-commit-btn');
-      var diffStatus = document.getElementById('demo-diff-status');
-      var diffBox = diffStatus ? diffStatus.closest('.ui-card').querySelector('.diff-lines') : null;
-      if (undoBtn && diffStatus) {
-        undoBtn.addEventListener('click', function () {
-          diffStatus.textContent = 'TURN REVERTED · CLEAN TREE';
-          diffStatus.className = 'ui-pill ui-pill--warn';
-          if (diffBox) { diffBox.classList.add('is-reverted'); diffBox.classList.remove('is-committed'); }
-        });
-      }
-      if (commitBtn && diffStatus) {
-        commitBtn.addEventListener('click', function () {
-          diffStatus.textContent = 'COMMITTED · 1 FILE LANDED';
-          diffStatus.className = 'ui-pill ui-pill--ok';
-          if (diffBox) { diffBox.classList.remove('is-reverted'); diffBox.classList.add('is-committed'); }
-        });
-      }
-
-      // Section 4 Liner Design Grok-style IntersectionObserver auto-cycling showcase
-      var dPillar = document.getElementById('design-pillar');
-      var dTabs = [].slice.call(document.querySelectorAll('.mini-tab'));
-      var dViews = [].slice.call(document.querySelectorAll('.dtab-view'));
-      var dKeys = ['point', 'style', 'checks'];
-      var dIndex = 0;
-      var dTimer = null;
-      var dInView = false;
-      var dHover = false;
-      var dManualPause = false;
-      var D_MS = 4800;
-
-      function setDTab(nextIdx, fromUser) {
-        var prevIdx = dIndex;
-        nextIdx = ((nextIdx % dKeys.length) + dKeys.length) % dKeys.length;
-        var dir = nextIdx >= prevIdx ? 1 : -1;
-        dIndex = nextIdx;
-        var key = dKeys[dIndex];
-
-        dTabs.forEach(function (t) {
-          var on = t.getAttribute('data-dtab') === key;
-          t.setAttribute('aria-pressed', String(on));
-        });
-        dViews.forEach(function (v) {
-          v.classList.remove('exit-left', 'exit-right');
-          var vk = v.getAttribute('data-dview');
-          if (vk === key) {
-            v.classList.add('active');
-          } else {
-            v.classList.remove('active');
-            if (vk === dKeys[prevIdx] && prevIdx !== nextIdx) {
-              v.classList.add(dir > 0 ? 'exit-left' : 'exit-right');
-            }
-          }
-        });
-        if (fromUser) {
-          dManualPause = true;
-          syncDCycle();
-        }
-      }
-
-      function syncDCycle() {
-        var paused = !dInView || dHover || dManualPause || reducedMotion() || document.hidden;
-        if (dPillar) {
-          dPillar.classList.toggle('is-inview', dInView);
-          dPillar.classList.toggle('is-paused', paused);
-          dPillar.classList.toggle('is-cycling', dInView && !dManualPause && !reducedMotion());
-        }
-        clearInterval(dTimer);
-        dTimer = null;
-        if (!paused) {
-          dTimer = setInterval(function () { setDTab(dIndex + 1, false); }, D_MS);
-        }
-      }
-
-      dTabs.forEach(function (b, idx) {
-        b.addEventListener('click', function () { setDTab(idx, true); });
-      });
-      if (dPillar) {
-        dPillar.addEventListener('mouseenter', function () { dHover = true; syncDCycle(); });
-        dPillar.addEventListener('mouseleave', function () { dHover = false; syncDCycle(); });
-        if ('IntersectionObserver' in window) {
-          var dIo = new IntersectionObserver(function (entries) {
-            dInView = entries[0] ? entries[0].isIntersecting : false;
-            syncDCycle();
-          }, { threshold: 0.25 });
-          dIo.observe(dPillar);
-        }
-        window.addEventListener('liner-motion', syncDCycle);
-        document.addEventListener('visibilitychange', syncDCycle);
-      }
-
-      // Section 5 Install tabs + copy
-      var cmds = {
-        mac: {
-          note: 'Beta builds are ad-hoc signed. If macOS Gatekeeper pauses the first open, drag to Applications and run:',
-          cmd: 'xattr -dr com.apple.quarantine "/Applications/Liner Code.app"'
-        },
-        src: {
-          note: 'Requires Node 24+ and Git. Starts the local engine on :7317 and the Electron window against it:',
-          cmd: 'git clone https://github.com/lynnarize/liner-code && cd liner-code && npm install && npm run dev'
-        },
-        win: {
-          note: 'Installs per-user with no admin prompt. On first open click More info → Run anyway, or use the portable zip:',
-          cmd: 'Liner-Code-' + version + '-win-x64-setup.exe  # or unzip Liner-Code-' + version + '-win-x64.zip'
-        }
-      };
-      var cmdTabs = [].slice.call(document.querySelectorAll('.cmd-tab'));
-      var cmdNote = document.getElementById('cmd-note');
-      var cmdText = document.getElementById('cmd-text');
-      var cmdCopy = document.getElementById('cmd-copy');
-      cmdTabs.forEach(function (b) {
-        b.addEventListener('click', function () {
-          var c = cmds[b.getAttribute('data-cmd')];
-          cmdTabs.forEach(function (t) { t.setAttribute('aria-pressed', String(t === b)); });
-          cmdNote.textContent = c.note;
-          cmdText.textContent = c.cmd;
-          cmdCopy.textContent = 'Copy';
-        });
-      });
-      if (cmdCopy) {
-        cmdCopy.addEventListener('click', function () {
-          if (navigator.clipboard) navigator.clipboard.writeText(cmdText.textContent).catch(function () {});
-          cmdCopy.textContent = 'Copied';
-          setTimeout(function () { cmdCopy.textContent = 'Copy'; }, 1600);
-        });
-      }
-    })();
-  </script>
-</Base>
+  <section id="changelog" class="wrap log">
+    {recent.map((r) => <a href={`/changelog/#v${r.version}`}><b>{r.version}</b> <span>{shortDate(r.date)}</span><p>{r.news}</p></a>)}
+    <div id="support"><b>Built independently</b><p>Help fund releases and code signing. <a href="mailto:lynnarize@gmail.com">Contact the developer</a></p></div>
+  </section>
+</Home>

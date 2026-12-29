@@ -1,0 +1,58 @@
+---
+// The home page's own frame: its nav and footer are part of its design, and none of the other pages' styles reach it.
+import { site } from '../data/site';
+import { CF_BEACON_TOKEN } from '../data/analytics';
+import SiteHead from '../components/SiteHead.astro';
+import LookScript from '../components/LookScript.astro';
+import AppMark from '../components/AppMark.astro';
+import '../styles/home.css';
+
+const links = [['#bots', 'Bots'], ['#roles', 'Roles'], ['#code', 'Code'], ['#design', 'Design'], ['#security', 'Security'], ['#changelog', 'Changelog']];
+---
+<!doctype html>
+<html lang="en" data-version={site.version}>
+  <head>
+    <SiteHead />
+    <link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="wrap top">
+      <a class="brand" href="/"><AppMark /><span>{site.name}</span></a>
+      <nav class="top-links" aria-label="Main">
+        {links.map(([href, label]) => <a href={href}>{label}</a>)}
+      </nav>
+      <div class="top-end">
+        <button type="button" class="ico" data-theme-toggle aria-label="Switch between light and dark">
+          <svg width="16" height="16" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="6" cy="6" r="4.2" /><path d="M6 1.8v8.4a4.2 4.2 0 0 0 0-8.4Z" fill="currentColor" /></svg>
+        </button>
+        <a class="top-git" href={site.repo}>GitHub</a>
+        <a class="top-get" href="#download">Download</a>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+    <footer class="wrap foot">
+      <div>
+        <span>© 2026 {site.name}. MIT licensed.</span>
+        <nav aria-label="Footer">
+          <a href="/features/">Features</a>
+          <a href="/workshop/">Workshop</a>
+          <a href="/changelog/">Changelog</a>
+          <a href="/brand/">Brand kit</a>
+          <a href={`${site.repo}/discussions`}>Discussions</a>
+          <a href={site.repo}>GitHub</a>
+          <button type="button" class="ico" data-motion-toggle aria-label="Pause background motion">
+            <svg data-ico="pause" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><rect x="2.5" y="2" width="2.2" height="8" /><rect x="7.3" y="2" width="2.2" height="8" /></svg>
+            <svg data-ico="play" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true" hidden><path d="M3 2l7 4-7 4V2Z" /></svg>
+          </button>
+        </nav>
+      </div>
+    </footer>
+    <LookScript />
+    <!-- The bots' faces and how they move: Bloub, MIT, © 2026 Jérémy Perret, © 2026 MeowSora. Its licence is in THIRD_PARTY_NOTICES.md at https://github.com/lynnarize/liner-code -->
+    <script>import '../home/home.ts';</script>
+    {CF_BEACON_TOKEN && <script is:inline defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon={JSON.stringify({ token: CF_BEACON_TOKEN })} />}
+  </body>
+</html>

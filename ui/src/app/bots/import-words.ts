@@ -30,7 +30,7 @@ export const sessionsOnly = (state: string) => `${state}. It runs your sessions;
 export const unfinished = (m: Pick<MoveState, "dir" | "step">) => m.dir === "from" && m.step !== "done" && m.step !== "failed" && m.step !== "forced";
 
 /** The parts one bot brings in a move, as its chips say them. Its routines go on, unless they were off, or are checks (they run a command, so adopt switches them off). */
-export function movePartsOf(b: MoveParts): { k: PartKey; label: string }[] {
+export function movePartsOf(b: MoveParts): { k: Exclude<PartKey, "chat" | "connections">; label: string }[] {
   const off = b.routines.filter((r) => !r.on || r.when.kind === "check").length;
   return [
     { k: "job" as const, label: b.job.trim() ? "Its job" : "No job" },

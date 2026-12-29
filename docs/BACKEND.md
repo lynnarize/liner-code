@@ -511,11 +511,14 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   `claude-trust.ts` `trusted` holds now, and Liner 2.0), `bots.takeSkill` copies one if its `print` is still the one shown (`BotSkill.src`).
   When a file was last read is `<home>/bots/<id>/files-read.json` (`BotFile.read`).
   `Settings.botDefaults.message` and `pauseAfter` say who may write to whom and when bots stop (`mayMessage`, `betweenMax`). `bots.create` with `role` adds that role's skills (`roleSkills`: one, or a few with `more`), on, and its routine, off.
-- **Sharing and importing bots** (`bot-share.ts`, `bot-import.ts`, `bot-zip.ts`). The bot file is JSON (`BotFileDoc`, `liner:
+- **Sharing and importing bots** (`bot-share.ts`, `bot-import.ts`, `bot-imports/`, `bot-zip.ts`). The bot file is JSON (`BotFileDoc`, `liner:
   "bots"`, `v: 1`), alone or as `liner-bots.json` in a .zip with `files/<n>/`, which is what `bots.share` gives (`data`) with `files` ticked. `bots.importFound` counts, `bots.importRead` reads
   a source into an `ImportReview` kept in memory (three, for an hour), `bots.importFile` gives the text of one of its files,
-  `bots.importMake` makes the bots picked from it, with no
-  first turn. A job longer than a bot's comes whole as skills. A bot that moves takes its skills and files along
+  `bots.importMake` makes the bots picked from it, `without` the parts switched off, with no
+  first turn. `bot-imports/` has a reader an app (`openbot.ts`, `openclaw.ts`; Hermes and Claude Code are in `bot-import.ts`), and `here.ts` reads them all at once for the source `here`: an app
+  that can't be read becomes a line under Won't come. A chat becomes the start of the bot's own (`chat.ts`), and an MCP server an add-on with
+  `bots` (`connections.ts`, `addons.giveBot`), which only the work of those bots gets (`addonFor`); `addons.update` with `bots: null` gives it to every session.
+  `bots.importMemory` reads what ChatGPT or Claude wrote down into lines, and `bots.addMemory` gives the ones picked to a bot. A job longer than a bot's comes whole as skills. A bot that moves takes its skills and files along
   (`MoveBundle.kit`), checked again on the other side; from an engine too old to know them (`ServerFacts.kit` unset) the ones held
   here stay, and the move's plan says so (`MovePlan.kitStays`).
 - **Bots waking by themselves** (`bot-wakes.ts`, `bot-wake-words.ts`, `bot-wake-tools.ts`, types in `contracts/src/wakes.ts`,

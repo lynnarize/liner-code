@@ -2257,9 +2257,9 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       runtime.forget(threadId, kind, label);
       return null;
     },
-    "addons.update": ({ id, enabled, version, removed, project }) => {
+    "addons.update": ({ id, enabled, version, removed, project, bots }) => {
       if (project) store.project(project);
-      const list = addons().update(id, { enabled, version, removed, project });
+      const list = addons().update(id, { enabled, version, removed, project, ...(bots === null ? { bots } : {}) });
       void runtime.relink();
       return list;
     },
@@ -3217,6 +3217,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "bots.importRead": (p) => botsOf().kit.importRead(p),
     "bots.importFile": (p) => botsOf().kit.importFile(p),
     "bots.importMake": (p) => botsOf().kit.importMake(p),
+    "bots.importMemory": (p) => botsOf().kit.importMemory(p),
+    "bots.addMemory": (p) => botsOf().kit.addMemory(p),
     "bots.stopTask": (p) => botsOf().stopTask(p),
     "bots.landing": (p) => botsOf().landing(p),
     "bots.land": (p) => botsOf().land(p),

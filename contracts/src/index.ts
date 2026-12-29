@@ -1141,6 +1141,8 @@ export type AddonInfo = {
   removed?: number;
   /** The one project it's for; every project when unset. */
   project?: string;
+  /** The bots whose work alone gets it, by id: a connection that came with them. Everyone's when unset. */
+  bots?: string[];
   /** Who added it, from which session, and when; `from`, the GitHub address or folder you added it from yourself. */
   by: { agent: string; threadId?: string; title?: string; from?: string; at: number };
   /** A connection's way in: a command (stdio) or an address (http). */
@@ -1155,6 +1157,8 @@ export type AddonInfo = {
   /** Each kept version's date, by version. */
   dates?: Record<number, number>;
 };
+/** Whether a session gets this add-on by whose work it is: one that came with a bot is for that bot's work alone. */
+export const addonFor = (a: Pick<AddonInfo, "bots">, botId?: string) => !a.bots || (botId !== undefined && a.bots.includes(botId));
 /** Where a connection's key is kept: the keychain account (`key:` before it) and the engine's name for it. */
 export const addonKey = (id: string, secret: string) => `addon.${id}.${secret}`;
 /**
@@ -2628,8 +2632,8 @@ export type Rpc = {
   "approval.rules": [{ threadId: string }, { grants: ApprovalGrant[]; turn: boolean }];
   /** Takes one grant back (`kind: "turn"` clears the turn's). */
   "approval.forget": [{ threadId: string; kind: GrantKind | "turn"; label: string }, null];
-  /** Switches an add-on on or off, moves it to a kept version, removes it (it stays on disk) or restores it. */
-  "addons.update": [{ id: string; enabled?: boolean; version?: number; removed?: boolean; project?: string | null }, AddonInfo[]];
+  /** Switches an add-on on or off, moves it to a kept version, removes it (it stays on disk) or restores it. `bots: null`: one that came with a bot is for every session from now on. */
+  "addons.update": [{ id: string; enabled?: boolean; version?: number; removed?: boolean; project?: string | null; bots?: null }, AddonInfo[]];
   /** A connection you add by hand: its manifest, checked as an agent's would be. Its keys go to the keychain first, as on the card. */
   "addons.add": [{ manifest: string; project?: string }, AddonInfo[]];
   /** A panel's files to draw: one in use (or a kept `version`), or the draft on a card that's up (`threadId`, `itemId`), for its preview. */

@@ -222,7 +222,7 @@ test("Hermes' folder is read by name: its bots, their own skills, memories and t
     symlinkSync(join(outside, "MEMORY.md"), join(home, "profiles/ledger/memories/MEMORY.md"));
     (e.env as NodeJS.ProcessEnv).HERMES_HOME = home;
     (e.env as NodeJS.ProcessEnv).CLAUDE_CONFIG_DIR = temp();
-    assert.deepEqual(await e.call("bots.importFound", {}), { hermes: 2, claude: 0 });
+    assert.deepEqual(await e.call("bots.importFound", {}), { hermes: 2, claude: 0, openbot: false, openclaw: false });
     const r = await read(e, "hermes");
     assert.deepEqual(r.bots.map((b) => b.name), ["Hermes", "Ledger"]);
     const [scout, ledger] = r.bots;
@@ -294,7 +294,7 @@ test("Claude Code's agent files come with and without a head, one with only read
     await addProject(e, proj);
     (e.env as NodeJS.ProcessEnv).CLAUDE_CONFIG_DIR = mine;
     (e.env as NodeJS.ProcessEnv).HERMES_HOME = join(mine, "none");
-    assert.deepEqual(await e.call("bots.importFound", {}), { hermes: 0, claude: 3 });
+    assert.deepEqual(await e.call("bots.importFound", {}), { hermes: 0, claude: 3, openbot: false, openclaw: false });
     const r = await read(e, "claude");
     assert.deepEqual(r.bots.map((b) => [b.name, b.job, b.limit]), [["Code reviewer", "You review code.", "reads"], ["Plain", "Just words, no head.", "shows"], ["Fixer", "You fix.", "shows"]]);
     assert.equal(r.bots[0].face.tint, "navy");

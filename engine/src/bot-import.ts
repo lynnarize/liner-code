@@ -1,7 +1,8 @@
 /*
   Bringing bots in from elsewhere: Hermes' folder on this Mac or a .zip of it, Claude Code's agent files, and a bot file (Liner's
   own, or the one Liner's export skill packs in Grok Bot). Each is read into the same review, whole, and nothing is made until the
-  person presses Import (bot-kit.ts), which makes exactly what the review showed.
+  person presses Import (bot-kit.ts), which makes exactly what the review showed. OpenBot's and OpenClaw's bots, the chats and every
+  app at once are read by bot-imports/here.ts, which ends in the same fit() as these.
 
   What is read are other programs' files and strangers' words. A folder is read by name, never followed: a link is passed over, a
   .env and a sign-in are never opened, and the number of files and bytes is limited as in an archive (bot-zip.ts), one count for
@@ -13,26 +14,33 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import type { BotFace, BotLimit, BotParts, BotTint, ImportBot, ImportFrom, KitRoutine, KitWhen, SkillDraft } from "../../contracts/src/index.ts";
+import type { BotFace, BotLimit, BotParts, BotTint, ConnectionManifest, ImportApp, ImportBot, ImportFrom, ImportReview, KitRoutine, KitWhen, SkillDraft } from "../../contracts/src/index.ts";
 import { BOT_FILES_MAX, BOT_JOB_MAX, BOT_NAME_MAX, BOT_ROUTINES_MAX, BOT_SHAPES, BOT_SKILLS_MAX, BOT_TINTS, botNamed, botNameOf, IMPORT_BYTES_MAX, IMPORT_FILES_MAX, IMPORT_LOOK_MAX, IMPORT_TEXT_MAX, IMPORT_WORDS_MAX, SKILL_NAME_MAX, SKILL_TEXT_MAX, SKILL_WHEN_MAX, skillKey } from "../../contracts/src/index.ts";
 import { checkFileName, fileForChat, roomFor } from "./bot-files.ts";
 import { BOT_LINE_MAX, BOT_MEMORY_MAX, holdsSecret } from "./bot-memory.ts";
+import { chatFits, type ChatLine, type FoundChat } from "./bot-imports/chat.ts";
+import { type RawServer, serverOf, wired } from "./bot-imports/connections.ts";
+import { yamlPart } from "./bot-imports/loose.ts";
+import { hasOpenBot } from "./bot-imports/openbot.ts";
+import { hasOpenClaw } from "./bot-imports/openclaw.ts";
 import { readBotDoc } from "./bot-share.ts";
 import { checkSkill, secretLine } from "./bot-skills.ts";
 import { isZip, pathProblem, readZip } from "./bot-zip.ts";
 import { plainWords, tidyWords } from "./plain-words.ts";
 
 /** A bot as it was found, before it is made to fit. `data`: its files' bytes. */
-type Found = Partial<Omit<BotParts, "name">> & { name: string; memory?: string[]; files?: { name: string; data: Buffer }[]; left?: string[]; /** The file's own words about it. */ said?: string[] };
-export type Read = { where: string; bots: { bot: ImportBot; data: Map<string, Buffer> }[]; left: string[] };
+export type Found = Partial<Omit<BotParts, "name">> & { name: string; app?: ImportApp; memory?: string[]; files?: { name: string; data: Buffer }[]; chat?: FoundChat; servers?: RawServer[]; left?: string[]; /** The file's own words about it. */ said?: string[]; /** Hermes: the folder its database is in, below its home. */ at?: string };
+/** `chat` and `wires`: what the review shows the end and the names of, whole, for Import. */
+export type ReadBot = { bot: ImportBot; data: Map<string, Buffer>; chat?: ChatLine[]; wires?: { manifest: ConnectionManifest; signsIn: boolean }[] };
+export type Read = { where: string; bots: ReadBot[]; left: string[] };
 
 /* Files to read: a folder's, or an archive's. */
 
 /** `passed`: what was too long to read, for the review to say. */
-type Tree = { has(path: string): boolean; read(path: string): string | undefined; dirs(path: string): string[]; files(path: string): string[]; passed: string[] };
+export type Tree = { has(path: string): boolean; read(path: string): string | undefined; dirs(path: string): string[]; files(path: string): string[]; passed: string[] };
 /** One count for everything an import reads, however many folders it is in. */
 export type Count = { files: number; bytes: number; words: number };
-const count = (): Count => ({ files: 0, bytes: 0, words: 0 });
+export const count = (): Count => ({ files: 0, bytes: 0, words: 0 });
 /** Whether a text of this size is read: neither longer than one may be, nor past what one import may hold in all. */
 function readable(c: Count, size: number) {
   if (size > IMPORT_TEXT_MAX || c.words + size > IMPORT_WORDS_MAX) return false;
@@ -147,7 +155,7 @@ export function frontmatter(text: string): { head: Record<string, string>; body:
 /* Hermes. */
 
 const HERMES_MARKS = ["SOUL.md", "config.yaml", "profile.yaml", "state.db"];
-const hermesDir = (env: NodeJS.ProcessEnv) => env.HERMES_HOME || join(homedir(), ".hermes");
+export const hermesDir = (env: NodeJS.ProcessEnv) => env.HERMES_HOME || join(homedir(), ".hermes");
 /** The skills Hermes ships with, by its own list of them in a home. */
 const shippedIn = (manifest: string) => manifest.split("\n").map((l) => l.split(":")[0].trim()).filter(Boolean);
 const isHermes = (t: Tree, at: string) => HERMES_MARKS.some((m) => t.has(`${at}${m}`));
@@ -159,8 +167,11 @@ export function hermesWhen(raw: unknown): KitWhen | undefined {
     const m = Number(s.minutes);
     return Number.isInteger(m) && m >= 60 && m <= 1440 ? { kind: "every", minutes: m } : undefined;
   }
-  if (s.kind !== "cron") return undefined;
-  const f = String(s.expr ?? "").trim().split(/\s+/);
+  return s.kind === "cron" ? cronWhen(s.expr) : undefined;
+}
+/** A five-part cron line as one of ours: a time each day, or on some days of the week, or every so many hours. */
+export function cronWhen(expr: unknown): KitWhen | undefined {
+  const f = String(expr ?? "").trim().split(/\s+/);
   if (f.length !== 5 || f[2] !== "*" || f[3] !== "*") return undefined;
   const every = /^\*\/(\d{1,2})$/.exec(f[1]);
   if (every && /^\d{1,2}$/.test(f[0]) && f[4] === "*" && 24 % Number(every[1]) === 0) return { kind: "every", minutes: Number(every[1]) * 60 };
@@ -227,7 +238,15 @@ function hermesBot(t: Tree, at: string, fallback: string): Found {
     if (when && what && !job.script) routines.push({ title, what, when });
     else left.push(`The routine “${title.slice(0, 60)}” can't move: ${job.script ? "it runs a script there" : "it doesn't run at a time Liner Code has"}. Set it up again on the bot's page.`);
   }
-  return { name: named || fallback, job: t.read(`${at}SOUL.md`) ?? "", skills, memory: [...lines("MEMORY.md"), ...lines("USER.md")], routines, left };
+  // Its MCP servers, from its settings: that one part of them, and never a key's value (bot-imports/connections.ts).
+  let servers: RawServer[] = [];
+  try {
+    const mcp = yamlPart(t.read(`${at}config.yaml`) ?? "", "mcp_servers");
+    servers = Object.entries(mcp && typeof mcp === "object" ? mcp : {}).flatMap(([name, x]) => serverOf(name, x) ?? []);
+  } catch {
+    left.push("Its connections couldn't be read. Add them in Settings › MCP and add-ons.");
+  }
+  return { name: named || fallback, app: "hermes", at, job: t.read(`${at}SOUL.md`) ?? "", skills, memory: [...lines("MEMORY.md"), ...lines("USER.md")], routines, servers, left };
 }
 function hermes(t: Tree): Found[] {
   const out: Found[] = isHermes(t, "") ? [hermesBot(t, "", "Hermes")] : [];
@@ -275,7 +294,7 @@ export function agentBot(file: string, text: string): Found | undefined {
 /* Counting, before anyone asked to read. */
 
 /** How many bots there are to bring in, told by names of files alone: nothing is opened. */
-export function findBots(env: NodeJS.ProcessEnv, projects: string[]): { hermes: number; claude: number } {
+export function findBots(env: NodeJS.ProcessEnv, projects: string[]): { hermes: number; claude: number; openbot: boolean; openclaw: boolean } {
   const quiet = (f: () => number) => {
     try {
       return f();
@@ -289,6 +308,8 @@ export function findBots(env: NodeJS.ProcessEnv, projects: string[]): { hermes: 
       return (isHermes(t, "") ? 1 : 0) + t.dirs("profiles").filter((p) => isHermes(t, `profiles/${p}/`)).length;
     }),
     claude: quiet(() => Math.min(agentFiles(env, projects, count()).length, IMPORT_FILES_MAX)),
+    openbot: quiet(() => (hasOpenBot(env) ? 1 : 0)) > 0,
+    openclaw: quiet(() => (hasOpenClaw(env) ? 1 : 0)) > 0,
   };
 }
 
@@ -324,7 +345,7 @@ function pieces(text: string, max: number): string[] {
 }
 
 /** What a bot remembers, as lines it may keep: a longer one is cut into its sentences. Once it has all it keeps, the rest is only counted. */
-function memoryLines(list: string[]): { lines: string[]; keys: number; long: number; over: number } {
+export function memoryLines(list: string[]): { lines: string[]; keys: number; long: number; over: number } {
   const lines = new Map<string, string>();
   let keys = 0;
   let long = 0;
@@ -379,8 +400,11 @@ const few = (list: string[]) => (list.length > LEFT_MAX ? [...list.slice(0, LEFT
 /** What is left to look through of an import's text files, all its bots' together. */
 type Look = { left: number };
 
+/** The apps by the names people know them under. */
+export const APP_NAMES: Record<ImportApp, string> = { openbot: "OpenBot", hermes: "Hermes", openclaw: "OpenClaw", grok: "Grok Bot", claude: "Claude Code", file: "its bot file" };
+
 /** One bot made to fit: every limit and every check a bot here has kept, so making it finds nothing new, and what had to be left out or changed said in a sentence each. */
-function fit(f: Found, key: number, taken: { id: string; name: string }[], face: () => BotFace, look: Look): Read["bots"][number] {
+function fit(f: Found, app: ImportApp, key: number, taken: { id: string; name: string }[], face: () => BotFace, look: Look): ReadBot {
   const left = [...(f.left ?? [])];
   const called = botNameOf(plainWords(f.name)).slice(0, BOT_NAME_MAX).trim();
   const name = called && !holdsSecret(called) ? called : "Bot";
@@ -423,6 +447,7 @@ function fit(f: Found, key: number, taken: { id: string; name: string }[], face:
     job = `${first.length > 1200 ? `${first.slice(0, 1199).trimEnd()}…` : first}\n\nHow you work is in your skill${parts.length > 1 ? "s" : ""} “${about}”${parts.length > 1 ? " (each part)" : ""}: read ${parts.length > 1 ? "them" : "it"} before you start a piece of work, and name ${parts.length > 1 ? "them" : "it"} in the skills of that work.`.trim();
     left.push(`Its job was longer than a bot's here: the whole of it came as ${parts.length > 1 ? `${parts.length} skills` : "a skill"}.`);
   }
+  const ofJob = skills.length;
   for (const s of f.skills ?? []) {
     const text = clean(s.text);
     if (!text) continue;
@@ -465,17 +490,33 @@ function fit(f: Found, key: number, taken: { id: string; name: string }[], face:
       left.push(`${e instanceof Error ? e.message : String(e)} It stayed behind.`);
     }
   }
+  const chat = f.chat && chatFits(f.chat);
+  left.push(...(chat?.left ?? []));
+  const wires: { manifest: ConnectionManifest; signsIn: boolean }[] = [];
+  const connections: NonNullable<ImportBot["connections"]> = [];
+  for (const raw of f.servers ?? []) {
+    const w = wired(raw);
+    if ("why" in w) left.push(w.why);
+    else {
+      wires.push({ manifest: w.wire.manifest, signsIn: w.wire.signsIn });
+      connections.push(w.wire.shown);
+      if (raw.folder) left.push(`“${w.wire.shown.name}” ran in a folder of its own there. Here it runs in the folder of the work.`);
+    }
+  }
   const said = (f.said ?? []).map((x) => plainWords(x).replace(/\s+/g, " ").trim()).filter((x) => x && !holdsSecret(x));
-  const bot: ImportBot = { key, name: now, ...(now !== name ? { was: name } : {}), face: f.face ?? face(), job, limit: (f.limit ?? "shows") as BotLimit, ...(f.talk ? { talk: f.talk } : {}), ...(quick.length ? { quick } : {}), skills, routines, memory: mem.lines, files, said, keys: keysNamed([job, ...skills.map((s) => s.text), ...routines.map((r) => r.what), ...mem.lines].join("\n")), left: few(left) };
-  return { bot, data };
+  const bot: ImportBot = { key, app: f.app ?? app, ...(ofJob ? { ofJob } : {}), ...(chat ? { chat: chat.shown } : {}), ...(connections.length ? { connections } : {}), name: now, ...(now !== name ? { was: name } : {}), face: f.face ?? face(), job, limit: (f.limit ?? "shows") as BotLimit, ...(f.talk ? { talk: f.talk } : {}), ...(quick.length ? { quick } : {}), skills, routines, memory: mem.lines, files, said, keys: keysNamed([job, ...skills.map((s) => s.text), ...routines.map((r) => r.what), ...mem.lines].join("\n")), left: few(left) };
+  return { bot, data, ...(chat ? { chat: chat.lines } : {}), ...(wires.length ? { wires } : {}) };
 }
 
 /* The one way in. */
 
 export type ReadFrom = { from: ImportFrom; name?: string; data?: Buffer; env: NodeJS.ProcessEnv; projects: string[]; have: { id: string; name: string; face: BotFace }[]; /** What the person calls this computer: "this Mac", or a server's name. */ here?: string };
 
-/** Reads bots from a source into what the review shows. Throws in the person's words when there is nothing to read, or it may not be read. */
-export function readBots(o: ReadFrom): Read {
+/** What one source holds, before it is made to fit. */
+export type Gathered = Pick<ImportReview, "where" | "left"> & { found: Found[]; passed: string[] };
+
+/** Reads what a source holds, of those that are files alone. Throws in the person's words when there is nothing to read, or it may not be read. */
+export function gather(o: ReadFrom): Gathered {
   const left: string[] = [];
   const here = o.here ?? "this Mac";
   let where = plainWords(basename(String(o.name ?? "the file"))).slice(0, 120);
@@ -488,12 +529,14 @@ export function readBots(o: ReadFrom): Read {
     found = hermes(t);
     passed = t.passed;
     if (!found.length) throw new Error(`There is no Hermes folder on ${here}. Choose a .zip of it instead.`);
+    left.push("Hermes's own sign-ins and keys stay in Hermes, and so do its chats on Telegram and other messengers.");
   } else if (o.from === "hermes") {
     const z = hermesZip(o.data!);
     found = z ? hermes(z.tree) : [];
     passed = z?.tree.passed ?? [];
     if (!found.length) throw new Error("There is no Hermes bot in that file. Nothing was made.");
     if (z?.env) left.push("Its .env was passed over: keys stay in Hermes.");
+    left.push("Hermes's own sign-ins, keys and chats stay in Hermes, and its connections aren't read from a .zip.");
   } else if (o.from === "claude") {
     where = `Claude Code's agents on ${here}`;
     const files = agentFiles(o.env, o.projects, count());
@@ -523,10 +566,17 @@ export function readBots(o: ReadFrom): Read {
       }),
     }));
   }
-  if (o.from === "hermes") left.push("Hermes's own sign-ins, keys and chats stay in Hermes.");
+  return { where, found, left, passed };
+}
+
+/** Everything a review shows, made to fit: what was gathered, whatever it was gathered from. */
+export function finish(o: ReadFrom, { where, found, left, passed }: Gathered): Read {
   if (passed.length) left.push(`Too long to read, so left where ${passed.length === 1 ? "it is" : "they are"}: ${passed.slice(0, 5).map((x) => `“${plainWords(x).slice(0, 60)}”`).join(", ")}${passed.length > 5 ? ` and ${passed.length - 5} more` : ""}.`);
   const look: Look = { left: IMPORT_LOOK_MAX };
   const taken = o.have.map(({ id, name }) => ({ id, name }));
   const face = freshFaces([...o.have.map((b) => b.face), ...found.flatMap((f) => (f.face ? [f.face] : []))]);
-  return { where, bots: found.map((f, i) => fit(f, i, taken, face, look)), left: few(left) };
+  return { where, bots: found.map((f, i) => fit(f, o.from === "here" ? "file" : o.from, i, taken, face, look)), left: few(left) };
 }
+
+/** A source that is files alone, read into what the review shows. */
+export const readBots = (o: ReadFrom): Read => finish(o, gather(o));

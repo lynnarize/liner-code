@@ -9,6 +9,16 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   its agent gets a turn when a check fails, when someone who works on the repository comments, or when it
   stops merging cleanly. It pushes the fix and never merges. You hear when the checks pass, and when it
   has tried five times in a row and needs you.
+- Import bots finds the bots in your other apps by itself: OpenBot, Hermes, OpenClaw and Claude Code's agents,
+  all in one list. A bot can now bring its last chat and its connections too, and each part has a tick, so you
+  choose what comes along. Press a part to read it, a connection's whole address or command too. Only that bot gets
+  the connection, and you type its keys in again.
+- The first time you open Bots with no bot here and some in your other apps, Liner Code offers to bring them in the
+  whole window: your apps light up, you pick what comes along, and each bot flies across with its chat, skills and
+  memories behind it. It comes up by itself once. Settings › Bots › Set up has it again, and so does Import bots,
+  which now opens right on the bots it found.
+- Import bots also takes what ChatGPT or Claude remembers about you: paste its answer, tick the lines you
+  want and pick the bot that should know them.
 
 ### Changed
 

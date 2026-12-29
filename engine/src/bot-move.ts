@@ -31,7 +31,7 @@ import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AddonInfo, AppsStatus, Bot, BotAsk, BotGroup, BotPlan, BotRoutine, BotTask, Item, MoveAlong, MoveBundle, MoveCarry, MoveParts, MovePlan, MoveProject, MoveTakes, MoveTook, Project, ProviderInfo, Thread, WakeRun } from "../../contracts/src/index.ts";
-import { emptyUsage, ENDPOINT_TOOL, GROUP_BOTS_MAX, isEndpoint, isOwnProject, membersOf, MOVE_BUNDLE_MAX, MOVE_RUNS_DAYS, planWord, rowKey, SERVER_PROJECTS, splitModel, toolWord } from "../../contracts/src/index.ts";
+import { addonFor, emptyUsage, ENDPOINT_TOOL, GROUP_BOTS_MAX, isEndpoint, isOwnProject, membersOf, MOVE_BUNDLE_MAX, MOVE_RUNS_DAYS, planWord, rowKey, SERVER_PROJECTS, splitModel, toolWord } from "../../contracts/src/index.ts";
 import { GO_KEY } from "../../contracts/src/computers.ts";
 import { AddonUse, USED_MS } from "./addon-use.ts";
 import { botDir, botHome, putRawBotMemory, rawBotMemory } from "./bot-memory.ts";
@@ -203,7 +203,7 @@ export class BotMove {
     const addons = this.runtime.addons;
     // The ones with tools to give, as the bot's own settings list them, but for those switched off for it.
     const on = (addons && !addons.off ? addons.list() : []).filter((a) => a.enabled && !a.removed && (a.kind === "connection" ? !a.dsh || Boolean(a.dsh.tools?.length) : Boolean(a.panel?.dsh?.host && a.panel.dsh.tools?.length)));
-    const connections = on.filter((a) => bots.some((b) => !b.connectionsOff?.includes(a.id)));
+    const connections = on.filter((a) => bots.some((b) => addonFor(a, b.id) && !b.connectionsOff?.includes(a.id)));
     const used = connections.length ? await this.usedOf(bots, groupIds, connections.map((a) => a.id)) : new Set<string>();
     const names = (l: { id: string; name: string }[]) => l.map((a) => a.name);
     return telegram.length || apps.length || connections.length ? { ...(telegram.length ? { telegram } : {}), ...(apps.length ? { apps } : {}), ...(connections.length ? { connections: names(connections) } : {}), ...(used.size ? { used: names(connections.filter((a) => used.has(a.id))) } : {}) } : undefined;

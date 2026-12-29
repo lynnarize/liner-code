@@ -2120,10 +2120,10 @@ export class Runtime {
     const projPath = this.store.projects.find((p) => p.id === t.projectId)?.path;
     const preset = t.toolPreset ?? loadLayeredPatch(this.store.home, projPath).toolPreset;
     if (preset === "lean") return [];
-    const all = this.addons?.connections(t.projectId, this.keys) ?? [];
     const parent = t.sideOf ? this.store.threads.find((x) => x.id === t.sideOf) : undefined;
-    // A bot's work goes without what its settings leave out (Bot.connectionsOff), a side chat of it too.
+    // A bot's work goes without what its settings leave out (Bot.connectionsOff), a side chat of it too, and alone gets what came with it.
     const bot = [t, parent].map((x) => x?.work && !x.work.helper && this.botOf(x)).find(Boolean);
+    const all = this.addons?.connections(t.projectId, this.keys, (bot && bot.id) || undefined) ?? [];
     const off = [...(t.connectionsOff ?? []), ...(parent?.connectionsOff ?? []), ...((bot && bot.connectionsOff) || [])];
     return off.length ? all.filter((c) => !off.includes(c.name)) : all;
   }

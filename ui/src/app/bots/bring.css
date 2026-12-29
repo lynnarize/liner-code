@@ -1,0 +1,452 @@
+/* Bring your bots with you (BringBots.tsx): the import in the whole window, on a sky of its own. */
+.lc-bring {
+  --sky: linear-gradient(176deg, #ffffff 4%, #f1f7ff 30%, #cfe4ff 66%, #92c3ff 100%);
+  --bring-soft: #43506a;
+  --bring-tile: #ffffff;
+  --bring-seat: rgb(255 255 255 / 0.34);
+  --bring-seat-in: rgb(255 255 255 / 0.54);
+  --bring-edge: rgb(20 40 80 / 0.12);
+  --bring-shade: rgb(20 60 130 / 0.13);
+  --bring-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: var(--sky), var(--lc-paper);
+  color: var(--l-ink);
+  font-size: var(--lc-t-ui);
+}
+[data-theme="dark"] .lc-bring {
+  --sky: linear-gradient(176deg, #0c0f16 4%, #0e1726 34%, #14294a 70%, #1c4278 100%);
+  --bring-soft: #b4c2da;
+  --bring-tile: #1d2533;
+  --bring-seat: rgb(255 255 255 / 0.05);
+  --bring-seat-in: rgb(255 255 255 / 0.1);
+  --bring-edge: rgb(255 255 255 / 0.12);
+  --bring-shade: rgb(0 0 0 / 0.3);
+}
+.lc-bring[open] {
+  animation: lc-bring-in 320ms ease both;
+}
+.lc-bring[data-closing] {
+  opacity: 0;
+  animation: none;
+  transition: opacity 140ms ease;
+}
+.lc-bring::backdrop {
+  background: none;
+}
+@keyframes lc-bring-in {
+  from {
+    opacity: 0;
+  }
+}
+.lc-bring-drag {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 40px;
+}
+/* The stage is drawn at one size and takes the window's (BringBots.tsx useStage). */
+.lc-bring-stage {
+  position: absolute;
+  top: calc(var(--bring-y) / var(--bring-z));
+  left: calc(50vw / var(--bring-z) - 560px);
+  width: 1120px;
+  height: 740px;
+  zoom: var(--bring-z);
+}
+.lc-bring-stage[data-arrived] {
+  pointer-events: none;
+}
+.lc-bring h1 {
+  margin: 0;
+  outline: 0;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.028em;
+  text-align: center;
+  text-wrap: balance;
+}
+.lc-bring p {
+  margin: 0;
+}
+
+/* ---------- The apps, and Liner's face among them ---------- */
+.lc-bring-apps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc-bring-apps > li {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 120px;
+  margin: -31px 0 0 -60px;
+  transform: translate(var(--x), var(--y));
+  animation: lc-bring-out 900ms var(--bring-ease) calc(100ms + var(--i) * 70ms) backwards;
+}
+@keyframes lc-bring-out {
+  from {
+    opacity: 0;
+    transform: translate(560px, 250px) scale(0.4);
+  }
+}
+.lc-bring-apps[data-doors] > li {
+  animation-name: lc-bring-down;
+}
+@keyframes lc-bring-down {
+  from {
+    opacity: 0;
+    transform: translate(var(--x), calc(var(--y) - 44px)) scale(0.8);
+  }
+}
+.lc-bring-apps > li > span {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  margin-bottom: 9px;
+  border-radius: 17px;
+  background: var(--bring-tile);
+  box-shadow: 0 0 0 0.5px var(--bring-edge), 0 10px 26px var(--bring-shade);
+}
+.lc-bring-apps b {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.lc-bring-apps small {
+  min-height: 17px;
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--bring-soft);
+}
+/* Once it is known what is in them they light up in turn. */
+.lc-bring-apps[data-found] > li > span {
+  animation: lc-bring-lit 720ms ease-in-out calc(1000ms + var(--i) * 300ms);
+}
+.lc-bring-apps[data-found] small {
+  animation: lc-bring-in 300ms ease calc(1300ms + var(--i) * 300ms) backwards;
+}
+@keyframes lc-bring-lit {
+  50% {
+    transform: scale(1.13);
+  }
+}
+.lc-bring-liner {
+  position: absolute;
+  top: 162px;
+  left: 478px;
+  animation: lc-bring-wake 800ms var(--bring-ease) backwards;
+}
+@keyframes lc-bring-wake {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+.lc-bring-hello,
+.lc-bring-going {
+  position: absolute;
+  right: 60px;
+  left: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.lc-bring-hello {
+  top: 346px;
+}
+.lc-bring-hello > h1 {
+  font-size: 46px; /* The one title of a whole window, as drawn, off the type scale. */
+}
+.lc-bring-hello > h1 > span {
+  display: inline-block;
+  white-space: pre;
+  animation: lc-bring-word 700ms var(--bring-ease) calc(300ms + var(--i) * 90ms) backwards;
+}
+@keyframes lc-bring-word {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+.lc-bring-hello > p:not(.lc-bring-err),
+.lc-bring-going > p {
+  max-width: 520px;
+  margin-top: 16px;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--bring-soft);
+  text-align: center;
+  text-wrap: balance;
+}
+.lc-bring-err {
+  max-width: 560px;
+  text-align: center;
+}
+.lc-bring-err:empty {
+  display: none;
+}
+.lc-bring-go {
+  flex: none;
+  min-width: 280px;
+  height: 48px;
+  margin-top: 18px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: var(--lc-r-pill);
+  background: var(--l-ink);
+  box-shadow: 0 10px 24px var(--bring-shade);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--lc-paper);
+  cursor: pointer;
+}
+.lc-bring-hello > .lc-bring-go {
+  margin-top: 34px;
+}
+.lc-bring-go:is(:disabled, [aria-disabled]) {
+  opacity: 0.5;
+  cursor: default;
+}
+.lc-bring-quiet {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-top: 6px;
+}
+.lc-bring-quiet > button {
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--lc-r-pill);
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--bring-soft);
+  cursor: pointer;
+}
+
+/* ---------- What comes along, and what came: pages of the window's own size ---------- */
+.lc-bring-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 28px 24px 16px;
+  animation: lc-bring-up 600ms var(--bring-ease) backwards;
+}
+@keyframes lc-bring-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+/* Under the line of faces, which is on the stage. */
+.lc-bring-page[data-here] {
+  justify-content: flex-start;
+  padding-top: calc(var(--bring-y) + 214px * var(--bring-z));
+  padding-bottom: 28px;
+}
+.lc-bring-page > h1 {
+  font-size: 28px;
+}
+.lc-bring-page > p:not(.lc-bring-err) {
+  max-width: 560px;
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--bring-soft);
+  text-align: center;
+  text-wrap: balance;
+}
+.lc-bring-small {
+  flex: none;
+  margin-bottom: 8px;
+  animation: lc-bring-shrink 700ms var(--bring-ease) backwards;
+}
+@keyframes lc-bring-shrink {
+  from {
+    transform: translateY(150px) scale(2.4);
+  }
+}
+.lc-bring-list {
+  box-sizing: border-box;
+  width: min(720px, 100%);
+  min-height: 0;
+  max-height: 560px;
+  margin-top: 18px;
+  padding: 6px;
+  overflow: auto;
+  border-radius: 24px;
+  background: color-mix(in oklab, var(--bring-soft) 11%, transparent);
+}
+.lc-bring-list :is(.lc-bim-bots, .lc-bim-made) {
+  gap: 5px;
+}
+.lc-bring-list :is(.lc-bim-bot, .lc-bim-made > li) {
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--lc-paper);
+  box-shadow: 0 0 0 0.5px var(--bring-edge);
+}
+.lc-bring-list .lc-bim-bot {
+  gap: 12px;
+}
+.lc-bring-list .lc-bim-bot > .lc-tick {
+  order: 1;
+  margin-top: 3px;
+}
+.lc-bring-list .lc-bim-nm > b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.lc-bring-list .lc-bim-app > h3 {
+  padding: 6px 12px;
+}
+.lc-bring-list .lc-bim-stays {
+  margin: 8px 14px 6px;
+}
+.lc-bring-with {
+  flex: none;
+  margin-top: 12px;
+}
+.lc-bring-with .lc-bim-with {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+}
+.lc-bring-with .lc-nb-l {
+  margin: 0;
+  color: var(--bring-soft);
+}
+.lc-bring-page > .lc-bring-go {
+  margin-top: 14px;
+}
+
+/* ---------- On the way ---------- */
+.lc-bring-seats {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc-bring-seats > li {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  translate: -50% -50%;
+  border-radius: 30%;
+  background: var(--bring-seat);
+  box-shadow: inset 0 0 0 1px var(--bring-seat-in);
+  transition: background-color 200ms ease;
+  animation: lc-bring-in 400ms ease backwards;
+}
+.lc-bring-seats > li[data-in] {
+  background: var(--bring-seat-in);
+}
+.lc-bring-seats i {
+  font-size: 20px;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--bring-soft);
+}
+.lc-bring-seats b {
+  position: absolute;
+  top: calc(100% + 8px);
+  max-width: 130px;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+.lc-bring-seats > li[data-in] b {
+  opacity: 1;
+}
+:is(.lc-bring-face, .lc-bring-light, .lc-bring-part) {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.lc-bring-face {
+  margin: -52px 0 0 -52px;
+}
+.lc-bring-light {
+  width: 116px;
+  height: 116px;
+  margin: -58px 0 0 -58px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--c), color-mix(in srgb, var(--c) 45%, transparent) 45%, transparent);
+}
+.lc-bring-part {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  border-radius: 50%;
+  background: var(--bring-tile);
+  box-shadow: 0 0 0 0.5px var(--bring-edge), 0 5px 14px var(--bring-shade);
+}
+.lc-bring-going {
+  top: 506px;
+}
+.lc-bring-going > h1 {
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+}
+.lc-bring-going > p {
+  margin-top: 8px;
+}
+.lc-bring-bar {
+  width: 440px;
+  height: 5px;
+  margin-top: 20px;
+  overflow: hidden;
+  border-radius: var(--lc-r-pill);
+  background: color-mix(in oklab, var(--bring-soft) 20%, transparent);
+}
+.lc-bring-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: var(--lc-r-pill);
+  background: var(--l-ink);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+/* In a low window the list has the room. */
+@media (max-height: 700px) {
+  .lc-bring-small {
+    display: none;
+  }
+  .lc-bring-page {
+    padding-top: 40px;
+  }
+}
+@media (hover: hover) {
+  .lc-bring-quiet > button:not(:disabled):hover {
+    color: var(--l-ink);
+  }
+}

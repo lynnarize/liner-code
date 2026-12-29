@@ -46,7 +46,7 @@ import { FolderLabel, LineRow, ProjectTile } from "../SideCards";
 import { TitleEnds, TitleMenu } from "../TabTitle";
 import { PickRow, toView, useRowLook, ViewMenu } from "../ViewMenu";
 import { rowHeight, type RowLook } from "../view-settings.ts";
-import { listArrows, MakerMark, rowWords, saysWhere, SideMark, SideSign, useWindowFocused } from "../SideList";
+import { isDot, listArrows, MakerMark, rowWords, saysWhere, SideMark, SideSign, useWindowFocused } from "../SideList";
 import { asksYou, bucketOf, markLabelOf, markStateOf, worksNow, needsYou } from "../session-state";
 import { foldedMark, hereIs, liveNow, QUIET_MARKS, rowAgo, rowLine, type RowLine } from "../side-folders.ts";
 import { ConfirmRow, ContextMenu, Row, Sep, SubMenu } from "../ui";
@@ -717,6 +717,7 @@ function SideDesign({ e, flat, look, current, inView, looking, fix, menu, now }:
       words={e.code ? "From Code" : line.text}
       tone={line.tone}
       state={e.code || saysWhere(line.sign) ? undefined : sign}
+      dot={isDot(line.sign)}
       sign={e.code ? <span className="lc-sign" aria-hidden><I.code size={14} /></span> : saysWhere(line.sign) ? sign : undefined}
       by={model ? <MakerMark model={model} /> : undefined}
       acts={

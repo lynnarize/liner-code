@@ -31,7 +31,7 @@ test("Grouped by status and in a put-away place a row is the same row as in a pr
     assert.doesNotMatch(there, PROJECT, "a row in a project names it again");
     assert.match(here, PROJECT, id);
     assert.ok(!here.includes("lc-sb-dot"), `${id} has a dot with no folder over it`);
-    // The same row, but for where its state stands: under the folder's icon in a folder, before its words with none over it.
+    // The same row, but for the column under the folder's icon, which a row with none over it hasn't.
     const bare = (row: string) => row.replace(/<span class="lc-sb-ln-ic">[\s\S]*?<\/span>(?=<span class="lc-sb-ln-t">)/, "").replace(/<span class="lc-sb-ln-sg">[\s\S]*?<\/span>(?=<span class="lc-sb-ln-w")/, "");
     assert.equal(bare(here.replace(PROJECT, "").replace('data-lines="3"', 'data-lines="2"')), bare(there), `${id} is another row by status than in its project`);
   }
@@ -47,14 +47,21 @@ test("Grouped by status and in a put-away place a row is the same row as in a pr
   }
 });
 
-test("Under a folder a row has one mark for how it stands, in the small dot's place, and never a second one before its words", async () => {
-  const fresh = { ...state, threads: [...state.threads, session("Answered", { unread: true }), session("Iconed", { unread: true, icon: { name: "star", color: "blue" } })] };
-  const { rows } = await drawList(fresh, { "lc:sb-group": "folder" });
-  for (const [id, s] of [["Asks", "seen"], ["Works", "working"], ["Answered", "fresh"]]) {
-    assert.match(lead(rows[id]) ?? "", new RegExp(`^<span class="lc-sign" data-s="${s}"`), `${id} doesn't say how it stands before its title`);
-    assert.equal(before(rows[id]), undefined, `${id} says it twice`);
-    assert.doesNotMatch(rows[id], /lc-sb-dot/, id);
+test("Before a row's title stands only its dot or the icon you gave it, and how it stands is one sign before its words", async () => {
+  const pr = (more: object) => ({ pr: { number: 29, url: "https://github.com/a/b/pull/29", state: "OPEN", ...more } }) as never;
+  const icon = { name: "star", color: "blue" };
+  const more = [session("Failed", { status: "error" }), session("Pull", pr({})), session("Red", pr({ checks: { state: "failed" } })), session("Answered", { unread: true }), session("Iconed", { unread: true, icon } as never), session("Iconed pull", { icon, ...(pr({}) as object) } as never)];
+  // Two lists, as a folder shows its first six.
+  const draw = async (threads: object[]) => (await drawList({ ...state, threads }, { "lc:sb-group": "folder" })).rows;
+  const rows = { ...(await draw(state.threads.slice(0, 3))), ...(await draw(more)) };
+  for (const [id, s] of [["Asks", "seen"], ["Works", "working"], ["Failed", "problem"], ["Pull", "pr"], ["Red", "problem"]]) {
+    assert.ok(rows[id].includes(DOT), `${id} has something else than its dot before its title`);
+    assert.match(before(rows[id]) ?? "", new RegExp(`^<span class="lc-sign" data-s="${s}"`), `${id} doesn't say how it stands before its words`);
   }
+  // A new answer is a dot too, so it takes the grey one's place, and is not said twice.
+  assert.match(lead(rows.Answered) ?? "", /^<span class="lc-sign" data-s="fresh"/);
+  assert.equal(before(rows.Answered), undefined);
+  assert.match(before(rows["Iconed pull"]) ?? "", /data-s="pr"/);
   // One with an icon of its own keeps it there, so its state stands before the words.
   assert.doesNotMatch(lead(rows.Iconed) ?? "", /lc-sign|lc-sb-dot/);
   assert.match(before(rows.Iconed) ?? "", /data-s="fresh"/);

@@ -82,7 +82,7 @@
   height: 16px;
   left: calc(8px + var(--lc-sb-in, 0px));
 }
-/* One with no icon of its own says there how it stands (SideList.tsx SideSign), and has a small grey dot while there is nothing to say: under its folder's icon, a mark that a row is one of the folder's. */
+/* One with no icon of its own has a small grey dot there, or the blue one of an answer you haven't opened: under its folder's icon, a mark that a row is one of the folder's. How else it stands is before its words (SideCards.tsx LineRow). */
 .lc-sb-dot {
   display: block;
   width: 6px;

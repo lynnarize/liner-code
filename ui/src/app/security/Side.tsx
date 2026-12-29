@@ -32,7 +32,7 @@ import { I, N } from "../icons";
 import { clock, plural, threadModel } from "../model";
 import { projectTint } from "../project-tint";
 import { FolderLabel, LineRow, ProjectTile } from "../SideCards";
-import { listArrows, MakerMark, SideSign, useWindowFocused } from "../SideList";
+import { isDot, listArrows, MakerMark, SideSign, useWindowFocused } from "../SideList";
 import { hereIs, rowAgo, type RowSign } from "../side-folders.ts";
 import { limitWords, MARK_OF, markLabelOf, markStateOf, noPlan, prLine, prSaid, reviewHeld, seenAsk, sideStateOf, waitsAnswer, type MarkState, type SideState } from "../session-state";
 import { useGlide } from "../glide";
@@ -279,6 +279,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
             <SideSign state={sign} label={o.seen ? "Waits for your answer" : o.label} size={14} />
           )
         }
+        dot={!o.level && isDot(sign)}
         sign={o.rests && !o.level ? <SideSign state={sign} size={14} /> : undefined}
         look={look}
         current={o.current}

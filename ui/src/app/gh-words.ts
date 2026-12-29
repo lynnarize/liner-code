@@ -20,7 +20,7 @@ const CODE = /\uE000(\d+)\uE001/g;
 const APART = /<!--[\s\S]*?(?:-->|$)|(?<=^|\n)([ \t>]*)(`{3,}|~{3,})([^\n`]*)(?:\n([\s\S]*?))??(?:\n[ \t>]*\2[`~]*[ \t]*(?=\n|$)|$)|(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n)[\s\S])*?)(?<!`)\5(?!`)/g;
 /** `[name]: address`, a line GitHub never shows. A footnote's (`[^1]:`) is words, and stays. */
 const DEFINED = /^ {0,3}\[([^\]\n^][^\]\n]*)\]:[ \t]*(?:\n[ \t]*)?(\S+)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*$/gm;
-const PICTURE = /!\[([^[\]]*)\]\(\s*<?([^()\s<>]*)>?(?:\s+"[^"\n]*")?\s*\)/g;
+const PICTURE = /!\[([^[\]]*)\]\(\s{0,20}<?([^()\s<>]*)>?(?:\s{1,20}"[^"\n]*")?\s{0,20}\)/g;
 const TAG = /<(\/?)([a-z][a-z0-9-]*)(?=[\s/>])((?:"[^"]*"|'[^']*'|[^"'<>])*)>/gi;
 
 const WRAPS: Record<string, string> = { b: "**", strong: "**", i: "*", em: "*", del: "~~", s: "~~", strike: "~~" };
@@ -28,7 +28,7 @@ const LINES = new Set(["p", "div", "center", "section", "picture", "figure", "fi
 /** Tags that hold words worth keeping and say nothing the renderer can. */
 const PLAIN = new Set(["a", "sub", "sup", "span", "font", "ins", "u", "small", "big", "mark", "abbr", "cite", "q", "var", "time", "source", "thead", "tbody", "tfoot", "caption", "colgroup", "col", "summary", "details", "table", "tr", "td", "th", "ul", "ol", "li", "blockquote", "pre", "code", "kbd", "samp", "tt", "h1", "h2", "h3", "h4", "h5", "h6"]);
 /** A name that isn't HTML's (`Map<string>`) is the writer's own words and stays; a custom element's has a dash. */
-const known = (tag: string) => tag in WRAPS || LINES.has(tag) || PLAIN.has(tag) || tag.includes("-");
+const known = (tag: string) => Object.hasOwn(WRAPS, tag) || LINES.has(tag) || PLAIN.has(tag) || tag.includes("-");
 /** Tags with nothing of their own to say: a table's rows are its table's, with or without a <tbody> round them. */
 const PASSED = new Set(["source", "col", "colgroup", "thead", "tbody", "tfoot"]);
 /** Tags open inside one another past this are left out: nobody writes so many, and each costs a pass over what it holds. */
@@ -39,7 +39,7 @@ const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', a
 const decoded = (s: string, mark = true) =>
   s.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z]{2,8}));/gi, (all, dec?: string, hex?: string, name?: string) => {
     const n = dec ? Number(dec) : hex ? parseInt(hex, 16) : 0;
-    const c = name ? NAMED[name] : n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : undefined;
+    const c = name ? (Object.hasOwn(NAMED, name) ? NAMED[name] : undefined) : n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : undefined;
     return c === undefined ? all : mark && /^[\\`*_[\]#~|]$/.test(c) ? `\\${c}` : c;
   });
 const attr = (attrs: string, name: string) => {
@@ -112,7 +112,11 @@ export function ghParts(text: string, picture = "Picture"): GhPart[] {
     } else if (f.tag === "summary" && to.tag === "details") to.summary = words;
     else if (f.tag === "table") to.out += `\n\n${tableOf(f.rows!)}\n\n`;
     else if (f.tag === "tr") to.rows?.push(f.rows![0]) ?? (to.out += f.rows![0].join(" "));
-    else if (f.tag === "td" || f.tag === "th") to.rows ? to.rows[0].push(FENCE.test(f.out) ? f.out : words) : (to.out += ` ${words} `);
+    else if (f.tag === "td" || f.tag === "th") {
+      // A cell with no <tr> round it stands in the row before it, or begins the table's first: GitHub takes a table written so.
+      if (to.rows && !to.rows.length) to.rows.push([]);
+      to.rows ? to.rows.at(-1)!.push(FENCE.test(f.out) ? f.out : words) : (to.out += ` ${words} `);
+    }
     else if (f.tag === "a") {
       const href = web(attr(f.attrs, "href"));
       to.out += words && href ? `[${words.replace(/\[([^[\]]*)\]\([^()]*\)/g, "$1")}](${href})` : words;
@@ -167,6 +171,21 @@ export function ghParts(text: string, picture = "Picture"): GhPart[] {
   while (stack.length > 1) close();
   flush(stack[0]);
   return stack[0].parts!;
+}
+
+/** What the app's renderer can take: quotes inside quotes past this overflow it, and one paragraph past this (marks and all) holds the window. */
+const DEEP_QUOTE = 40;
+const LONG_LINE = 10_000;
+/** Whether these words can be drawn as markdown. Nobody writes what can't be, but anyone may put it on a public repository; it is shown as plain text. */
+export function drawable(md: string): boolean {
+  let fence: string | undefined;
+  return md.split("\n").every((line) => {
+    const m = /^[ \t>]*(`{3,}|~{3,})/.exec(line);
+    const quotes = /^[ \t>]*/.exec(line)![0].split(">").length - 1;
+    if (quotes > DEEP_QUOTE) return false;
+    if (fence ? m && m[1].startsWith(fence) : m) fence = fence ? undefined : m![1];
+    return Boolean(fence) || line.length <= LONG_LINE;
+  });
 }
 
 const HELD_AT = /[\uE000\uE002]/;

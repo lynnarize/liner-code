@@ -27,12 +27,24 @@ export function mayLoad(kind: StillKind, home: string, url: string, method = "GE
 }
 
 /**
-  What the page's own answer is given on its way in. A page: a Connection-Allowlist, since WebRTC asks nothing of the rules above
+  What an answer is given on its way in. A page: a Connection-Allowlist, since WebRTC and WebTransport ask nothing of the rules above
   (contracts/src/panel.ts has why); a library's address without its version is a redirect, which the list lets through and the rules
-  still judge. A design: no origin.
+  still judge. It also may not download, print or ask, which would put a window of the system's before the person. A design: no origin.
+
+  A frame in the page and a worker's file have a list of their own or none, so every answer gets it, not the page's alone: a worker runs
+  whatever its file says it is. But a frame's that isn't a page is a file to download, and on that this header ends the whole app (Electron 44).
 */
-export function stillHeaders(kind: StillKind, home: string): Record<string, string[]> {
-  if (kind === "design") return { "content-security-policy": ["sandbox allow-scripts"] };
+export function stillHeaders(kind: StillKind, home: string, a: { type?: string; frame: "main" | "sub" | undefined }): Record<string, string[]> {
+  if (kind === "design") return a.frame === "main" ? { "content-security-policy": ["sandbox allow-scripts"] } : {};
+  if (a.frame && !PAGE.test(a.type ?? "")) return {};
   const places = [new URL(home).origin, ...[...LIBRARY_HOSTS].map((h) => `https://${h}`)];
-  return { "connection-allowlist": [`(${places.map((p) => `"${p}/*"`).join(" ")});redirects=allow`] };
+  return { "connection-allowlist": [`(${places.map((p) => `"${p}/*"`).join(" ")});redirects=allow`], "content-security-policy": ["sandbox allow-scripts allow-same-origin"] };
 }
+/** What a page or a frame that runs anything is. */
+const PAGE = /html|xml|svg/i;
+
+/** One header of an answer, whatever the case of its name. */
+export const headerOf = (all: Record<string, string[]> | undefined, name: string) => Object.entries(all ?? {}).find(([k]) => k.toLowerCase() === name)?.[1]?.join(", ");
+
+/** Whether an answer isn't let in: a file to download, or a page or a frame that doesn't say what it is, which would be guessed after its headers were set. */
+export const turnedAway = (a: { type?: string; disposition?: string; frame: "main" | "sub" | undefined }) => /^\s*attachment/i.test(a.disposition ?? "") || (a.frame !== undefined && !a.type);

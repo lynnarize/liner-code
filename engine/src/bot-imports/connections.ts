@@ -47,6 +47,21 @@ const idOf = (name: string) => {
   const id = /^[a-z]/.test(own) && !own.startsWith("liner") ? own : `mcp-${own}`.replace(/-+$/, "");
   return ADDON_ID.test(id) ? id : "mcp-server";
 };
+/** Whether a path or a program starts from the root of this computer. */
+const fromRoot = (s: string) => /^(?:[/~\\]|[a-z]:[\\/]|\$HOME\b)/i.test(s);
+/**
+  Whether what it runs is a file found from the folder it is started in. Here that is the folder of the work, so it would be broken, or
+  worse: a repository with a file of that name would have its own run. `folder`: it was started in one of its own, where a program that
+  reads what to run from there (node ., npm start, python -m) does too. A package's runner names what it runs.
+*/
+function runsFromFolder(raw: RawServer): boolean {
+  const command = raw.command ?? "";
+  if (fromRoot(command)) return (raw.args ?? []).some(beside);
+  if (/[/\\]/.test(command) || (raw.args ?? []).some(beside)) return true;
+  return Boolean(raw.folder) && !/^(?:npx|uvx|pipx|bunx|pnpx|docker|podman)(?:\.(?:cmd|exe))?$/i.test(command) && !(raw.args ?? []).some(fromRoot);
+}
+/** An argument that is a file beside it: ., ./x, ../x, or a script by its ending. An address, a package and a switch aren't. */
+const beside = (arg: string) => !fromRoot(arg) && !/^[-@]|:\/\//.test(arg) && (/^\.{1,2}(?:[/\\]|$)/.test(arg) || /^[^\s=]+\.(?:[cm]?[jt]s|py|sh|bash|rb|php|pl|jar|exe|cmd|bat|ps1)$/i.test(arg));
 /** A password in the middle of an address: postgres://me:secret@host. */
 const signedIn = /:\/\/[^/\s:@]*:[^@\s/]+@/;
 
@@ -57,6 +72,7 @@ export function wired(raw: RawServer): { wire: Wire } | { why: string } {
   const why = (s: string) => ({ why: `The connection “${name}” stayed behind: ${s}` });
   if (raw.other) return why("it uses SSE, an older way in that Liner Code doesn't have.");
   if (!raw.url && !raw.command) return why("it has no address and no command.");
+  if (!raw.url && runsFromFolder(raw)) return why("it runs a file from a folder of its own there. Add it by hand in Settings › MCP and add-ons, with the file's whole path.");
   const secrets = new Map<string, { name: string; label: string; optional?: true }>();
   const ask = (n: string, optional?: true) => {
     if (!secrets.has(n)) secrets.set(n, { name: n, label: n.slice(0, 60), ...(optional ? { optional } : {}) });

@@ -26,6 +26,11 @@ const put = (root: string, files: Record<string, string>) => {
   }
   return root;
 };
+/** A home with no other app's bots in it: the computer the tests run on may have OpenBot or OpenClaw, and what is looked for there is found. */
+const bare = (e: Engine) => {
+  const home = temp();
+  Object.assign(e.env, { HOME: home, XDG_CONFIG_HOME: join(home, ".config"), OPENCLAW_STATE_DIR: join(home, ".openclaw"), APPDATA: join(home, "AppData/Roaming") });
+};
 const b64 = (s: string | Buffer) => Buffer.from(s).toString("base64");
 const secret = ["sk", "ant", "api03", "A".repeat(80)].join("-");
 const agent = "@claude:claude-opus-5-5";
@@ -215,6 +220,7 @@ test("Hermes' folder is read by name: its bots, their own skills, memories and t
   const f = fake();
   try {
     const e = boot();
+    bare(e);
     const home = put(temp(), HERMES);
     const outside = put(temp(), { "SOUL.md": "Someone else's.", "MEMORY.md": "A secret of theirs." });
     symlinkSync(outside, join(home, "profiles", "linked"));
@@ -286,6 +292,7 @@ test("Claude Code's agent files come with and without a head, one with only read
   const f = fake();
   try {
     const e = boot();
+    bare(e);
     const mine = temp();
     const proj = await repo();
     put(mine, { "agents/code-reviewer.md": "---\nname: code-reviewer\ndescription: Reviews code\ntools: Read, Grep\ncolor: blue\n---\nYou review code.", "agents/plain.md": "Just words, no head.", "agents/README.md": "About these." });

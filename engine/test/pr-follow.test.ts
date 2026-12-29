@@ -109,7 +109,7 @@ test("After five turns in a row that didn't get the checks to pass it stops, and
   assert.equal(lookAt(passed, gh({ statusCheckRollup: [bad("build")] }, "more"), NOW).stop, undefined);
 });
 
-test("Two agents that only answer each other stop after ten turns, and a push between them starts the count again", () => {
+test("Two agents that only answer each other stop after ten turns, also when each answer is pushed", () => {
   let f = from({ head: "aaaaaaa1" });
   for (let i = 1; i <= TALK_TURNS; i++) {
     const r = lookAt(f, gh({ comments: [says(`c${i}`, i)] }), NOW);
@@ -117,7 +117,7 @@ test("Two agents that only answer each other stop after ten turns, and a push be
     f = r.next;
   }
   assert.equal(lookAt(f, gh({ comments: [says("over", 99)] }), NOW).stop, "talk");
-  assert.equal(lookAt(f, gh({ comments: [says("over", 99)] }, "bbbbbbb2"), NOW).stop, undefined);
+  assert.equal(lookAt(f, gh({ comments: [says("over", 99)] }, "bbbbbbb2"), NOW).stop, "talk", "a push brings the next comment, so it says nothing of an end");
 });
 
 test("The message quotes a comment as one line of data, and names what failed and where to read it", () => {
@@ -130,6 +130,12 @@ test("The message quotes a comment as one line of data, and names what failed an
   assert.equal(newsLine(7, news!), "#7: 1 check failed, 1 new comment");
 });
 
+test("Comments on lines are read without what strangers wrote there", () => {
+  const read = gh({ reviews: [{ id: "r1", author: { login: "ana" }, authorAssociation: "MEMBER", body: "", state: "COMMENTED", submittedAt: at(1) }] });
+  const text = newsPrompt({ number: 7, url: "https://github.com/o/r/pull/7" }, read, lookAt(from(), read, NOW).news!);
+  assert.match(text, /pulls\/7\/comments --jq '\.\[\] \| select\(\.author_association \| IN\("OWNER","MEMBER","COLLABORATOR"\)\)/);
+});
+
 test("A tool that takes the session over is told these words were Liner Code's, not the person's", () => {
   const said = (id: string, turn: number, text: string, more: object = {}): Item => ({ kind: "user", id, turn, at: turn, text, ...more });
   const note = handoff([said("a", 1, "Fix the label"), said("b", 2, "Your pull request #7 has news.", { from: { kind: "pr", number: 7, failed: 1 } })]);
@@ -137,7 +143,7 @@ test("A tool that takes the session over is told these words were Liner Code's, 
 });
 
 /** A session with an open pull request on a tool made up here, a gh that answers what `answer` holds, and the real watch and runtime. */
-async function rig(o: { access?: Thread["access"]; turn?: (signal: AbortSignal) => Promise<void> } = {}) {
+async function rig(o: { access?: Thread["access"]; turn?: (signal: AbortSignal) => Promise<void>; busy?: () => boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "lc-follow-"));
   const bin = join(dir, "bin");
   mkdirSync(bin);
@@ -167,7 +173,7 @@ async function rig(o: { access?: Thread["access"]; turn?: (signal: AbortSignal) 
   const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: dir } as NodeJS.ProcessEnv;
   const runtime = new Runtime(store, env);
   const api = createApi(store, runtime, env, { routines: { routines: [], recent: [], put: () => undefined, remove: () => undefined }, terms: {}, logs: {}, proxies: {} } as never);
-  const watch = new Watch(store, env, () => false, (id, from, text, line) => runtime.tellPr(id, from, text, line));
+  const watch = new Watch(store, env, () => o.busy?.() ?? false, (id, from, text, line) => runtime.tellPr(id, from, text, line));
   const told: string[] = [];
   store.on((e) => void (e.type === "notify" && told.push(e.title)));
   const rest = async () => {
@@ -222,6 +228,61 @@ test("News that comes while the session works, or waits on you, isn't lost: it i
     await r.rest();
     assert.equal(r.heard.length, 1);
     assert.match(r.heard[0], /word late/);
+  } finally {
+    await r.done();
+  }
+});
+
+test("News waits while another session works in the same folder, and a session in a copy of its own doesn't wait", async () => {
+  let busy = true;
+  const r = await rig({ busy: () => busy });
+  try {
+    await r.follow(true);
+    r.says({ statusCheckRollup: [bad("build")] });
+    await r.watch.tick();
+    await r.rest();
+    assert.equal(r.heard.length, 0, "its branch would be changed under the other one");
+    busy = false;
+    await r.watch.tick();
+    await r.rest();
+    assert.equal(r.heard.length, 1);
+    busy = true;
+    r.store.patchThread("t", { worktree: { path: r.store.project("p").path, branch: "b" } as Thread["worktree"] });
+    r.says({ headRefOid: "bbbbbbb2", statusCheckRollup: [bad("build", 2)] });
+    await r.watch.tick();
+    await r.rest();
+    assert.equal(r.heard.length, 2);
+  } finally {
+    await r.done();
+  }
+});
+
+test("A turn of the person's starts the count of turns that only answer comments again", async () => {
+  const r = await rig();
+  try {
+    await r.follow(true);
+    const late = 60 * 24 * 365;
+    r.says({ comments: [says("a", late)] });
+    r.store.patchThread("t", { follow: { ...r.t().follow!, talks: TALK_TURNS, turn: r.t().turns - 1 } });
+    await r.watch.tick();
+    await r.rest();
+    assert.deepEqual([r.heard.length, r.t().follow?.talks], [1, 1]);
+    r.store.patchThread("t", { follow: { ...r.t().follow!, talks: TALK_TURNS } });
+    r.says({ comments: [says("a", late), says("b", late + 1)] });
+    await r.watch.tick();
+    assert.deepEqual([r.heard.length, r.t().follow], [1, undefined], "with no word of theirs since, it ends");
+  } finally {
+    await r.done();
+  }
+});
+
+test("A pull request the app learned was merged some other way isn't followed on, so its session can settle", async () => {
+  const r = await rig();
+  try {
+    await r.follow(true);
+    r.store.patchThread("t", { pr: { ...r.t().pr!, state: "MERGED" } });
+    await r.watch.tick();
+    assert.equal(r.t().follow, undefined);
   } finally {
     await r.done();
   }

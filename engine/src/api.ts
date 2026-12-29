@@ -2274,6 +2274,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (m.kind === "panel") throw new Error("A panel comes with its files: ask an agent for one, and it shows you a card.");
       if (project) store.project(project);
       addons().install(m, { project, by: { agent: "You", at: Date.now() } });
+      // Added by hand it is yours, also where a bot had brought one by that id for its own work.
+      if (addons().get(m.id)?.bots) addons().update(m.id, { bots: null });
       void runtime.relink();
       return addons().list();
     },

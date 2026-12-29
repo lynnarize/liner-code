@@ -3066,6 +3066,7 @@
  "it took longer than {0}": "butuh lebih dari {0}",
  "it took longer than {0} seconds": "butuh lebih dari {0} detik",
  "it turns on {0} in DeepSeek Harness, which Liner Code doesn't have": "plugin ini menyalakan {0} di DeepSeek Harness, yang tidak ada di Liner Code",
+ "it runs a file from a folder of its own there. Add it by hand in Settings › MCP and add-ons, with the file's whole path.": "ia menjalankan file dari foldernya sendiri di sana. Tambahkan sendiri di Pengaturan › MCP dan add-on, dengan path lengkap file itu.",
  "it uses SSE, an older way in that Liner Code doesn't have.": "memakai SSE, cara lama yang tidak ada di Liner Code.",
  "it was": "file itu",
  "it was cut off twice as Liner Code restarted": "terpotong dua kali saat Liner Code dimulai ulang",

@@ -567,7 +567,7 @@
   "engine/src/bot-imports/connections.ts": {
    "The connection “{0}” stayed behind: {1}": [
     ["*", "MCP server"],
-    ["Liner Code can't run it as it is written there. Add it by hand in Settings › MCP and add-ons.", "a key or a password is written in its command or its address. Add it by hand in Settings › MCP and add-ons.", "it has no address and no command.", "it uses SSE, an older way in that Liner Code doesn't have."]
+    ["Liner Code can't run it as it is written there. Add it by hand in Settings › MCP and add-ons.", "a key or a password is written in its command or its address. Add it by hand in Settings › MCP and add-ons.", "it has no address and no command.", "it runs a file from a folder of its own there. Add it by hand in Settings › MCP and add-ons, with the file's whole path.", "it uses SSE, an older way in that Liner Code doesn't have."]
    ]
   },
   "engine/src/bot-imports/here.ts": {

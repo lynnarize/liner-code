@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { BREAK, ghParts, ghPlain } from "../../ui/src/app/gh-words.ts";
+import { BREAK, drawable, ghParts, ghPlain } from "../../ui/src/app/gh-words.ts";
 import { firstParagraph } from "../../ui/src/app/pr-over.ts";
 
 const app = (path: string) => readFileSync(new URL(`../../ui/src/app/${path}`, import.meta.url), "utf8");
@@ -96,12 +96,31 @@ test("A part GitHub folds is a fold here too, with its markdown in it", () => {
   ]);
 });
 
+test("A table whose cells have no row round them is a table all the same, and breaks no page", () => {
+  assert.equal(md("<table><thead><th>Before</th><th>After</th></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>"), "| Before | After |\n| --- | --- |\n| 1 | 2 |");
+  assert.equal(md("<table><td>one</td><td>two</td></table>"), "one\n\ntwo");
+  assert.equal(firstParagraph("<table><td>one</td></table>"), "one");
+});
+
+test("A tag or a sign named like something JavaScript has is the writer's own words", () => {
+  assert.equal(md("a <constructor> b &valueOf; <toString>c"), "a <constructor> b &valueOf; <toString>c");
+});
+
+test("What the app's renderer can't take is drawn as plain text: quotes inside quotes without end, and one line that never ends", () => {
+  assert.equal(drawable("> > > said\n\n- a\n\n| a | b |\n| --- | --- |"), true);
+  assert.equal(drawable("> ".repeat(2000) + "deep"), false);
+  assert.equal(drawable("[".repeat(65_000)), false);
+  assert.equal(drawable(`\`\`\`\n${"x".repeat(65_000)}\n\`\`\`\nafter`), true, "code is only laid out");
+  assert.equal(drawable(`\`\`\`\na\n\`\`\`\n${"[".repeat(65_000)}`), false, "after the code it counts again");
+  assert.match(app("GhWords.tsx"), /drawable\(p\.md\) \? renderMarkdown/);
+});
+
 test("Tags left open, closed twice or nested without end neither lose words nor hold the window up", () => {
   assert.equal(md("<b>bold and </i>on"), "**bold and on**");
   assert.equal(md("</td>words</table>"), "words");
   const began = performance.now();
-  for (const s of ["<a ", "<b>", "<!-- ", "<table><tr><td>", "`a ``b ", "[a](", "![", "_a ", "<details>", "> ", "```\n", "<a \"", "[a]: "]) {
-    const long = s.repeat(Math.floor(65_536 / s.length));
+  for (const s of ["<a ", "<b>", "<!-- ", "<table><tr><td>", "`a ``b ", "[a](", "![", "_a ", "<details>", "> ", "```\n", "<a \"", "[a]: ", "![a](" + " ".repeat(65_000)]) {
+    const long = s.repeat(Math.max(1, Math.floor(65_536 / s.length)));
     ghParts(long);
     firstParagraph(long);
   }

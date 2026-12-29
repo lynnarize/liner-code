@@ -25,7 +25,7 @@ import { Engine, loginEnvironment, logFile, previousLogFile, whoami, type Paths 
 import { keepAliveAfterLastGpuFallback } from "./gpu";
 import { Keys } from "./keys";
 import { mac, type Rect } from "./mac";
-import { mayLoad, stillHeaders, type StillKind } from "./still.ts";
+import { headerOf, mayLoad, stillHeaders, turnedAway, type StillKind } from "./still.ts";
 import { holdSleep, tripsOn } from "./sleep";
 import { bootGround, groundOf, materialOf, seeThrough, type Material } from "./material";
 import { oldScripts, writeScript } from "./temp";
@@ -807,8 +807,13 @@ function still(url: string, width: number, height: number, kind: StillKind): Pro
     });
     own.webRequest.onHeadersReceived((d, done) => {
       if (d.resourceType === "mainFrame") status = d.statusCode;
-      done(d.resourceType === "mainFrame" ? { responseHeaders: { ...d.responseHeaders, ...stillHeaders(kind, url) } } : {});
+      const frame = d.resourceType === "mainFrame" ? "main" : d.resourceType === "subFrame" ? "sub" : undefined;
+      const type = headerOf(d.responseHeaders, "content-type");
+      if (turnedAway({ type, disposition: headerOf(d.responseHeaders, "content-disposition"), frame })) return done({ cancel: true });
+      done({ responseHeaders: { ...d.responseHeaders, ...stillHeaders(kind, url, { type, frame }) } });
     });
+    // A page that sends itself to a file, or makes one, would have the system ask where to save it.
+    own.removeAllListeners("will-download").on("will-download", (e) => e.preventDefault());
     own.webRequest.onCompleted((d) => void open.delete(d.id));
     own.webRequest.onErrorOccurred((d) => {
       // One refused above isn't in the set.

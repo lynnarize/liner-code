@@ -255,7 +255,12 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   names from the web, a font or a picture, as in any browser; one shown in a chat or the Library loads nothing. On Windows the check of your spelling, Electron's own, fetches the dictionary of
   a language from Chromium's servers (Google's), never what you type; a Mac has its own. It reaches GitHub through your `gh` sign-in for pull requests: when you open one, and once a
   minute in the background for a session's open pull request while its checks run (two hours at
-  most), while Settings has sessions settle when it merges, or while a snoozed session waits on it.
+  most), while Settings has sessions settle when it merges, while a snoozed session waits on it, or
+  for as long as a session follows it. Follow is off until you turn it on in a session's ··· menu or
+  its Pull request tab. A session that follows its pull request asks `gh` once an hour who is signed in
+  (`gh api user`), and starts a turn of its own tool when a check fails, when someone who works
+  on the repository comments, or when it stops merging cleanly. What failed and what was said then go
+  to that tool's model.
   It also lists a project's open pull requests through `gh` when you type `#` in the message box
   (at most once every 30 seconds), and runs `git fetch` and `git pull` against your remote when you
   press Fetch and pull. A session's pull request tab fetches the branch it would go into

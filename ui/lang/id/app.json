@@ -1,6 +1,7 @@
 {
  "#{0} closed": "#{0} ditutup",
  "#{0} merged": "#{0} sudah di-merge",
+ "#{0} no longer merges cleanly": "#{0} tidak bisa di-merge dengan mulus lagi",
  "#{0} open": "#{0} terbuka",
  "#{0} open, checks passed": "#{0} terbuka, pemeriksaan lulus",
  "#{0} open, checks running": "#{0} terbuka, pemeriksaan berjalan",
@@ -2780,6 +2781,7 @@
  "{0} moved": "{0} dipindahkan",
  "{0} new": "{0} baru",
  "{0} new in the Library": "{0} baru di Pustaka",
+ "{0} new {1:comment|comments} on #{2}": "{0} komentar baru di #{2}",
  "{0} new, shown when you move off the list": "{0} baru, muncul setelah kamu beralih dari daftar",
  "{0} not needed": "{0} tidak diperlukan",
  "{0} not placed yet, so treated as small.": "{0} belum ditempatkan, jadi dianggap kecil.",
@@ -2838,6 +2840,7 @@
  "{0} {1:are on their|is on its} backup now.": "{0} sekarang memakai model cadangan.",
  "{0} {1:asks|ask} you": "{0} bertanya",
  "{0} {1:check|checks} failed": "{0} pemeriksaan gagal",
+ "{0} {1:check|checks} failed on #{2}": "{0} pemeriksaan gagal di #{2}",
  "{0} {1:check|checks} failing": "{0} pemeriksaan gagal",
  "{0} {1:conflict|conflicts} with yours": "{0} konflik dengan punya kamu",
  "{0} {1:file|files} changed": "{0} file berubah",

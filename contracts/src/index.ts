@@ -663,6 +663,8 @@ export type Thread = {
     card's pr.status, and the minute's watch when it follows the pull request), unset until then or when it has none.
   */
   pr?: { number: number; url: string; state: string; checks?: PrChecks; /** Its title as last read (prTitle), unset until then. */ title?: string };
+  /** The agent follows that pull request: news on it starts a turn here (PrFollow). Only the person turns it on; unset is off. */
+  follow?: PrFollow;
   /** A routine's run. */
   routine?: { id: string; run: string };
   /**
@@ -2081,6 +2083,17 @@ export function prChecksOf(checks: Pick<PrInfo["checks"][number], "state">[]): P
   const failed = counted.filter((c) => c.state === "fail").length;
   return failed ? { state: "failed", failed } : { state: "passed" };
 }
+/**
+  What a session that follows its pull request `pr` was told of it (engine/src/pr-follow.ts), kept so a restart tells nothing twice.
+  `head`: the commit last read. `failed`: the failures told on it; `failedAt`: when one was first seen while other checks still ran.
+  `passed`, `clash`: every check has passed, and it no longer merges. `seen`, `seenIds`: the newest comment's time, and the comments of
+  that very moment. `fixes`, `talks`: turns in a row that tried to fix it, and that only answered comments. `turn`: the last turn it
+  started, so a Stop of that one ends the following.
+*/
+export type PrFollow = { pr: number; head?: string; failed?: string[]; failedAt?: number; passed?: true; clash?: true; seen: number; seenIds?: string[]; fixes?: number; talks?: number; turn?: number };
+/** Whether a session can follow its pull request: it has an open one, runs on this computer, and may change files (Read only fixes nothing). */
+export const canFollow = (t: Pick<Thread, "pr" | "access" | "archived" | "remote" | "lives" | "bot" | "sideOf" | "security" | "imported">) =>
+  t.pr?.state === "OPEN" && t.access !== "read" && !t.archived && !t.remote && !t.lives && t.bot === undefined && !t.sideOf && (!t.security || t.security.kind === "fix") && !t.imported;
 /** Whether two readings of the checks say the same, so an unchanged one isn't saved again. */
 export const sameChecks = (a?: PrChecks, b?: PrChecks) => a?.state === b?.state && a?.failed === b?.failed;
 /** A new reading of the checks with when they were first read running carried over from the saved one, else now; nothing kept once they end. */
@@ -2482,7 +2495,7 @@ export type Rpc = {
   "thread.move": [{ id: string; projectId: string }, Thread];
   /** `asIs`: `base` is another session's work, so nothing of the project runs in the copy as it is made: no setup command, setup hook or changed submodule. */
   "thread.create": [{ asIs?: true; projectId: string; agent?: string; sidekick?: string; swarm?: SwarmConfig; review?: boolean; title?: string; forkOf?: string; /** When forking from an earlier turn, copy only items up to and including this turn. */ forkTurn?: number; id?: string; access?: Access; effort?: Effort; /** The level to go back to when Fusion goes off (Thread.effortAlone). */ effortAlone?: Effort; /** The tool Fast is turned on for (Thread.fast). */ fast?: string; model?: string; worktree?: boolean; base?: string; inWorktree?: string; mode?: SessionMode; /** Begun from a design (Thread.design); in a design project it defaults to the project's design file. */ design?: { file: string }; tuning?: PairTuning; /** The level of the pair's sidekick alone (Thread.sidekickEffort). */ sidekickEffort?: Effort; /** Liner Security's tag (Thread.security): a scan is made at Read only whatever `access` says. */ security?: SecurityTag }, Thread];
-  "thread.update": [{ /** Kept on this Mac while it sleeps; null lets it go again. */ staysHere?: true | null; id: string; title?: string; /** null takes it away. */ icon?: SessionIconPick | null; archived?: boolean; access?: Access; model?: string | null; effort?: Effort; /** The level to go back to when Fusion goes off (Thread.effortAlone). */ effortAlone?: Effort | null; /** The tool to turn Fast on for in this session (Thread.fast); null turns it off. */ fast?: string | null; agent?: string; sidekick?: string | null; swarm?: SwarmConfig | null; connectionsOff?: string[] | null; review?: boolean | null; pinned?: boolean; snoozedUntil?: number | null; done?: boolean; unread?: boolean; group?: string | null; wake?: { kind: "checks" | "reply"; pr: number } | null; /** null clears the session's own. */ tuning?: PairTuning | null; /** The level of the pair's sidekick alone (Thread.sidekickEffort); null puts it back to its tool's own. */ sidekickEffort?: Effort | null; /** Per-session spend cap override in USD (null clears it). */ spendLimit?: number | null; toolPreset?: "standard" | "lean" | null; sidekickContext?: "isolated" | "fork" | null }, Thread];
+  "thread.update": [{ /** Kept on this Mac while it sleeps; null lets it go again. */ staysHere?: true | null; id: string; title?: string; /** null takes it away. */ icon?: SessionIconPick | null; archived?: boolean; access?: Access; model?: string | null; effort?: Effort; /** The level to go back to when Fusion goes off (Thread.effortAlone). */ effortAlone?: Effort | null; /** The tool to turn Fast on for in this session (Thread.fast); null turns it off. */ fast?: string | null; agent?: string; sidekick?: string | null; swarm?: SwarmConfig | null; connectionsOff?: string[] | null; review?: boolean | null; pinned?: boolean; snoozedUntil?: number | null; done?: boolean; unread?: boolean; group?: string | null; wake?: { kind: "checks" | "reply"; pr: number } | null; /** Whether the agent follows its pull request (Thread.follow). */ follow?: boolean; /** null clears the session's own. */ tuning?: PairTuning | null; /** The level of the pair's sidekick alone (Thread.sidekickEffort); null puts it back to its tool's own. */ sidekickEffort?: Effort | null; /** Per-session spend cap override in USD (null clears it). */ spendLimit?: number | null; toolPreset?: "standard" | "lean" | null; sidekickContext?: "isolated" | "fork" | null }, Thread];
   /** A new name from what was said in the session, by the quick model. `kept`: the one it has already fits. `yours`: you renamed it meanwhile, and that stands. */
   "thread.retitle": [{ id: string }, { title: string; state: "renamed" | "kept" | "yours" }];
   "titles.look": [{}, TitlesLook];

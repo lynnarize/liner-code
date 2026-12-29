@@ -8,7 +8,7 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readF
 import { readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
-import { isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, hostedName, IMPORT_NAMES, isPair, isRemote, NO_PROJECT, READS_GO_KEY, RESTORED, ROUTINES_ON, sealable, sessionIconOf, splitModel, startIn, startOf, runsFast, throughPair, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
+import { canFollow, isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, hostedName, IMPORT_NAMES, isPair, isRemote, NO_PROJECT, READS_GO_KEY, RESTORED, ROUTINES_ON, sealable, sessionIconOf, splitModel, startIn, startOf, runsFast, throughPair, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
 import type { Vault } from "./vault.ts";
 import type { AddedAgent, CommandInfo, DayModelUse, Effort, Endpoint, FileChange, Item, FoundRepo, GitCommit, ListedModel, ModelInfo, ModelUser, OnceRun, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, RestoredSettings, RpcResult, ServerBot, ServerFacts, SessionInfo, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, classWaysIn, pairShare, TUNING } from "./sidekick.ts";
@@ -1758,6 +1758,11 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       // Its own icon: one of the app's, in one of its colours, and nothing else is kept with it.
       if (clean.icon !== undefined) clean.icon = sessionIconOf(clean.icon);
       if ("fast" in clean) clean.fast = fastIn(clean.fast);
+      // Followed from now: what was said before is no news, but checks that fail already are (pr-follow.ts).
+      if ("follow" in clean) {
+        if (clean.follow && !canFollow(t)) throw new Error(t.access === "read" ? "This session only reads, so its agent can't fix its pull request." : "This session has no open pull request to follow.");
+        (clean as Partial<Thread>).follow = clean.follow ? (t.follow ?? { pr: t.pr!.number, seen: Date.now() }) : undefined;
+      }
       if (clean.access !== undefined) clean.fullAgain = undefined;
       // Typed by you, and yours from now on: Regenerate titles leaves it be (titles.ts).
       if (typeof clean.title === "string" && clean.title !== t.title) clean.named = "you";

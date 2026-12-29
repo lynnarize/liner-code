@@ -1159,6 +1159,15 @@ export class Store {
     this.emit({ type: "thread", thread: next });
     this.save();
   }
+  /** What a session that follows its pull request has read of it (Thread.follow). Nothing happened in the session, so it doesn't move in the sidebar (updatedAt). */
+  keepFollow(id: string, follow: NonNullable<Thread["follow"]>) {
+    const i = this.state.threads.findIndex((x) => x.id === id);
+    if (i < 0 || !this.state.threads[i].follow) return;
+    const next = this.cleanThread({ ...this.state.threads[i], follow });
+    this.state.threads[i] = next;
+    this.emit({ type: "thread", thread: next });
+    this.save();
+  }
   /** A session's name as a model wrote it, or as Undo puts it back. Nothing happened in the session, so it doesn't move in the sidebar (updatedAt). */
   setTitle(id: string, title: string, named: Thread["named"]) {
     const i = this.state.threads.findIndex((x) => x.id === id);

@@ -4,7 +4,7 @@
   session's parts (the terminal, the Reviewer, what is allowed here) is on the list at the page's right.
 */
 import { useState } from "react";
-import type { Project, Thread } from "@contracts";
+import { canFollow, type Project, type Thread } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { AllowedHere } from "./Allowed";
 import { inYourList } from "./row-menu";
@@ -152,6 +152,7 @@ export function SessionMore({ thread: t, project, splits, onRename, onOpen, revi
             </SubMenu>
           )}
           {!there && <Row title={`Keep ${os.here} awake`} note="While a session works, for every session" icon={<I.coffee size={16} />} sw={keepAwake} onPick={() => void rpc("settings.save", { keepAwake: !keepAwake }).catch(fail)} />}
+          {canFollow(t) && <Row title={`Follow #${t.pr!.number}`} note="The agent gets a turn when its checks fail, a teammate comments or it stops merging cleanly" icon={<I.pr size={16} />} sw={Boolean(t.follow)} onPick={() => void rpc("thread.update", { id: t.id, follow: !t.follow }).catch(fail)} />}
           <Sep />
           {own && <Row title="Fork" note="A copy of this session, which goes on by itself" icon={<I.fork size={16} />} onPick={() => (close(), void rpc("thread.create", { projectId: t.projectId, forkOf: t.id }).then((f) => onOpen(f.id), fail))} />}
           {!t.archived && inYourList(t) && (own || t.lives) && <ContinueOn t={t} close={close} />}

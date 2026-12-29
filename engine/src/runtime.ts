@@ -2554,6 +2554,18 @@ export class Runtime {
   }
 
   /**
+    News of the pull request a session follows (watch.ts), as a message from Liner Code: one turn of the session's lead at the
+    session's own level. Only while the session is at rest and nothing in it waits on the person, so it never steers, joins or
+    overtakes words of theirs; false, and nothing done, otherwise. `line` is what the chat shows of it.
+  */
+  tellPr(threadId: string, from: Extract<Sender, { kind: "pr" }>, text: string, line: string): boolean {
+    const t = this.store.threads.find((x) => x.id === threadId);
+    if (!t || this.quitting || this.draining || this.away(threadId) || this.frozenWords(t) || this.mirror(threadId) || this.isRunning(threadId) || this.kept.has(threadId) || this.offlineFor(threadId) || t.archived || t.status === "limited" || t.compacting || stillGoes(t) || t.teamAsks || t.queue?.length || this.asking(threadId) || this.pastCap(t)) return false;
+    void this.sendAs(threadId, text, from, { text: line }).catch((e) => console.error("[runtime] tellPr", e));
+    return true;
+  }
+
+  /**
     A question the agent leaves for the person without waiting on it (a bot's bot_ask): the card is put with nothing holding a
     turn, and the answer goes as the person's next message (answerQuestion), so it may wait for days and across restarts.
     Refused while another question there still asks.
@@ -7150,7 +7162,7 @@ export function handoff(items: Item[], why: "switch" | "fork" | "restart" = "swi
   const askedWord = switching ? "The person asked" : "You were asked";
   // A message from a bot (the brief of its work) isn't the person's, and is said so.
   // What was picked on a card as something else was written stands with that message, as the bot was told it.
-  const askLine = (it: Extract<Item, { kind: "user" }>) => `${it.answered ? `The person's answers to the card that asked them:\n${pairs(it.answered).join("\n")}\n` : ""}${it.from?.kind === "bot" ? "The brief" : askedWord}${it.reply ? ` ${replyAside(it.reply)}` : ""}: ${it.text}${it.files?.length ? `\n(Attached to it: ${it.files.join(", ")})` : ""}`;
+  const askLine = (it: Extract<Item, { kind: "user" }>) => `${it.answered ? `The person's answers to the card that asked them:\n${pairs(it.answered).join("\n")}\n` : ""}${it.from?.kind === "bot" ? "The brief" : it.from?.kind === "pr" ? "Liner Code, not the person, on its pull request" : askedWord}${it.reply ? ` ${replyAside(it.reply)}` : ""}: ${it.text}${it.files?.length ? `\n(Attached to it: ${it.files.join(", ")})` : ""}`;
   const turns = new Map<number, string[]>();
   const add = (turn: number, line: string) => turns.set(turn, [...(turns.get(turn) ?? []), line]);
   /** What each turn asked, whole, however many lines it runs to. */

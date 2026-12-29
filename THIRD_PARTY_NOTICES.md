@@ -40,6 +40,8 @@ The list of characters that show as nothing (`engine/src/plain-words.ts`, `ui/sr
 `packages/shared/src/promptLinks.ts`.
 How Claude Code is told where to compact and how late Codex starts the summary it writes beside a turn (`engine/src/providers/claude.ts`,
 `engine/src/providers/codex-server.ts`) follow its `apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts` and `CodexAdapter.ts`.
+How news of a pull request a session follows is told apart from what was told before, and when it stops (`engine/src/pr-follow.ts`), is
+adapted from its `apps/server/src/orchestration-v2/pullRequestWatch.ts`.
 
 ## Names of other products
 

@@ -11,7 +11,7 @@
   the usual request first when the session asks first, and the output in a console under it.
 */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { PR_TEST_TOOL, WRITER_CANCELLED, type Item, type PrInfo, type PrPicture, type Thread } from "@contracts";
+import { canFollow, PR_TEST_TOOL, WRITER_CANCELLED, type Item, type PrInfo, type PrPicture, type Thread } from "@contracts";
 import type { PrAgent, PrCheck, PrCommit, PrConflict, PrEvent, PrStage } from "@liner/pro/pr-flow/pr-flow";
 import { toast } from "@liner/components/toast/toast";
 import { bridge, ghInstall } from "./bridge";
@@ -644,7 +644,24 @@ export function PrSurface({ thread, agentName, visible, onOpenSession }: { threa
             </PaneSection>
           )
         }
-        more={pr && <Reviews pr={pr} approved={approved} />}
+        more={
+          pr && (
+            <>
+              {canFollow(thread) && thread.pr?.number === pr.number && (
+                <PaneSection label="While you're away" note={thread.follow ? "On" : undefined}>
+                  <PaneRow
+                    icon={<I.pr size={14} />}
+                    title="It uses your plan each time. It never merges, and it ends when you stop such a turn, settle the session or the pull request closes."
+                    value={<PaneCheck checked={Boolean(thread.follow)} label={`Let ${agentName} follow this pull request`} onChange={(follow) => void rpc("thread.update", { id: thread.id, follow }).catch((e: Error) => toast.error(e.message))} />}
+                  >
+                    {agentName} fixes failed checks and answers teammates
+                  </PaneRow>
+                </PaneSection>
+              )}
+              <Reviews pr={pr} approved={approved} />
+            </>
+          )
+        }
       />
     </div>
   );

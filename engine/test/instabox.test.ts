@@ -817,6 +817,23 @@ test("A computer deleted at Instabox with a bot on it: the person says what beco
   assert.ok(!existsSync(join(r.home, "instabox", "last", `${serverId}.json`)));
 });
 
+test("A computer with no bot on it any more, one of which this Mac has a backup, is forgotten once the person says what becomes of that one, and only by one press at a time", { timeout: 90_000 }, async (t) => {
+  const r = await instaboxRig();
+  t.after(r.cleanup);
+  await r.made();
+  const { id, serverId } = box(r);
+  const went: string[] = [];
+  let left = [{ id: "b7", name: "Quill" }];
+  r.servers.copies = { met: () => {}, list: () => [], backUp: async () => [], made: (s) => (s === serverId ? left : []), has: () => true, sure: async () => {}, wake: async (b) => (await new Promise((x) => setTimeout(x, 50)), went.push(b), (left = []), true), drop: () => {}, madeOn: () => serverId, forgot: () => {} };
+  await assert.rejects(r.boxes.forget({ id }), /cloud doesn't have a bot any more that this Mac has a backup of|1 bot lives on cloud\. It can't be reached/);
+  await assert.rejects(r.boxes.forget({ id, bots: {} }), /Say first what becomes of Quill/);
+  assert.deepEqual([r.state().boxes.length, r.servers.has(serverId!)], [1, true]);
+  const one = r.boxes.forget({ id, bots: { b7: "here" } });
+  await assert.rejects(r.boxes.forget({ id, bots: { b7: "delete" } }), /cloud is being forgotten already|busy with something else/);
+  await one;
+  assert.deepEqual([went, r.state().boxes.length, r.servers.has(serverId!)], [["b7"], 0, false]);
+});
+
 test("A size isn't changed under a turn that froze as its computer went to sleep, or a session there that waits; and a key that may not is no fault of the plan", { timeout: 120_000 }, async (t) => {
   const r = await instaboxRig();
   t.after(r.cleanup);

@@ -27,8 +27,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { Bot, BotTelegram, Customer, CustomerAsk, CustomerChat, CustomerDone, CustomerTry, CustomerWhy, Item, Language, MoveCarry, TelegramAlways, TelegramRpc, TelegramSetup, TelegramWay } from "../../../contracts/src/index.ts";
-import { ABOUT_MAX, ANSWER_A_MAX, ANSWER_Q_MAX, CUSTOMER_DAY_MAX, DONE_SHOWN, languageOf, TELEGRAM_DAY_MAX, TELEGRAM_MORE_LEN, TELEGRAM_MORE_MAX, TELEGRAM_TEXT_MAX, TELEGRAM_WELCOME, TELEGRAM_WELCOME_MAX, WAKE_BOT_WEEK, sameWeek, weekFrom } from "../../../contracts/src/index.ts";
+import type { Bot, BotCopyMore, BotTelegram, Customer, CustomerAsk, CustomerChat, CustomerDone, CustomerTry, CustomerWhy, Item, Language, MoveCard, MoveCarry, TelegramAlways, TelegramHad, TelegramRpc, TelegramSetup, TelegramWay } from "../../../contracts/src/index.ts";
+import { ABOUT_MAX, ANSWER_A_MAX, ANSWER_Q_MAX, CodedError, CUSTOMER_DAY_MAX, DONE_SHOWN, languageOf, TELEGRAM_DAY_MAX, TELEGRAM_MORE_LEN, TELEGRAM_MORE_MAX, TELEGRAM_TEXT_MAX, TELEGRAM_WELCOME, TELEGRAM_WELCOME_MAX, WAKE_BOT_WEEK, sameWeek, weekFrom } from "../../../contracts/src/index.ts";
 import { hiddenAs, HIDDEN_DOTS } from "../../../contracts/src/vault.ts";
 import type { Bots, BotsRuntime } from "../bots.ts";
 import { say } from "../say.ts";
@@ -173,6 +173,12 @@ function telegramFrom(x: unknown): Omit<BotTelegram, "needs"> | undefined {
   const welcome = cleanText(asText(t.welcome, TELEGRAM_WELCOME_MAX));
   // What isn't said is on the careful side: shown first, and always asked about.
   return { way: t.way, username, name: cleanName(asText(t.name, 200)), answers: t.answers !== false, mode: t.mode === "self" ? "self" : "show", phone: t.phone !== false, always: { refunds: always?.refunds !== false, complaints: always?.complaints !== false, discounts: always?.discounts !== false }, more, ...(welcome ? { welcome } : {}), since: typeof t.since === "number" && Number.isFinite(t.since) ? t.since : Date.now() };
+}
+
+/** How a bot was connected, as its backup or another computer says it (Bot.telegramHad), held to the same. */
+export function telegramHad(x: unknown): TelegramHad | undefined {
+  const t = telegramFrom(x);
+  return t && (({ since: _s, trouble: _t, phoneTrouble: _p, owner: _o, ...had }) => had)(t);
 }
 
 export class Telegram {
@@ -2029,6 +2035,12 @@ export class Telegram {
       const old = readLink(this.store.home, b.id);
       const same = old?.tg === tg;
       const had = now.telegram;
+      // One that came back from its backup goes on with the same customers only as the same Telegram bot: by its number, which a new name or a new token
+      // leaves as it is. Before anything is let go of: with another one, those who wait would be left to the person (release).
+      const before = now.telegramHad;
+      if (!had && before && p.other !== true && !(old?.tg ? same : before.username.toLowerCase() === me.username.toLowerCase())) throw new CodedError("CONFLICT", `That is the token of @${me.username}. This bot answered as @${before.username} before.`);
+      // One that came back from its backup is as the person had it, but for what goes to customers by itself: that waits until they have finished (update).
+      const was = had ?? now.telegramHad;
       // How long it wasn't connected is nothing it missed. With a new token for one whose old one stopped, it is.
       const link: KeptLink = same ? { ...old, secretary: me.secretary, left: undefined, ...(had ? {} : { worked: undefined }) } : { v: 1, tg, offset: 0, secretary: me.secretary };
       const line = this.lines.get(b.id);
@@ -2055,12 +2067,12 @@ export class Telegram {
         name: me.name,
         needs: needsOf(p.way, link),
         ...(link.owner ? { owner: link.owner.name } : {}),
-        answers: had?.answers ?? true,
+        answers: was?.answers ?? true,
         mode: had?.mode ?? "show",
-        phone: had?.phone ?? true,
-        always: had?.always ?? { refunds: true, complaints: true, discounts: true },
-        more: had?.more ?? [],
-        ...(p.way === "bot" ? { welcome: had?.welcome ?? this.said(TELEGRAM_WELCOME) } : had?.welcome ? { welcome: had.welcome } : {}),
+        phone: was?.phone ?? true,
+        always: was?.always ?? { refunds: true, complaints: true, discounts: true },
+        more: was?.more ?? [],
+        ...(p.way === "bot" ? { welcome: was?.welcome ?? this.said(TELEGRAM_WELCOME) } : was?.welcome ? { welcome: was.welcome } : {}),
         since: had?.since ?? this.now(),
       };
       this.store.putBot({ ...this.store.bot(b.id), telegram, version: now.version + 1 });
@@ -2172,6 +2184,8 @@ export class Telegram {
       l.refused.clear();
       next.phoneTrouble = undefined;
     }
+    // With the mode said, connecting is finished: what it was before is offered no more.
+    if (next.mode !== undefined && b.telegramHad) this.store.putBot((({ telegramHad: _h, ...rest }) => rest)(b));
     const bot = this.patch(b.id, next, (next.answers ?? t.answers) !== t.answers || (next.mode ?? t.mode) !== t.mode);
     // Those who wait already show on the phone too from now on.
     if (next.phone && !t.phone)
@@ -2209,7 +2223,7 @@ export class Telegram {
       throw new Error(plainError(e, "It couldn't be taken off this computer. Try again."));
     }
     this.tokens.drop(b.id);
-    const { telegram: _t, customersWait: _w, customersWriting: _g, customersOpen: _o, customersLate: _e, telegramAsk: _a, customersAt, ...rest } = this.store.bot(b.id);
+    const { telegram: _t, customersWait: _w, customersWriting: _g, customersOpen: _o, customersLate: _e, telegramAsk: _a, telegramHad: _h, customersAt, ...rest } = this.store.bot(b.id);
     const bot = this.store.putBot({ ...rest, version: b.version + 1, ...(p.chats === "keep" && customersAt ? { customersAt } : {}) });
     if (p.chats === "delete") this.saveOver();
     return bot;
@@ -2285,8 +2299,7 @@ export class Telegram {
   */
   packLine(botId: string): NonNullable<MoveCarry["telegram"]>[number] {
     const b = this.store.bot(botId);
-    const all = this.store.timeline(b.threadId);
-    const cards = all.flatMap((item, i) => (CARDS.has(item.kind) ? [{ ...(i ? { after: all[i - 1].id } : {}), item }] : []));
+    const cards = this.cardsOf(botId);
     const customers = this.chatsOf(botId).ids();
     const kept = readLink(this.store.home, botId);
     if (!b.telegram) return { bot: botId, ...(kept?.tg ? { link: { ...kept, left: undefined } } : {}), customers, cards };
@@ -2297,6 +2310,47 @@ export class Telegram {
     // What was wrong here is this computer's own to say.
     const { trouble: _t, phoneTrouble: _p, ...is } = b.telegram;
     return { bot: botId, token, link, is, customers, cards };
+  }
+  /** The cards with customers' words in a bot's chat, each with the item it stands behind. */
+  cardsOf(botId: string): MoveCard[] {
+    const all = this.store.timeline(this.store.bot(botId).threadId);
+    return all.flatMap((item, i) => (CARDS.has(item.kind) ? [{ ...(i ? { after: all[i - 1].id } : {}), item }] : []));
+  }
+  /** The same of a bot that goes on here, for its backup on the Mac (bot-move.ts copyChats): as of one that is disconnected, so with no token, which isn't even read for it. */
+  copyLine(botId: string): NonNullable<BotCopyMore["telegram"]>[number] {
+    const kept = readLink(this.store.home, botId);
+    return { bot: botId, ...(kept?.tg ? { link: { ...kept, left: undefined } } : {}), customers: this.chatsOf(botId).ids(), cards: this.cardsOf(botId) };
+  }
+  /** A print of its customers' chats and of what is known of its account, but for what goes on by itself: how far Telegram was read, and when. It lets the engine go on in between, as there may be thousands. */
+  async chatsPrint(botId: string): Promise<string> {
+    const h = createHash("sha256");
+    const chats = this.chatsOf(botId);
+    for (const [i, id] of chats.ids().sort().entries()) {
+      if (i % 20 === 19) await new Promise((r) => setImmediate(r));
+      h.update(`${JSON.stringify(chats.get(id)) ?? id}\n`);
+    }
+    const { offset: _o, heard: _h, worked: _w, day: _d, ...link } = readLink(this.store.home, botId) ?? ({} as Partial<KeptLink>);
+    return h.update(JSON.stringify(link)).digest("hex");
+  }
+  /**
+    What came of a bot's customers is from its backup, as they were at `at`, and the bot isn't connected here: marked as chats are that a bot left
+    with, so waking it tells of each who waited that they may have had an answer (wokeAlone). An answer that was on its way then may have arrived.
+  */
+  asOf(botId: string, at: number) {
+    if (!this.hasChats(botId)) return;
+    const b = this.store.bot(botId);
+    const chats = this.chatsOf(botId);
+    for (const id of chats.unsettled()) {
+      const c = chats.get(id);
+      if (c?.ask?.state !== "sending") continue;
+      const { self: _s, came: _c, trouble: _t, print: _p, yours: _y, stood: _d, held: _h, quiet: _q, ...rest } = c.ask;
+      const ask: KeptAsk = { ...rest, item: rest.item ?? uid("it"), state: "unsure" };
+      chats.put({ ...c, doubt: true, ask });
+      this.store.putItem(b.threadId, { id: ask.item!, turn: ask.turn, at: ask.at, kind: "customerask", ...shownAsk(ask) });
+    }
+    this.lock(b.threadId);
+    chats.flush();
+    writeLink(this.store.home, botId, { ...(readLink(this.store.home, botId) ?? { v: 1, tg: 0, offset: 0, secretary: false }), left: at });
   }
   /** Customers' chats that come with a bot: each kept as it was, over one of the same customer's from before. */
   takeChats(botId: string, list: unknown) {
@@ -2346,7 +2400,7 @@ export class Telegram {
     this.store.putTimeline(b.threadId, list);
     this.lock(b.threadId);
     if (!is || !link) return void (chats.ids().length && this.store.putBot({ ...b, customersAt: this.now() }));
-    const { telegramAsk: _a, ...rest } = b;
+    const { telegramAsk: _a, telegramHad: _h, ...rest } = b;
     this.store.putBot({ ...rest, telegram: { ...is, needs: needsOf(is.way, link), ...(link.owner ? { owner: link.owner.name } : {}) } });
   }
   /**

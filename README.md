@@ -317,11 +317,22 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   too, by Telegram itself: Liner Code never downloads it. A bot that goes to live on your server takes its customers along over the
   SSH connection that moves it: the token, their chats, the replies that wait for you and its settings, kept there in files only your account
   reads. Once it is awake there the token is deleted here, so one computer at a time reads its messages. This Mac keeps the customers'
-  chats as they were when the bot left, as it keeps the bot's own, and the newer ones take their place when it comes back; your server
+  chats as they were when the bot left, as it keeps the bot's own, with newer ones in its backups (next), and the newer ones take their place when it comes back; your server
   keeps none of them then. Those you deleted there go here too as the bot comes home. A server whose Liner Code is too old for this
   leaves all of it here, and the app says so before the move. Disconnect takes
   the token out, and if you say so the customers' chats too, with every card that shows their words. With the chats kept, the
   number of your Telegram account and of the bot's place in it stay beside them, so that the same bot connected again finds them.
+- **Backups of the bots that live on your server** come to this Mac and go nowhere else. While Liner Code runs and that server answers, it
+  asks about once a day for each bot that lives there, over the same SSH connection, and copies it if something of it changed. A backup holds
+  all of the bot: its chat, memory, routines, skills and files, and, where it answers customers on Telegram, their names and everything they
+  wrote with it. The Telegram token, your API keys and your sign-ins are never in one. Three are kept of each bot in `~/.liner-code/backups/`, in files
+  only your account can read. They aren't encrypted, so whoever can read your account's files, or a backup you make of this Mac, reads them
+  too. A chat, a file or a memory you delete on the server is still in up to three backups here until newer ones have taken their place, which
+  takes three days on which something of the bot changed. All of a bot's go as it comes home to this Mac or you delete it here. Those of a bot
+  you made on a server stay when it is deleted or lost there, until you wake it here, delete it, or say what becomes of it as you forget that
+  server, or until that server has answered without it on 30 days. If a server is lost, Forget it anyway wakes each bot you pick from its newest
+  backup; it then asks for its Telegram token again and writes to no customer by itself. How it was connected (who customers write to, what it
+  always asks you about, its welcome) is in the backup too, for you to connect it as it was.
 - **Your apps, once you connect Composio.** A bot can use Gmail, a calendar, documents and other apps through your own
   account at Composio, a service that holds your sign-ins to them. You sign in there on its own page, which the app shows in its
   window, or paste its key: what
@@ -587,8 +598,8 @@ To change the code, start at [CONTRIBUTING.md](CONTRIBUTING.md).
   a page on this Mac, and web pages from there aren't shown yet. Forget takes away this Mac's key to it and
   removes nothing else there: Liner Code goes on running, and your sign-ins and any API key you typed for it stay.
   One that can't be reached then keeps the endpoints' keys it was told to keep.
-  For a server that can't be reached any more you pick, for each bot that went there, whether its copy on this
-  Mac wakes or is deleted. The same server added under a new address stays one entry, known by its key.
+  For a server that can't be reached any more you pick, for each bot that lived there, whether it wakes on this
+  Mac, from its last backup (above) or else as it was before it moved, or is deleted. The same server added under a new address stays one entry, known by its key.
   The server pushes only when you press Land there: the work's own branch to the project's remote,
   never forced and never its default branch, which needs push rights there (`gh auth login`, or a
   deploy key). Land here then fetches that branch into your folder on this Mac.
@@ -918,6 +929,7 @@ docs/BACKEND.md            what the backend needs, now and later
 | What Liner Security found in each project, and what Scan new pull requests has seen: each pull request's head commit and the day's count | `~/.liner-code/security/`, `~/.liner-code/security/watch.json` |
 | Computers you paired, with only the hashes of their keys, and an empty folder for each | `~/.liner-code/computers.json`, readable only by you; `~/.liner-code/computers/` |
 | Your servers and the moves of bots to them; the servers' tokens, and what is on its way there | `~/.liner-code/servers.json`; `~/.liner-code/servers/`, readable only by you |
+| The last three backups of each bot that lives on a server of yours, with its chat, memory, routines, skills, files and its customers' chats, and when each was last tried | `~/.liner-code/backups/`, readable only by you, not encrypted |
 | Always on: the computer your bots go to, which of them stay or wait and why, and what you wrote to a bot while it moves, with its files, until it was sent | `~/.liner-code/always-on.json`, `~/.liner-code/always-on/`, readable only by you |
 | Your phones, by the computer they come in to: its addresses for them, Instabox's token for its own, and the phones as last heard; which computers were asked about phones, and addresses at Instabox still to be taken away | `~/.liner-code/servers/<id>.phone.json`, `~/.liner-code/servers/phones.json`, readable only by you |
 | On the computer a phone comes in to: who may (each phone's name and only a hash of its cookie), the addresses it answers to, the names and faces of your other bots, and which messages came from a phone in the last 24 hours | `~/.liner-server/phone/`, readable only by your account there |

@@ -35,6 +35,7 @@ import { agentOf, clock, designPart, duration, effortsFor, isModelAgent, markOf,
 import { Select } from "./Select";
 import { editOf, keepEdit } from "./kept-edit.ts";
 import { holdSteps, keptSteps, type StepsKept } from "./turn-steps.ts";
+import { afterEnd } from "./bots/chat-lines.ts";
 import { useGrow } from "./bots/leaving";
 import { Late } from "./Late";
 import { MOTION } from "./motion";
@@ -586,7 +587,12 @@ const Turn = memo(function Turn({ threadId, n, items, latest, agents, providers,
   }
   // A chat's turn that was stopped or failed and left no word of its own about it (Pause all stops one without a notice) says it in one.
   if (chat && (ended === "stopped" || ended === "error") && !items.some((x) => x.kind === "notice" || x.kind === "error" || x.kind === "limit"))
-    blocks.push({ key: `end-${marker!.id}`, still: true, node: <p className="lc-notice">{ended === "stopped" ? "Stopped" : "Ran into a problem"}</p> });
+  {
+    // Under what the turn did, and over what was only written into it since: that the bot moved, or is back from its backup.
+    const since = afterEnd(items);
+    const at = blocks.findIndex((b) => since.has(b.key));
+    blocks.splice(at < 0 ? blocks.length : at, 0, { key: `end-${marker!.id}`, still: true, node: <p className="lc-notice">{ended === "stopped" ? "Stopped" : "Ran into a problem"}</p> });
+  }
   // The plan, one card in its turn under that part's line and above the answer, whether the turn is the newest or not.
   if (plan) {
     const line = blocks.findIndex((b) => b.key === `line-${plan!.part}`);

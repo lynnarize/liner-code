@@ -2,7 +2,7 @@
   What connecting a bot to Telegram and its page in the bot's settings say and work out, from plain data alone: no React and no alias
   imports, so plain Node can test it (engine/test/telegram-settings-ui.test.ts). The steps' words are the ones the owner agreed to.
 */
-import type { Bot, BotTelegram, TelegramAlways, TelegramNeeds, TelegramWay } from "../../../../../contracts/src/index.ts";
+import type { Bot, BotTelegram, TelegramAlways, TelegramHad, TelegramNeeds, TelegramWay } from "../../../../../contracts/src/index.ts";
 import { andList } from "../../list-words.ts";
 
 export type Step = 1 | 2 | 3 | 4;
@@ -13,11 +13,18 @@ export const BOTFATHER = "https://t.me/BotFather";
 export const needsToken = (t: Pick<BotTelegram, "trouble"> | undefined) => t?.trouble?.why === "token" || t?.trouble?.why === "key";
 /**
   Whether the bot's chat has the card that connects it now, with Connect or Go on (ConnectCard.tsx): it is still to be connected, and no
-  token that stopped working comes first. The Customers tab asks this too, so that one Go on is on screen and never two.
+  token that stopped working comes first; or it is, and how it answers is still to be said (toFinish). The Customers tab asks this too, so that one Go on is on screen and never two.
 */
-export const offersConnect = (b: Pick<Bot, "telegram" | "telegramAsk">): boolean => Boolean(b.telegramAsk) && !(b.telegram && !b.telegram.needs.length) && !needsToken(b.telegram);
-/** The step connecting is taken up at: the first one with something left to do, or the beginning once all of it is done (to change it). */
-export function stepAt(t: Pick<BotTelegram, "needs" | "trouble"> | undefined): Step {
+export const offersConnect = (b: Pick<Bot, "telegram" | "telegramAsk" | "telegramHad">): boolean => (Boolean(b.telegramAsk) && !(b.telegram && !b.telegram.needs.length) && !needsToken(b.telegram)) || toFinish(b);
+/** What that card says. `customersAt`: it answered customers from another computer and came back without its token, which stayed there; their chats are here. */
+export function connectWords(b: Pick<Bot, "telegram" | "customersAt" | "telegramHad">): string {
+  if (toFinish(b)) return "It’s connected again. It shows you each reply first until you finish: before, it answered easy ones by itself.";
+  if (b.telegram) return `Not finished yet. ${needWords(b.telegram.needs[0], b.telegram.username)}`;
+  return b.customersAt || b.telegramHad ? "Paste its token again and it goes on with the same customers. It answers nobody until then." : "Customers can keep writing to your own account, or to a separate bot. You choose. It’s free.";
+}
+/** The step connecting is taken up at: the first one with something left to do, or the beginning once all of it is done (to change it). `had`: it was connected before it came back from its backup, so who its customers write to is said already, and only its token is missing. */
+export function stepAt(t: Pick<BotTelegram, "needs" | "trouble"> | undefined, had?: TelegramHad): Step {
+  if (!t && had) return 2;
   if (!t || (!t.needs.length && !needsToken(t))) return 1;
   return needsToken(t) || t.needs.includes("secretary") ? 2 : 3;
 }
@@ -28,8 +35,18 @@ export function canGoOn(step: Step, way: TelegramWay, t: Pick<BotTelegram, "need
   return step === 2 ? !t.needs.includes("secretary") : !t.needs.length;
 }
 
-/** The pop-up's title and the line under it. */
-export function stepHead(step: Step, way: TelegramWay): { title: string; line: string } {
+/** How it was connected before, while that is still what it is about: the same way, and no other Telegram bot's token pasted since. */
+export const asBefore = (b: Pick<Bot, "telegram" | "telegramHad">, way: TelegramWay): TelegramHad | undefined => (b.telegramHad?.way === way && (!b.telegram || b.telegram.username === b.telegramHad.username) ? b.telegramHad : undefined);
+
+/** Connected again after it came back from its backup, by a bot that answered easy ones by itself: that is only so again once the person says it in the last step. */
+export const toFinish = (b: Pick<Bot, "telegram" | "telegramHad">): boolean => Boolean(b.telegram && !b.telegram.needs.length && !needsToken(b.telegram) && b.telegram.mode === "show" && asBefore(b, b.telegram.way)?.mode === "self");
+/** What Done says about how it answers: what was picked here, else as it was before, else as it is now. Never as another Telegram bot than this one did. */
+export const endsAs = (b: Pick<Bot, "telegram" | "telegramHad">, picked?: TelegramHad["mode"]): TelegramHad["mode"] => picked ?? (b.telegram ? (asBefore(b, b.telegram.way)?.mode ?? b.telegram.mode) : "show");
+
+/** The pop-up's title and the line under it. `had`: how it was connected before its backup; `back`: its token is in again. */
+export function stepHead(step: Step, way: TelegramWay, had?: TelegramHad, back?: boolean): { title: string; line: string } {
+  if (step === 2 && had && back) return { title: "Its token is back", line: `@${had.username} goes on with the same customers.` };
+  if (step === 2 && had) return { title: "Paste its token again", line: `@${had.username} is still there in Telegram, with the same customers. Only its token didn’t come along.` };
   if (step === 1) return { title: "Who do customers write to?", line: "You can change this later." };
   if (step === 2) return way === "account" ? { title: "Make a bot to connect your account", line: "Your account stays yours. The bot answers private chats only, never groups or channels, and replies go out from you." } : { title: "Make your shop’s bot", line: "Free, in a minute or two." };
   if (step === 3) return way === "account" ? { title: "Connect it to your account", line: "Customers keep writing to you, in your normal chat." } : { title: "Say hello to it", line: "Then it’s ready for customers." };
@@ -43,7 +60,9 @@ export type Todo = { name: string; line: string; act?: TodoAct; /** Its turn has
   `kept`: where the token goes on this computer, as a line ("Kept in Vault on this Mac"). `started`: the owner pressed Start. Before
   that nobody who writes to the bot can be told from its owner, so the link for customers waits.
 */
-export function todos(step: 2 | 3, way: TelegramWay, username: string, kept: string, started: boolean): Todo[] {
+export function todos(step: 2 | 3, way: TelegramWay, username: string, kept: string, started: boolean, had?: TelegramHad, back?: boolean): Todo[] {
+  if (step === 2 && had && back) return [{ name: `The token of @${had.username}`, line: `${kept}, never in a chat` }];
+  if (step === 2 && had) return [{ name: `Ask @BotFather for the token of @${had.username}`, line: "Send it /mybots, pick the bot, then API Token", act: "botfather" }, { name: "Paste the token it gives you", line: `${kept}, never in a chat` }];
   const token = { name: "Paste the token it gives you", line: `${kept}, never in a chat` };
   if (step === 2)
     return way === "account"

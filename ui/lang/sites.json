@@ -125,8 +125,8 @@
    "62b4d3b box.why 1"
   ],
   "ui/src/app/bots/BotPlaces.tsx": [
-   "4f3367a links[s.id]?.error 1",
-   "890bb7b s.fact 1"
+   "890bb7b s.fact 1",
+   "da570b2 links[s.id]?.error 1"
   ],
   "ui/src/app/bots/BotRoutines.tsx": [
    "53a55dd paused.why 1\tBotRoutine.stopped.why",
@@ -1585,7 +1585,7 @@
    "ecac0b9 now 1"
   ],
   "ui/src/app/settings/Instabox.tsx": [
-   "2b4de38 Delete 1"
+   "215a0a2 Delete 1"
   ],
   "ui/src/app/settings/LinerMcp.tsx": [
    "916a395 {0} s 1",

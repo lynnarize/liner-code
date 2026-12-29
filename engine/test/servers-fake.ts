@@ -24,7 +24,7 @@ import { hostname } from "node:os";
 import { shortTmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Bot, MoveBundle, MovePlan, MoveProject, ServerBot, ServerFacts } from "../../contracts/src/index.ts";
+import type { Bot, BotCopy, BotCopyMore, MoveBundle, MovePlan, MoveProject, ServerBot, ServerFacts } from "../../contracts/src/index.ts";
 
 export type FakeCfg = {
   /** What a real ssh would fail with, for every call while set. */
@@ -241,7 +241,7 @@ export function standInPackage(root: string, version: string) {
 type OwnedBot = { id: string; name: string; agent?: string; group?: string; epoch?: number; lives?: { on: string; name: string; state: "leaving" | "arriving" | "gone"; moveId: string } };
 /** What a real engine's bundle brought of one bot, given back as it leaves. */
 type Brought = Pick<MoveBundle, "homes" | "threads" | "items" | "memory" | "routines"> & { bot: Bot };
-type OwnerState = { bots: Record<string, OwnedBot>; adopted: Record<string, string[]>; fail?: Record<string, number>; sneak?: OwnedBot; brought?: Record<string, Brought>; /** Why no bot leaves here now, as something that passes. */ busy?: string };
+type OwnerState = { bots: Record<string, OwnedBot>; adopted: Record<string, string[]>; fail?: Record<string, number>; sneak?: OwnedBot; brought?: Record<string, Brought>; /** Why no bot leaves here now, as something that passes. */ busy?: string; /** An engine from before backups: it knows nothing of move.copy. */ old?: boolean };
 
 /**
   One engine's bots and its half of moves, kept in a file: the same calls as move.*, each idempotent by moveId as BotMove's
@@ -431,6 +431,23 @@ export class Owner {
     this.write(s);
     return null;
   }
+  /** move.copy: all this engine was given of the bot, with nothing frozen, or that it is the same still. */
+  copy(p: { botId: string; have?: string }): BotCopy {
+    this.failing("copy");
+    const s = this.read();
+    if (s.old) throw new Error("Unknown method move.copy");
+    const had = s.brought?.[p.botId];
+    if (!had || s.bots[p.botId]?.lives) throw new Error("There's no such bot.");
+    const { bot, ...rest } = had;
+    const bundle: MoveBundle = { v: 1, moveId: "copy", from: { name: this.name, zone: "UTC" }, bots: [{ ...bot, epoch: s.bots[p.botId].epoch ?? 0 }], groups: [], ...rest, runs: [], asks: [], tasks: [], work: [] };
+    const mark = createHash("sha256").update(JSON.stringify(bundle)).digest("hex");
+    return p.have === mark ? { same: true, mark } : { mark, bundle, chats: true };
+  }
+  copyChats(p: { botId: string; after?: string }): BotCopyMore {
+    this.failing("copyChats");
+    const chat = (n: number) => ({ id: `b${n}`, way: "bot", tg: n, name: `Customer ${n}`, lines: [], open: [] });
+    return p.after === undefined ? { chats: { bot: p.botId, list: [chat(1)] }, next: "b1" } : p.after === "b1" ? { chats: { bot: p.botId, list: [chat(2)] }, next: "b2" } : { telegram: [{ bot: p.botId, customers: ["b1", "b2"], cards: [] }] };
+  }
   /** thread.send to a bot that lives here: it stands in its chat, and goes along with it. Refused as the engine refuses one that doesn't. */
   said(p: { id: string; text: string; files?: { name: string; data: string }[] }) {
     this.failing("send");
@@ -563,7 +580,7 @@ export async function runStandIn(dir: string) {
           }, 50);
           result = { busy: busy() };
         } else if (method.startsWith("move.")) {
-          const name = method.slice(5) as "plan" | "prepare" | "out" | "adopt" | "gone" | "live" | "holds" | "keep" | "disown" | "freeze" | "taken" | "letGo";
+          const name = method.slice(5) as "plan" | "prepare" | "out" | "adopt" | "gone" | "live" | "holds" | "keep" | "disown" | "freeze" | "taken" | "letGo" | "copy" | "copyChats";
           // As an engine from before a call answers it.
           if (typeof owner[name] !== "function") throw new Error(`Unknown method ${method}`);
           result = (owner[name] as (p: unknown) => unknown).call(owner, params);

@@ -34,7 +34,7 @@ export function useServerBots(open: string | undefined) {
     const read = () => {
       if (Date.now() - last < (document.visibilityState === "visible" ? SEEN_MS : HIDDEN_MS) - 500) return;
       last = Date.now();
-      for (const id of linked.split(",")) if (getState().serverLinks[id]?.state === "connected") readServerBots(id);
+      for (const id of linked.split(",")) if (getState().serverLinks[id]?.state === "connected") readServerBots(id, true);
     };
     read();
     const t = window.setInterval(read, SEEN_MS);

@@ -57,6 +57,9 @@ export type BotTelegram = {
   since: number;
 };
 
+/** What of that the person chose, for a bot that isn't connected and once was (Bot.telegramHad): nothing of its token or of who its owner is. */
+export type TelegramHad = Pick<BotTelegram, "way" | "username" | "name" | "answers" | "mode" | "phone" | "always" | "more" | "welcome">;
+
 /** Where a reply's words come from: a file of the bot's that is for customers, or an answer the person gave. */
 export type CustomerSource = { kind: "file"; name: string } | { kind: "answer"; id: string; q: string };
 /**
@@ -197,8 +200,8 @@ export type CustomerTry = { draft?: string; from?: CustomerSource[]; odd?: strin
 /** What connecting shows. `start`: the owner's own link (t.me/…?start=…), which only they should open; gone once they did. */
 export type TelegramSetup = { bot: Bot; start?: string };
 export type TelegramRpc = {
-  /** Checks a token with Telegram and keeps it in Vault; the bot reads messages from then on. The same token can't serve two bots. No `token`: the one this bot has already, for a change of `way`. */
-  "telegram.connect": [{ botId: string; way: TelegramWay; token?: string }, TelegramSetup];
+  /** Checks a token with Telegram and keeps it in Vault; the bot reads messages from then on. The same token can't serve two bots. No `token`: the one this bot has already, for a change of `way`. While a bot that came back from its backup isn't connected yet (Bot.telegramHad), the token of another Telegram bot than it had is refused with the code CONFLICT and nothing changes; `other`: the person was told and uses it all the same. */
+  "telegram.connect": [{ botId: string; way: TelegramWay; token?: string; other?: true }, TelegramSetup];
   /** Where connecting stands now, asked of Telegram again; a Start link that ran out is made anew. */
   "telegram.look": [{ botId: string }, TelegramSetup];
   "telegram.update": [{ botId: string; answers?: boolean; mode?: "show" | "self"; phone?: boolean; always?: Partial<TelegramAlways>; more?: string[]; welcome?: string }, Bot];

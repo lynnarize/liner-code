@@ -6,10 +6,11 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { isAwake, whenAsleep } from "./session-state";
 import { NO_APPS, WAKE_RUNS_MAX } from "@contracts";
-import type { AddonInfo, AgentProfile, AlwaysOn, AppsStatus, Bot, BotAsk, BotFolder, BotGroup, BotHold, BotPlan, BotRoutine, BotServer, BotsPause, BotTalk, BotTask, BotWait, Computer, EngineEvent, InstaboxState, Item, LibraryItem, MoveState, Project, ProviderInfo, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, ServerBot, ServerLink, ServerRun, Settings, SidebarGroup, SwarmSnapshot, Thread, Trip, TripStray, ToolLimits, Updates, WakeRun } from "@contracts";
+import type { AddonInfo, AgentProfile, AlwaysOn, AppsStatus, Bot, BotAsk, BotBackup, BotFolder, BotGroup, BotHold, BotPlan, BotRoutine, BotServer, BotsPause, BotTalk, BotTask, BotWait, Computer, EngineEvent, InstaboxState, Item, LibraryItem, MoveState, Project, ProviderInfo, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, ServerBot, ServerLink, ServerRun, Settings, SidebarGroup, SwarmSnapshot, Thread, Trip, TripStray, ToolLimits, Updates, WakeRun } from "@contracts";
 import { PLACE, placeBase } from "./place.ts";
 import { WAYS } from "./key-gate.ts";
 import { projectSaid } from "./no-project.ts";
+import { oneAsk } from "./one-ask.ts";
 import { titled } from "./security-title.ts";
 import { tr } from "./lang.ts";
 import { setEngineUp } from "./bots/away-time.ts";
@@ -112,6 +113,8 @@ export type EngineState = {
   serversRead?: true;
   serverRuns: Record<string, ServerRun>;
   moves: MoveState[];
+  /** What this Mac has of the bots that live on servers (contracts/src/servers.ts BotBackup), from its own engine as the servers are; unset until it said, so that nothing is called missing before. */
+  backups?: BotBackup[];
   /** Sessions on their way to a server, there, or back (contracts/src/trips.ts), and whether they go by themselves as this Mac sleeps. */
   trips: Trip[];
   tripsOn: boolean;
@@ -531,6 +534,9 @@ function apply(e: Numbered) {
     case "server.move":
       movesAt++;
       return set({ moves: upsert(state.moves, e.move) });
+    case "server.backups":
+      backupsAt++;
+      return set({ backups: e.backups });
     case "trip":
       return set({ trips: upsert(state.trips, e.trip) });
     case "trip.strays":
@@ -576,11 +582,12 @@ function takeMade<M extends RpcMethod>(method: M, r: RpcResult<M>): RpcResult<M>
   return (r && NAMED[method]?.(r)) ?? r;
 }
 
-/** Count `servers` and `server.move` events, so a list read that answers after one is known to be older. */
+/** Count `servers`, `server.move` and `server.backups` events, so a list read that answers after one is known to be older. */
 let serversAt = 0;
 let movesAt = 0;
+let backupsAt = 0;
 /**
-  Reads the Mac's servers and moves from its own engine. Quietly: an engine with no servers (a server's own, or one before them)
+  Reads the Mac's servers, moves and backups of bots from its own engine. Quietly: an engine with no servers (a server's own, or one before them)
   leaves them empty. `watching`: a server's page, which keeps whether the Mac answered for the words it shows meanwhile.
 */
 export function readServers(watching = Boolean(PLACE)) {
@@ -594,7 +601,14 @@ export function readServers(watching = Boolean(PLACE)) {
     (moves) => movesAsked === movesAt && set({ moves }),
     () => {},
   );
+  const backupsAsked = backupsAt;
+  void rpcMac("servers.backups", {}).then(
+    (backups) => backupsAsked === backupsAt && set({ backups }),
+    () => {},
+  );
 }
+/** What Back up now answered with, taken at once, as takeInstabox does. */
+export const takeBackups = (r: BotBackup[]) => (backupsAt++, set({ backups: r }), r);
 let instaboxAt = 0;
 /** Reads Instabox's state from the Mac's own engine. `fresh`: it asks Instabox again now, which never wakes a computer. */
 export function readInstabox(fresh?: true) {
@@ -633,12 +647,12 @@ function startMac() {
 }
 
 /** Reads the bots living on a server and what each is doing, for the Bots list (bots/server-bots.ts). */
-export function readServerBots(id: string) {
-  void rpcMac("servers.bots", { id }).then(
-    (list) => set({ serverBots: { ...state.serverBots, [id]: list } }),
-    () => {},
-  );
+export function readServerBots(id: string, /** Only a look every few seconds, which can wait for the next: let go while an answer is still due. */ tick?: true) {
+  let ask = botsAsk.get(id);
+  if (!ask) botsAsk.set(id, (ask = oneAsk(() => rpcMac("servers.bots", { id }).then((list) => set({ serverBots: { ...state.serverBots, [id]: list } })))));
+  ask(tick ? undefined : "after");
 }
+const botsAsk = new Map<string, ReturnType<typeof oneAsk>>();
 
 /** The window hears where to open a bot's chat (App.tsx, or bots/ServerFrame.tsx, which passes it on to the window). */
 export const GO_PLACE = "lc:go-place";

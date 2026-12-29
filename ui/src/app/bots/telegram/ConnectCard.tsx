@@ -13,7 +13,7 @@ import { FoldsAway } from "../leaving";
 import { Connect } from "./Connect";
 import { onConnect, openBotPart } from "./open-part";
 import { TelegramMark } from "./TelegramMark";
-import { needWords, offersConnect, troubleIn } from "./telegram-words";
+import { connectWords, offersConnect, toFinish, troubleIn } from "./telegram-words";
 import { TokenField } from "./TokenField";
 import "../settings/settings.css";
 import "./connect.css";
@@ -62,7 +62,7 @@ function Offer({ bot, onOpen }: { bot: Bot; onOpen: () => void }) {
         <TelegramMark size={16} />
         <h3>Connect Telegram</h3>
       </div>
-      <p className="lc-sko-w">{t ? `Not finished yet. ${needWords(t.needs[0], t.username)}` : "Customers can keep writing to your own account, or to a separate bot. You choose. It’s free."}</p>
+      <p className="lc-sko-w">{connectWords(bot)}</p>
       {error && (
         <p className="lc-bs-err" role="alert">
           {error}
@@ -72,9 +72,15 @@ function Offer({ bot, onOpen }: { bot: Bot; onOpen: () => void }) {
         <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" aria-haspopup="dialog" onClick={onOpen}>
           {t ? "Go on" : "Connect"}
         </button>
-        <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" onClick={() => void rpc("telegram.later", { botId: bot.id }).catch((e: Error) => setError(e.message))}>
-          Not now
-        </button>
+        {toFinish(bot) ? (
+          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" onClick={() => void rpc("telegram.update", { botId: bot.id, mode: "show" }).catch((e: Error) => setError(e.message))}>
+            Keep showing me first
+          </button>
+        ) : (
+          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" onClick={() => void rpc("telegram.later", { botId: bot.id }).catch((e: Error) => setError(e.message))}>
+            Not now
+          </button>
+        )}
       </div>
       <FoldsAway of={card} />
     </section>

@@ -311,9 +311,19 @@ export function twiceCard(botId: string, bot: string, servers: readonly BotServe
   }
   return undefined;
 }
-/** Forget it anyway, for a server that can't be reached: what is not known, and what the picks below do. */
-export function forgetAnywayWords(server: string, bots: number, made: readonly string[]): string {
+/** Who a server doesn't have any more: "Reef isn't on harbor any more". */
+export const goneFrom = (names: readonly string[], server: string) => (names.length === 1 ? `${names[0]} isn't on ${server} any more` : `${few(names)} aren't on ${server} any more`);
+/** What the picks in Forget go on from, once this Mac has a backup of any of them: the newest of each, and what it can't have. Which day that is stands beside each one (backup-words.ts). */
+const fromBackup = (names: readonly string[]) => ` ${names.length === 1 ? `Here ${names[0]} goes on from its newest backup` : "Here each one goes on from its newest backup"}. What came after that is lost.`;
+/**
+  Forget, for a server that answers and has none of these bots any more, though this Mac still has them: nothing there is lost that isn't already, so
+  it says what the picks go on from. `first`: what forgetting it leaves there, in its own sentences.
+*/
+export const forgetEmptyWords = (first: string, server: string, names: readonly string[], saved: readonly string[]): string => `${first} ${goneFrom(names, server)}.${saved.length ? fromBackup(saved) : names.length === 1 ? " The copy here is from before it moved. Pick what becomes of it." : " The copies here are from before they moved. Pick what becomes of each."}`;
+/** Forget it anyway, for a server that can't be reached: what is not known, and what the picks below do. `saved`: who they are, once this Mac has a backup of any. */
+export function forgetAnywayWords(server: string, bots: number, made: readonly string[], saved: readonly string[] = []): string {
   const runs = `${server} can't be reached, so nothing there is stopped: if it still runs, ${made.length ? `${joinNames(made)} and any other bot on it go` : "its bots go"} on there.`;
+  if (saved.length) return `${runs}${fromBackup(saved)}`;
   const back = bots ? ` ${bots === 1 ? "The copy here is" : "The copies here are"} from before ${bots === 1 ? "it" : "they"} moved. Pick what becomes of ${bots === 1 ? "it" : "each"}.` : "";
   return `${runs}${back} Add ${server} again later, and it is told to hold its copies of the bots that live here by then.`;
 }
@@ -323,9 +333,9 @@ export function phonesLeftWords(phones: readonly { name: string }[]): string {
   return phones.length === 1 ? `${phones[0].name} can still get in there until you add that computer here again. Turn it off if it is lost.` : "Phones you added can still get in there until you add that computer here again. Turn it off if one of them is lost.";
 }
 /** Forget, for an Instabox computer that was deleted there: nothing runs on it any more, so only what is here is to be settled. */
-export function forgetGoneWords(name: string, bots: number, made: readonly string[]): string {
+export function forgetGoneWords(name: string, bots: number, made: readonly string[], saved: readonly string[] = []): string {
   const lost = made.length ? ` ${joinNames(made)} had no copy here and went with it.` : "";
-  const back = bots ? ` ${bots === 1 ? "The copy here is" : "The copies here are"} from before ${bots === 1 ? "it" : "they"} moved. Pick what becomes of ${bots === 1 ? "it" : "each"}.` : "";
+  const back = saved.length ? fromBackup(saved) : bots ? ` ${bots === 1 ? "The copy here is" : "The copies here are"} from before ${bots === 1 ? "it" : "they"} moved. Pick what becomes of ${bots === 1 ? "it" : "each"}.` : "";
   return `${name} was deleted at Instabox, so nothing runs there any more.${lost}${back}`;
 }
 /** Why a server can't be forgotten yet, as the engine would say it (servers.ts forget): bots live there and it can be asked to give them back. */

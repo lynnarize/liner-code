@@ -25,6 +25,7 @@ import { bridge } from "./bridge";
 import { draftOf, keepDraft } from "./Composer";
 import { rpc, useEngine } from "./engine";
 import { useThere } from "./bots/server-bots";
+import { GhWords } from "./GhWords";
 import { I, N } from "./icons";
 import { keptRead, keptWrite } from "./kept.ts";
 import { isSampleProject, listedProjects, plural, since } from "./model";
@@ -462,7 +463,7 @@ function CommentsPart({ comments, failed, url, host }: { comments: WorkComments 
         <div className="lc-ibx-comment">
           <Who name={last.author} small />
           <span className="lc-quiet">{since(last.at)}</span>
-          <p className="lc-wl-prose">{last.body.trim() || "No words."}</p>
+          <GhWords text={last.body} none="No words." />
         </div>
       ) : (
         <p className="lc-ibx-card-say">No comments yet.</p>

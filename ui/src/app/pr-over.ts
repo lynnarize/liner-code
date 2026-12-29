@@ -5,6 +5,7 @@
   has (PrInfo, the PR flow's checks and conflicts, the session's last review); with nothing to say, there is no fact.
 */
 import type { Finding, IssueItem, PrCheck as WorkCheck, PrInfo, PrItem } from "../../../contracts/src/index.ts";
+import { BREAK, ghParts, ghPlain } from "./gh-words.ts";
 
 const plural = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
 
@@ -121,15 +122,16 @@ export function peekRange(total: number, line: number, endLine = line, around = 
 }
 
 /**
-  A pull request's own words, cut to the first paragraph that says something: comments a template leaves and lines
-  that are only headings are skipped, the lines of the paragraph are joined, and a long one is cut at a word.
+  A pull request's own words, cut to the first paragraph that says something: what GitHub hides (comments a template
+  leaves) and lines that are only headings are skipped, the lines of the paragraph are joined and lose their markdown
+  (`code` keeps its ticks, which the Overview draws), and a long one is cut at a word.
 */
 export function firstParagraph(body: string | undefined, most = 480): string {
   if (!body) return "";
-  const text = body.replace(/\r\n/g, "\n").replace(/<!--[\s\S]*?-->/g, "");
+  const text = ghParts(body).map((p) => ("md" in p ? p.md : "")).join("\n\n").replaceAll(BREAK, "\n");
   for (const para of text.split(/\n\s*\n/)) {
     const lines = para.split("\n").map((l) => l.trim()).filter((l) => l && !/^#{1,6}\s/.test(l) && !/^(-{3,}|\*{3,}|_{3,})$/.test(l));
-    const said = lines.join(" ").replace(/\s+/g, " ").trim();
+    const said = ghPlain(lines.join(" "));
     if (!said) continue;
     if (said.length <= most) return said;
     const cut = said.slice(0, most);

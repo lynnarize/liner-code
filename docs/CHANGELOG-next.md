@@ -33,6 +33,9 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 
 ### Fixed
 
+- A pull request's or an issue's description and its latest comment read as they do on GitHub: headings, lists,
+  links and tables in place of their marks. Hidden comments and the data bots leave for themselves no longer show,
+  and a part GitHub folds opens when you press it. A picture is a link to it.
 - A page that loads three.js, or any script beside it, showed only its background in the Library, and a
   design that draws itself by script came out half empty. Both show as they look now, in the list, in the
   rows and opened.

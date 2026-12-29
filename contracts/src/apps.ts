@@ -71,8 +71,12 @@ export type AppAskItem = {
 };
 /** In a bot's chat: an app it asks to have connected, or, with `connected`, to be let into. */
 export type AppOfferItem = { kind: "appoffer"; app: { slug: string; name: string }; why?: string; connected?: true; state: "asking" | "connecting" | "added" | "declined" };
-/** In a bot's chat: what it read or did in an app by itself, one quiet line. `ok` false: it didn't work. */
-export type AppUseItem = { kind: "appuse"; app: { slug: string; name: string }; title: string; level: AppLevel; ok: boolean; note?: string };
+/**
+  In a bot's chat: what it read or did in an app by itself, one quiet line. `ok` false: it didn't work. `sought`: the words it looked for.
+  `thing`: what the one thing it opened or made is called (a mail's subject, a page's title), in the app's words, so it is outside text.
+  One of the two at most, and none where the engine can't tell, as in a chat from before it did.
+*/
+export type AppUseItem = { kind: "appuse"; app: { slug: string; name: string }; title: string; level: AppLevel; ok: boolean; note?: string; sought?: string; thing?: string };
 export type AppItem = AppAskItem | AppOfferItem | AppUseItem;
 
 export type AppsEvent = { type: "apps"; status: AppsStatus };

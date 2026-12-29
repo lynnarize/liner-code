@@ -11,8 +11,8 @@ import { build as esbuild } from "esbuild";
 import type { AppAskItem, AppField, AppsStatus, AppUseItem, Bot, ConnectedApp, Item } from "../../contracts/src/index.ts";
 import { APP_SLUG, NO_APPS } from "../../contracts/src/index.ts";
 import { APP_KINDS, APP_SITES, FIRST_APPS, KNOWN_APPS } from "../../ui/src/app/bots/apps/app-list.ts";
-import { accountWords, appAskLine, appLine, askDone, askWords, botsFor, cardWaits, DOES, fieldsOf, flipBot, hadWords, headOf, leftWords, letterOf, listFor, newOf, offerDone, offerNow, offersLook, pageNote, pillOf, popRows, readGroups, readWords, signOutWords, sinceWords, stepOf, toWords, useWords, viaGoogle, waitName, waitNote, whoWords, type Ask, type Offer } from "../../ui/src/app/bots/apps/app-words.ts";
-import { fieldsFor } from "../src/apps-composio/words.ts";
+import { accountWords, appAskLine, appLine, askDone, askWords, botsFor, cardWaits, DOES, fieldsOf, flipBot, hadWords, headOf, leftWords, letterOf, listFor, lookedLines, lookedWords, newOf, offerDone, offerNow, offersLook, pageNote, pillOf, popRows, readGroups, readWords, signOutWords, sinceWords, stepOf, toWords, useWords, viaGoogle, waitName, waitNote, whoWords, type Ask, type Offer, type Use } from "../../ui/src/app/bots/apps/app-words.ts";
+import { aboutOf, fieldsFor } from "../src/apps-composio/words.ts";
 import { ROOT, shelve, type Dictionary } from "../../ui/lang/dictionary.ts";
 import { wrap } from "../../ui/lang/transform.ts";
 import { onOpenApps, openApps, type AppsAsk } from "../../ui/src/app/bots/apps/open-apps.ts";
@@ -354,16 +354,43 @@ test("The card that asks for an app goes by how things stand now: connected or a
   assert.equal(offerDone(offer({ state: "declined" }), false, "Keel"), "Not now · Gmail");
 });
 
-test("What it read is one quiet line, several reads of one app in a row are one, and a change or a failure always has its own", () => {
+test("What it read is one row, reads one after the other are one in whichever apps, and a change or a failure always has its own", () => {
   let n = 0;
   const use = (o: Partial<AppUseItem> = {}) => ({ id: `u${++n}`, turn: 1, at: n, kind: "appuse", app: gmail, title: "Fetch emails", level: "reads", ok: true, ...o }) as Item;
   const tool = { id: "tool", turn: 1, at: 1, kind: "tool", tool: "app_use" } as unknown as Item;
   const said = { id: "said", turn: 1, at: 1, kind: "text", text: "Found it." } as unknown as Item;
   const items = [use(), tool, use(), use({ level: "changes", title: "Create a draft" }), use(), use({ app: { slug: "slack", name: "Slack" } }), use({ app: { slug: "slack", name: "Slack" }, ok: false }), use(), said, use()];
-  assert.deepEqual([...readGroups(items, (it) => it.kind === "tool")].map(([id, l]) => `${id}:${l.length}`), ["u1:2", "u3:1", "u4:1", "u5:1", "u6:1", "u7:1", "u8:1"]);
+  assert.deepEqual([...readGroups(items, (it) => it.kind === "tool")].map(([id, l]) => `${id}:${l.length}`), ["u1:2", "u3:1", "u4:2", "u6:1", "u7:1", "u8:1"]);
   assert.equal(readWords({ app: gmail, level: "reads", title: "Read 12 emails", ok: true }), "Read 12 emails in Gmail");
   assert.equal(readWords({ app: gmail, level: "changes", title: "Create a draft", ok: true }), "Done in Gmail · Create a draft");
   assert.equal(readWords({ app: gmail, level: "reads", title: "Fetch emails", ok: false, note: "it took too long" }), "Gmail · Fetch emails didn’t work: it took too long");
+});
+
+test("The row of several reads says where it looked and never how often, and opens to what each was about, with those that say the same on one line", () => {
+  let n = 0;
+  const use = (o: Partial<Use> = {}) => ({ id: `u${++n}`, turn: 1, at: n, kind: "appuse", app: gmail, title: "Read message", level: "reads", ok: true, ...o }) as Use;
+  const inApp = (name: string) => use({ app: { slug: name.toLowerCase(), name } });
+  assert.equal(lookedWords([use(), use(), use()]), "Looked in Gmail");
+  assert.equal(lookedWords([use(), inApp("Slack"), use(), inApp("Notion")]), "Looked in Gmail, Slack and Notion");
+  assert.equal(lookedWords([use(), inApp("Slack"), inApp("Notion"), inApp("Linear")]), "Looked in Gmail, Slack and 2 more apps");
+  assert.equal(lookedWords([use({ title: "Read 1 email", sought: "lease" })]), "Read 1 email in Gmail");
+  const lines = lookedLines([use({ title: "Read 3 emails", sought: "studio move" }), use(), use({ thing: "Keys and door codes" }), use(), use({ title: "Read 3 emails", sought: "lease" }), inApp("Slack")]);
+  assert.deepEqual(lines.map((l) => [l.app.name, l.did, l.about, l.times]), [["Gmail", "Read 3 emails", "“studio move”", 1], ["Gmail", "Read message", undefined, 2], ["Gmail", "Read message", "Keys and door codes", 1], ["Gmail", "Read 3 emails", "“lease”", 1], ["Slack", "Read message", undefined, 1]]);
+});
+
+test("What a tool that ran was about is the words it looked for, or the name of the one thing it opened or made, with nothing hidden in it and no key", () => {
+  const same = (s: string) => s;
+  assert.deepEqual(aboutOf("reads", { query: "from:ana newer_than:7d", max_results: 5 }, { messages: [{ subject: "Hi" }] }, same), { sought: "from:ana newer_than:7d" });
+  assert.deepEqual(aboutOf("reads", { message_id: "m1" }, { messageId: "m1", subject: "Keys and\u200b door\ncodes" }, same), { thing: "Keys and door codes" });
+  assert.deepEqual(aboutOf("reads", { page_id: "p" }, { page: { title: "Studio move plan" } }, same), { thing: "Studio move plan" });
+  assert.deepEqual(aboutOf("reads", {}, { title: "Inbox", messages: [{ subject: "Hi" }, { subject: "Two" }] }, same), {}, "several things have no one name");
+  assert.deepEqual(aboutOf("reads", { file_id: "x" }, { name: "files/1a2b3c4d5e6f7g8h" }, same), {}, "a name only a program reads is none");
+  assert.deepEqual(aboutOf("changes", { title: "Moving day", query: "x" }, { id: "1" }, same), { thing: "Moving day" });
+  assert.deepEqual(aboutOf("reads", { q: 5, search: "" }, "words", same), {});
+  // A key at the edge of the cut goes whole, never half of it.
+  const key = "sk-live-0123456789abcdef";
+  const { sought } = aboutOf("reads", { query: `${"a ".repeat(74)}${key}` }, {}, (s) => s.replaceAll(key, "[hidden]"));
+  assert.ok(sought!.length <= 160 && !sought!.includes("sk-live"), sought);
 });
 
 /* ---------- The lists ---------- */

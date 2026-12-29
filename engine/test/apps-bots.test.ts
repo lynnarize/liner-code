@@ -91,7 +91,7 @@ test("A look runs at once, is one quiet line in the chat, and what comes back is
     assert.match(got.said, /\n````\n[\s\S]*\n````$/, "in a fence its words can't close");
     assert.ok(!/[\u200b\u202e]/.test(got.said), "with nothing hidden in it");
     assert.ok(!got.said.includes('"empty"') && !got.said.includes('"none"'));
-    assert.deepEqual(r.uses(b).map(({ app, title, level, ok }) => ({ app, title, level, ok })), [{ app: { slug: "gmail", name: "Gmail" }, title: "Read 2 emails", level: "reads", ok: true }]);
+    assert.deepEqual(r.uses(b).map(({ app, title, level, ok, sought }) => ({ app, title, level, ok, sought })), [{ app: { slug: "gmail", name: "Gmail" }, title: "Read 2 emails", level: "reads", ok: true, sought: "is:unread" }]);
     assert.deepEqual(r.co.ran, [{ tool: "GMAIL_FETCH_EMAILS", input: { query: "is:unread" } }]);
     const sent = r.co.of("COMPOSIO_MULTI_EXECUTE_TOOL")[0].args!;
     assert.deepEqual(Object.keys(sent).sort(), ["sync_response_to_workbench", "tools"], "only what the call needs goes along");

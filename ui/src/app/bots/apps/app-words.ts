@@ -309,11 +309,36 @@ export function readWords(it: Pick<Use, "app" | "title" | "level" | "ok" | "note
   if (!it.ok) return `${it.app.name} · ${toolTitle(it.title)} didn’t work${note ? `: ${note}` : ""}`;
   return `${it.level === "reads" ? `${toolTitle(it.title)} in ${it.app.name}` : `Done in ${it.app.name} · ${toolTitle(it.title)}`}${note ? ` · ${note}` : ""}`;
 }
-/** Several in a row with one app, as one line. */
-export const readsWords = (rows: readonly Pick<Use, "app">[]) => `Read in ${rows[0].app.name} ${rows.length} times`;
+/** The apps of a stretch of reads, each once, in the order it went to them. */
+export const appsOf = (rows: readonly Pick<Use, "app">[]): App[] => rows.map((r) => r.app).filter((a, i, all) => all.findIndex((x) => x.slug === a.slug) === i);
+/** Past this many apps the rest are counted. */
+const APPS_SAID = 3;
+/** What the row of it says: one read by its own words, more by where it looked. How often it went there is nothing to anybody. */
+export function lookedWords(rows: readonly Use[]): string {
+  if (rows.length === 1) return readWords(rows[0]);
+  const apps = appsOf(rows).map((a) => a.name);
+  return apps.length > APPS_SAID ? `Looked in ${apps.slice(0, APPS_SAID - 1).join(", ")} and ${apps.length - APPS_SAID + 1} more apps` : `Looked in ${names(apps)}`;
+}
+/** What a read or a change was about, where the engine could tell: the words it looked for, in quotes, or what the one thing is called. */
+export const aboutWords = (r: Pick<Use, "sought" | "thing">): string | undefined => (r.sought ? `“${r.sought}”` : r.thing);
+/** A line of what the row opens to: what it did, and what that was about. */
+export type Looked = { id: string; app: App; did: string; about?: string; times: number };
+/** The lines, in the order they came. Reads that say the same and nothing of what they were about stand on one line with how many there were: a second one tells nothing. */
+export function lookedLines(rows: readonly Use[]): Looked[] {
+  const out = new Map<string, Looked>();
+  for (const r of rows) {
+    // By what the engine said, before any of it is in the window's language.
+    const key = JSON.stringify([r.app.slug, r.title, r.sought, r.thing]);
+    const same = out.get(key);
+    const about = aboutWords(r);
+    if (same) same.times++;
+    else out.set(key, { id: r.id, app: r.app, did: toolTitle(r.title), ...(about ? { about } : {}), times: 1 });
+  }
+  return [...out.values()];
+}
 /**
-  What it read, by the first row's item: reads of one app that worked, with nothing of the chat between them (`hidden` says which items
-  the chat doesn't draw), stand on one line. A change it made, or one that didn't work, always has a line of its own.
+  What it read, by the first row's item: reads that worked, in whichever apps, with nothing of the chat between them (`hidden` says which
+  items the chat doesn't draw), stand on one row. A change it made, or one that didn't work, always has a row of its own.
 */
 export function readGroups(items: readonly Item[], hidden: (it: Item) => boolean): Map<string, Use[]> {
   const out = new Map<string, Use[]>();
@@ -321,7 +346,7 @@ export function readGroups(items: readonly Item[], hidden: (it: Item) => boolean
   for (const it of items) {
     if (it.kind === "appuse") {
       const reads = it.ok && it.level === "reads";
-      if (reads && open && open[0].app.slug === it.app.slug) open.push(it);
+      if (reads && open) open.push(it);
       else {
         const rows = [it];
         out.set(it.id, rows);

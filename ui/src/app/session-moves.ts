@@ -76,6 +76,54 @@ export function keepReading() {
 }
 const ENDS = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 
+/* ---------- The words, laid out once ---------- */
+
+const laying = new WeakMap<HTMLElement, number>();
+const lets = (body: HTMLElement) => {
+  window.clearTimeout(laying.get(body));
+  laying.delete(body);
+  if (body.dataset.lists === undefined) return;
+  delete body.dataset.lists;
+  // The lists beside the rail are on their way too: the words are theirs, and they let go of them (list-move.ts).
+  if (body.closest(".lc-app[data-lists]")) return;
+  for (const tl of body.querySelectorAll<HTMLElement>(".lc-tl[data-words]")) {
+    delete tl.dataset.words;
+    tl.style.removeProperty("--lc-words");
+  }
+};
+
+/**
+  Something beside the chat has just been opened or shut (the panel, a bot's profile) and the chat takes another width on the way:
+  its words are laid out once, at the width they end with, as they are when the lists at the left move (list-move.ts). Broken again at
+  every frame they couldn't be read, and a long chat was measured again each time. Call it after the change and before it is drawn.
+  What moves is run to its end for one measure and put back where it was, so pressed again half way it works from where things are.
+*/
+export function wordsOnce(body: HTMLElement | null) {
+  if (!body) return;
+  lets(body);
+  if (reduced()) return;
+  const chats = [...body.querySelectorAll<HTMLElement>(".lc-scroll-in > .lc-tl")];
+  if (!chats.length) return;
+  const runs = [body, ...body.querySelectorAll(".lc-scroll")].flatMap((el) => el.getAnimations()).filter((a) => a instanceof CSSTransition);
+  if (!runs.length) return;
+  const now = chats.map((c) => c.offsetWidth);
+  const at = runs.map((a) => a.currentTime);
+  const ends = runs.map((a) => Number(a.effect?.getComputedTiming().endTime ?? 0));
+  runs.forEach((a, i) => (a.currentTime = ends[i]));
+  const then = chats.map((c) => c.offsetWidth);
+  runs.forEach((a, i) => (a.currentTime = at[i]));
+  if (then.every((w, i) => w === now[i])) return;
+  // Taller or shorter at once, with the column as wide as it was: the follow would ease to the new end, and the last lines would dip on the way.
+  const ending = chats.map((c) => c.closest<HTMLElement>(".lc-scroll")).filter((el) => el && el.scrollHeight - el.clientHeight - el.scrollTop < 30);
+  body.dataset.lists = "";
+  chats.forEach((c, i) => {
+    c.dataset.words = "";
+    c.style.setProperty("--lc-words", `${then[i]}px`);
+  });
+  for (const el of ending) el!.scrollTop = el!.scrollHeight;
+  laying.set(body, window.setTimeout(() => lets(body), Math.max(...ends) + 40));
+}
+
 /* ---------- A fold pressed near the end ---------- */
 
 /**
@@ -220,8 +268,9 @@ export function watchFoot({ foot, thread, chat, follow }: { foot: HTMLElement; t
     if (!foot.offsetHeight) return;
     const had = card;
     card = Boolean(foot.querySelector(".lc-dock:not([data-picture], :empty)"));
-    // The box gliding to another height (Composer.tsx) has its new one from the start here: the chat takes its room once.
-    const now = Math.round(foot.offsetHeight + turnLeft(foot.querySelector(".lc-tray[data-turning]")));
+    // The box gliding to another height (Composer.tsx) has its new one from the start here, and so has the field growing by a line in
+    // it: the chat takes its room once. Every message in the chat inherits it, so a new one on each frame styled them all again.
+    const now = Math.round(foot.offsetHeight + (turnLeft(foot.querySelector(".lc-tray[data-turning]")) || turnLeft(foot.querySelector(".lc-tray textarea.lc-field"))));
     const page = thread();
     if (now === last || !page) return;
     const el = chat();

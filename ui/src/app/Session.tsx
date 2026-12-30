@@ -71,7 +71,7 @@ import { LiveLine, Timeline } from "./Timeline";
 import { Disc, MenuFoot, MenuNone, PanelHead, Pop, Row, Sep, ShowSidebar, SubMenu, usePresence } from "./ui";
 import { EXIT_SLACK, MOTION } from "./motion.ts";
 import { partingOf } from "./glide";
-import { endRide, keepPressed, keepReading, rideBelow, watchFoot } from "./session-moves.ts";
+import { endRide, keepPressed, keepReading, rideBelow, watchFoot, wordsOnce } from "./session-moves.ts";
 import { AskedIn, readsLock, TalkChip } from "./bots/BotWork";
 import { botById } from "./bots/words";
 import "./session-page.css";
@@ -725,6 +725,7 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
   }
   useLayoutEffect(() => {
     const ms = moving.current - performance.now();
+    if (ms > 0) wordsOnce(body.current);
     if (ms > 0 && isAway.current) reading.keep(scroller.current, ms);
   }, [widthKey]);
   // The list at the left moving, or an edge dragged, changes the width too, and says nothing first.

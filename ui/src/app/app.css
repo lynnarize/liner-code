@@ -638,6 +638,13 @@ html[data-native="mac"] .lc-app {
 .lc-app[data-lists] .lc-tl[data-words] .lc-you > p {
   max-width: calc(var(--lc-words) * 0.84);
 }
+/* The same as the panel or a bot's profile opens and shuts beside the chat (session-moves.ts wordsOnce). */
+.lc-body[data-lists] .lc-tl[data-words] .lc-blk > .lc-md {
+  width: var(--lc-words);
+}
+.lc-body[data-lists] .lc-tl[data-words] .lc-you > p {
+  max-width: calc(var(--lc-words) * 0.84);
+}
 /* While you drag the edge the column follows the pointer: no glide behind it. */
 .lc-app[data-sizing],
 .lc-app[data-sizing] .lc-wb {

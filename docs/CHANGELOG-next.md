@@ -50,6 +50,14 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - The app's code is no longer read afresh at every launch, and your sessions are asked for while the window is still loading.
 - Design's and Security's lists are there as you press their icons, where they stayed empty for a moment the first time.
 
+### Changed
+
+- A reply's words come in evenly, one or two at a time on every frame, and no longer in small clumps.
+- Opening or closing the side panel, a bot's profile or what a scan found moves the chat smoothly: its lines take their new width once,
+  and no longer jump about on the way.
+- Dragging the edge of the session list, or the one between two sessions, keeps up with the pointer beside a long chat.
+- The message box grows by a line smoothly in a long chat.
+
 ### Fixed
 
 - Pop-ups of a bot that lives on your server open in the middle of the window, not off to the right.

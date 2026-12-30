@@ -34,7 +34,7 @@ import { watchHere } from "./away-time";
 import { BotChat, BotWaits } from "./BotChat";
 import { PLACES_EVENT } from "./places-nav";
 import { atItsEnd } from "./at-its-end";
-import { macPlace, readToPage, sameShow, TAKE_DRAFT, TAKE_KEYS, TO_PAGE, windowsKey, type Bar, type Show } from "./server-page";
+import { macPlace, offMiddle, readToPage, sameShow, TAKE_DRAFT, TAKE_KEYS, TO_PAGE, windowsKey, type Bar, type Show } from "./server-page";
 import { tell } from "./tell";
 import "./server-page.css";
 
@@ -196,6 +196,7 @@ export function ServerFrame() {
   useWindowKeys();
   useEdges();
   useLights();
+  useMiddle(show);
   // Once its own dialog closes, or the page changes, the chat has the room again.
   useEffect(() => setSettings(false), [show?.bot, JSON.stringify(show?.page)]);
   // What is opened here is there in its first frame at Quick, as in the window (App.tsx, look.ts), and so is a chat or a session that
@@ -281,6 +282,19 @@ function useLights() {
     seen.observe(there, { attributes: true, attributeFilter: ["style"] });
     return () => seen.disconnect();
   }, []);
+}
+
+/** Where the middle of the window is, for this page's dialogs (server-page.css): the page covers the sheet alone, beside the lists. Read as its size changes, and as it is shown, since a page that rested out of sight comes back somewhere else at the same size. */
+function useMiddle(show: Show | null) {
+  useLayoutEffect(() => {
+    const read = () => {
+      const f = window.frameElement?.getBoundingClientRect();
+      if (f) document.documentElement.style.setProperty("--lc-mid-x", `${offMiddle(f, window.parent.innerWidth)}px`);
+    };
+    read();
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, [show]);
 }
 
 /** Tells the window when a dialog stands over the page, and where the top row moves the window: the shell reads none of it from a frame. */

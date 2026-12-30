@@ -45,6 +45,8 @@ export type ToWindow =
   | { liner: "off"; bot: string }
   /** And on again before it left: it stays there. */
   | { liner: "on"; bot: string }
+  /** The pop-up that gives this server's bots computers of their own: this Mac does that, as the server's administrator. */
+  | { liner: "desk" }
   /** A bot of another computer's (""  is this Mac): the window opens it. */
   | { liner: "go"; place: string; bot: string }
   /** A dialog stands over the page: the window dims the rest with it. */
@@ -99,6 +101,8 @@ export function readToWindow(v: unknown): ToWindow | undefined {
       return id(m.bot) ? { liner: m.liner, bot: m.bot } : undefined;
     case "go":
       return id(m.bot) && (m.place === "" || id(m.place)) ? { liner: "go", place: m.place, bot: m.bot } : undefined;
+    case "desk":
+      return { liner: "desk" };
     case "over":
       return { liner: "over", on: m.on === true };
     case "bar": {
@@ -199,6 +203,9 @@ export const thereWaits = (s: { servers: readonly BotServer[]; serverBots: Recor
 export function newlyAsking(was: Record<string, ServerBot[]>, now: Record<string, ServerBot[]>): { server: string; bot: ServerBot }[] {
   return Object.entries(now).flatMap(([server, list]) => (was[server] ? list.filter((b) => b.now === "needs" && was[server].find((x) => x.id === b.id)?.now !== "needs").map((bot) => ({ server, bot })) : []));
 }
+
+/** How far the middle of a server's page is from the middle of the window it stands in, in whole pixels: its dialogs move back by as much (server-page.css). */
+export const offMiddle = (frame: { left: number; width: number }, windowWidth: number) => Math.round(frame.left + frame.width / 2 - windowWidth / 2);
 
 /**
   Which presses of the keyboard in a server's page the window hears as well: its own shortcuts (a key with Command, Ctrl or Alt,

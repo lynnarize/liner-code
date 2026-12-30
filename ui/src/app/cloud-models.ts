@@ -4,7 +4,7 @@
   from there, which model a session there starts on, and the model picked for each computer, kept in this window's storage. No React and no
   alias imports, so plain Node can test it (engine/test/cloud-models-ui.test.ts).
 */
-import type { ComputerTool, EnvTools, ProviderInfo, Thread } from "../../../contracts/src/index.ts";
+import type { ComputerTool, EnvTools, ProviderInfo, Thread, ToolModel } from "../../../contracts/src/index.ts";
 import { ENDPOINT_TOOL, GO_KEY, isEndpoint, splitModel } from "../../../contracts/src/index.ts";
 import { keptRead, keptWrite, type Store } from "./kept.ts";
 import { shownName } from "./modelName.ts";
@@ -13,6 +13,10 @@ import { shownName } from "./modelName.ts";
 export const providerOf = (t: Pick<ComputerTool, "id" | "kind" | "models">): string => (t.models[0] ? splitModel(t.models[0].ref).provider : t.kind === "go" ? ENDPOINT_TOOL.chat : t.kind === "endpoint" ? `${ENDPOINT_TOOL.chat}.${t.id}` : t.id);
 /** What runs a model there, by the model's name; undefined for one that computer hasn't got. */
 export const toolOf = <T extends Pick<ComputerTool, "models">>(tools: readonly T[], ref: string | undefined): T | undefined => (ref ? tools.find((t) => t.models.some((m) => m.ref === ref)) : undefined);
+/** A model as that computer lists it, with the levels it takes there; undefined for one it hasn't got. */
+export const modelThere = (tools: readonly Pick<ComputerTool, "models">[], ref: string | undefined): ToolModel | undefined => toolOf(tools, ref)?.models.find((m) => m.ref === ref);
+/** The level that goes with a message on a model there: the one picked, where that model takes it. One kept from another model that it hasn't got isn't sent. */
+export const levelThere = (tools: readonly Pick<ComputerTool, "models">[], ref: string | undefined, effort: string | undefined): string | undefined => (effort && modelThere(tools, ref)?.efforts?.some((e) => e.id === effort) ? effort : undefined);
 /** Whether that computer can run a model now. */
 export const runsNow = (tools: readonly ComputerTool[], ref: string | undefined): boolean => {
   const t = toolOf(tools, ref);
@@ -31,7 +35,7 @@ export const waitsFor = (t: EnvTools, ref: string | undefined): boolean => t.swi
 export function asProviders(tools: readonly ComputerTool[]): ProviderInfo[] {
   return [...tools]
     .sort((a, b) => Number(b.kind === "go") - Number(a.kind === "go"))
-    .map((t) => ({ id: providerOf(t) as ProviderInfo["id"], label: t.label, available: true, adapter: true, login: "", models: t.models.map((m) => ({ id: splitModel(m.ref).model, label: m.label, description: "" })), supports: { approvals: true, resume: true, effort: false, plan: true } }));
+    .map((t) => ({ id: providerOf(t) as ProviderInfo["id"], label: t.label, available: true, adapter: true, login: "", models: t.models.map((m) => ({ id: splitModel(m.ref).model, label: m.label, description: "", ...(m.efforts ? { efforts: m.efforts } : {}), ...(m.defaultEffort ? { defaultEffort: m.defaultEffort } : {}) })), supports: { approvals: true, resume: true, effort: t.models.some((m) => m.efforts), plan: true } }));
 }
 
 /** Why a tool there runs nothing now: `short` ends a model's row in Find and names it on the rail, `line` is said over its models, and `way` is what helps, on the computer's page. */
@@ -124,6 +128,14 @@ export const envPickRead = (s: Store, id: string): string | undefined => {
 };
 export const envPickKeep = (s: Store, id: string, ref: string) => keptWrite(s, PICKS_KEY, { ...keptRead(s, PICKS_KEY, {}, isPicks), [id]: ref });
 
+const EFFORTS_KEY = "lc:env-efforts";
+/** The level picked on Home for a computer, by its id; undefined for the model's own default. */
+export const envEffortRead = (s: Store, id: string): string | undefined => {
+  const all = keptRead(s, EFFORTS_KEY, {}, isPicks);
+  return (Object.hasOwn(all, id) && all[id]) || undefined;
+};
+export const envEffortKeep = (s: Store, id: string, effort: string) => keptWrite(s, EFFORTS_KEY, { ...keptRead(s, EFFORTS_KEY, {}, isPicks), [id]: effort });
+
 /* ---------- The model picked for a session that is going there ---------- */
 
 /*
@@ -136,8 +148,11 @@ const heard = new Set<() => void>();
 export const nextModel = (threadId: string | undefined) => (threadId ? next.get(threadId)?.ref : undefined);
 export const watchNext = (f: () => void) => (heard.add(f), () => void heard.delete(f));
 const say = () => heard.forEach((f) => f());
-export function pickNext(t: Pick<Thread, "id" | "agent" | "model">, ref: string) {
+/** `levels`: what the model takes. A level picked before that it hasn't got goes, so the next message isn't refused for it. */
+export function pickNext(t: Pick<Thread, "id" | "agent" | "model">, ref: string, levels: readonly { id: string }[] = []) {
   const over = modelOn(t);
+  const level = nextLevel.get(t.id)?.effort;
+  if (level && !levels.some((e) => e.id === level)) nextLevel.delete(t.id);
   if (ref === over) next.delete(t.id);
   else next.set(t.id, { ref, over });
   say();
@@ -159,10 +174,32 @@ const NOT_SAID = "@remote:remote";
 export const modelOn = (t: Pick<Thread, "agent" | "model">): string | undefined => (t.agent === NOT_SAID ? undefined : t.agent.startsWith("@") ? t.agent.slice(1) : t.model);
 /** The model a session there shows and its next message goes on: the one picked, until it is the session's own. */
 export const modelNext = (t: Pick<Thread, "id" | "agent" | "model">): string | undefined => standing(t) ?? modelOn(t);
-/** What goes with a message to a session there: the model picked for it, or nothing. */
-export const sendsAs = (t: Pick<Thread, "id" | "agent" | "model" | "remote">): { agent?: string } => {
-  const ref = t.remote ? modelNext(t) : undefined;
-  return ref && ref !== modelOn(t) ? { agent: ref } : {};
+
+/** The level picked for a session's next message, kept as the model is: it stands over the one the session had (`over`), until that computer says it has it. "" is the model's own default. */
+const nextLevel = new Map<string, { effort: string; over: string }>();
+export const nextEffort = (threadId: string | undefined) => (threadId ? nextLevel.get(threadId)?.effort : undefined);
+export function pickEffort(t: Pick<Thread, "id" | "effort">, effort: string) {
+  const over = t.effort ?? "";
+  if (effort === over) nextLevel.delete(t.id);
+  else nextLevel.set(t.id, { effort, over });
+  say();
+}
+function standingLevel(t: Pick<Thread, "id" | "effort">): string | undefined {
+  const p = nextLevel.get(t.id);
+  if (!p) return undefined;
+  if ((t.effort ?? "") === p.over) return p.effort;
+  nextLevel.delete(t.id);
+  return undefined;
+}
+/** The level a session there shows and its next message goes at, "" for the model's own default. */
+export const effortNext = (t: Pick<Thread, "id" | "effort">): string => standingLevel(t) ?? t.effort ?? "";
+
+/** What goes with a message to a session there: the model and the level picked for it, or nothing. */
+export const sendsAs = (t: Pick<Thread, "id" | "agent" | "model" | "effort" | "remote">): { agent?: string; effort?: string } => {
+  if (!t.remote) return {};
+  const ref = modelNext(t);
+  const effort = standingLevel(t);
+  return { ...(ref && ref !== modelOn(t) ? { agent: ref } : {}), ...(effort !== undefined ? { effort } : {}) };
 };
 
 /*

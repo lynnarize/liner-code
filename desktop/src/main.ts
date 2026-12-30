@@ -245,10 +245,11 @@ function guardPermissions() {
   session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => mayAsk(permission, origin));
 }
 
+/** A page of this Mac's, or of a computer's brought here under a name of its own (engine/src/env-reach.ts): every name under localhost is this Mac. */
 const isLocal = (url: string) => {
   try {
     const u = new URL(url);
-    return u.protocol === "data:" || u.protocol === "about:" || u.hostname === "127.0.0.1" || u.hostname === "localhost";
+    return u.protocol === "data:" || u.protocol === "about:" || u.hostname === "127.0.0.1" || u.hostname === "localhost" || /^[a-z0-9-]+\.localhost$/.test(u.hostname);
   } catch {
     return false;
   }

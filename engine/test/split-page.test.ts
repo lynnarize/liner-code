@@ -123,8 +123,9 @@ test("Splitting keeps a name being typed, as leaving its field does, and does no
   assert.match(app.slice(app.indexOf("const openBeside = "), app.indexOf("const splitOn = ")), /keepTyped\(\);/);
 });
 
-test("⌘K folds or opens the session's list only where one is on the page: not in Liner Design, nor on another computer's session", () => {
-  assert.match(read("App.tsx"), /\.\.\.\(face === "code" && view\.kind === "session" && !here\.remote \? \[\{ id: "surface-session",/);
+test("⌘K folds or opens the session's list only where one is on the page: not in Liner Design, nor for a session on another computer that has nothing to list", () => {
+  assert.match(read("App.tsx"), /\.\.\.\(face === "code" && view\.kind === "session" \? \[\{ id: "surface-session",/);
+  assert.match(read("Session.tsx"), /onFoldList\(\(\) => \(!keysOn\.current \|\| bare \? false : /);
 });
 
 test("The rows of What goes here have room for their focus ring inside the list that scrolls", () => {

@@ -40,7 +40,7 @@ export async function rig(o: Opts = {}) {
   function engine() {
     const store = new Store(home);
     if (!store.settings.botDefaults) store.setSettings({ botDefaults: { askOnce: false } });
-    const env = { PATH: "/usr/bin:/bin", LINER_TELEGRAM_API: tg.url, ...o.env };
+    const env = { PATH: "/usr/bin:/bin", LINER_CHROME: "none", LINER_TELEGRAM_API: tg.url, ...o.env };
     const runtime = new Runtime(store, env);
     runtime.providerInfo = [info("claude", ["claude-opus-5-5"])];
     if (o.vault !== false) {

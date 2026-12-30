@@ -209,7 +209,7 @@ test("What opens in place on the bots' screens unrolls and folds back: no part i
 test("A dialog of the bots' that is drawn by hand still fades when what opened it goes, and its steps go from one height to the other", () => {
   assert.match(src("bots/BotPlaces.tsx"), /useSheetParting\(ref\);/);
   assert.match(src("bots/BotPlaces.tsx"), /useGrow\(\(\) => ref\.current\?\.querySelector<HTMLElement>\("\.lc-sheet-frame"\) \?\? null, mode\.kind\);/);
-  for (const f of ["NewBot", "NewRoutine", "ImportBots"]) assert.match(src(`bots/${f}.tsx`), /useSheetGrow\(/, f);
+  for (const f of ["NewBot", "RoutineCard", "ImportBots"]) assert.match(src(`bots/${f}.tsx`), /useSheetGrow\(/, f);
 });
 
 test("A bot made in this window and then deleted from its own chat hands back to Home, not a blank page", () => {

@@ -14,14 +14,16 @@
   given (0 Sunday to 6 Saturday; unset every day). `every`: every `minutes` (60 to 1440) from when it was set. `check`: Liner runs
   `command` (no shell, 60 seconds at most) in the routine's project every `minutes` (5 to 240); it prints `{"wakeAgent": false}` to
   mean nothing happened, and anything else wakes the bot with what it printed, but never twice for the same words.
+  `until`: the last day it runs ("2027-01-03", in its `zone`), for "every morning for five days"; after it the routine turns itself off.
 */
 export type WakeWhen =
   | { kind: "once"; at: number }
   /** `zone`: the person's time zone (IANA, "Asia/Jakarta") the time is read in, so a server on UTC wakes at their 07:00; unset: the engine's own. */
-  | { kind: "daily"; at: string; days?: number[]; zone?: string }
-  | { kind: "every"; minutes: number }
+  | { kind: "daily"; at: string; days?: number[]; zone?: string; until?: string }
+  /** `zone`, here and on a check: only with `until`, for whose midnight ends it. */
+  | { kind: "every"; minutes: number; zone?: string; until?: string }
   /** `once`: a watch that ends at its first report, looking less often as it waits (its minutes doubled each look, to 240), for WATCH_DAYS at most. */
-  | { kind: "check"; command: string[]; minutes: number; once?: true }
+  | { kind: "check"; command: string[]; minutes: number; once?: true; zone?: string; until?: string }
   /** Once each time the longest window of its bot's plan (the week's) starts afresh, as its tool says when. */
   | { kind: "reset" };
 
@@ -52,7 +54,9 @@ export type BotRoutine = {
     Liner turned it off by itself: three runs failed the same way, the week's cap, a run three times its usual size, or a check that
     moved here from another computer (its command runs here only once the person turns it on). Turning it on clears it.
   */
-  stopped?: { by: "failures" | "cap" | "size" | "move" | "unread"; why: string; at: number };
+  stopped?: { by: "failures" | "cap" | "size" | "move" | "unread"; why: string; at: number; /** Its model's tool refused the sign-in each time, so it turns on again once that works. `out`: the tool itself has said since that it is signed out. */ signIn?: "refused" | "out" };
+  /** It turned itself off as its last day (`when.until`) was over. Turning it on clears it. */
+  ended?: true;
   /** Its own posts since the person last looked at the bot's chat (UNREAD_POSTS_MAX pauses it, as it would run next). */
   unread?: number;
   /** A watch's looks so far, for how long it waits until the next. */
@@ -137,7 +141,12 @@ export type WakeRun = {
 };
 
 /** What a bot's offer card holds: a routine as the bot proposed it (bot_routine). It becomes a BotRoutine only on the person's Add. */
-export type RoutineDraft = Pick<BotRoutine, "title" | "what" | "when" | "projectId" | "atLimit" | "missed">;
+export type RoutineDraft = Pick<BotRoutine, "title" | "what" | "when" | "projectId" | "atLimit" | "missed"> & {
+  /** The most tokens it may use in a week, when the person said one. Unset: WAKE_ROUTINE_WEEK, or as it was for a change. */
+  weekCap?: number;
+  /** It changes this routine of the bot's, which read `was` as the card was made: Add takes over only what differs from that. */
+  changes?: { id: string; was: Pick<BotRoutine, "title" | "what" | "when" | "projectId" | "atLimit" | "missed" | "weekCap"> };
+};
 
 /**
   "While you were away": what the bots did since the person was last here, gathered into one view. `lanes`: each bot's wakes

@@ -93,6 +93,10 @@ can, there as anywhere.
 `--to unix:<path>` is taken only for a socket inside Liner's own folder (`LINER_HOME`); a bot's computer pairs with an
 https address as before, and `--pair CODE` works as it did.
 
+A session there shows on your Mac much as one of its own: its changes, commit, push and pull request, its files, commands and skills, its title and
+access, all answered by the server. Pull requests need `gh` installed and signed in there. Its Terminal and the sites it serves
+open over the same `ssh`, so a computer paired with a code has neither.
+
 From then on your Mac keeps that tunnel open while Liner Code runs, and opens it again when it drops (checking the folder
 and removing the socket the last tunnel left each time, as sshd doesn't replace one by default). It reads Connected only
 once the server has called in since that tunnel opened. While your Mac is off or asleep the server works on, from the keys

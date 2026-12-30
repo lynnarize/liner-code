@@ -21,7 +21,7 @@ import type { SwarmConfig, SwarmMax, SwarmMode, SwarmPreset, SwarmSnapshot, Swar
 import type { McpApp, McpAppKind, McpAsk, McpEvent, McpLevel, McpNewKey, McpReach, McpSignIn, McpStatus } from "./mcp.ts";
 import type { Restored, RestoredSettings } from "./restore.ts";
 import type { ScmSettings, ScmTool, ScmTokenId } from "./sourcecontrol.ts";
-import type { AppSessionsOn, Computer, ComputerPairing, EnvTools, GoKeySource, RemoteOf, SshHost, SshLink, SshRun } from "./computers.ts";
+import type { AppSessionsOn, Computer, ComputerPairing, EnvTools, GoKeySource, RemoteOf, SshHost, SshLink, SshRun, ThereOf } from "./computers.ts";
 import type { LibraryContent, LibraryItem, LibraryPicture } from "./library.ts";
 import type { FileHit, MessageHit } from "./search.ts";
 import type { BotPlan, BotTalk, Bot, BotAsk, BotAsks, BotDefaults, BotDraft, BotFace, BotFolder, BotGroup, BotLimit, BotMemory, BotMemoryChange, BotPick, BotTask, Sender } from "./bots.ts";
@@ -29,6 +29,7 @@ import type { BackupChoice, BotHold, BotSafetyItem, BotsPause, CheckTest, PlanSh
 import type { BotKitFields, BotKitRpc, SkillDraft } from "./bot-kit.ts";
 import type { Reacted, ReplyTo } from "./reactions.ts";
 import type { AppItem, AppsEvent, AppsRpc, AppsStatus } from "./apps.ts";
+import type { DeskItem, DeskRpc, DesksEvent, DesksStatus } from "./desk.ts";
 import type { CustomerItem, TelegramRpc } from "./telegram.ts";
 import type { AwayView, BotRoutine, BotWait, RoutineDraft, WakeRun, WakeWhen } from "./wakes.ts";
 import type { VpsLook, VpsProblem, VpsRun } from "./vps.ts";
@@ -626,8 +627,14 @@ export type Thread = {
   agentsAtWork?: number;
   /** A team of its goes on though nobody counted above may be at work: a worker waits for its turn, its lead is in one, or its work is being brought together. For "is something still going on" (stillGoes), never shown as a number. */
   teamGoes?: true;
+  /** What its tool runs in the background besides agents (a server, a watcher, a long build), by name, as the tool last said: with the agents still at work, what a quit or a crash of the engine ends. */
+  leftWork?: string[];
+  /** What was still at work in the background as the engine went, by name. Its report never comes, so the agent is told with the next message, which clears this. `said`: the person was told. */
+  cutWork?: { names: string[]; said?: true };
   /** What its team's work, which isn't in the folder yet, waits on the person for, in words (SwarmGather.asks): the session isn't done while it stands. */
   teamAsks?: string;
+  /** What its tool itself blocked in the last turn, in words, when the turn ended on it: the session needs you until you have opened it (blockedOn). Cleared as the next turn starts. */
+  blocked?: string;
   /** What it is doing right now, in a few plain words, while a turn runs: the sidebar's second line. Unset when no turn runs. */
   doing?: { text: string };
   /**
@@ -641,6 +648,8 @@ export type Thread = {
     The engine sets it as the session waits and clears it as it stops waiting; unset in sessions saved before it.
   */
   asking?: { text: string };
+  /** How many times you were told again of an ask of a bot's that nobody answered (engine/src/bot-remind.ts), and of which: a new one starts afresh. */
+  reminded?: { item: string; times: number };
   /**
     How far its plan has got, as the chat's Plan card shows it (plan-steps.ts planStepsOf): steps done, the one running
     (0-based, or null), how many. A working session's card in the sidebar reads it here, never from the timeline. The engine
@@ -719,6 +728,8 @@ export type Thread = {
     answer in it goes to that computer's inbox, and nothing of it runs on this Mac.
   */
   remote?: RemoteOf;
+  /** Where such a session works on that computer, as it says it; nothing here opens or runs by it. */
+  there?: ThereOf;
   /**
     How the agent works in it, fixed for the session's life:
     unset is Standard; "creator" is Workshop, which adds to Liner Code itself (its connections,
@@ -947,6 +958,8 @@ export type AgentRun = {
 export const stillGoes = (t: { agentsAtWork?: number; teamGoes?: boolean }) => (t.agentsAtWork ?? 0) > 0 || t.teamGoes === true;
 /** Whether its team's work waits on the person, between turns: it asks them as a question does. */
 export const teamWaits = (t: { status?: string; teamAsks?: string }) => Boolean(t.teamAsks) && t.status !== "running";
+/** Whether its last turn ended on a step its tool blocked, and you haven't seen that yet. There is nothing to answer, so opening the session is enough: its last line says what was blocked. */
+export const blockedOn = (t: { status?: string; blocked?: string; unread?: boolean }) => Boolean(t.blocked && t.unread) && t.status === "done";
 /** How an agent stands: its own word, else its call's. */
 export const agentState = (it: { status: "running" | "done" | "failed" | "stopped"; agent?: AgentRun }) => it.agent?.state ?? it.status;
 /** rel: the paths are already the project's own (every change written since they were), so none is stripped of its folder again. */
@@ -1327,7 +1340,7 @@ export type Item =
   */
   | (Base & { kind: "groupsay"; by: string; to?: string; text: string; askId?: string; ask?: true })
   /**
-    In a bot's chat: a routine the bot offers (bot_routine), as a card with Add and No. Nothing runs until the person presses Add,
+    In a bot's chat: a routine the bot offers (bot_routine), as a card with Add routine and Not now. Nothing runs until the person presses the first,
     which makes the routine (`routineId`); `state` says how it was answered.
   */
   | (Base & { kind: "routineoffer"; draft: RoutineDraft; state: "asking" | "added" | "declined"; routineId?: string; /** The bot was told the answer, with its next turn. */ heard?: true })
@@ -1344,6 +1357,8 @@ export type Item =
   | (Base & CustomerItem)
   /** In a bot's chat, put by Liner: what it asks to do in an app of the person's, an app it asks for, and what it read in one (apps.ts). */
   | (Base & AppItem)
+  /** In a bot's chat, put by Liner: that it used its computer, and what it asks the person to do there (desk.ts). */
+  | (Base & DeskItem)
   /** In a bot's own chat: where a plan of its sits (BotPlan). The card reads the plan and its work live; one it replaced is a quiet line. */
   | (Base & { kind: "botplan"; planId: string })
   /**
@@ -2296,6 +2311,8 @@ export type Snapshot = {
   botHolds?: BotHold[];
   /** The apps bots may use, through the person's own Composio account (apps.ts). */
   apps?: AppsStatus;
+  /** The computers of the bots here: whether they have any, and those that are awake (desk.ts). */
+  desks?: DesksStatus;
   /** Sessions on their way to a server of the person's, there, or back, and how the ones before went (contracts/src/trips.ts). */
   trips?: Trip[];
   tripStrays?: TripStray[];
@@ -2402,7 +2419,8 @@ export type EngineEvent =
   | { type: "bots.holds"; holds: BotHold[] }
   /** Liner MCP: an app asks first, or signs in, and waits for you (AppAsk.tsx); or that ended. */
   | McpEvent
-  | AppsEvent;
+  | AppsEvent
+  | DesksEvent;
 
 /**
   `shot` isn't the Browser's: the app draws a page of this Mac out of sight and answers with its picture (a design's, for its agent).
@@ -2583,7 +2601,7 @@ export type Rpc = {
     and the computer starts it from the project's git origin (cloned there), or a folder of the project's name without one.
     Nothing runs on this Mac. Words only: files picked on this Mac don't travel.
   */
-  "environments.start": [{ computerId: string; projectId: string; text: string; /** The model it runs on there, one of EnvTools' refs; none: that computer's first. */ agent?: string }, Thread];
+  "environments.start": [{ computerId: string; projectId: string; text: string; /** What was attached to it (ComputerFacts.asks). */ files?: { name: string; data: string }[]; /** The model it runs on there, one of EnvTools' refs; none: that computer's first. */ agent?: string; /** How hard it thinks there, one of that model's levels (ToolModel). */ effort?: string }, Thread];
   /** By computer id, what a session there can run on, and what it runs on when none is picked (EnvTools). Every paired computer is in it. */
   "environments.agents": [Record<string, never>, Record<string, EnvTools>];
   /** Puts this Mac's Liner Code on an environment it reaches over SSH, and starts it again there: a run like add's, read with environments.run. Refused while a session works there. */
@@ -2613,7 +2631,7 @@ export type Rpc = {
   "thread.sendAnyway": [{ id: string }, null];
   /** The app's word on whether this computer has internet (navigator.onLine): said as it changes, and again while there is none. No request is made to find out. */
   "net.online": [{ online: boolean }, null];
-  "thread.send": [{ id: string; text: string; /** To a session on another computer alone: the model it goes on with from this message (EnvTools.switches). */ agent?: string; files?: { name: string; data: string }[]; mode?: "queue" | "steer"; anchor?: { file: string; line: number; endLine?: number }; /** Sent from Liner Design: the design file (its slug) and what is selected, for the turn's "## Design" note (lean.ts designNote). */ design?: { file: string; sel?: DesignSelection }; /** What the person reads of it (UserShown): kept on the item, never sent to the agent. */ shown?: UserShown; /** This message only, on this model of the session's own tool ("<provider>:<model>"): the prompt check's "Use <fast model>". With an effort too, it runs at that. */ once?: string | OnceRun; /** To a bot's chat, with @ in a session's box or on the New session page: where you wrote it, told to the bot beside your words. */ about?: { threadId?: string; projectId?: string }; /** In a bot's own chat: the id of the message there it answers. The engine reads and quotes its words itself, and refuses an id that isn't in the chat; a card with one question that still asks takes the words as its answer, with what is ticked on it. */ reply?: string }, null];
+  "thread.send": [{ id: string; text: string; /** To a session on another computer alone: the model it goes on with from this message (EnvTools.switches). */ agent?: string; /** To such a session alone too: the level it thinks at from this message, "" for its model's own default (ToolModel). */ effort?: string; files?: { name: string; data: string }[]; mode?: "queue" | "steer"; anchor?: { file: string; line: number; endLine?: number }; /** Sent from Liner Design: the design file (its slug) and what is selected, for the turn's "## Design" note (lean.ts designNote). */ design?: { file: string; sel?: DesignSelection }; /** What the person reads of it (UserShown): kept on the item, never sent to the agent. */ shown?: UserShown; /** This message only, on this model of the session's own tool ("<provider>:<model>"): the prompt check's "Use <fast model>". With an effort too, it runs at that. */ once?: string | OnceRun; /** To a bot's chat, with @ in a session's box or on the New session page: where you wrote it, told to the bot beside your words. */ about?: { threadId?: string; projectId?: string }; /** In a bot's own chat: the id of the message there it answers. The engine reads and quotes its words itself, and refuses an id that isn't in the chat; a card with one question that still asks takes the words as its answer, with what is ticked on it. */ reply?: string }, null];
   /** Puts one of the reactions (reactions.ts isReaction) on a message of a bot's own chat, or takes it off (`on`: false). Starts no turn: the bot hears of it with the person's next message, once. */
   "thread.react": [{ id: string; itemId: string; emoji: string; on: boolean }, null];
   /** You started writing in a session: its tool opens ahead of the message (Runtime.warm). Answers at once. */
@@ -2874,7 +2892,7 @@ export type Rpc = {
   /** The app shows this session: its folder's servers stay up, and those stopped while no one looked start again. */
   "launch.seen": [{ threadId: string }, null];
   /** A proxy onto a local port, for the Browser surface: the page reports its console and answers picks. */
-  "browser.proxy": [{ port: number }, { url: string }];
+  "browser.proxy": [{ port: number; /** A session on another computer: the port is that computer's, reached through an SSH line of its own. */ threadId?: string }, { url: string }];
   /** The session folder's own files, served for the Browser (no dev server needed): `path` as asked, in the folder, and its HTML pages. */
   "browser.files": [{ threadId: string; path?: string }, { url: string; path: string; pages: string[] }];
   /**
@@ -3255,7 +3273,7 @@ export type Rpc = {
   "botGroups.undoEnd": [{ id: string }, BotGroup];
   /**
     A bot's routines (contracts/src/wakes.ts), all the person's own presses: the bot can only offer one (bot_routine), which
-    becomes a routine on `answerRoutine` with yes. `addRoutine` is the New routine pop-up.
+    becomes a routine, or changes one, on `answerRoutine` with yes. The app has no form for one: it is set up in the bot's chat.
   */
   "bots.addRoutine": [{ botId: string; title: string; what: string; when: WakeWhen; projectId?: string; atLimit?: "wait" | "skip"; missed?: "skip" | "once"; weekCap?: number }, BotRoutine];
   /** Its switch, words, time or policies; turning it on clears what stopped it (BotRoutine.stopped) and its failures. */
@@ -3263,7 +3281,7 @@ export type Rpc = {
   "bots.removeRoutine": [{ id: string }, null];
   /** Run now: one run, through the same gate as any wake (it waits for the bot's turn, and the person first); its caps still hold. */
   "bots.runRoutine": [{ id: string }, WakeRun];
-  /** The person's answer on a bot's offer card (`item` in the bot's chat): Add makes the routine, No declines it. */
+  /** The person's answer on a bot's offer card (`item` in the bot's chat): Add makes the routine, or changes the one it names (RoutineDraft.changes), No declines it. */
   "bots.answerRoutine": [{ threadId: string; item: string; yes: boolean; /** The app's time zone (IANA), put on a daily routine made from the offer. */ zone?: string }, BotRoutine | null];
   /** Drops a wait: its command wakes nothing any more. */
   "bots.dropWait": [{ id: string }, BotWait];
@@ -3413,7 +3431,7 @@ export type Rpc = {
   "server.setKey": [{ tool: ServerTool["id"]; key: string | null }, null];
   /** What the person's Mac lets the bots here use of its API endpoints and Go, whole each time (ServerModels). Only the Mac's own tunnel calls it. */
   "server.setModels": [ServerModels, null];
-} & BotKitRpc & TelegramRpc & AppsRpc & InstaboxRpc & AlwaysOnRpc & PhonesRpc & PhoneRpc & ImportsRpc;
+} & BotKitRpc & TelegramRpc & AppsRpc & DeskRpc & InstaboxRpc & AlwaysOnRpc & PhonesRpc & PhoneRpc & ImportsRpc;
 export type RpcMethod = keyof Rpc;
 export type RpcParams<M extends RpcMethod> = Rpc[M][0];
 export type RpcResult<M extends RpcMethod> = Rpc[M][1];
@@ -3484,6 +3502,7 @@ export * from "./bot-kit.ts";
 export * from "./reactions.ts";
 export * from "./telegram.ts";
 export * from "./apps.ts";
+export * from "./desk.ts";
 export * from "./bot-roles.ts";
 export * from "./servers.ts";
 export * from "./vps.ts";

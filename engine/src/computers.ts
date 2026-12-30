@@ -10,14 +10,18 @@
   one under <home>/computers/<id>/, so the sidebar and the chat show it as any session. What it pushes is written through the
   store as if it happened here. What you send, stop or answer in a mirror goes to the computer's inbox; nothing of a mirror
   runs on this Mac (api.ts and runtime.ts check isRemote). An ask shows as answered only once the computer's push says so.
+
+  What the app asks about a session there (its changes, its pull request, a file, the / menu) goes the same way: a question in the
+  inbox, answered at ANSWER_PATH by that computer's own engine, from a fixed list of calls (ASKS), and checked here before the app gets it (computer-asks.ts).
 */
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { join } from "node:path";
-import type { Access, Endpoint, EngineEvent, GrantKind, Item, ProblemKind, Thread } from "../../contracts/src/index.ts";
+import { basename, join } from "node:path";
+import type { Access, EffortInfo, Endpoint, EngineEvent, GrantKind, Item, ProblemKind, Thread, Usage } from "../../contracts/src/index.ts";
 import { endpointKey } from "../../contracts/src/index.ts";
-import { COMPUTERS_PATH, GO_KEY, INBOX_WAIT_MS, PACKAGE_FILE, PACKAGE_PATH, PAIR_CODE_MS, PUSH_MAX_BYTES, PUSH_MAX_EVENTS, type Computer, type ComputerConfig, type ComputerFacts, type ComputerPairing, type ComputerTool, type EnvTools, type GoKeySource, type InboxCommand, type PairRequest, type PushRequest, type SshVia } from "../../contracts/src/computers.ts";
+import { ANSWER_MAX_BYTES, ANSWER_PATH, askParams, COMPUTERS_PATH, FILE_PATH, SENT_FILE_BYTES, SENT_FILES_MAX, SLOW_ASKS, type AskMethod, type SentFile, GO_KEY, INBOX_WAIT_MS, PACKAGE_FILE, PACKAGE_PATH, PAIR_CODE_MS, PUSH_MAX_BYTES, PUSH_MAX_EVENTS, type Computer, type ComputerConfig, type ComputerFacts, type ComputerPairing, type ComputerTool, type EnvTools, type GoKeySource, type InboxCommand, type PairRequest, type PushRequest, type SshVia, type ToolModel } from "../../contracts/src/computers.ts";
+import { answerOf, changesOf, rowPrOf, shaOf, thereOf } from "./computer-asks.ts";
 import { awayFrom, endpointModelsOf, firstTool, unasked } from "./headless/go.ts";
 import { cleanName, sha256 } from "./mcp-apps.ts";
 import { goKeys } from "./providers/opencode-go.ts";
@@ -43,6 +47,13 @@ export const PAIR_RATE = 10;
 export const INBOX_MAX = 500;
 /** A command handed out and not acked is handed out again after this: the computer may have gone before it could ack. */
 export const RESEND_MS = 60_000;
+/** How long the app waits for what it asked a computer (ask), and for what a model writes there or that goes over its network. */
+export const ASK_MS = 30_000;
+export const SLOW_ASK_MS = 4 * 60_000;
+/** Questions that may wait on one computer at once: past it something asks without end, and the next is refused. */
+export const ASKS_MAX = 60;
+/** A computer heard from within this is awake enough to be asked: it polls again at least every INBOX_WAIT_MS. */
+const ASK_AWAKE_MS = 120_000;
 /** How long a forgotten computer may still ask for its inbox, to be told it's forgotten (and drop its keys). */
 const LEAVING_MS = 7 * 86_400_000;
 /** Sessions of a computer you deleted here, remembered so its next push doesn't bring them back: the newest this many. */
@@ -105,8 +116,15 @@ export type ComputersOptions = {
   goModels?: () => { id: string; label: string }[];
   /** Something the person did, or a session they started, waits for a computer: one that sleeps until it is used is woken for it (instabox/boxes.ts). */
   waits?: (id: string) => void;
+  /** Whether this Mac's own ssh reaches a target, for a Terminal and a site there (Computer.shell). */
+  shell?: (target: string) => boolean;
+  /** ASK_MS and SLOW_ASK_MS; a test shortens them. */
+  askMs?: number;
   log?: (line: string) => void;
 };
+
+/** A file's id: ten small letters and digits, as the app's own stamp on an attachment is, so its name shows without it. */
+const fileId = () => Array.from(randomBytes(10), (b) => "0123456789abcdefghijklmnopqrstuvwxyz"[b % 36]).join("");
 
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 /** What Settings is told of a computer: never its hash, inbox or seq. */
@@ -142,6 +160,35 @@ type Stands = Pick<ComputerTool, "why" | "detail" | "doubt">;
 const WHYS: NonNullable<ComputerTool["why"]>[] = ["fetching", "failed", "no-key", "refused", "signed-out"];
 /** What the two that run on a sign-in of their own are called: never the computer's word for them. */
 const SIGN_INS: Record<string, string> = { claude: "Claude Code", codex: "Codex" };
+/** The levels one of its models takes, as it says them: each by one short word, which is what is sent back when it is picked. */
+function levelsOf(m: Record<string, unknown>): Pick<ToolModel, "efforts" | "defaultEffort"> {
+  const efforts = list(m.efforts, 20).flatMap((e): EffortInfo[] => (LEVEL.test(String(e.id ?? "")) && typeof e.id === "string" ? [{ id: e.id, label: said(e.label, 40) || e.id, ...(e.extra === true ? { extra: true } : {}) }] : []));
+  if (!efforts.length) return {};
+  return { efforts, ...(efforts.some((e) => e.id === m.defaultEffort) ? { defaultEffort: m.defaultEffort as string } : {}) };
+}
+const LEVEL = /^[\w-]{1,40}$/;
+/** How fast a session there wrote (Thread.speed), field by field. */
+function speedOf(x: unknown): Thread["speed"] {
+  const own = (v: unknown) => {
+    const s = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+    const tps = num(s.tps);
+    return tps === undefined || tps < 0 ? undefined : { tps, ...(s.live === true ? { live: true as const } : {}), ...(s.whole === true ? { whole: true as const } : {}) };
+  };
+  const s = own(x);
+  if (!s) return undefined;
+  const { sidekick, turn } = x as { sidekick?: { ref?: unknown }; turn?: unknown };
+  const side = own(sidekick);
+  return { ...s, ...(side ? { sidekick: { ...side, ...(str(sidekick!.ref) ? { ref: str(sidekick!.ref) } : {}) } } : {}), ...(num(turn) !== undefined ? { turn: num(turn) } : {}) };
+}
+/** What says when its context was counted and what was let go of it since: with it the context's parts are worked out here as there (context-parts.ts). */
+function contextOf(u: Usage): Pick<Usage, "contextAt" | "contextWrote" | "contextCut"> {
+  const cut = u.contextCut && typeof u.contextCut === "object" && num(u.contextCut.at) !== undefined ? u.contextCut : undefined;
+  return {
+    ...(num(u.contextAt) !== undefined ? { contextAt: num(u.contextAt) } : {}),
+    ...(num(u.contextWrote) !== undefined ? { contextWrote: num(u.contextWrote) } : {}),
+    ...(cut ? { contextCut: { at: num(cut.at)!, ...(num(cut.kept) !== undefined ? { kept: num(cut.kept) } : {}), ...(cut.cleared === true ? { cleared: true as const } : {}) } } : {}),
+  };
+}
 /** How many models a computer may say it has, in all. */
 const MODELS_MAX = 1000;
 /**
@@ -158,7 +205,7 @@ export function toolsOf(x: unknown, endpoints: string[]): ComputerTool[] | undef
     const kind = id === GO_KEY ? "go" : Object.hasOwn(SIGN_INS, id) ? "signin" : endpoints.includes(id) ? "endpoint" : undefined;
     if (!kind || r.kind !== kind || out.some((t) => t.id === id)) continue;
     const starts = kind === "go" ? `opencode:${GO_KEY}/` : kind === "signin" ? `${id}:` : `opencode.${id}:`;
-    const models = list(r.models, left).flatMap((m) => (typeof m.ref === "string" && m.ref.startsWith(starts) && m.ref.length > starts.length && /^[\x21-\x7e]{1,240}$/.test(m.ref) ? [{ ref: m.ref, label: said(m.label, 80) || m.ref.slice(starts.length) }] : []));
+    const models = list(r.models, left).flatMap((m) => (typeof m.ref === "string" && m.ref.startsWith(starts) && m.ref.length > starts.length && /^[\x21-\x7e]{1,240}$/.test(m.ref) ? [{ ref: m.ref, label: said(m.label, 80) || m.ref.slice(starts.length), ...levelsOf(m) }] : []));
     left -= models.length;
     const why = r.why === undefined ? undefined : oneOf(r.why, WHYS, "failed");
     const detail = why ? said(r.detail, 300) : "";
@@ -174,7 +221,7 @@ export function factsOf(x: unknown, endpoints: string[] = []): ComputerFacts | u
   const s = (k: string) => cleanName(f[k], "").slice(0, 80);
   const n = (k: string) => Math.max(0, num(f[k]) ?? 0);
   const runners = Array.isArray(f.runners) ? f.runners.filter((r): r is string => typeof r === "string" && /^[\w.-]{1,30}$/.test(r)).slice(0, 10) : [];
-  return { platform: s("platform"), arch: s("arch"), ...(s("os") ? { os: s("os") } : {}), cores: Math.floor(n("cores")), memoryTotal: n("memoryTotal"), memoryFree: n("memoryFree"), node: s("node"), ...(s("git") ? { git: s("git") } : {}), version: s("version"), runners, maxAgents: Math.floor(n("maxAgents")), ...((tools) => (tools ? { tools } : {}))(toolsOf(f.tools, endpoints)) };
+  return { platform: s("platform"), arch: s("arch"), ...(s("os") ? { os: s("os") } : {}), cores: Math.floor(n("cores")), memoryTotal: n("memoryTotal"), memoryFree: n("memoryFree"), node: s("node"), ...(s("git") ? { git: s("git") } : {}), version: s("version"), runners, maxAgents: Math.floor(n("maxAgents")), ...((tools) => (tools ? { tools } : {}))(toolsOf(f.tools, endpoints)), ...(f.asks === true ? { asks: true as const } : {}) };
 }
 
 /** Whether version `a` is older than `b`, by their numbers; one that says none is. */
@@ -206,6 +253,10 @@ export class Computers {
   private madeBy = new Map<string, string>();
   /** The one long-poll each computer holds, answered as soon as a command comes. */
   private waiters = new Map<string, () => void>();
+  /** What the app asked a computer and waits for, by the ask's id. In memory only: nobody waits for one after a restart. */
+  private asking = new Map<string, { computerId: string; cmd: Extract<InboxCommand, { kind: "ask" }>; given: boolean; done: (x: unknown) => void; fail: (e: Error) => void }>();
+  /** Polls a computer makes only because it was given a question: they don't count against its rate, which is for what it does by itself. */
+  private owed = new Map<string, number>();
   /** Calls counted in the minute now, by computer (and "pair" for everyone's pairing tries). */
   private calls = new Map<string, { from: number; n: number }>();
   /** Computers with a push being read or applied now: a second one at once is refused before its body is read. */
@@ -322,7 +373,10 @@ export class Computers {
   }
 
   list(): Computer[] {
-    return this.data.computers.map(shown);
+    return this.data.computers.map((c) => this.view(c));
+  }
+  private view(c: Stored): Computer {
+    return { ...shown(c), ...(c.ssh && this.o.shell?.(c.ssh.target) ? { shell: true as const } : {}) };
   }
 
   private get(id: string): Stored {
@@ -334,7 +388,7 @@ export class Computers {
   /** The computer a project stands for, if it's one of theirs. */
   ofProject(projectId: unknown): Computer | undefined {
     const c = this.data.computers.find((x) => x.projectId === projectId);
-    return c && shown(c);
+    return c && this.view(c);
   }
   /** The computer a mirror's session runs on, by name, for what the app is told. */
   nameOf(computerId: string) {
@@ -410,6 +464,8 @@ export class Computers {
     // Up to 0.3.9 an endpoint in Anthropic's protocol ran through Claude Code there, fetched for it, and one in OpenAI's Responses not at all.
     // A build after it runs the first through OpenCode and says neither which it is: it may be picked, and comes after what surely works.
     const before = (e: Endpoint): Stands => (e.protocol === "responses" ? { why: "failed", detail: `It needs a newer Liner Code on ${c.name}.` } : e.protocol === "chat" ? fetched : has("claude") ? {} : has("opencode") ? { doubt: true } : { why: "fetching" });
+    // The levels are that computer's word alone: one that doesn't say them can't be told one either.
+    const levelsThere = (t: ComputerTool | undefined, ref: string) => (({ efforts, defaultEffort }: Partial<ToolModel>) => ({ ...(efforts ? { efforts } : {}), ...(defaultEffort ? { defaultEffort } : {}) }))(t?.models.find((m) => m.ref === ref) ?? {});
     const tools: ComputerTool[] = [];
     if (c.opencodeGo) {
       const go = of(GO_KEY);
@@ -418,7 +474,7 @@ export class Computers {
       const known = () => (this.o.goModels?.() ?? []).filter((m) => m.id.startsWith(`${GO_KEY}/`)).map((m) => ({ ref: `opencode:${m.id}`, label: m.label }));
       tools.push({ id: GO_KEY, kind: "go", label: "OpenCode Go", models: go?.models.length ? go.models : known(), ...why });
     }
-    for (const e of endpoints) tools.push({ id: e.id, kind: "endpoint", label: e.label, models: endpointModelsOf(e), ...(said ? stands(of(e.id)) : before(e)) });
+    for (const e of endpoints) tools.push({ id: e.id, kind: "endpoint", label: e.label, models: endpointModelsOf(e).map((m) => ({ ...levelsThere(of(e.id), m.ref), ...m })), ...(said ? stands(of(e.id)) : before(e)) });
     for (const t of said ?? []) if (t.kind === "signin") tools.push(t);
     const first = firstTool(unasked(tools, endpoints));
     return { tools: awayFrom(endpoints, tools), ...(first && !first.why ? { first: first.models[0].ref } : {}), ...(said ? { switches: true as const } : {}), ...(c.ssh && this.pack && (!said || older(c.facts?.version, VERSION)) ? { behind: true as const } : {}) };
@@ -439,6 +495,15 @@ export class Computers {
     if (!t) throw new Error(`${c.name} has no model called ${ref.slice(0, 120) || "that"}. Pick another.`);
     return ref;
   }
+  /** The level `asked` of the model `ref` on `c`, "" being the model's own default, or a sentence why it can't be: only one that computer says the model takes. Undefined with none asked. */
+  effortFor(id: string, ref: string | undefined, asked: unknown): string | undefined {
+    if (asked === undefined || asked === null) return undefined;
+    const c = this.get(id);
+    const m = this.toolsFor(c).tools.flatMap((t) => t.models).find((x) => x.ref === ref);
+    if (!m?.efforts) throw new Error(`${c.name} doesn't say how hard ${m?.label ?? "that model"} can think, so it can't be changed from here. Updating Liner Code there may help.`);
+    if (asked !== "" && !m.efforts.some((e) => e.id === asked)) throw new Error(`${m.label} on ${c.name} has no such effort. Pick another.`);
+    return asked as string;
+  }
   /** pick, for a session the person starts there (ssh-env.ts startOn), with opencode.ai's word on the Go key as it is now. */
   async pickFor(id: string, asked: unknown): Promise<string> {
     if (typeof asked === "string" && asked.includes(`${GO_KEY}/`)) await this.goWord(GO_WAIT_MS);
@@ -458,7 +523,7 @@ export class Computers {
     else delete c.ssh;
     this.save();
     this.emit();
-    return shown(c);
+    return this.view(c);
   }
 
   /** Its name, which of your endpoints it may use, and whether the bot answers asks or keeps keys: told to it as a config command. */
@@ -492,7 +557,7 @@ export class Computers {
     this.given.set(c.id, this.givenOf(c));
     this.save();
     this.emit();
-    return shown(c);
+    return this.view(c);
   }
 
   /** Forgotten: its key stops working at once (it may only hear that it's forgotten), and its mirrors and their folder go. */
@@ -502,6 +567,7 @@ export class Computers {
     const now = this.now();
     this.data.leaving = [...this.data.leaving.filter((l) => l.until > now), { keyHash: c.keyHash, until: now + LEAVING_MS, cmd: randomUUID() }];
     this.waiters.get(id)?.();
+    for (const a of [...this.asking.values()]) if (a.computerId === id) a.fail(new Error("That computer isn't paired any more."));
     const store = this.o.store;
     for (const t of store.threads.filter((x) => x.remote?.computerId === id || x.projectId === c.projectId)) this.removeMirror(t.id);
     if (store.projects.some((p) => p.id === c.projectId)) store.removeProject(c.projectId);
@@ -520,7 +586,7 @@ export class Computers {
     once `allow` says yes (an app at Asks first waits for your Allow on a card that names the mirror). Nothing runs here.
     Refused, the mirror goes. The computer's pushes fill the mirror as for any of its sessions: the ids line up.
   */
-  async startFor(o: { computerId: string; message: string; title: string; folder: string; repo?: string; agent?: string; startedBy?: Thread["startedBy"]; /** Lower than the computer's own, for this one. */ access?: Access; /** Nothing is told of it: the caller waits for it and takes it away again. */ hush?: true }, allow?: (t: Thread) => Promise<boolean>): Promise<Thread | null> {
+  async startFor(o: { computerId: string; message: string; title: string; folder: string; repo?: string; agent?: string; files?: unknown; /** It works on a branch of its own there (InboxCommand "start"). */ own?: boolean; /** One of the levels of `agent` (effortFor). */ effort?: string; startedBy?: Thread["startedBy"]; /** Lower than the computer's own, for this one. */ access?: Access; /** Nothing is told of it: the caller waits for it and takes it away again. */ hush?: true }, allow?: (t: Thread) => Promise<boolean>): Promise<Thread | null> {
     if (!o.agent && this.get(o.computerId).opencodeGo) await this.goWord(GO_WAIT_MS);
     const c = this.get(o.computerId);
     const store = this.o.store;
@@ -535,6 +601,9 @@ export class Computers {
     if (o.hush) this.hushed.add(mirrorId(c.id, threadId));
     const now = this.now();
     const awake = now - (c.seenAt ?? 0) < 120_000;
+    // A file it can't take is said before there is a session to show for it.
+    this.room(c);
+    const files = this.filesFor(c, mirrorId(c.id, threadId), o.files);
     const t = store.putThread({
       id: mirrorId(c.id, threadId),
       projectId: c.projectId,
@@ -543,6 +612,7 @@ export class Computers {
       status: "running",
       doing: { text: awake ? `Starting on ${c.name}…` : `Waiting for ${c.name} to wake` },
       access: o.access ?? accessOf(c.access),
+      ...(o.effort ? { effort: o.effort } : {}),
       turns: 0,
       usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: 0 },
       remote: { computerId: c.id, threadId },
@@ -559,7 +629,7 @@ export class Computers {
       this.removeMirror(t.id);
       throw new Error("That computer isn't paired any more.");
     }
-    this.queue(c, { id: randomUUID(), kind: "start", threadId, text: o.message, title: t.title, folder: o.folder, ...(o.repo ? { repo: o.repo } : {}), ...(agent ? { agent } : {}), ...(o.access ? { access: o.access } : {}) });
+    this.queue(c, { id: randomUUID(), kind: "start", threadId, text: o.message, title: t.title, folder: o.folder, ...(o.repo ? { repo: o.repo } : {}), ...(agent ? { agent } : {}), ...(o.effort !== undefined ? { effort: o.effort } : {}), ...(o.access ? { access: o.access } : {}), ...(o.own && o.repo ? { own: true as const } : {}), ...files });
     return store.thread(t.id);
   }
 
@@ -573,6 +643,8 @@ export class Computers {
   private removeMirror(threadId: string) {
     if (!this.o.store.threads.some((x) => x.id === threadId)) return;
     this.o.store.removeThread(threadId);
+    // What you attached to its messages is only this copy's.
+    rmSync(join(this.o.store.home, "attachments", threadId), { recursive: true, force: true });
     this.o.store.emit({ type: "thread.removed", id: threadId });
   }
 
@@ -598,16 +670,22 @@ export class Computers {
     const threadId = t.remote.threadId;
     const id = randomUUID();
     if (method === "thread.send") {
-      if (Array.isArray(p.files) && p.files.length) throw new Error(`Pictures and files can't go to ${c.name} yet: send the words alone.`);
       const text = typeof p.text === "string" ? p.text : "";
-      if (!text.trim()) throw new Error("Write something to send.");
+      if (!text.trim() && !(Array.isArray(p.files) && p.files.length)) throw new Error("Write something to send.");
       if (text.length > 100_000) throw new Error("That message is too long to send to another computer.");
-      if (p.agent === undefined || p.agent === null) return this.queue(c, { id, kind: "send", threadId, text });
+      this.room(c);
+      if (p.agent === undefined || p.agent === null) {
+        const effort = this.effortFor(c.id, t.agent.replace(/^@/, ""), p.effort);
+        this.queue(c, { id, kind: "send", threadId, text, ...(effort !== undefined ? { effort } : {}), ...this.filesFor(c, t.id, p.files) });
+        if (effort !== undefined) this.o.store.patchThread(t.id, { effort: effort || undefined });
+        return null;
+      }
       if (!c.facts?.tools) throw new Error(`The Liner Code on ${c.name} is too old to change a session's model. Update it on that computer's page first.`);
       const agent = this.pick(c, p.agent);
-      this.queue(c, { id, kind: "send", threadId, text, agent });
+      const effort = this.effortFor(c.id, agent, p.effort);
+      this.queue(c, { id, kind: "send", threadId, text, agent, ...(effort !== undefined ? { effort } : {}), ...this.filesFor(c, t.id, p.files) });
       // Shown at once as what it goes on with. Where that computer couldn't take it, its session says so and its next push puts this right.
-      this.o.store.patchThread(t.id, { agent: `@${agent}`, model: undefined });
+      this.o.store.patchThread(t.id, { agent: `@${agent}`, model: undefined, ...(effort !== undefined ? { effort: effort || undefined } : {}) });
       return null;
     }
     if (method === "thread.stop") return this.queue(c, { id, kind: "stop", threadId });
@@ -634,8 +712,87 @@ export class Computers {
     throw new Error(`${method} doesn't go to another computer.`);
   }
 
-  private queue(c: Stored, cmd: InboxCommand) {
+  /**
+    What the person attached to a message for a computer: kept here with the session's other attachments, where its message shows them, and
+    fetched by that computer from FILE_PATH as it runs the message. Nothing for a message with none.
+  */
+  private filesFor(c: Stored, mirror: string, files: unknown): { files?: SentFile[] } {
+    if (!Array.isArray(files) || !files.length) return {};
+    if (!c.facts?.asks) throw new Error(`The Liner Code on ${c.name} is too old to take files. Update it in Settings › Computers and devices, or send the words alone.`);
+    if (files.length > SENT_FILES_MAX) throw new Error(`At most ${SENT_FILES_MAX} files go with one message.`);
+    const read = files.map((f) => {
+      const { name, data } = (f && typeof f === "object" ? f : {}) as { name?: unknown; data?: unknown };
+      if (typeof name !== "string" || typeof data !== "string") throw new Error("That file couldn't be read.");
+      const bytes = Buffer.from(data, "base64");
+      const plain = basename(name.replace(/\\/g, "/")).replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(-150);
+      const called = !plain || plain === "." || plain === ".." ? "file" : plain;
+      if (bytes.length > SENT_FILE_BYTES) throw new Error(`${called} is over ${SENT_FILE_BYTES / 1024 / 1024} MB, too big to send to another computer.`);
+      return { bytes, sent: { id: fileId(), name: called, size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") } };
+    });
+    const dir = this.attached(mirror);
+    mkdirSync(dir, { recursive: true });
+    for (const f of read) writeFileSync(join(dir, `${f.sent.id}-${f.sent.name}`), f.bytes, { mode: 0o600 });
+    return { files: read.map((f) => f.sent) };
+  }
+  private attached(mirror: string) {
+    return join(this.o.store.home, "attachments", mirror);
+  }
+  /** The files of a message as they are kept here, by what that computer calls them ("mf3k2-<id>-shot.png"): one this Mac didn't send is left out. */
+  private attachedAs(mirror: string, names: string[]): string[] {
+    if (!names.length) return [];
+    let here: string[];
+    try {
+      here = readdirSync(this.attached(mirror));
+    } catch {
+      return [];
+    }
+    return names.flatMap((n) => {
+      const id = /(?:^|[-/\\])([0-9a-z]{10})-[^/\\]*$/.exec(n)?.[1];
+      const f = id && here.find((x) => x.startsWith(`${id}-`));
+      return f ? [join(this.attached(mirror), f)] : [];
+    });
+  }
+
+  /**
+    Asks a computer about one of its sessions and waits for the answer (ASKS): the app's own call, sent on. It is handed out once and never
+    again, since a commit or a push asked twice would be done twice; one nobody answers in time ends here, and what comes of it then is dropped.
+  */
+  ask(t: Thread, method: AskMethod, p: Record<string, unknown>): Promise<unknown> {
+    if (!t.remote) return Promise.reject(new Error("That session isn't another computer's."));
+    let c: Stored;
+    let params: Record<string, unknown>;
+    try {
+      c = this.get(t.remote.computerId);
+      params = askParams(method, p);
+    } catch (e) {
+      return Promise.reject(e as Error);
+    }
+    if (!c.facts?.asks) return Promise.reject(new Error(`The Liner Code on ${c.name} is too old for that. Update it in Settings › Computers and devices.`));
+    if (!this.waiters.has(c.id) && this.now() - (c.seenAt ?? 0) >= ASK_AWAKE_MS) return Promise.reject(new Error(`${c.name} is asleep. Try again once it wakes.`));
+    if ([...this.asking.values()].filter((a) => a.computerId === c.id).length >= ASKS_MAX) return Promise.reject(new Error(`${c.name} hasn't answered what it was asked before. Try again in a moment.`));
+    const cmd = { id: randomUUID(), kind: "ask" as const, threadId: t.remote.threadId, method, params };
+    const ms = this.o.askMs ?? (SLOW_ASKS.includes(method) ? SLOW_ASK_MS : ASK_MS);
+    return new Promise<unknown>((resolve, reject) => {
+      const over = () => (clearTimeout(timer), this.asking.delete(cmd.id));
+      const fail = (e: Error) => (over(), reject(e));
+      const timer = setTimeout(() => fail(new Error(`${c.name} didn't answer in time.`)), ms);
+      timer.unref?.();
+      this.asking.set(cmd.id, { computerId: c.id, cmd, given: false, done: (x) => (over(), resolve(x)), fail });
+      this.waiters.get(c.id)?.();
+    }).then((x) => {
+      const out = answerOf(method, redact(x, this.sent.get(c.id) ?? []));
+      // Its next push says so too; until then the row and the box show what was just picked.
+      if (method === "thread.update" && this.o.store.threads.some((y) => y.id === t.id)) return this.o.store.patchThread(t.id, params as Partial<Thread>);
+      return out;
+    });
+  }
+
+  /** Refused before anything is kept for a command that has no room to wait in. */
+  private room(c: Stored) {
     if (c.inbox.length >= INBOX_MAX) throw new Error(`${c.name} hasn't asked for what waits for it in a long while, so nothing more is queued. Is it asleep?`);
+  }
+  private queue(c: Stored, cmd: InboxCommand) {
+    this.room(c);
     c.inbox.push({ ...cmd, at: this.now() });
     this.save();
     this.waiters.get(c.id)?.();
@@ -869,21 +1026,24 @@ export class Computers {
       status,
       access: ACCESSES.has(t.access) ? t.access : "ask",
       turns: Math.max(0, Math.floor(num(t.turns) ?? 0)),
-      usage: t.usage && typeof t.usage === "object" ? { inputTokens: num(t.usage.inputTokens) ?? 0, outputTokens: num(t.usage.outputTokens) ?? 0, cacheReadTokens: num(t.usage.cacheReadTokens) ?? 0, costUsd: num(t.usage.costUsd) ?? 0, ...(num(t.usage.contextTokens) !== undefined ? { contextTokens: num(t.usage.contextTokens) } : {}), ...(num(t.usage.contextWindow) !== undefined ? { contextWindow: num(t.usage.contextWindow) } : {}), ...(num(t.usage.compactAt) !== undefined ? { compactAt: num(t.usage.compactAt) } : {}) } : { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: 0 },
+      usage: t.usage && typeof t.usage === "object" ? { inputTokens: num(t.usage.inputTokens) ?? 0, outputTokens: num(t.usage.outputTokens) ?? 0, cacheReadTokens: num(t.usage.cacheReadTokens) ?? 0, costUsd: num(t.usage.costUsd) ?? 0, ...(num(t.usage.contextTokens) !== undefined ? { contextTokens: num(t.usage.contextTokens) } : {}), ...(num(t.usage.contextWindow) !== undefined ? { contextWindow: num(t.usage.contextWindow) } : {}), ...(num(t.usage.compactAt) !== undefined ? { compactAt: num(t.usage.compactAt) } : {}), ...contextOf(t.usage) } : { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: 0 },
       ...(str(t.model) ? { model: str(t.model) } : {}),
       ...(str(t.effort, 40) ? { effort: str(t.effort, 40) } : {}),
       ...(str(t.effortNow, 40) ? { effortNow: str(t.effortNow, 40) } : {}),
+      ...(speedOf(t.speed) ? { speed: speedOf(t.speed) } : {}),
       ...(str(t.sidekick) ? { sidekick: str(t.sidekick) } : {}),
       ...(status === "running" && t.doing && typeof t.doing.text === "string" ? { doing: { text: t.doing.text.slice(0, 200) } } : {}),
       ...(t.limit && typeof t.limit.message === "string" ? { limit: { message: t.limit.message.slice(0, 500), provider: String(t.limit.provider ?? "").slice(0, 60), ...(num(t.limit.until) ? { until: num(t.limit.until) } : {}) } } : {}),
       ...(t.goal && typeof t.goal.text === "string" ? { goal: { text: t.goal.text.slice(0, 2000), status: t.goal.status === "met" || t.goal.status === "stopped" ? t.goal.status : "active", turns: num(t.goal.turns) ?? 0, max: num(t.goal.max) ?? 0 } } : {}),
       // Why its last turn failed, whether its turns come back empty, and when a limited one tries again: what that computer says of them.
       ...(t.problem && typeof t.problem.message === "string" ? { problem: { kind: PROBLEM_KINDS.includes(t.problem.kind) ? t.problem.kind : "unknown", message: t.problem.message.slice(0, 1000), ...(num(t.problem.exitCode) !== undefined ? { exitCode: num(t.problem.exitCode) } : {}), ...(str(t.problem.stderr, 2000) ? { stderr: str(t.problem.stderr, 2000) } : {}), ...(typeof t.problem.tool === "string" && /^(?:opencode|claude|codex)(?:\.[\w-]{1,80})?$/.test(t.problem.tool) ? { tool: t.problem.tool } : {}), at: num(t.problem.at) ?? now } } : {}),
+      ...(rowPrOf(t.pr) ? { pr: rowPrOf(t.pr) } : {}),
+      ...(thereOf(t.there) ? { there: thereOf(t.there) } : {}),
       ...(num(t.emptyTurns) ? { emptyTurns: Math.max(0, Math.floor(num(t.emptyTurns)!)) } : {}),
       ...(t.retry && num(t.retry.at) !== undefined ? { retry: { at: num(t.retry.at)!, n: num(t.retry.n) ?? 0, of: num(t.retry.of) ?? 0, ...(t.retry.gaveUp === true ? { gaveUp: true as const } : {}) } } : {}),
     }, this.sent.get(c.id) ?? []);
-    const was = had ? JSON.stringify({ title: had.title, agent: had.agent, status: had.status, access: had.access, turns: had.turns, usage: had.usage, model: had.model, effort: had.effort, effortNow: had.effortNow, sidekick: had.sidekick, doing: had.doing, limit: had.limit, goal: had.goal, problem: had.problem, emptyTurns: had.emptyTurns, retry: had.retry }) : "";
-    const next = { title: pick.title, agent: pick.agent, status: pick.status, access: pick.access, turns: pick.turns, usage: pick.usage, model: pick.model, effort: pick.effort, effortNow: pick.effortNow, sidekick: pick.sidekick, doing: pick.doing, limit: pick.limit, goal: pick.goal, problem: pick.problem, emptyTurns: pick.emptyTurns, retry: pick.retry };
+    const was = had ? JSON.stringify({ title: had.title, agent: had.agent, status: had.status, access: had.access, turns: had.turns, usage: had.usage, model: had.model, effort: had.effort, effortNow: had.effortNow, speed: had.speed, sidekick: had.sidekick, doing: had.doing, limit: had.limit, goal: had.goal, problem: had.problem, emptyTurns: had.emptyTurns, retry: had.retry, pr: had.pr, there: had.there }) : "";
+    const next = { title: pick.title, agent: pick.agent, status: pick.status, access: pick.access, turns: pick.turns, usage: pick.usage, model: pick.model, effort: pick.effort, effortNow: pick.effortNow, speed: pick.speed, sidekick: pick.sidekick, doing: pick.doing, limit: pick.limit, goal: pick.goal, problem: pick.problem, emptyTurns: pick.emptyTurns, retry: pick.retry, pr: pick.pr, there: pick.there };
     if (had && was === JSON.stringify(next)) return had;
     // A turn on Go that ended well: its key works, whatever this Mac heard of it before.
     if (had?.status === "running" && status === "done" && !pick.problem && !pick.emptyTurns && pick.agent!.startsWith(`@opencode:${GO_KEY}/`)) this.goWorks();
@@ -907,10 +1067,11 @@ export class Computers {
       return t && this.mirror(c, t) ? mine.id : undefined;
     };
     const put = (id: string, x: unknown) => {
-      const it = itemOf(x, this.now(), this.sent.get(c.id) ?? []);
+      const it = itemOf(x, this.now(), this.sent.get(c.id) ?? [], { asks: c.facts?.asks === true, files: (names) => this.attachedAs(id, names) });
       if (it) store.putItem(id, it);
     };
-    if (e.type === "thread") return void this.mirror(c, e.thread);
+    // Where it works comes beside the events, with the session as it stands (PushRequest.threads).
+    if (e.type === "thread") return void this.mirror(c, { ...e.thread, there: threads.get(e.thread?.id)?.there });
     if (e.type === "thread.removed") {
       const mine = this.own(c, e.id);
       return void (mine?.t && this.removeMirror(mine.id));
@@ -972,13 +1133,31 @@ export class Computers {
       }
       return answer(res, 401, { error: "This computer isn't paired with Liner Code here, or it was forgotten. Pair it again with a new code from Settings › Computers and devices." }, { "www-authenticate": "Bearer" });
     }
-    if (this.limited(c.id, COMPUTER_RATE)) return answer(res, 429, { error: `More than ${COMPUTER_RATE} calls in a minute. Wait a moment.` });
+    // An answer to a question of this Mac's, and the poll that follows one, are this Mac's own doing: they never use up its calls.
+    const asked = rest.startsWith(`${ANSWER_PATH}/`) ? this.asking.get(rest.slice(ANSWER_PATH.length + 1)) : undefined;
+    const owed = rest === "/inbox" ? (this.owed.get(c.id) ?? 0) : 0;
+    if (owed) this.owed.set(c.id, owed - 1);
+    if (!(asked?.computerId === c.id && asked.given) && !owed && this.limited(c.id, COMPUTER_RATE)) return answer(res, 429, { error: `More than ${COMPUTER_RATE} calls in a minute. Wait a moment.` });
     // A push is heard from once it's kept, so the app reads what it said of itself with it.
     if (rest !== "/events") this.seen(c);
     // The package again, for `liner update` on a paired computer.
     if (rest === `${PACKAGE_PATH}/${PACKAGE_FILE}`) {
       if (method !== "GET") return answer(res, 405, { error: "Fetch it with a GET." }, { allow: "GET" });
       return this.sendPack(res);
+    }
+    if (rest.startsWith(`${ANSWER_PATH}/`)) {
+      if (method !== "POST") return answer(res, 405, { error: "Answer with a POST." }, { allow: "POST" });
+      // Only what was asked of this computer and is still waited for, looked at before its body is read.
+      if (!asked || asked.computerId !== c.id || !asked.given) return answer(res, 404, { error: "Nobody waits for that answer any more." }, { connection: "close" });
+      const body = await jsonBody<{ result?: unknown; error?: unknown }>(req, res, ANSWER_MAX_BYTES);
+      if (!body) return void asked.fail(new Error(`${c.name}'s answer couldn't be read.`));
+      if (typeof body.error === "string") asked.fail(new Error(redact(body.error.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").slice(0, 2000), this.sent.get(c.id) ?? []) || `${c.name} couldn't do that.`));
+      else asked.done(body.result);
+      return answer(res, 200, { ok: true });
+    }
+    if (rest.startsWith(`${FILE_PATH}/`)) {
+      if (method !== "GET") return answer(res, 405, { error: "Fetch it with a GET." }, { allow: "GET" });
+      return this.sendFile(c, res, rest.slice(FILE_PATH.length + 1));
     }
     if (rest === "/config") {
       if (method !== "GET") return answer(res, 405, { error: "Ask with a GET." }, { allow: "GET" });
@@ -1038,6 +1217,20 @@ export class Computers {
   private sendPack(res: ServerResponse) {
     if (!this.pack) return answer(res, 404, { error: "This Liner Code carries no headless package to hand out (a build from source without npm run headless:pack). Ask the person to send the file." });
     res.writeHead(200, { "content-type": "application/gzip", "content-length": String(this.pack.bytes.length), "x-liner-sha256": this.pack.sha256, "cache-control": "no-store", "x-content-type-options": "nosniff" }).end(this.pack.bytes);
+  }
+
+  /** A file attached to a message that waits for this computer: by its id, only while the message does, and only to the computer it is for. */
+  private sendFile(c: Stored, res: ServerResponse, id: string) {
+    const cmd = c.inbox.find((x) => (x.kind === "send" || x.kind === "start") && x.files?.some((f) => f.id === id));
+    const f = cmd && "files" in cmd ? cmd.files?.find((x) => x.id === id) : undefined;
+    let bytes: Buffer | undefined;
+    try {
+      if (f && cmd && "threadId" in cmd) bytes = readFileSync(join(this.attached(mirrorId(c.id, cmd.threadId)), `${f.id}-${f.name}`));
+    } catch {
+      // its session was deleted here meanwhile
+    }
+    if (!bytes) return answer(res, 404, { error: "That file isn't there any more." });
+    res.writeHead(200, { "content-type": "application/octet-stream", "content-length": String(bytes.length), "cache-control": "no-store", "x-content-type-options": "nosniff" }).end(bytes);
   }
 
   private pairWith(res: ServerResponse, body: PairRequest) {
@@ -1139,7 +1332,10 @@ export class Computers {
       fresh = false;
       for (const x of out) x.sent = now;
       if (out.length) this.save();
-      return out.map(({ at: _at, sent: _sent, ...cmd }) => cmd as InboxCommand);
+      const asks = [...this.asking.values()].filter((a) => a.computerId === c.id && !a.given);
+      for (const a of asks) a.given = true;
+      if (asks.length) this.owed.set(c.id, 1);
+      return [...out.map(({ at: _at, sent: _sent, ...cmd }) => cmd as InboxCommand), ...asks.map((a) => a.cmd)];
     };
     const first = take();
     // A second long-poll while one is still open: the computer's reporter holds one at a time, so another copy of its key asks.
@@ -1155,7 +1351,8 @@ export class Computers {
         resolve();
       };
       // A command came (or a newer poll, or it was forgotten): what waits now goes, if this computer is still paired.
-      const wake = () => done(this.data.computers.includes(c) ? take() : []);
+      // One whose line has gone takes nothing: a question is handed out once, and would be lost with it.
+      const wake = () => done(this.data.computers.includes(c) && !res.destroyed ? take() : []);
       const gone = () => done();
       const timer = setTimeout(() => done([]), this.o.inboxWaitMs ?? INBOX_WAIT_MS);
       timer.unref?.();
@@ -1214,11 +1411,13 @@ const fileName = (v: unknown) => words(v, 300).replace(/[\u0000-\u001f]/g, " ");
   can't break the store's reading of the session later (an ask's words, its plan count) and nothing else comes along. Its
   words are the other computer's data, and nothing in it names a place on this Mac: a message's attachments, anchor and
   edits, a step's file and its agent's files and frames, a change's files and commits, a finding's file, an add-on's path,
-  and a hand-over's note all go, the files said as words where they matter. Undefined for an item a mirror doesn't show (a
-  design, a page, an add-on's offer, a pull request, a Security finding) or one that isn't an item; past MIRROR_ITEM_BYTES, a
+  and a hand-over's note all go, the files said as words where they matter. From a computer that can be asked (`asks`) a change keeps
+  its files' names, since that computer shows and undoes them, and its pull request's card stays; a message keeps the files this Mac
+  sent with it, as this Mac has them. Undefined for an item a mirror doesn't show (a
+  design, a page, an add-on's offer, a Security finding) or one that isn't an item; past MIRROR_ITEM_BYTES, a
   notice says it was left out.
 */
-export function itemOf(x: unknown, now = Date.now(), keys: string[] = []): Item | undefined {
+export function itemOf(x: unknown, now = Date.now(), keys: string[] = [], o: { /** That computer answers what the app asks of a change (ComputerFacts.asks). */ asks?: boolean; /** A message's files as this Mac keeps them. */ files?: (names: string[]) => string[] } = {}): Item | undefined {
   if (!x || typeof x !== "object" || Array.isArray(x)) return undefined;
   const r = x as Record<string, unknown>;
   if (typeof r.id !== "string" || !/^[\w.:-]{1,200}$/.test(r.id) || typeof r.turn !== "number" || !Number.isSafeInteger(r.turn) || r.turn < 0) return undefined;
@@ -1228,7 +1427,7 @@ export function itemOf(x: unknown, now = Date.now(), keys: string[] = []): Item 
       case "turn":
         return { ...base, kind: "turn", agent: words(r.agent, 200), model: words(r.model, 200), status: oneOf(r.status, ["running", "done", "stopped", "error"], "done"), ...opt("seconds", num(r.seconds)), ...opt("costUsd", num(r.costUsd)), ...opt("part", typeof r.part === "string" ? oneOf(r.part, ["build", "refine", "repair", "fix", "revise", "takeover"], "fix") : undefined), ...opt("why", str(r.why, 2000)), ...opt("waited", num(r.waited)), ...(r.planning === true ? { planning: true } : {}) };
       case "user":
-        return { ...base, kind: "user", text: words(r.text), ...(r.steer === true ? { steer: true } : {}) };
+        return { ...base, kind: "user", text: words(r.text), ...((files) => (files.length ? { files } : {}))(o.files?.(Array.isArray(r.files) ? r.files.slice(0, SENT_FILES_MAX).filter((f): f is string => typeof f === "string") : []) ?? []), ...(r.steer === true ? { steer: true } : {}) };
       case "text":
       case "reasoning":
         return { ...base, kind: r.kind, text: words(r.text), streaming: r.streaming === true, ...opt("seconds", num(r.seconds)) };
@@ -1253,7 +1452,9 @@ export function itemOf(x: unknown, now = Date.now(), keys: string[] = []): Item 
         // A finding's file is said in its note: there is no file of it here to open.
         return { ...base, kind: "review", reviewer: words(r.reviewer, 200), round: Math.floor(num(r.round) ?? 1), status: oneOf(r.status, ["running", "passed", "blocked", "error"], "error"), findings: list(r.findings, 200).map((f) => ({ file: "", severity: oneOf(f.severity, ["blocking", "note"], "note"), note: `${fileName(f.file) ? `${fileName(f.file)}${num(f.line) ? `:${num(f.line)}` : ""}: ` : ""}${words(f.note, 20_000)}` })), ...opt("summary", str(r.summary, 20_000)), ...opt("seconds", num(r.seconds)) };
       case "checkpoint": {
-        // Its changes there, said as words: a change here would offer a diff and an undo of this Mac's files.
+        // One that can be asked shows and undoes its own files there. Its paths stay words here: nothing on this Mac is opened by them.
+        if (o.asks) return { ...base, kind: "checkpoint", files: changesOf(r.files, 500), ...opt("from", shaOf(r.from)), ...opt("to", shaOf(r.to)), ...opt("redo", shaOf(r.redo)), ...opt("committed", shaOf(r.committed)), ...(r.reverted === true ? { reverted: true } : {}), ...(Array.isArray(r.done) && r.done.length ? { done: changesOf(r.done, 500) } : {}), ...opt("seconds", num(r.seconds)) };
+        // On an older Liner Code there, said as words: a change here would offer a diff and an undo of this Mac's files.
         const files = list(r.files, 200).map((f) => fileName(f.path)).filter(Boolean);
         return { ...base, kind: "notice", text: files.length ? `Changed ${files.length === 1 ? "1 file" : `${files.length} files`} there: ${files.slice(0, 20).join(", ")}${files.length > 20 ? ", …" : ""}` : "Changed files there." };
       }
@@ -1263,6 +1464,9 @@ export function itemOf(x: unknown, now = Date.now(), keys: string[] = []): Item 
         return { ...base, kind: "limit", message: words(r.message, 20_000), ...opt("until", num(r.until)), provider: words(r.provider, 200) };
       case "notice":
         return { ...base, kind: "notice", text: words(r.text, 20_000), ...(r.stop === true ? { stop: true } : {}) };
+      case "pr":
+        // The pull request itself is read from that computer as the card is drawn (pr.status).
+        return o.asks ? { ...base, kind: "pr" } : undefined;
       default:
         return undefined;
     }

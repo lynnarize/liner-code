@@ -1,7 +1,7 @@
 /*
   A bot's routines and waits, in its profile and in its settings, and there its limits (WakeLimits). Routines: a row each, its icon (a
-  clock for a time, an eye for a check), its title, when it runs and how its last run went, and its switch; a row opens the
-  New routine pop-up on it, with Run now and Remove. One that paused itself says why, with Turn on again; under them, in its settings alone, the two
+  clock for a time, an eye for a check), its title, when it runs and how its last run went, and its switch; a row opens its
+  card (RoutineCard.tsx). Add asks the bot for a new one in the chat (ask-bot.ts). One that paused itself says why, with Turn on again; under them, in its settings alone, the two
   ways a routine pauses itself. Waits: what it waits for and until when, Copy command and Drop. Limits: how far it may go by itself, its
   wakes against their cap (a picker), and its tool's plan this week with each bot's part of it.
   On a server a check's row says it runs there, and a wait's says its command runs there, with End it now in place of a
@@ -20,7 +20,8 @@ import { BotFace } from "./Face";
 import { markColour } from "./faces";
 import { botById } from "./words";
 import { capLine, sharesHead } from "./safety-words";
-import { NewRoutine } from "./NewRoutine";
+import { askBot, routineAsk } from "./ask-bot.ts";
+import { RoutineCard } from "./RoutineCard";
 import { serverName } from "./server-words";
 import { BOT_CAPS, botWeek, dayOf, lastWords, pausedItself, routineIcon, tokenWords, waitWords, whenWords } from "./wake-words";
 import "./safety.css";
@@ -35,8 +36,9 @@ export function RoutinesCard({ bot, short }: { bot: Bot; /** In the profile: wit
   const runs = useEngine((s) => s.wakeRuns);
   const routines = all.some((r) => r.botId === bot.id) ? all.filter((r) => r.botId === bot.id).sort((a, b) => a.createdAt - b.createdAt) : NO_ROUTINES;
   const waits = allWaits.some((w) => w.botId === bot.id && w.state === "waiting") ? allWaits.filter((w) => w.botId === bot.id && w.state === "waiting").sort((a, b) => a.createdAt - b.createdAt) : NO_WAITS;
-  // The pop-up: a new routine (null) or the one to change; closed, undefined.
-  const [editing, setEditing] = useState<BotRoutine | null | undefined>(undefined);
+  // The one whose card is open, read from the list each time: its card says how it is now, and goes with it.
+  const [open, setOpen] = useState<string>();
+  const shown = routines.find((r) => r.id === open);
   const runsOn = useEngine((s) => serverName(s));
   const now = Date.now();
   const held = useEngine((s) => Boolean(s.botsPause));
@@ -47,7 +49,7 @@ export function RoutinesCard({ bot, short }: { bot: Bot; /** In the profile: wit
           <h3 id="lc-bp-rt">Routines</h3>
           {/* On another computer it gets its routines there, from its own page of that one. */}
           {!bot.lives && (
-            <button type="button" className="lc-sf-new l-focus" aria-label="Add a routine" onClick={() => setEditing(null)}>
+            <button type="button" className="lc-sf-new l-focus" aria-label="Add a routine" onClick={() => askBot(bot.id, routineAsk())}>
               <I.plus size={12} />
               Add
             </button>
@@ -55,11 +57,11 @@ export function RoutinesCard({ bot, short }: { bot: Bot; /** In the profile: wit
         </div>
         <div className="lc-sf-box" data-rows>
           {routines.length === 0 ? (
-            <p className="lc-bp-text lc-bp-none lc-sf-none">{bot.lives ? "No routines yet." : `No routines yet. Ask ${bot.name} in the chat, or press Add.`}</p>
+            <p className="lc-bp-text lc-bp-none lc-sf-none">No routines yet.</p>
           ) : (
             <ul className="lc-sf-rows">
               {routines.map((r) => (
-                <RoutineRow key={r.id} r={r} last={lastWords(r, runs, now)} now={now} held={held} runsOn={runsOn} onEdit={() => setEditing(r)} />
+                <RoutineRow key={r.id} r={r} last={lastWords(r, runs, now)} now={now} held={held} runsOn={runsOn} onOpen={() => setOpen(r.id)} />
               ))}
             </ul>
           )}
@@ -85,7 +87,7 @@ export function RoutinesCard({ bot, short }: { bot: Bot; /** In the profile: wit
           </div>
         </section>
       )}
-      {editing !== undefined && <NewRoutine bot={bot} routine={editing ?? undefined} onClose={() => setEditing(undefined)} />}
+      {shown && <RoutineCard key={shown.id} r={shown} bot={bot} onClose={() => setOpen(undefined)} />}
     </>
   );
 }
@@ -96,7 +98,7 @@ const ICONS = { clock: I.clock, eye: I.eye, reset: I.refresh };
   One routine: its icon, title, when it runs and how it went, and its switch. One that paused itself has a button in the switch's
   place: Turn on again, or See why, which opens Liner's reason under the row with Turn on again.
 */
-function RoutineRow({ r, last, now, held, runsOn, onEdit }: { r: BotRoutine; last: { text: string; tone?: "warn" }; now: number; /** All bots are paused: its times wait for Resume. */ held: boolean; runsOn?: string; onEdit: () => void }) {
+function RoutineRow({ r, last, now, held, runsOn, onOpen }: { r: BotRoutine; last: { text: string; tone?: "warn" }; now: number; /** All bots are paused: its times wait for Resume. */ held: boolean; runsOn?: string; onOpen: () => void }) {
   const [why, setWhy] = useState(false);
   const Icon = ICONS[routineIcon(r.when)];
   const where = runsOn && r.when.kind === "check" ? ` Runs on ${runsOn}.` : "";
@@ -110,7 +112,7 @@ function RoutineRow({ r, last, now, held, runsOn, onEdit }: { r: BotRoutine; las
   return (
     <li className="lc-sf-rt" data-off={(!r.on && !paused) || undefined}>
       <div className="lc-wr-row">
-        <button type="button" className="lc-bp-task l-focus" aria-label={`${r.title}: ${whenWords(r.when, now)}. ${last.text}. Change it`} onClick={onEdit}>
+        <button type="button" className="lc-bp-task l-focus" aria-label={`${r.title}: ${whenWords(r.when, now)}. ${last.text}. Open it`} onClick={onOpen}>
           <Icon size={16} className="lc-wr-ic" />
           <span className="lc-bp-tw">
             <span className="lc-bp-tn">{r.title}</span>

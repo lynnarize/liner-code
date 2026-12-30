@@ -6,7 +6,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { isAwake, whenAsleep } from "./session-state";
 import { NO_APPS, WAKE_RUNS_MAX } from "@contracts";
-import type { AddonInfo, AgentProfile, AlwaysOn, AppsStatus, Bot, BotAsk, BotBackup, BotFolder, BotGroup, BotHold, BotPlan, BotRoutine, BotServer, BotsPause, BotTalk, BotTask, BotWait, Computer, EngineEvent, InstaboxState, Item, LibraryItem, MoveState, Project, ProviderInfo, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, ServerBot, ServerLink, ServerRun, Settings, SidebarGroup, SwarmSnapshot, Thread, Trip, TripStray, ToolLimits, Updates, WakeRun } from "@contracts";
+import type { AddonInfo, AgentProfile, AlwaysOn, AppsStatus, Bot, BotAsk, BotBackup, BotFolder, BotGroup, BotHold, BotPlan, BotRoutine, BotServer, BotsPause, BotTalk, BotTask, BotWait, Computer, DesksStatus, EngineEvent, InstaboxState, Item, LibraryItem, MoveState, Project, ProviderInfo, Routine, RoutineRun, RpcErrorCode, RpcMethod, RpcParams, RpcResult, ServerBot, ServerLink, ServerRun, Settings, SidebarGroup, SwarmSnapshot, Thread, Trip, TripStray, ToolLimits, Updates, WakeRun } from "@contracts";
 import { PLACE, placeBase } from "./place.ts";
 import { WAYS } from "./key-gate.ts";
 import { projectSaid } from "./no-project.ts";
@@ -63,6 +63,8 @@ export type EngineState = {
   wakeRuns: WakeRun[];
   /** The apps bots may use, through the person's own Composio account, and how that account stands (contracts/src/apps.ts). */
   apps: AppsStatus;
+  /** The bots' computers: whether this engine has them, and those that are awake (contracts/src/desk.ts). */
+  desks: DesksStatus;
   agents: AgentProfile[];
   providers: ProviderInfo[];
   settings: Settings;
@@ -157,6 +159,7 @@ let state: EngineState = {
   botHolds: [],
   wakeRuns: [],
   apps: NO_APPS,
+  desks: { list: [] },
   agents: [],
   providers: [],
   settings: { onboarded: true, claudeBilling: "plan", settleDays: 0, notify: true, guardDestructive: true, defaultAccess: "ask", worktrees: false, branchPrefix: "liner/", badge: true },
@@ -369,7 +372,7 @@ function apply(e: Numbered) {
       // Until then one has none, so opening it fetches it (loadItems). The teams held go too: useSwarm asks for one it holds
       // nothing for, and a team kept from before the gap would show as it was then.
       cursor.clear();
-      set({ items: kept, swarms: {}, connected: true, ready: true, version: s.version, home: s.home, platform: s.platform, projects: s.projects.map(named), threads: s.threads.filter((t) => !t.sideOf && !t.bot && !t.room && !t.seat).map(titled), sides: s.threads.filter((t) => t.sideOf), chats: s.threads.filter((t) => (t.bot || t.room || t.seat) && !t.sideOf), bots: s.bots ?? [], botTasks: s.botTasks ?? [], botGroups: s.botGroups ?? [], botFolders: s.botFolders ?? [], botAsks: s.botAsks ?? [], botPlans: s.botPlans ?? [], botTalks: s.botTalks ?? [], botRoutines: s.botRoutines ?? [], botWaits: s.botWaits ?? [], wakeRuns: s.wakeRuns ?? [], botsPause: s.botsPause, botHolds: s.botHolds ?? [], apps: s.apps ?? NO_APPS, trips: s.trips ?? [], tripsOn: s.tripsOn ?? false, tripStrays: s.tripStrays ?? [], agents: s.agents, providers: s.providers, settings: s.settings, keys: s.keys, groups: s.groups ?? [], routines: s.routines ?? [], runs: [...(s.runs ?? [])].sort((a, b) => b.at - a.at), ...(s.updates ? { updates: s.updates } : {}), limits: s.limits ?? [], addons: s.addons ?? [], addonsOff: s.addonsOff ?? false, server: s.server });
+      set({ items: kept, swarms: {}, connected: true, ready: true, version: s.version, home: s.home, platform: s.platform, projects: s.projects.map(named), threads: s.threads.filter((t) => !t.sideOf && !t.bot && !t.room && !t.seat).map(titled), sides: s.threads.filter((t) => t.sideOf), chats: s.threads.filter((t) => (t.bot || t.room || t.seat) && !t.sideOf), bots: s.bots ?? [], botTasks: s.botTasks ?? [], botGroups: s.botGroups ?? [], botFolders: s.botFolders ?? [], botAsks: s.botAsks ?? [], botPlans: s.botPlans ?? [], botTalks: s.botTalks ?? [], botRoutines: s.botRoutines ?? [], botWaits: s.botWaits ?? [], wakeRuns: s.wakeRuns ?? [], botsPause: s.botsPause, botHolds: s.botHolds ?? [], apps: s.apps ?? NO_APPS, desks: s.desks ?? { list: [] }, trips: s.trips ?? [], tripsOn: s.tripsOn ?? false, tripStrays: s.tripStrays ?? [], agents: s.agents, providers: s.providers, settings: s.settings, keys: s.keys, groups: s.groups ?? [], routines: s.routines ?? [], runs: [...(s.runs ?? [])].sort((a, b) => b.at - a.at), ...(s.updates ? { updates: s.updates } : {}), limits: s.limits ?? [], addons: s.addons ?? [], addonsOff: s.addonsOff ?? false, server: s.server });
       // What's on screen at once; the rest after it, one at a time, newest first. One asked for that never came and that nobody shows waits until something shows it (`dropped`).
       for (const id of open) if (held.has(id)) void loadItems(id, true).catch(() => {});
       // A fetch still out from before the gap would land a read from then as current, with its old cursor, and the cursor
@@ -512,6 +515,8 @@ function apply(e: Numbered) {
     // Who may use which app, and how connecting goes, whole each time.
     case "apps":
       return set({ apps: e.status });
+    case "desks":
+      return set({ desks: e.desks });
     case "wake.run":
       // The engine keeps the newest WAKE_RUNS_MAX; so does the app, over a long run of a window.
       return set({ wakeRuns: upsert(state.wakeRuns, e.run).slice(-WAKE_RUNS_MAX) });
@@ -789,6 +794,11 @@ async function call<M extends RpcMethod>(at: string, method: M, params: RpcParam
   if (!body.ok) throw new RpcError(tr(body.error, "Error") ?? "Something went wrong.", body.code, body.error);
   return body.result as RpcResult<M>;
 }
+
+/** A bot's computer as this page's engine shows it, for one view (desk.watch), till `off`: its screen's own bytes, or one JPEG after another (engine/src/desk/service.ts). */
+export const deskStream = (botId: string, view: string, off: AbortSignal) => fetch(`${base()}/desk/${encodeURIComponent(botId)}/live?view=${encodeURIComponent(view)}`, { headers: { "x-liner-token": token() }, signal: off });
+/** What the person's mouse and keys do there. */
+export const deskHand = (botId: string, view: string, body: BodyInit) => fetch(`${base()}/desk/${encodeURIComponent(botId)}/hand?view=${encodeURIComponent(view)}`, { method: "POST", headers: { "x-liner-token": token() }, body });
 
 /**
   Fetches a thread's timeline. Until it's in, the thread has none in the state (a session shows no

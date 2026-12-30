@@ -23,7 +23,8 @@ import { rpc } from "./engine";
 import { I } from "./icons";
 import { AllowedRows, useAllowed } from "./Allowed";
 import { MOTION } from "./motion";
-import { asideIn, LIST_ORDER, listRows, openMenus, rowsCard } from "./session-list.ts";
+import { useThere } from "./mirror";
+import { asideIn, listNames, listRows, openMenus, rowsCard } from "./session-list.ts";
 import type { Tab } from "./Surfaces";
 import { prShort } from "./surface-row";
 import { keys } from "./Switcher";
@@ -39,7 +40,8 @@ export const reviewerSaid = (r: ReviewerSay) => `Reviewer: ${r.short === undefin
 type ListProps = {
   thread: Thread;
   changes: number;
-  reviewer: ReviewerSay;
+  /** None for a session on another computer: this Mac's Reviewer doesn't read there. */
+  reviewer?: ReviewerSay;
   onOpen: (t: Tab) => void;
   /** The tabs the panel was shut with (dock.ts). */
   tabs: readonly Tab[];
@@ -178,14 +180,14 @@ const OpenTabs = ({ thread, parts, onOpen }: { thread: Thread; parts: Part[]; on
 );
 
 /** The rows from Files to what is allowed here, in the list or in the card over it. */
-function Rows({ thread, parts, reviewer, onOpen, menus }: { thread: Thread; parts: Part[]; reviewer: ReviewerSay; onOpen: (t: Tab) => void; menus: Menus }) {
+function Rows({ thread, parts, reviewer, onOpen, menus }: { thread: Thread; parts: Part[]; reviewer?: ReviewerSay; onOpen: (t: Tab) => void; menus: Menus }) {
   const allowed = useAllowed(thread);
   const n = allowed.yeses.length;
   return (
     <>
       <PartRows thread={thread} parts={parts} onOpen={onOpen} />
       <span className="lc-on-gap" aria-hidden />
-      <ReviewerRow reviewer={reviewer} menus={menus} />
+      {reviewer && <ReviewerRow reviewer={reviewer} menus={menus} />}
       <MenuRow
         there={n > 0}
         menus={menus}
@@ -344,6 +346,7 @@ function useAside(thread: Thread, team: Team | null, nav: RefObject<HTMLElement 
 export function OnSession({ thread, changes, reviewer, onOpen, tabs, below, onSmall, over, came, closing }: ListProps & { /** Folds it to the rail, or puts it away where it lies over the page. */ onSmall: () => void; over?: boolean }) {
   const { port, reach } = usePort(thread, below);
   const team = useTeam(thread);
+  const there = useThere(thread);
   const nav = useRef<HTMLElement>(null);
   const { aside, title, panel, shown, card, menus } = useAside(thread, team, nav);
   const life = usePresence(shown, MOTION.menuOut);
@@ -352,7 +355,7 @@ export function OnSession({ thread, changes, reviewer, onOpen, tabs, below, onSm
   // A row pressed opens its tab as the list goes: on its way out the list stays as it was pressed, and the row doesn't jump up under the pointer.
   const left = useRef(tabs);
   if (!closing) left.current = tabs;
-  const listed = listRows(left.current, Boolean(thread.pr));
+  const listed = listRows(left.current, Boolean(thread.pr), there?.surfaces);
   const [open, parts] = [listed.open.map(partOf), listed.rows.map(partOf)];
   // It ends where the list may, over the terminal and the message box, and scrolls in itself.
   useLayoutEffect(() => {
@@ -399,7 +402,7 @@ export function OnSession({ thread, changes, reviewer, onOpen, tabs, below, onSm
         </Unfold>
         <Unfold open={aside}>
           <ReadyRow thread={thread} />
-          <ReviewerRow reviewer={reviewer} menus={menus} there={reviewer.state === "blocked"} />
+          {reviewer && <ReviewerRow reviewer={reviewer} menus={menus} there={reviewer.state === "blocked"} />}
         </Unfold>
         <div className="lc-on-team">
           <TeamRows thread={thread} team={team} works={aside} />
@@ -412,12 +415,13 @@ export function OnSession({ thread, changes, reviewer, onOpen, tabs, below, onSm
 export function OnSessionRail({ thread, changes, reviewer, onOpen, below, onBig, lit, came, closing }: Omit<ListProps, "tabs"> & { onBig: () => void; /** The wide list lies over the page, from here. */ lit?: boolean }) {
   const { port, reach } = usePort(thread, below);
   const partOf = usePart(thread, changes, port);
+  const there = useThere(thread);
   return (
     <nav className="lc-on-rail" aria-label="On this session, small" data-tips="left" data-came={came || undefined} data-closing={closing || undefined} inert={closing || undefined} onPointerEnter={reach}>
       <button type="button" className="lc-on-b lc-on-big l-focus" aria-label="Open the list" aria-expanded={Boolean(lit)} data-tip={withKey("session", "Open the list")} onClick={onBig}>
         <I.big size={15} />
       </button>
-      {LIST_ORDER.filter((id) => id !== "pr" || thread.pr).map(partOf).map((p) => {
+      {listNames(Boolean(thread.pr), there?.surfaces).map(partOf).map((p) => {
         // Only how many files are changed is a number under its icon: a port and a pull request's state are words for the tip.
         const n = p.id === "changes" ? p.end : undefined;
         return (
@@ -428,7 +432,7 @@ export function OnSessionRail({ thread, changes, reviewer, onOpen, below, onBig,
         );
       })}
       {/* Off, it has nothing to say here; the wide list turns it on. */}
-      {reviewer.on && (
+      {reviewer?.on && (
         <Pop label={reviewerSaid(reviewer)} menu side="left" triggerClass="lc-on-b" tip={`Reviewer: ${reviewer.word}`} trigger={<I.reviewer size={18} />}>
           {reviewer.menu}
         </Pop>

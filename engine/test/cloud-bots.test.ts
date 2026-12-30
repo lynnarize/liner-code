@@ -91,7 +91,7 @@ async function world(t: TestContext, o: { home?: string; own?: boolean; fetched?
   };
   if (o.fetched !== false) program(binIn(join(home, "runners"), "opencode"));
   if (o.own) program(join(root, "bin", "opencode"));
-  const env: NodeJS.ProcessEnv = { PATH: `${join(root, "bin")}:/usr/bin:/bin`, HOME: root, LINER_OPENCODE_RELEASES: o.releases?.url ?? "http://127.0.0.1:1", ...(o.releases ? { LINER_OPENCODE_SHA256: o.releases.sha256 } : {}), ...(o.own ? { OPENCODE_API_KEY: "sk-the-persons-own" } : {}) };
+  const env: NodeJS.ProcessEnv = { PATH: `${join(root, "bin")}:/usr/bin:/bin`, LINER_CHROME: "none", HOME: root, LINER_OPENCODE_RELEASES: o.releases?.url ?? "http://127.0.0.1:1", ...(o.releases ? { LINER_OPENCODE_SHA256: o.releases.sha256 } : {}), ...(o.own ? { OPENCODE_API_KEY: "sk-the-persons-own" } : {}) };
   mkdirSync(home, { recursive: true });
   const store = new Store(home);
   store.setSettings({ botDefaults: { askOnce: false } });

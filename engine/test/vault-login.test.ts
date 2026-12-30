@@ -650,7 +650,7 @@ test("the card says whose login goes where, once, and that a page of this comput
   assert.match(web.line, /won't fill it on a page that only looks like github\.com/);
   assert.equal(web.here, undefined);
   assert.equal(loginWords({ ...ask, logins: [] }, "Keel").stands, "Not in your Vault");
-  assert.match(siteNote("https://github.com", "this Mac"), /opens only pages on this Mac for now, so nothing can fill this one yet/);
+  assert.match(siteNote("https://github.com", "this Mac"), /opens only pages on this Mac for now\. On a bot's computer you can fill this one in while you have control/);
   assert.deepEqual(loginAnswered("approved", { ...ask, as: "keel-bot" }), { before: "You said yes to signing in to", after: "once, as keel-bot" });
   const row = { id: "a", origin: SITE, user: "keel-bot", projects: [], bots: [], mine: true, createdAt: 1, uses: [] };
   assert.deepEqual([rowsOf([], [], "login", "", [row]).length, rowsOf([], [], "all", "keel", [row]).length, rowsOf([], [], "env", "", [row]).length], [1, 1, 0]);

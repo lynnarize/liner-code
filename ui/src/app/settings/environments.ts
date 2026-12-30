@@ -202,18 +202,18 @@ export function reachHow(reach: McpReach | undefined) {
 
 /**
   Why Home won't send to an environment, said under the box before anything goes, or null when it can: files don't travel
-  yet. Nothing else of this Mac's is taken along: the box offers no mode or access while one is picked, and the
+  to an older Liner Code. Nothing else of this Mac's is taken along: the box offers no mode or access while one is picked, and the
   session runs on what that computer has (environments.start takes the words and a model of that computer's).
 */
 export function homeRefusal(o: { files: number }, name: string, here: string) {
-  return o.files ? `Files don't travel to ${name} yet. Send the words alone, or run it on ${here}.` : null;
+  return o.files ? `Update Liner Code on ${name} to send it files, or run it on ${here}.` : null;
 }
 
 /** Home's box while an environment is picked, until what it can run is known (EnvModel.tsx has the chip from then on). */
 export const envWho = (name: string) => `${name}'s own model`;
 
-/** What Home sends to start a session on an environment: the project, the words and the model the box shows, nothing more. */
-export const envStart = (computerId: string, projectId: string, text: string, agent?: string) => ({ computerId, projectId, text, ...(agent ? { agent } : {}) });
+/** What Home sends to start a session on an environment: the project, the words with what is attached, and the model and its level as the box shows them, nothing more. */
+export const envStart = (computerId: string, projectId: string, text: string, as: { agent?: string; effort?: string } = {}, files: { name: string; data: string }[] = []) => ({ computerId, projectId, text, ...as, ...(files.length ? { files } : {}) });
 
 /**
   Home's place menu asks Settings for a computer's part for sessions, on one bots live on already: the page reads (and clears) this word, its

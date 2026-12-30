@@ -402,8 +402,9 @@ nav .lc-bs-ln {
 .lc-sko {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  max-width: 560px;
+  gap: 12px;
+  width: 100%;
+  max-width: 440px;
   box-sizing: border-box;
   margin: 0;
   padding: 12px 14px;
@@ -442,7 +443,7 @@ nav .lc-bs-ln {
   overflow-wrap: anywhere;
 }
 .lc-sko-t {
-  max-height: 420px;
+  max-height: 108px;
   padding: 10px 12px;
   border-radius: var(--lc-r-row);
   background: var(--l-wash);

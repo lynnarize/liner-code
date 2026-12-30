@@ -90,7 +90,7 @@ test("Compact is pressed through its guarded press in the context's pop-up, and 
   const under = box.slice(box.indexOf("const under = "), box.indexOf("const ready = Boolean(text"));
   assert.doesNotMatch(under, /compactNow|compactBtn/, "the line under the box still has a Compact of its own");
   // The redesign (2026-12-22) gives the context a pill and a pop-up of its own (ContextPop.tsx), pressed through the same guard.
-  assert.match(under, /<ContextPill thread=\{thread\} still=\{mirrored\} \/>/, "the context's pop-up isn't the way to Compact");
+  assert.match(under, /<ContextPill thread=\{thread\} \/>/, "the context's pop-up isn't the way to Compact");
   const pop = source("ContextPop.tsx");
   assert.match(pop, /const \{ compacting, compactNow \} = useCompact\(thread\);/, "the pop-up sends /compact without the guard");
   assert.match(pop, /const why = compactNote\(\{ running, compacting, used: use\.used \}\);[\s\S]*<Row title="Compact now" note=\{info \? why : undefined\} keepNote=\{Boolean\(info && why\)\} disabled=\{!info \|\| why !== undefined\}/, "Compact now can be pressed in a turn, or twice, or with nothing to sum up");

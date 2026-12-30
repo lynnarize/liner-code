@@ -2850,6 +2850,8 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
   // selecting the whole of it redrew every message you sent each time.
   const running = useEngine((s) => threadOf(s, threadId)?.status === "running");
   const projectId = useEngine((s) => threadOf(s, threadId)?.projectId);
+  // Going back to a message, and a new session from it, are done where the conversation is kept: a session on another computer is only read here.
+  const away = useEngine((s) => Boolean(threadOf(s, threadId)?.remote));
   // A bot's brief to the work it started (Sender "bot"): marked as the bot's, never as words of yours.
   const asker = useEngine((s) => (it.from?.kind === "bot" ? botById(s.bots, it.from.botId) : undefined));
   // Only the checkpoints: the whole timeline would redraw every message you sent with each streamed word.
@@ -3062,6 +3064,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
       {/* One row of icon buttons, each a 28 square with its 16 icon, as every icon-only button and the answer's Copy are; the words are their names and tips. */}
       {!it.steer && it.turn > 0 && (
         <span className="lc-you-more">
+          {!away && <>
           <button type="button" className="lc-ib l-focus" disabled={running || busy} aria-label="Edit from here" title={running ? "Stop the turn to edit from here" : "Edit from here: change this message and go back to it"} onClick={() => (setRewinding(false), setEdit(part ? said : it.text))}>
             <I.edit size={16} />
           </button>
@@ -3071,6 +3074,7 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
           <button type="button" className="lc-ib l-focus" disabled={busy} aria-label="Fork from here" title="Fork from here: a new session from this turn" onClick={() => void forkHere()}>
             <I.branch size={16} />
           </button>
+          </>}
           <CopyIcon text={(it.shown?.text && shownWords(it)) || said} label="Copy the message" title="Copy" />
         </span>
       )}

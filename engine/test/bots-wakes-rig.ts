@@ -31,7 +31,7 @@ export async function rig(work: Work = (_t, sink) => sink.text("OK."), groupsOn?
 }
 export type Rig = Awaited<ReturnType<typeof rig>>;
 
-/** A routine of the bot's, added as the person's New routine does. */
+/** A routine of the bot's, added as the person's own. */
 export const addRoutine = (e: Engine, botId: string, o: Partial<{ title: string; what: string; when: WakeWhen; atLimit: "wait" | "skip"; missed: "skip" | "once"; weekCap: number; projectId: string }> = {}) =>
   e.call<BotRoutine>("bots.addRoutine", { botId, title: o.title ?? "Morning note", what: o.what ?? "Write me a short morning note.", when: o.when ?? { kind: "every", minutes: 60 }, ...(o.atLimit ? { atLimit: o.atLimit } : {}), ...(o.missed ? { missed: o.missed } : {}), ...(o.weekCap ? { weekCap: o.weekCap } : {}), ...(o.projectId ? { projectId: o.projectId } : {}) });
 

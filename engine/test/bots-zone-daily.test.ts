@@ -59,7 +59,7 @@ test("A routine the app adds or changes keeps its zone, and Add on an offer puts
     const changed = await r.e.call<BotRoutine>("bots.updateRoutine", { id: added.id, when: { kind: "daily", at: "08:00", zone: "America/New_York" } });
     assert.deepEqual(changed.when, { kind: "daily", at: "08:00", zone: "America/New_York" });
     assert.equal(changed.nextAt, at("2026-12-15T13:00:00Z"));
-    await r.e.bots.call(r.bot.threadId, "bot_routine", { title: "Morning note", what: "Write me a morning note.", when: { kind: "daily", at: "07:00" } });
+    await r.e.bots.call(r.bot.threadId, "bot_routine", { title: "Early note", what: "Write me a morning note.", when: { kind: "daily", at: "07:00" } });
     const offer = r.e.store.timeline(r.bot.threadId).find((x) => x.kind === "routineoffer")!;
     const made = await r.e.call<BotRoutine>("bots.answerRoutine", { threadId: r.bot.threadId, item: offer.id, yes: true, zone: "Asia/Jakarta" });
     assert.deepEqual(made.when, { kind: "daily", at: "07:00", zone: "Asia/Jakarta" });

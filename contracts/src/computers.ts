@@ -6,7 +6,7 @@
   computer needs no open port and no network of yours. Everything goes through the address the Liner MCP listener
   already has (Tailscale Funnel, Cloudflare or your own), under COMPUTERS_PATH.
 */
-import type { Access, Endpoint, EngineEvent, GrantKind, Thread } from "./index.ts";
+import type { Access, EffortInfo, Endpoint, EngineEvent, GrantKind, Thread } from "./index.ts";
 
 /** Where the door sits on the Liner MCP listener. */
 export const COMPUTERS_PATH = "/computers/v1";
@@ -25,6 +25,73 @@ export const INBOX_WAIT_MS = 50_000;
 /** The most events one push may carry, and its size: a computer that fell far behind sends several. */
 export const PUSH_MAX_EVENTS = 500;
 export const PUSH_MAX_BYTES = 4 * 1024 * 1024;
+/** Where the computer answers one question of this Mac's (InboxCommand "ask"): POST `${COMPUTERS_PATH}${ANSWER_PATH}/<the ask's id>`. */
+export const ANSWER_PATH = "/answer";
+/** The most one answer may weigh: a 10 MB picture of the session's folder, as base64 in JSON, and some. */
+export const ANSWER_MAX_BYTES = 15 * 1024 * 1024;
+/** Where the computer fetches a file the person attached to a message for it: GET `${COMPUTERS_PATH}${FILE_PATH}/<SentFile.id>`. */
+export const FILE_PATH = "/file";
+/** The most files one message takes to a computer, and what one may weigh. */
+export const SENT_FILES_MAX = 20;
+export const SENT_FILE_BYTES = 25 * 1024 * 1024;
+
+/**
+  What this Mac may ask a computer about a session there, by the engine's own names for it: the same call the app makes for a session of this
+  Mac's, answered by that computer's engine. A list of what goes, kept by both sides: a call added later goes nowhere until it is put here.
+  Nothing in it runs a command the caller names, or reads outside the session's folder.
+*/
+export const ASKS = ["git.status", "git.outgoing", "git.commit", "git.push", "git.message", "writer.cancel", "checkpoint.diff", "checkpoint.revert", "pr.status", "pr.picture", "pr.draft", "pr.create", "fs.tree", "fs.files", "fs.read", "files.raw", "agent.commands", "ports.list", "thread.update"] as const;
+export type AskMethod = (typeof ASKS)[number];
+/** Those that a model writes, or that go over the network there: they are waited for longer. */
+export const SLOW_ASKS: readonly AskMethod[] = ["git.push", "git.commit", "git.message", "pr.status", "pr.picture", "pr.draft", "pr.create"];
+
+/**
+  An ask's words as both sides take them: only the fields that call has, each checked. The Mac makes them so before they go, and the computer
+  again as they come, so neither hands the other's engine something it never looked at. The session is said beside them (InboxCommand "ask").
+*/
+export function askParams(method: AskMethod, p: Record<string, unknown>): Record<string, unknown> {
+  const text = (k: string, max: number) => {
+    const v = p[k];
+    if (v === undefined || v === null) return {};
+    if (typeof v !== "string" || v.length > max || v.includes("\u0000")) throw new Error("That can't be sent to another computer.");
+    return { [k]: v };
+  };
+  const words = (k: string, n: number, max: number) => {
+    const v = p[k];
+    if (v === undefined || v === null) return {};
+    if (!Array.isArray(v) || v.length > n || v.some((x) => typeof x !== "string" || x.length > max || x.includes("\u0000"))) throw new Error("That can't be sent to another computer.");
+    return { [k]: v };
+  };
+  const flag = (k: string) => (p[k] === true ? { [k]: true } : {});
+  switch (method) {
+    case "git.commit":
+      return { ...text("message", 20_000), ...words("paths", 5000, 4096) };
+    case "writer.cancel":
+      if (p.kind !== "message" && p.kind !== "draft") throw new Error("Say what to stop writing.");
+      return { kind: p.kind };
+    case "checkpoint.diff":
+      return text("itemId", 200);
+    case "checkpoint.revert":
+      return { ...text("itemId", 200), ...flag("force") };
+    case "pr.create":
+      return { title: "", body: "", ...text("title", 500), ...text("body", 100_000), draft: p.draft === true, ...text("base", 300), ...words("reviewers", 50, 100), ...words("labels", 50, 100) };
+    case "fs.files":
+      return { ...text("query", 500), ...(typeof p.limit === "number" && p.limit > 0 ? { limit: Math.min(200, Math.floor(p.limit)) } : {}), ...flag("folders") };
+    case "fs.read":
+    case "files.raw":
+      return text("path", 4096);
+    case "thread.update": {
+      const access = p.access === undefined ? {} : (["read", "ask", "edits", "auto", "review", "full"] as unknown[]).includes(p.access) ? { access: p.access } : undefined;
+      if (!access) throw new Error("There's no access level by that name.");
+      return { ...text("title", 200), ...access };
+    }
+    default:
+      return {};
+  }
+}
+
+/** A file that goes with a message to a computer: its bytes are fetched from FILE_PATH, and are the ones the person attached only with this SHA-256. */
+export type SentFile = { id: string; name: string; size: number; sha256: string };
 
 /** What a computer says about itself when it pairs and with each push, for the Computers page and its checks. */
 export type ComputerFacts = {
@@ -45,8 +112,15 @@ export type ComputerFacts = {
   maxAgents: number;
   /** What it can run a session with, and why it can't with the rest. One on an older Liner Code doesn't say it. */
   tools?: ComputerTool[];
+  /** It answers what this Mac asks about a session there (ASKS) and takes files with a message (SentFile). One on an older Liner Code does neither. */
+  asks?: true;
 };
 
+/**
+  A model a computer can run. `efforts` are the levels it takes there, lowest first, and `defaultEffort` the one it runs at with none picked,
+  both as that computer's own tool lists them (ModelInfo). Unset where it takes none, or on an older Liner Code, which also can't be told one.
+*/
+export type ToolModel = { ref: string; label: string; efforts?: EffortInfo[]; defaultEffort?: string };
 /**
   What a computer can run a session with, as it says itself: OpenCode Go, each API endpoint it may use, and Claude Code and Codex where they
   are installed there. Those two run on the person's own sign-in on that computer, never on one of this Mac's.
@@ -57,7 +131,7 @@ export type ComputerTool = {
   kind: "go" | "endpoint" | "signin";
   label: string;
   /** Its models, each by the name a session's agent has without the "@": "opencode:opencode-go/glm-5.4", "opencode.api-fireworks:accounts/fireworks/models/glm-5p4", "claude:claude-opus-5-6". */
-  models: { ref: string; label: string }[];
+  models: ToolModel[];
   /** Why it runs nothing now, absent when it can. "refused": its service turned the key away, and nothing it took since says otherwise. */
   why?: "fetching" | "failed" | "no-key" | "refused" | "signed-out";
   /** The reason as that computer has it, one sentence ("OpenCode couldn't be fetched: …"). */
@@ -98,6 +172,8 @@ export type Computer = {
     itself, so it needs no public address here and no open port there. One paired with a code has none.
   */
   ssh?: SshVia;
+  /** This Mac can open a Terminal there and reach a site it runs: it is reached with the person's own `ssh` (one with a code, or at Instabox, isn't). */
+  shell?: true;
 };
 
 /**
@@ -190,13 +266,15 @@ export type PushResponse = { ack: number };
 
 /** What this Mac asks the computer to do. Each carries an id the computer acks once done. */
 export type InboxCommand =
-  /** `agent`: the model it goes on with from this message ("claude:claude-opus-5-6"), when the person picked another. */
-  | { id: string; kind: "send"; threadId: string; text: string; agent?: string }
+  /** `agent`: the model it goes on with from this message ("claude:claude-opus-5-6"), when the person picked another. `effort`: the level it thinks at from this message, one of that model's (ToolModel), "" for its own default. */
+  | { id: string; kind: "send"; threadId: string; text: string; agent?: string; effort?: string; files?: SentFile[] }
   | { id: string; kind: "stop"; threadId: string }
   | { id: string; kind: "approval"; threadId: string; itemId: string; allow: boolean; always?: boolean; reason?: string; grant?: GrantKind | "turn"; scope?: "all" | "project" }
   | { id: string; kind: "proposal"; threadId: string; itemId: string; approve: boolean; note?: string }
   | { id: string; kind: "question"; threadId: string; itemId: string; answers?: Record<string, string> }
-  | { id: string; kind: "start"; threadId: string; text: string; title?: string; repo?: string; branch?: string; folder?: string; agent?: string; /** The access it starts at, never above what that computer may. Unset: that. */ access?: Access }
+  | { id: string; kind: "start"; threadId: string; text: string; title?: string; repo?: string; branch?: string; folder?: string; agent?: string; /** The level it thinks at, as "send" has it. */ effort?: string; /** The access it starts at, never above what that computer may. Unset: that. */ access?: Access; files?: SentFile[]; /** Started from Home with a repository: it works in a copy and on a branch of its own there, so its work can become a pull request. */ own?: true }
+  /** A question about a session there, answered at ANSWER_PATH and never acked: it is asked once, waited for a moment, and never kept. */
+  | { id: string; kind: "ask"; threadId: string; method: AskMethod; params: Record<string, unknown> }
   | { id: string; kind: "config" }
   | { id: string; kind: "forget" };
 /** GET {COMPUTERS_PATH}/inbox?wait=1: answers at once when something waits, else after INBOX_WAIT_MS with none. */
@@ -207,6 +285,8 @@ export type InboxAck = { ids: string[] };
 /** On a Thread that lives on another computer: this Mac only mirrors it, and what you do to it goes to that computer's inbox. */
 export type RemoteOf = { computerId: string; threadId: string };
 /** Whether a session is another computer's, mirrored here: the one check the engine makes before anything would run for it. */
+/** Where a session on another computer works there, as that computer says it: whether its folder is git's, its branch, and the folder itself for a Terminal. */
+export type ThereOf = { git?: true; branch?: string; folder?: string };
 export const isRemote = (t: { remote?: RemoteOf } | undefined | null): boolean => Boolean(t?.remote);
 
 /**

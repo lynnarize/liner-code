@@ -51,13 +51,15 @@ export const chatRoom = (shape: "list" | "rail" | "none", room: PageRoom) => (sh
 
 /** What the list names, in its order; the pull request only once there is one. */
 export const LIST_ORDER = ["files", "changes", "pr", "terminal", "browser", "design"] as const;
+/** Those a session has: `has` are a session on another computer's (remote-panel.ts), and unset has them all. */
+export const listNames = (pr: boolean, has?: readonly string[]) => LIST_ORDER.filter((id) => (id !== "pr" || pr) && (!has || has.includes(id)));
 /**
   The list's rows in two parts. `open`: the tabs the panel was shut with, in the order they were opened. `rows`: the rest, as an open one
   isn't said twice. The terminal is the drawer under the chat and never a tab here, though a layout kept from before may hold one.
 */
-export function listRows(tabs: readonly string[], pr: boolean): { open: string[]; rows: string[] } {
+export function listRows(tabs: readonly string[], pr: boolean, has?: readonly string[]): { open: string[]; rows: string[] } {
   const open = [...new Set(tabs)].filter((t) => t !== "guide" && t !== "terminal");
-  return { open, rows: LIST_ORDER.filter((id) => (id !== "pr" || pr) && !open.includes(id)) };
+  return { open, rows: listNames(pr, has).filter((id) => !open.includes(id)) };
 }
 
 /* ---------- The rows step aside while a team works ---------- */

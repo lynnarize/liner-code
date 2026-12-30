@@ -128,7 +128,7 @@ export const signIn = (root: string, id: "claude" | "codex") => {
   This Mac's real half (engine/src/computers.ts) and the real daemon it paired, over its real door: what one hands out the other runs. The
   computer may use the endpoint "fw" alone. `boot` starts its Liner, `hold` makes its OpenCode wait to be ready until `go`, and `later` moves this Mac's clock on.
 */
-export async function macAndBox(t: { after: (f: () => unknown) => void }, name: string, daemon: Partial<DaemonOptions> = {}) {
+export async function macAndBox(t: { after: (f: () => unknown) => void }, name: string, daemon: Partial<DaemonOptions> = {}, /** Programs on its PATH, as `world` has them. */ install: string[] = []) {
   const up = await api();
   const store = new Store(temp(`${name}-mac`));
   store.setSettings({ endpoints: [{ id: "fw", label: "Fireworks", url: asService(up.url), protocol: "chat", models: ["tide-2"] }] });
@@ -145,6 +145,8 @@ export async function macAndBox(t: { after: (f: () => unknown) => void }, name: 
   mkdirSync(join(root, "bin"));
   writeFileSync(opencode, OPENCODE);
   chmodSync(opencode, 0o755);
+  mkdirSync(join(root, "tools"));
+  for (const x of install) (writeFileSync(join(root, "tools", x), "#!/bin/sh\necho 9.9.9\n"), chmodSync(join(root, "tools", x), 0o755));
   writeJson(join(home, "pairing.json"), { to, computerId, key, name: "main", pairedAt: 1 });
   const box: { d?: Daemon } = {};
   t.after(async () => {
@@ -160,7 +162,7 @@ export async function macAndBox(t: { after: (f: () => unknown) => void }, name: 
     get d() { return box.d!; },
     boot: async () => {
       await box.d?.quit();
-      box.d = await startDaemon({ home, env: { PATH: "/usr/bin:/bin", HOME: root, LINER_HOME: home, LINER_BIN_OPENCODE: opencode }, goApi: up.url, freemem: 8 * 1024 ** 3, npm: async () => ({ code: 1, stderr: "" }), waits: { min: 30, max: 200, gather: 10 }, lookMs: 40, ...daemon });
+      box.d = await startDaemon({ home, env: { PATH: `${join(root, "tools")}:/usr/bin:/bin`, HOME: root, LINER_HOME: home, LINER_BIN_OPENCODE: opencode }, goApi: up.url, freemem: 8 * 1024 ** 3, npm: async () => ({ code: 1, stderr: "" }), waits: { min: 30, max: 200, gather: 10 }, lookMs: 40, ...daemon });
     },
     quit: async () => (await box.d?.quit(), (box.d = undefined)),
     hold: () => writeFileSync(join(root, "hold"), ""),

@@ -216,7 +216,7 @@ test("Aside, the title says it opens something, names how many files are changed
   const wide = span(list, "export function OnSession(", "export function OnSessionRail(");
   assert.match(wide, /className="lc-on-t l-focus" aria-expanded=\{shown\} aria-controls=\{life\.mounted \? id : undefined\}/);
   assert.match(wide, /`On this session, \$\{changes\} \$\{changes === 1 \? "file" : "files"\} changed`/);
-  assert.match(wide, /<Unfold open=\{!aside\}>\s*<Rows [^\n]*onOpen=\{onOpen\} menus=\{menus\} \/>\s*<\/Unfold>\s*<Unfold open=\{aside\}>\s*<ReadyRow thread=\{thread\} \/>\s*<ReviewerRow reviewer=\{reviewer\} menus=\{menus\} there=\{reviewer\.state === "blocked"\} \/>\s*<\/Unfold>/);
+  assert.match(wide, /<Unfold open=\{!aside\}>\s*<Rows [^\n]*onOpen=\{onOpen\} menus=\{menus\} \/>\s*<\/Unfold>\s*<Unfold open=\{aside\}>\s*<ReadyRow thread=\{thread\} \/>\s*\{reviewer && <ReviewerRow reviewer=\{reviewer\} menus=\{menus\} there=\{reviewer\.state === "blocked"\} \/>\}\s*<\/Unfold>/);
   // The card has the list's own rows, and a row of it takes you there and shuts it.
   assert.match(wide, /<Rows [^\n]*onOpen=\{\(t\) => \(card\.shut\(\), onOpen\(t\)\)\} menus=\{menus\} \/>/);
   // The open tabs go into the card with them, so the team stands right under the title.
@@ -271,9 +271,9 @@ test("The Reviewer has its own icon wherever it is meant, and Design one icon in
   assert.match(read("Settings.tsx"), /permissions: <I\.shield size=\{18\} \/>/);
 });
 
-test("The list steps aside for the panel, an app's own view and a mirror, and goes away over the page at a press elsewhere or Escape, after a menu it opened", () => {
+test("The list steps aside for the panel, an app's own view and a mirror with nothing to list, and goes away over the page at a press elsewhere or Escape, after a menu it opened", () => {
   const session = read("Session.tsx");
-  assert.match(session, /const lists = !dock\.open && !thread\.remote && view === "chat";/);
+  assert.match(session, /const lists = !dock\.open && !bare && view === "chat";/);
   assert.match(session, /if \(dock\.open\) setDock\(hideDock\);/, "its key does nothing you can see while the panel is open");
   const over = span(session, "    if (!over) return;", "}, [over]);");
   assert.match(over, /overAt\.current\?\.contains\(e\.target\) \|\| e\.target\.closest\("\.lc-layer, \.lc-on-big, dialog"\)/, "a press in the Reviewer's menu puts the list under it away");
@@ -304,8 +304,8 @@ test("The list has Files, Changes, the pull request only once there is one, Term
   // Files first and the pull request beside Changes, where it was last (the owner, 2026-12-28).
   assert.deepEqual(listRows([], true).rows, ["files", "changes", "pr", "terminal", "browser", "design"]);
   assert.deepEqual(listRows([], false).rows, ["files", "changes", "terminal", "browser", "design"]);
-  assert.match(list, /listRows\(left\.current, Boolean\(thread\.pr\)\)/);
-  assert.match(list, /LIST_ORDER\.filter\(\(id\) => id !== "pr" \|\| thread\.pr\)\.map\(partOf\)/, "the rail has another order than the list");
+  assert.match(list, /listRows\(left\.current, Boolean\(thread\.pr\), there\?\.surfaces\)/);
+  assert.match(list, /listNames\(Boolean\(thread\.pr\), there\?\.surfaces\)\.map\(partOf\)/, "the rail has another order than the list");
   const rows = span(list, "function Rows(", "\n}\n");
   assert.match(span(list, "function PartRows(", "\n}\n"), /\{p\.id === "changes" && <ReadyRow thread=\{thread\} \/>\}/, "what the agents have ready isn't right under Changes");
   assert.match(rows, /const n = allowed\.yeses\.length;[\s\S]*<MenuRow\s*there=\{n > 0\}/, "Allowed here shows with nothing allowed");
@@ -315,7 +315,7 @@ test("The list has Files, Changes, the pull request only once there is one, Term
   // No setup, no way to add a script, no bot, no Land: the owner's rules for it.
   assert.doesNotMatch(list, /Setup|Add a script|Land\b|BotFace/);
   const rail = list.slice(list.indexOf("export function OnSessionRail("));
-  assert.match(rail, /\{reviewer\.on && \(/, "a Reviewer that is off takes a place in the rail");
+  assert.match(rail, /\{reviewer\?\.on && \(/, "a Reviewer that is off takes a place in the rail");
   assert.match(rail, /const n = p\.id === "changes" \? p\.end : undefined;/, "the rail writes words under an icon");
   assert.match(rail, /<TeamRail thread=\{thread\} \/>/);
 });

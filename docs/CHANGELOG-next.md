@@ -20,8 +20,40 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   with a real answer. Without a password, one line pasted in your provider's console does the same.
 - Make it safer, on a server you added that way: password sign-in goes off, with an undo that runs by itself if the key doesn't work, and the
   waiting updates go in.
+- A bot's question you haven't answered is notified again after 15 minutes, and once more after 4 hours.
+- A routine can have a last day. Tell the bot "every morning for five days", and its card says until when. After that day it turns itself off.
+- When Claude Code blocks a step and stops there, the session says what was blocked and shows as needing you, instead of looking done.
+- Set up a bot's routine by talking to it. Create a routine puts the ask in the chat, and the bot asks what it should do and when, with a few
+  ideas to start from. Edit works the same way: say what should differ, and the bot shows the change as a card. The long form is gone.
+- A routine opens as a small card: whether it is on, when it runs and when next, and its instructions, with Run now, Edit and Delete.
+- What a bot asks you in its chat (a routine, a skill, something in an app, a reply on Telegram) is a smaller card with bigger buttons. Long
+  words are cut to their first lines, with the rest one press or a scroll away, and an answered routine is one line.
+- Help with meetings, in a bot's profile, asks it what it can do before and after your meetings with the apps you connected.
+- A session on your server or another computer shows how fast its model writes and how full its context is, with the same pop-ups as one on this
+  Mac, Compact now too. You can also pick how hard the model thinks, there and on Home, once Liner Code on that computer is updated.
+- With that update, a session on your server or another computer works like one on this Mac. See its changed files and diffs, undo a turn, commit,
+  push and open a pull request. Browse its files, attach files and pictures, use that computer's own commands and skills from the / menu, rename it, and
+  change what it may do. Merging a pull request is done on GitHub.
+- For a server you reach over SSH, a session there also has a Terminal on that server, and the Browser shows the sites running on it.
+- Your bots can have computers of their own. On your server each gets a desktop with Chrome that it uses by itself: it opens pages, reads them,
+  clicks, types and opens programs, for looking things up or working on a site that has no app to connect. Press Set up once on a bot's page there.
+  Ubuntu and Debian for now, about 1 GB of disk; 4 GB of memory is best.
+- Watch a bot's computer from its page, take control with one press, and hand it back. A bot that needs you to sign in or type a code asks with a
+  card in its chat, and goes on once you hand it back. You can sign in with a login from Vault, and the bot never sees the password.
+- Show a task: do it once on the bot's computer, and the bot offers it back as a skill. It learns what you pressed and where you wrote, never what.
+- Bots on your own Mac get a browser instead, on the Chrome you have, with sign-ins apart from yours.
 
 ### Fixed
 
+- Pop-ups of a bot that lives on your server open in the middle of the window, not off to the right.
+- A session on another computer names that computer once, under the message box, and no longer in four places. A line above the box shows only
+  while the computer sleeps.
 - A routine that waits for your plan's week to start afresh no longer runs right after its bot moved to or from a server, days too early.
 - Adding or updating a server again after its connection dropped in the middle of an install no longer fails because the first install still runs there.
+- Undo no longer deletes a file that git ignored, such as `.env`, when the turn took it out of `.gitignore` or added it to git.
+- A snapshot before or after a turn no longer fills your disk: one that would add more than 256 MB is skipped, and the session says which
+  file is too large.
+- A damaged picture no longer fails an OpenCode message. It is sent again without that picture, and the session says so.
+- When Liner Code restarts while a session's background work was still running, the session says what ended, and the agent hears it with your
+  next message, instead of waiting for a report that never comes.
+- A routine that stopped because its tool was signed out turns on again by itself once you've signed in.

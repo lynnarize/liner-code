@@ -179,6 +179,10 @@ test("Where a bot lives stands right under its About, over everything that grows
   for (const below of ['<Part name="Customers">', '<Part name="Sessions">', 'name="Suggested"', "<RoutinesCard ", "<ModelsPart bot={bot} />"]) assert.ok(at("<ComputerCard bot={bot} />") < at(below), `${below} pushes the computer down`);
   assert.doesNotMatch(work, /name="Teammates"/, "your other bots are in the list beside it");
   assert.match(work, /\{tasks\.length > 0 && \(\s*<Part name="Sessions">/);
+  // What you could ask it for next comes after what it has, and is every bot's, until you hide it.
+  assert.ok(at("<RoutinesCard ") < at('name="Suggested"'));
+  assert.match(work, /const suggests = !hidden && !bot\.lives;/);
+  assert.match(work, /askBot\(bot\.id, meetingsAsk\(\)\)[\s\S]{0,160}Help with meetings/);
   // The two ways its routines pause themselves are in its settings, which show the same card whole.
   assert.match(ui("bots/BotRoutines.tsx"), /\{routines\.length > 0 && !short && \(/);
   assert.match(ui("bots/settings/Overview.tsx"), /<RoutinesCard bot=\{bot\} \/>/);
@@ -456,10 +460,10 @@ test("A long name in the profile gives way, and a card's main button is ink", ()
   assert.match(css, /\.lc-onebot \.lc-btn\[data-kind="ink"\],\s*\.lc-mainsetup \.lc-btn\[data-kind="ink"\] \{\s*background: var\(--l-ink\);/);
   // The bots' pop-ups and settings too, each in its own file.
   const ink = "\\{\\s*--lc-act: var\\(--l-ink\\);\\s*--lc-act-ink: var\\(--lc-paper\\);";
-  for (const [file, who] of [["bots/bots.css", "\\.lc-newroutine,\\s*\\.lc-movebot "], ["bots/newbot.css", "\\.lc-newbot "], ["bots/settings/settings.css", "\\.lc-bs "]]) assert.match(ui(file), new RegExp(who + ink), file);
+  for (const [file, who] of [["bots/bots.css", "\\.lc-movebot "], ["bots/newbot.css", "\\.lc-newbot "], ["bots/settings/settings.css", "\\.lc-bs "]]) assert.match(ui(file), new RegExp(who + ink), file);
 });
 
-test("The profile of a bot that lives on a server has its routines and models off, with a line on where to change them, and no New routine; its sessions and where it lives still open", () => {
+test("The profile of a bot that lives on a server has its routines and models off, with a line on where to change them, and no Add; its sessions and where it lives still open", () => {
   const page = ui("bots/BotPage.tsx");
   const work = page.slice(page.indexOf("function WorkTab("), page.indexOf("function SessionRow("));
   const at = work.indexOf('<fieldset className="lc-pf-locked" disabled={Boolean(bot.lives)}');

@@ -35,17 +35,17 @@ export function pageToKeep(s: { alwaysOn?: AlwaysOn; serverLinks: Record<string,
 /* ---------- The switch ---------- */
 
 /** The switch as it stands: whether it is on, the one line under it, and the sign-in that helps where that is what it waits for. */
-export type SwitchNow = { on: boolean; line: string; /** Its tool isn't signed in there: the one way out there is. */ sign?: { id: "claude" | "codex"; label: string }; /** It is on its way, one way or the other. */ moving?: true; /** Switched off, and it is there still: the switch takes the change of mind. */ undo?: true };
+export type SwitchNow = { on: boolean; line: string; /** Nothing to read but where it is: the line stays one, and a long name is cut with the whole of it in the tip. */ short?: true; /** Its tool isn't signed in there: the one way out there is. */ sign?: { id: "claude" | "codex"; label: string }; /** It is on its way, one way or the other. */ moving?: true; /** Switched off, and it is there still: the switch takes the change of mind. */ undo?: true };
 /**
   How Always on stands for a bot. `at`: the server whose page this is, where the bot has no `lives` of its own; `naps`: the computer it lives
-  on pauses when nothing runs, so "day and night" would be untrue, and so it is while that one can't be reached (`away`); `here`: this computer, in the system's own word.
+  on pauses when nothing runs, which the line then says, as it does that the computer can't be reached (`away`); `here`: this computer, in the system's own word.
 */
 export function switchNow(bot: { id: string; lives?: Lives }, a: AlwaysOn | undefined, o: { at?: string; naps?: boolean; away?: boolean; here: string }): SwitchNow {
   const e = a?.bots.find((b) => b.id === bot.id);
   const to = (name: string): SwitchNow => ({ on: true, line: `Moving to ${name}…`, moving: true });
   const home: SwitchNow = { on: false, line: `Moving to ${o.here}…`, moving: true };
   const off: SwitchNow = { on: false, line: `It stops when ${o.here} is off.` };
-  const works = (name: string): SwitchNow => ({ on: true, line: o.away ? `Lives on ${name}, which can’t be reached now.` : o.naps ? `Works on ${name}, which sleeps when nothing runs.` : `Works on ${name}, day and night.` });
+  const works = (name: string): SwitchNow => (o.away ? { on: true, line: `Lives on ${name}, which can’t be reached now.` } : o.naps ? { on: true, line: `Works on ${name}, which sleeps when nothing runs.` } : { on: true, line: `Works on ${name}`, short: true });
   // Switched off, and it waits there for a quiet moment to come back: the engine says after what.
   const back: SwitchNow | undefined = e?.is === "moving" && e.why ? { ...home, line: tr(e.why), ...(e.wait ? { undo: true as const } : {}) } : undefined;
   const l = bot.lives;

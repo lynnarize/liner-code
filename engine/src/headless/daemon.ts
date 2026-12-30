@@ -19,8 +19,8 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { freemem, homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
-import type { ComputerConfig, ComputerFacts, ComputerTool } from "../../../contracts/src/computers.ts";
-import { ACCESS, ACCESS_NAMES, CodedError, ENDPOINT_TOOL, onlyOpened, rpcErrorCode, type Access, type Endpoint, type Item, type ProblemKind, type Question, type Thread } from "../../../contracts/src/index.ts";
+import type { ComputerConfig, ComputerFacts, ComputerTool, SentFile, ThereOf, ToolModel } from "../../../contracts/src/computers.ts";
+import { ACCESS, ACCESS_NAMES, CodedError, ENDPOINT_TOOL, onlyOpened, rpcErrorCode, splitModel, type Access, type Endpoint, type Item, type ModelInfo, type ProblemKind, type Question, type Thread } from "../../../contracts/src/index.ts";
 import { problemOf } from "../problems.ts";
 import { took, WRAP_TEXT } from "./watch.ts";
 import { createApi } from "../api.ts";
@@ -36,6 +36,7 @@ import { holdHome, Store, uid } from "../store.ts";
 import { VERSION } from "../version.ts";
 import { Door, DoorError } from "./door.ts";
 import { factsOf, maxAgentsFor } from "./facts.ts";
+import { answerAsk } from "./asks.ts";
 import { prepareRepo } from "./repo.ts";
 import { apiTools, awayFrom, comesYet, firstTool, goInto, keepRefusals, ownFolders, relayed as throughRelay, unasked } from "./go.ts";
 import { filesOf, forgetPairing, homeOf, privateHome, readJson, readPairing, writeJson, type Pairing } from "./home.ts";
@@ -336,15 +337,25 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       if (!signed || info?.signedIn === false) return [{ ...tool, why: "signed-out" }];
       if (!info?.available || !info.models.length) return [{ ...tool, why: "fetching" }];
       // Its own default first: what runs when it is all this computer has.
-      return [{ ...tool, models: [...info.models].sort((a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault))).map((m) => ({ ref: `${id}:${m.id}`, label: m.label })) }];
+      return [{ ...tool, models: [...info.models].sort((a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault))).map((m) => ({ ref: `${id}:${m.id}`, label: m.label, ...levelsOf(m) })) }];
     });
+  /** The levels a model takes here, as its tool lists them: what the Mac offers for it, and sends back. Without the tool's words on each, which the Mac has no place for. */
+  const levelsOf = (m: Pick<ModelInfo, "efforts" | "defaultEffort"> | undefined): Pick<ToolModel, "efforts" | "defaultEffort"> => (m?.efforts?.length ? { efforts: m.efforts.map(({ id, label, extra }) => ({ id, label, ...(extra ? { extra } : {}) })), ...(m.defaultEffort ? { defaultEffort: m.defaultEffort } : {}) } : {});
+  const withLevels = (all: ComputerTool[]): ComputerTool[] =>
+    all.map((t) => ({
+      ...t,
+      models: t.models.map((m) => {
+        const { provider, model } = splitModel(m.ref);
+        return { ...m, ...levelsOf(runtime.providerInfo.find((p) => p.id === provider)?.models.find((x) => x.id === model)) };
+      }),
+    }));
   /** What this computer can run a session with, and why not with the rest: Go and the endpoints first, so nobody's plan is spent unasked. */
   const tools = (): ComputerTool[] =>
-    redactor.value([
+    redactor.value(withLevels([
       // An address of the Mac's own ("localhost") is this computer's here, where most often nothing answers: it can be picked, and nothing turns to it by itself.
       ...awayFrom(usable(), apiTools({ endpoints: usable(), relay, states: runners.states, ...(config?.opencodeGo ? { go: { key: Boolean(goKey), said: goSaid, listed: runtime.providerInfo.find((p) => p.id === "opencode")?.models, first: goFirst } } : {}) })),
       ...signInTools(),
-    ]);
+    ]));
   /** What of that was last said to the Mac: it hears at once when it changed, not at the next minute. */
   let told = "";
   const retell = () => {
@@ -409,6 +420,14 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     return (lastFacts = await factsOf({ maxAgents, runners: runners.ready(), tools: tools() }));
   };
 
+  /** Where a session works here, as the Mac shows it: its branch, and the folder a Terminal opened from there starts in. */
+  const thereOf = (t: Thread): ThereOf | undefined => {
+    const p = store.projects.find((x) => x.id === t.projectId);
+    if (!p) return undefined;
+    const branch = t.worktree?.branch ?? p.branch;
+    return { ...(p.git ? { git: true as const } : {}), ...(branch ? { branch } : {}), folder: t.worktree?.path ?? p.path };
+  };
+
   const reporter = new Reporter({
     store,
     home,
@@ -420,6 +439,8 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     redact: (t) => redactor.text(t),
     refuseSend: (id, text) => refuseSend(id, text),
     onStart: (c, stop) => startFromMac(c, stop),
+    onAsk: (c) => answerAsk({ threads: () => store.threads, call }, c),
+    thereOf,
     mayWait: (id) => Boolean(waitedFor(id)),
     beforeSend: (c, stop) => beforeSend(c, stop),
     onConfig: () => fetchConfig(),
@@ -530,14 +551,16 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     const access = (p.access === undefined ? most : String(p.access)) as Access;
     if (!ACCESS.includes(access)) throw new CodedError("INVALID", `--access is one of ${ACCESS.join(", ")}.`);
     if (ACCESS.indexOf(access) > ACCESS.indexOf(most)) throw new CodedError("UNAUTHORIZED", `Your Mac lets sessions here start at ${ACCESS_NAMES[most]} (${most}) at most, so not at ${ACCESS_NAMES[access]}.`);
-    const project = (await call("project.add", { path: folder })) as { id: string };
+    const project = (await call("project.add", { path: folder })) as { id: string; git?: boolean };
     if (had && had.agent !== agent) await call("thread.update", { id: had.id, agent, model: null });
-    const t = had ? store.thread(had.id) : (await call("thread.create", { projectId: project.id, agent, access, review: false, ...(p.title ? { title: String(p.title) } : {}), ...(typeof p.id === "string" ? { id: p.id } : {}) })) as Thread;
+    const effort = levelIn(p.effort);
+    if (had && effort) await call("thread.update", { id: had.id, effort });
+    const t = had ? store.thread(had.id) : (await call("thread.create", { projectId: project.id, agent, access, review: false, ...(effort ? { effort } : {}), ...(p.title ? { title: String(p.title) } : {}), ...(typeof p.id === "string" ? { id: p.id } : {}), ...(p.own === true && project.git ? { worktree: true } : {}) })) as Thread;
     // `liner run`'s wrap-up guard (--wrap-after, --stop-after), kept on the session so it holds after a restart.
     const ms = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined);
     const guard = { ...(ms(p.wrapMs) ? { wrapMs: ms(p.wrapMs) } : {}), ...(ms(p.stopMs) ? { stopMs: ms(p.stopMs) } : {}) };
     if (guard.wrapMs || guard.stopMs) store.patchThread(t.id, { guard });
-    await call("thread.send", { id: t.id, text: prompt });
+    await call("thread.send", { id: t.id, text: prompt, ...(Array.isArray(p.files) ? { files: p.files } : {}) });
     return { threadId: t.id, title: t.title, endpoint, model, access };
   };
 
@@ -639,11 +662,16 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     if (t.agent !== agent || t.model) await call("thread.update", { id: threadId, agent, model: null });
     return undefined;
   };
+  /** A level the Mac names for a session, as thread.update takes it: one short word, "" for the model's own default. Anything else counts as not said. */
+  const levelIn = (x: unknown) => (typeof x === "string" && /^[\w-]{0,40}$/.test(x) ? x : undefined);
   /** Before a message of the Mac's goes (ReporterOptions.beforeSend). Never sent on another model than the one picked: it isn't sent at all, and its words are kept where the person can take them from. */
-  const beforeSend = async (c: { threadId: string; text: string; agent?: string }, stop: AbortSignal) => {
+  const beforeSend = async (c: { threadId: string; text: string; agent?: string; effort?: string }, stop: AbortSignal) => {
     let why: string | undefined;
     try {
       why = c.agent === undefined ? await held(c.threadId, () => waitedFor(c.threadId), (what) => say(c.threadId, `${what} Your message goes once it is here.`), stop) : await switchTo(c.threadId, String(c.agent), stop);
+      // Set once the message surely goes, so one that was stopped leaves the session as it was.
+      const effort = levelIn(c.effort);
+      if (why === undefined && effort !== undefined && effort !== (store.thread(c.threadId).effort ?? "")) await call("thread.update", { id: c.threadId, effort });
     } catch (e) {
       if (e instanceof NotRun) throw e;
       why = e instanceof Error ? e.message : String(e);
@@ -672,7 +700,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     id is here already is left as it is: the command came again. But for one that only waited for its tool to be downloaded as Liner here
     stopped: it goes on with that.
   */
-  const startFromMac = async (c: { threadId: string; text: string; title?: string; repo?: string; branch?: string; folder?: string; agent?: string; access?: Access }, stop: AbortSignal) => {
+  const startFromMac = async (c: { threadId: string; text: string; title?: string; repo?: string; branch?: string; folder?: string; agent?: string; effort?: string; access?: Access; files?: SentFile[]; own?: true }, stop: AbortSignal) => {
     if (store.threads.some((t) => t.id === c.threadId) && store.timeline(c.threadId).some((x) => x.kind === "user" || x.kind === "error")) return;
     const text = String(c.text ?? "").trim();
     const title = c.title?.trim() || text.split("\n")[0].slice(0, 80) || "A session from your Mac";
@@ -680,11 +708,13 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     // Asked to start lower than it may (a hello that only talks): held to that. Anything above, or that is no level, counts as not said.
     const most = config?.access ?? "ask";
     const access = c.access !== undefined && ACCESS.includes(c.access) && ACCESS.indexOf(c.access) < ACCESS.indexOf(most) ? c.access : undefined;
+    // In a copy and on a branch of its own, so two sessions of one repository don't share its files and its work can become a pull request.
+    const own = c.own === true && Boolean(c.repo);
     /** The session itself, before anything runs in it: where it waits, or can't start. */
     const made = async (agent: string | undefined) => {
       if (store.threads.some((t) => t.id === c.threadId)) return;
-      const project = (await call("project.add", { path: folder ?? (await folderFor({})) })) as { id: string };
-      await call("thread.create", { id: c.threadId, projectId: project.id, agent: agent ? `@${agent.replace(/^@/, "")}` : "@opencode:default", access: access ?? config?.access ?? "ask", review: false, title });
+      const project = (await call("project.add", { path: folder ?? (await folderFor({})) })) as { id: string; git?: boolean };
+      await call("thread.create", { id: c.threadId, projectId: project.id, agent: agent ? `@${agent.replace(/^@/, "")}` : "@opencode:default", access: access ?? config?.access ?? "ask", review: false, title, ...(own && folder && project.git ? { worktree: true } : {}) });
     };
     /** Why it didn't start, where it is known without an error. */
     let why: string | undefined;
@@ -703,8 +733,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       }, stop);
       if (why === undefined) {
         const pick = named ?? firstAvailable();
+        const sent = c.files?.length ? await reporter.filesOf(c.files) : undefined;
         if (!pick) throw new CodedError("UNAVAILABLE", "This computer has nothing to run it on yet: no endpoint or OpenCode Go is ready here.");
-        await begin({ id: c.threadId, prompt: text, folder, provider: pick.provider, ...(pick.model ? { model: pick.model } : {}), ...(access ? { access } : {}), title });
+        await begin({ id: c.threadId, prompt: text, folder, provider: pick.provider, ...(pick.model ? { model: pick.model } : {}), ...(levelIn(c.effort) ? { effort: levelIn(c.effort) } : {}), ...(access ? { access } : {}), ...(own ? { own } : {}), ...(sent ? { files: sent } : {}), title });
         if (named) picked(store.thread(c.threadId).agent);
         return;
       }

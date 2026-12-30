@@ -435,7 +435,7 @@ export class BotMove {
     // Nothing of its customers on Telegram is in here: the token, who the owner is and their chats go in calls of their own (carry), or stay
     // with this computer where the other can't take them. Then it offers to connect again there, and goes on with them when it comes back (adopt).
     // So with the account that opens its apps: which ones it may use goes along by name.
-    const bots = botIds.map((id) => this.store.bot(id)).map(({ lives: _l, hidden: _h, staysHere: _y, telegram, customersWait: _w, customersWriting: _g, customersOpen: _o, customersLate: _t, customersAt: _c, appAsk: _p, appsHad: _i, ...b }) => ({ ...b, ...(telegram ? { telegramAsk: true as const } : {}), ...((apps) => (apps ? { appsHad: apps } : {}))(this.bots.apps.packed(b.id)) }) as Bot);
+    const bots = botIds.map((id) => this.store.bot(id)).map(({ lives: _l, hidden: _h, staysHere: _y, telegram, customersWait: _w, customersWriting: _g, customersOpen: _o, customersLate: _t, customersAt: _c, appAsk: _p, deskAsk: _d, appsHad: _i, ...b }) => ({ ...b, ...(telegram ? { telegramAsk: true as const } : {}), ...((apps) => (apps ? { appsHad: apps } : {}))(this.bots.apps.packed(b.id)) }) as Bot);
     const groups = this.store.botGroups.filter((g) => groupIds.includes(g.id));
     const homes = this.store.projects.filter((x) => bots.some((b) => b.projectId === x.id));
     const threadIds = new Set<string>([...bots.map((b) => b.threadId), ...groups.map((g) => g.threadId)]);
@@ -628,7 +628,7 @@ export class BotMove {
     const was = Object.fromEntries(botIds.flatMap((id) => ((h) => (h ? [[id, h.lives?.state === "arriving" ? 0 : (h.epoch ?? 0)]] : []))(this.store.bots.find((x) => x.id === id && !x.retired))));
     // The bots last, arriving, each a version on (its chats' next turns open fresh, runtime.ts botFresh) and a number on.
     for (const bot of b.bots) {
-      const { lives: _l, hidden: _h, staysHere: _y, telegram: _t, customersWait: _w, customersWriting: _g, customersOpen: _o, customersLate: _e, customersAt: _c, appAsk: _p, telegramHad: tgHad, appsHad, ...rest } = bot;
+      const { lives: _l, hidden: _h, staysHere: _y, telegram: _t, customersWait: _w, customersWriting: _g, customersOpen: _o, customersLate: _e, customersAt: _c, appAsk: _p, deskAsk: _d, telegramHad: tgHad, appsHad, ...rest } = bot;
       const was = this.store.bots.find((x) => x.id === bot.id);
       const hidden = was?.hidden;
       const folders = this.foldersHere(bot.folders, was, map);

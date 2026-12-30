@@ -81,3 +81,15 @@ test("While its computer hasn't said a model, a session's chip opens the picker 
   assert.match(words(none), /^No model yet/);
   assert.match(none, /title="OpenCode Go: its key was refused"/);
 });
+
+test("A session's chip says its model and how hard it thinks there, and never the computer's name or its access, which stand under the box", async (t) => {
+  const app = await drawn();
+  const mine = await kept(t, { agent: `@${FW.models[0].ref}`, effort: "low", access: "ask", status: "done" });
+  const levels = { efforts: [{ id: "low", label: "Low" }, { id: "high", label: "High" }], defaultEffort: "high" };
+  tools[mine.remote!.computerId] = { tools: [{ ...FW, models: [{ ...FW.models[0], ...levels }] }, CC], first: FW.models[0].ref, switches: true };
+  assert.equal(words(app.chip(mine)), "GLM-5.4 Low");
+  assert.equal(words(app.chip({ ...mine, id: "r-default", effort: undefined })), "GLM-5.4 High", "its own default with none picked");
+  // An older Liner Code there says no levels, so none is claimed.
+  tools[mine.remote!.computerId] = { tools: [FW, CC], first: FW.models[0].ref, switches: true };
+  assert.equal(words(app.chip(mine)), "GLM-5.4");
+});

@@ -92,7 +92,7 @@ export const pickOf = (id: string): RowPick => (id === "side" ? { kind: "side" }
 
 /** The start page's first group, in the board's order (Start.dc.html): what every session has. Session went from the panel (2026-11-27). */
 export const START_HERE = ["changes", "files", "browser", "side", "terminal"] as const;
-const START_TITLE: Record<(typeof START_HERE)[number], string> = { changes: "Changes", files: "Files", browser: "Browser", side: "New side chat", terminal: "New terminal" };
+const START_TITLE: Record<(typeof START_HERE)[number] | "pr", string> = { changes: "Changes", files: "Files", browser: "Browser", side: "New side chat", terminal: "New terminal", pr: "Pull request" };
 /** The surfaces "In this session" can list: the ones + lists only while the session has them (surfaceRows). */
 export const SESSION_ONLY = ["agents", "pr", "design", "device"];
 
@@ -126,6 +126,8 @@ export type StartInput = {
   worked: number;
   /** The person's apps for this project, in +'s order (moreRows). */
   apps: readonly { id: string; name: string; line?: string; icon?: string }[];
+  /** All a session on another computer has (remote-panel.ts), which is then the whole page: the rest is this Mac's. */
+  has?: readonly string[];
 };
 
 /** A pull request's state as its row's end says it, in the board's words, with its colour. */
@@ -179,11 +181,13 @@ function endWords(e: StartEnd | undefined): string {
 */
 export function startPage(x: StartInput): { here: StartRow[]; session: StartRow[]; more: StartRow[]; apps: StartRow[] } {
   const own = x.servers.find((s) => s.owner === "session");
-  const here = START_HERE.filter((id) => id === "side" || id === "terminal" || x.ids.includes(id)).map((id): StartRow => {
-    const end: StartEnd | undefined =
+  const first = x.has ? (["changes", "files", "pr", "browser", "terminal"] as const).filter((id) => x.has!.includes(id)) : START_HERE.filter((id) => id === "side" || id === "terminal" || x.ids.includes(id));
+  const here = first.map((id): StartRow => {
+    const end: StartEnd | undefined = id === "pr" ? x.thread.pr && prEnd(x.thread.pr) :
       id === "changes" && x.changes.files > 0 ? { kind: "changes", ...x.changes } : id === "browser" && own ? { kind: "server", port: own.port } : undefined;
     return { id, title: START_TITLE[id], end, pick: pickOf(id), name: START_TITLE[id] + endWords(end), key: id };
   });
+  if (x.has) return { here, session: [], more: [], apps: [] };
   const { top, more } = surfaceRows(x.ids, { ...x.now, open: [] });
   const t = x.thread;
   const swarm = isSwarm(t);

@@ -36,7 +36,9 @@ import {
   WAKE_LIMIT_TRIES,
   WAKE_PLAN_KEEP,
   WAKE_QUIET_MS,
+  EVENT_COMMANDS,
   eventOf,
+  mergeCommand,
   WAKE_ROUTINE_WEEK,
   WAKE_SIZE_FLOOR,
   WAKE_SIZE_TIMES,
@@ -52,7 +54,7 @@ import type { McpResult } from "./agent-tools.ts";
 import { begun } from "./again.ts";
 import { botHome } from "./bot-memory.ts";
 import { watchTurn, type Edges } from "./bot-edges.ts";
-import { OFFER_SHOWN, offerAnswered, ONLY_IN_A_WAKE, routinePrompt, waitPrompt } from "./bot-wake-words.ts";
+import { OFFER_SHOWN, offerAnswered, ONLY_IN_A_WAKE, routineNow, routinePrompt, waitPrompt, whenWords } from "./bot-wake-words.ts";
 import { Apps } from "./apps-composio/service.ts";
 import type { Bots, BotsRuntime } from "./bots.ts";
 import { agentNow } from "./bot-backup.ts";
@@ -176,6 +178,18 @@ function momentIn(zone: string, y: number, m: number, d: number, h: number, min:
   engine's own clock.
 */
 export function nextAt(w: WakeWhen, from: number, prev?: number, backoff?: number): number | undefined {
+  const at = timeAfter(w, from, prev, backoff);
+  return at !== undefined && at >= endOf(w) ? undefined : at;
+}
+/** The moment a schedule's last day ends, where it has one. */
+export function endOf(w: WakeWhen): number {
+  if (!("until" in w) || !w.until) return Infinity;
+  const [y, m, d] = w.until.split("-").map(Number);
+  // The day after, as a calendar date (UTC only counts the days here), at its midnight.
+  const next = new Date(Date.UTC(y, m - 1, d + 1));
+  return w.zone && knownZone(w.zone) ? momentIn(w.zone, next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0, 0) : new Date(y, m - 1, d + 1).getTime();
+}
+function timeAfter(w: WakeWhen, from: number, prev?: number, backoff?: number): number | undefined {
   if (w.kind === "once") return w.at > from ? w.at : undefined;
   if (w.kind === "check") return from + (backoff ?? w.minutes) * 60_000;
   // Asked of the tool itself, a moment from now, then again until it names a reset (reset).
@@ -213,7 +227,7 @@ export function dueBetween(w: WakeWhen, first: number, to: number): { count: num
   if (w.kind === "once" || w.kind === "check" || w.kind === "reset") return { count: 1, latest: first };
   if (w.kind === "every") {
     const step = w.minutes * 60_000;
-    const n = Math.floor((to - first) / step);
+    const n = Math.max(0, Math.floor((Math.min(to, endOf(w) - 1) - first) / step));
     return { count: n + 1, latest: first + n * step };
   }
   let count = 1;
@@ -225,9 +239,40 @@ export function dueBetween(w: WakeWhen, first: number, to: number): { count: num
   return { count, latest };
 }
 
+/** What a change card changes of its routine, against how that read as the card was made: a switch or a word the person changed since stays theirs. */
+function differs(d: RoutineDraft) {
+  const was = d.changes?.was;
+  if (!was) return {};
+  return {
+    ...(d.title !== was.title ? { title: d.title } : {}),
+    ...(d.what !== was.what ? { what: d.what } : {}),
+    ...(JSON.stringify(d.when) !== JSON.stringify(was.when) ? { when: d.when } : {}),
+    ...(d.projectId !== was.projectId ? { projectId: d.projectId ?? null } : {}),
+    ...(d.atLimit !== was.atLimit ? { atLimit: d.atLimit } : {}),
+    ...(d.missed !== was.missed ? { missed: d.missed } : {}),
+    ...(d.weekCap !== undefined && d.weekCap !== was.weekCap ? { weekCap: d.weekCap } : {}),
+  };
+}
+
+/** A time read on somebody's clock, a daily one or one with a last day, that doesn't say whose yet. */
+const zoneless = (w: WakeWhen) => (w.kind === "daily" || ("until" in w && w.until !== undefined)) && !("zone" in w && w.zone);
+
 /** Checks a schedule as the person or the bot gave it; throws in words the person reads. `now`: a `once` must be later. */
 export function checkWhen(raw: unknown, now: number): WakeWhen {
   const w = (raw ?? {}) as Record<string, unknown>;
+  const last = w.until === undefined || w.until === null || w.until === "" ? undefined : w.until;
+  if (last !== undefined) {
+    if (w.kind === "once" || w.kind === "reset" || w.once === true) throw new Error("Only a routine that runs again and again has a last day.");
+    // A date the calendar doesn't have (30 February) reads back as another.
+    const day = typeof last === "string" && /^\d{4}-\d{2}-\d{2}$/.test(last) ? new Date(`${last}T00:00:00Z`) : undefined;
+    if (!day || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== last) throw new Error("A routine's last day is a date, as YYYY-MM-DD.");
+    const { until: _u, ...rest } = w;
+    const zone = w.zone === undefined || w.zone === null || w.zone === "" ? undefined : w.zone;
+    if (zone !== undefined && !knownZone(zone)) throw new Error("That time zone isn't one this computer knows.");
+    const when = { ...checkWhen(rest, now), ...(zone ? { zone } : {}), until: last } as WakeWhen;
+    if (nextAt(when, now) === undefined && now > 0) throw new Error("Its last day comes before its first run. Pick a later one.");
+    return when;
+  }
   if (w.kind === "once") {
     const at = typeof w.at === "number" ? w.at : Date.parse(String(w.at ?? ""));
     if (!Number.isFinite(at) || at <= now) throw new Error("A routine that runs once needs a time still to come.");
@@ -460,6 +505,8 @@ export class BotWakes {
         }
         continue;
       }
+      // Past its last day, with no run left to come. Not while its last check looks: what that finds is still told.
+      if (r.nextAt === undefined && !this.busy.has(r.id)) this.onceOver(r.id);
       if (r.nextAt === undefined || r.nextAt > now) continue;
       if (b.paused || r.stopped) {
         this.advance(r, now);
@@ -590,11 +637,11 @@ export class BotWakes {
     return since;
   }
 
-  /** A `once` routine turns itself off once its one run has ended (posted, quiet, failed, stopped, skipped or given up), or never came to be. */
+  /** A `once` routine turns itself off once its one run has ended (posted, quiet, failed, stopped, skipped or given up), or never came to be. So does one whose last day is over, after its last run. */
   private onceOver(routineId: string, told = true) {
     const r = this.store.botRoutines.find((x) => x.id === routineId);
     const watch = r?.when.kind === "check" && r.when.once === true;
-    if (!r || (r.when.kind !== "once" && !watch) || !r.on || r.nextAt !== undefined || this.openRun(r.id)) return;
+    if (!r || (r.when.kind !== "once" && !watch && !("until" in r.when && r.when.until)) || !r.on || r.nextAt !== undefined || this.openRun(r.id)) return;
     // A watch whose report didn't get to the person (a cap, a limit it skips, a run that failed) hasn't reported: it looks again later.
     if (watch && !told) {
       const { lastSaid: _s, ...again } = r;
@@ -602,7 +649,7 @@ export class BotWakes {
       return;
     }
     const { waiting: _w, ...rest } = r;
-    this.store.putRoutine({ ...rest, on: false, updatedAt: this.now() });
+    this.store.putRoutine({ ...rest, on: false, ...("until" in r.when && r.when.until ? { ended: true as const } : {}), updatedAt: this.now() });
   }
 
   /** A new week clears the weekly counts, and a routine stopped by its cap starts again. */
@@ -871,7 +918,7 @@ export class BotWakes {
       if (res.code !== 0 && this.runtime.net?.now) return void this.store.putRoutine({ ...cur, nextAt: nextAt(cur.when, at), updatedAt: at });
       if (res.code !== 0) {
         const backoff = Math.min((cur.backoff ?? cur.when.minutes) * 2, WAKE_CHECK_BACKOFF_MAX);
-        this.store.putRoutine({ ...cur, checkedAt: at, backoff, nextAt: at + backoff * 60_000, updatedAt: at });
+        this.store.putRoutine({ ...cur, checkedAt: at, backoff, nextAt: nextAt(cur.when, at, undefined, backoff), updatedAt: at });
         // Said once as it starts failing, not every time it fails again.
         if (cur.backoff === undefined) this.skip(cur, now, `Its check failed: ${clip((res.stderr || res.stdout).trim().split("\n")[0] || `exit ${res.code}`, 200)}. ${cantWrite(res) ? `${CANT_WRITE} ` : ""}It waits longer each time.`);
         return;
@@ -1225,8 +1272,15 @@ export class BotWakes {
         // A service that is down for some hours doesn't turn off what rests on it. One out of reach for a day may be set up wrong, and says so.
         // One that is off has nothing to stop: the person tries it with Run now.
         if (r.on && !b?.keepFailing && failures.length >= WAKE_FAILS_MAX && failures.every((f) => f === failures[0]) && (!away || now - this.failedSince(r.id, now) >= DAY_MS)) {
-          next = { ...next, on: false, stopped: { by: "failures", why: note!, at: now } };
-          if (chat) this.store.putItem(chat.id, { kind: "notice", id: uid("it"), turn: chat.turns, at: now, text: `“${r.title}” stopped after ${WAKE_FAILS_MAX} runs failed the same way: ${note}. Turning it on again starts it afresh.` });
+          // Its sign-in was refused each time: that is put right in the tool, and then it goes on by itself (signedInAgain).
+          const signIn = Boolean(b && chat && !o.failed && chat.problem?.kind === "auth");
+          next = { ...next, on: false, stopped: { by: "failures", why: note!, at: now, ...(signIn ? { signIn: this.bots.main.signedOut(chat!.agent) ? ("out" as const) : ("refused" as const) } : {}) } };
+          if (signIn) {
+            this.refusedAt.set(r.id, this.bots.main.standing(chat!.agent).own);
+            // The last look may have read signed in: a new one says how it stands.
+            void this.runtime.lookAgain?.().catch(() => {});
+          }
+          if (chat) this.store.putItem(chat.id, { kind: "notice", id: uid("it"), turn: chat.turns, at: now, text: signIn ? `“${r.title}” stopped after ${WAKE_FAILS_MAX} runs failed the same way: ${note}. It turns on again once you've signed in.` : `“${r.title}” stopped after ${WAKE_FAILS_MAX} runs failed the same way: ${note}. Turning it on again starts it afresh.` });
           if (b && chat) this.store.emit({ type: "notify", threadId: chat.id, kind: "error", title: `${b.name}'s routine stopped`, body: `${r.title}: ${note}` });
         }
       } else if (state === "posted" || state === "quiet") next.failures = [];
@@ -1243,6 +1297,41 @@ export class BotWakes {
     if (last && b && chat && (state === "failed" || (state === "stopped" && o.cut))) this.store.emit({ type: "notify", threadId: chat.id, kind: "error", title: `${b.name} couldn't do it`, body: `${r?.title ?? `The wait for ${w!.for}`}: ${note}` });
     // A post is told once; a question it left the person is told by the runtime already.
     if (state === "posted" && b && chat && end?.status !== "waiting") this.store.emit({ type: "notify", threadId: chat.id, kind: "done", title: b.name, body: r?.title ?? (w ? `The wait for ${w.for}` : "Woke by itself") });
+  }
+
+  /** How each such routine's model stood as it stopped, only ever compared. It can hold a key, so it is never saved: after a restart the other two signs do. */
+  private refusedAt = new Map<string, string>();
+  /**
+    Routines that stopped as their tool refused the sign-in, looked at again: after a look at the tools, a key added or changed, or a
+    turn that went well (`worked`: the model it ran on, and when it began). One goes on once its tool, seen signed out since, is signed in; once its bot's
+    model, key or sign-in is another; or once a turn on that tool worked, as a tool can call a refused sign-in signed in all along.
+    It starts afresh at its next time: what it missed meanwhile isn't made up for.
+  */
+  signedInAgain(worked?: { agent: string; at: number }) {
+    for (const r of [...this.store.botRoutines]) {
+      const how = r.stopped?.signIn;
+      const b = how && this.botOf(r);
+      if (!how || !b) continue;
+      const agent = agentNow(b);
+      if (this.bots.main.signedOut(agent)) {
+        if (how !== "out") this.store.putRoutine({ ...r, stopped: { ...r.stopped!, signIn: "out" } });
+        continue;
+      }
+      const was = this.refusedAt.get(r.id);
+      const moved = was !== undefined && was !== this.bots.main.standing(agent).own;
+      if (!this.bots.main.ready(agent) || !(how === "out" || moved || (worked !== undefined && worked.at > r.stopped!.at && providerOf(worked.agent) === providerOf(agent)))) continue;
+      this.refusedAt.delete(r.id);
+      try {
+        this.updateRoutine({ id: r.id, on: true });
+      } catch {
+        // Its last day passed meanwhile, or its project is gone: it stays off, and its row says why it stopped.
+        const { signIn: _s, ...stopped } = r.stopped!;
+        this.store.putRoutine({ ...r, stopped });
+        continue;
+      }
+      const chat = this.store.threads.find((t) => t.id === b.threadId);
+      if (chat) this.store.putItem(chat.id, { kind: "notice", id: uid("it"), turn: chat.turns, at: this.now(), text: `“${r.title}” is on again, now that you're signed in.` });
+    }
   }
 
   /**
@@ -1420,29 +1509,67 @@ export class BotWakes {
     }
     if (tool === "bot_wait") return this.makeWait(b, chat, args);
     if (tool === "bot_routine") {
-      const draft = this.draftOf(b, args);
+      const had = this.named(b, args.change);
+      // Named alone, it is read, not changed: the person writes "change this one", and the bot asks them what is to differ.
+      if (had && !["title", "what", "when", "project", "at_limit", "if_missed", "week_tokens"].some((k) => args[k] !== undefined && args[k] !== "")) return text(routineNow({ ...had, on: had.on && !had.stopped }, this.bots.projects(b).find((p) => p.id === had.projectId)?.name));
+      const draft = this.draftOf(b, args, had);
       this.store.putItem(chat.id, { kind: "routineoffer", id: uid("it"), turn: chat.turns, at: this.now(), draft, state: "asking" });
       return text(OFFER_SHOWN);
     }
     return fail(`There's no bot tool called ${tool}.`);
   }
 
-  /** A routine as the bot offers it (bot_routine), checked as the person's own would be. */
-  private draftOf(b: Bot, args: Record<string, unknown>): RoutineDraft {
-    const title = String(args.title ?? "").replace(/\s+/g, " ").trim();
-    const what = String(args.what ?? "").trim();
+  /** The routine of its own a bot names in `change`: by its title as the person sees it, or its id. */
+  private named(b: Bot, change: unknown): BotRoutine | undefined {
+    const asked = String(change ?? "").replace(/\s+/g, " ").trim();
+    if (!asked) return undefined;
+    const mine = this.store.botRoutines.filter((x) => x.botId === b.id);
+    const same = mine.filter((x) => x.id === asked || x.title.toLowerCase() === asked.toLowerCase());
+    if (same.length === 1) return same[0];
+    if (same.length) throw new Error(`You have ${same.length} routines called “${clip(asked, 80)}”. Give the id of the one the person means as change: ${same.map((x) => `${x.id} (${whenWords(x.when)})`).join(", ")}.`);
+    throw new Error(mine.length ? `You have no routine called “${clip(asked, 80)}”. Yours are: ${mine.map((x) => `“${x.title}”`).join(", ")}.` : "You have no routines yet, so there is none to change. Offer a new one, without change.");
+  }
+
+  /** When a bot offers it for, in its own words' shape: an event by name becomes the check behind it. */
+  private whenOf(b: Bot, given: unknown): WakeWhen {
+    const raw = (given ?? {}) as Record<string, unknown>;
+    if (raw.kind !== "event") return this.resets(b, checkWhen({ ...raw, ...(raw.kind === "once" ? { at: raw.once_at ?? raw.at } : {}) }, this.now()));
+    if (raw.event === "merged") {
+      const n = Number(raw.pr);
+      if (!Number.isInteger(n) || n < 1) throw new Error("For merged, pr is the pull request's number.");
+      return checkWhen({ kind: "check", command: mergeCommand(n), minutes: raw.minutes, once: true, until: raw.until }, this.now());
+    }
+    if (raw.event !== "build" && raw.event !== "pr") throw new Error("event is build (a build fails), pr (a pull request opens) or merged (one merges or closes).");
+    return checkWhen({ kind: "check", command: EVENT_COMMANDS[raw.event], minutes: raw.minutes, until: raw.until }, this.now());
+  }
+
+  /** A routine as the bot offers it (bot_routine), checked as the person's own would be. `had`: the one it changes, whose rest stays as it is. */
+  private draftOf(b: Bot, args: Record<string, unknown>, had?: BotRoutine): RoutineDraft {
+    const title = String(args.title || had?.title || "").replace(/\s+/g, " ").trim();
+    const what = String(args.what || had?.what || "").trim();
     if (!title || title.length > 80) throw new Error("title names the routine in a few words (80 characters at most).");
     if (!what || what.length > 4000) throw new Error("what says what you do each time, in up to 4,000 characters.");
-    const raw = (args.when ?? {}) as Record<string, unknown>;
-    const when = checkWhen({ ...raw, ...(raw.kind === "once" ? { at: raw.once_at ?? raw.at } : {}) }, this.now());
+    const twin = title !== had?.title && this.store.botRoutines.find((x) => x.botId === b.id && x.id !== had?.id && x.title.toLowerCase() === title.toLowerCase());
+    if (twin) throw new Error(`You have a routine called “${twin.title}” already. To change that one, name it in change; for another one, give it another title.`);
+    let when = had && !args.when ? had.when : this.whenOf(b, args.when);
+    // The person's own zone stays on a time that only moves. Checked with it, the same time reads the same as the one it has.
+    if (had && zoneless(when) && "zone" in had.when && had.when.zone) when = checkWhen({ ...when, zone: had.when.zone }, this.now());
     const asked = String(args.project ?? "").trim();
     const mine = this.bots.projects(b);
     const project = asked ? (mine.find((p) => p.id === asked) ?? mine.find((p) => p.name.toLowerCase() === asked.toLowerCase())) : undefined;
-    if (asked && !project) throw new Error(mine.length ? `There's no project called “${clip(asked, 60)}”. The projects are: ${mine.map((p) => p.name).join(", ")}.` : "The person has no projects yet.");
-    const atLimit = args.at_limit === "skip" ? "skip" : "wait";
-    const missed = args.if_missed === "skip" ? "skip" : "once";
-    void b;
-    return { title, what, when, ...(project ? { projectId: project.id } : {}), atLimit, missed };
+    const none = Boolean(had) && !project && asked.toLowerCase() === "none";
+    if (asked && !project && !none) throw new Error(mine.length ? `There's no project called “${clip(asked, 60)}”. The projects are: ${mine.map((p) => p.name).join(", ")}.` : "The person has no projects yet.");
+    const projectId = none ? undefined : (project?.id ?? had?.projectId);
+    if (when.kind === "check" && !projectId && ((args.when as Record<string, unknown> | undefined)?.kind === "event" || eventOf(when.command))) throw new Error("That event is of one project's repository: say which one in project.");
+    const atLimit = (args.at_limit || had?.atLimit) === "skip" ? "skip" : "wait";
+    const missed = (args.if_missed || had?.missed) === "skip" ? "skip" : "once";
+    const cap = args.week_tokens === undefined ? undefined : this.checkCap(args.week_tokens);
+    const draft: RoutineDraft = { title, what, when, ...(projectId ? { projectId } : {}), atLimit, missed, ...(cap !== undefined ? { weekCap: cap } : {}) };
+    if (!had) return draft;
+    const was = { title: had.title, what: had.what, when: had.when, ...(had.projectId ? { projectId: had.projectId } : {}), atLimit: had.atLimit, missed: had.missed, weekCap: had.weekCap };
+    const changed = { ...draft, changes: { id: had.id, was } };
+    if (!Object.keys(differs(changed)).length) throw new Error(`“${had.title}” is like that already, so there is nothing to change.`);
+    return changed;
   }
 
   /**
@@ -1455,7 +1582,13 @@ export class BotWakes {
     const answered = this.store.timeline(threadId).filter((x): x is Extract<Item, { kind: "routineoffer" }> => x.kind === "routineoffer" && x.state !== "asking" && !x.heard);
     if (!answered.length) return undefined;
     for (const x of answered) this.store.putItem(threadId, { ...x, heard: true });
-    return answered.map((x) => offerAnswered(x.draft.title, x.state === "added", x.draft.when)).join("\n");
+    return answered
+      .map((x) => {
+        if (!x.draft.changes) return offerAnswered(x.draft.title, x.state === "added", x.draft.when);
+        const now = this.store.botRoutines.find((r) => r.id === x.draft.changes?.id);
+        return offerAnswered(x.state === "added" ? x.draft.title : x.draft.changes.was.title, x.state === "added", now?.when ?? x.draft.when, { off: now !== undefined && (!now.on || now.stopped !== undefined) });
+      })
+      .join("\n");
   }
 
   /** Work a wake's turn starts (bots.ts bot_work): why it can't, or nothing. Counted once it starts (worked). */
@@ -1582,16 +1715,22 @@ export class BotWakes {
     }
     const starts = p.on === true && (!r.on || r.stopped !== undefined);
     // A role's or an import's comes with no project: GitHub's lists are of one repository, so it would only fail there.
-    if (starts && next.when.kind === "check" && eventOf(next.when.command) && !next.projectId) throw new Error("Pick the project it looks at first: press the routine's name.");
-    if (starts && next.when.kind === "once" && next.when.at <= now) throw new Error("Its time has passed. Pick a new one first: press the routine's name.");
+    if (starts && next.when.kind === "check" && eventOf(next.when.command) && !next.projectId) throw new Error("It has no project to look at yet. Ask for one with Edit, on the routine's card.");
+    if (starts && next.when.kind === "once" && next.when.at <= now) throw new Error("Its time has passed. Ask for a new one with Edit, on the routine's card.");
+    if (starts && next.when.kind !== "once" && nextAt(next.when, now) === undefined) throw new Error("Its last day has passed. Ask for a later one first.");
     if (starts) {
       // Stopped for the size of a run, it is judged by its next three: the work has grown, and by the old size each run would be stopped again.
       next = { ...next, on: true, failures: [], ...(r.stopped?.by === "size" ? { sizes: [] } : {}) };
-      for (const k of ["stopped", "waiting", "checkedAt", "lastSaid", "untold", "backoff", "unread", "looks", "armed"] as const) delete next[k];
+      for (const k of ["stopped", "waiting", "checkedAt", "lastSaid", "untold", "backoff", "unread", "looks", "armed", "ended"] as const) delete next[k];
       if (next.when.kind === "check" && next.when.once) next.watchFrom = now;
     }
     if (p.on === false) {
       next = { ...next, on: false };
+      // Off by the person's own hand: a sign-in doesn't turn it on again.
+      if (next.stopped?.signIn) {
+        const { signIn: _s, ...stopped } = next.stopped;
+        next.stopped = stopped;
+      }
       delete next.waiting;
       delete next.nextAt;
     }
@@ -1629,7 +1768,7 @@ export class BotWakes {
     return run;
   }
 
-  /** The person's answer on a bot's offer card: Add makes the routine as the card showed it, No declines it. The bot hears which with its next turn. */
+  /** The person's answer on a bot's offer card: Add makes the routine as the card showed it (or changes the one it names), No declines it. The bot hears which with its next turn. */
   answerRoutine(p: { threadId: string; item: string; yes: boolean; zone?: string }): BotRoutine | null {
     const chat = this.store.thread(p.threadId);
     if (chat.bot === undefined || chat.room !== undefined || chat.seat !== undefined) throw new Error("That isn't a bot's own chat.");
@@ -1642,9 +1781,20 @@ export class BotWakes {
       return null;
     }
     const d = item.draft;
+    if (d.changes) {
+      const was = this.store.botRoutines.find((x) => x.id === d.changes?.id && x.botId === b.id);
+      if (!was) throw new Error("That routine was deleted, so there is nothing to change.");
+      const { when: moved, ...rest } = differs(d);
+      const when = moved && zoneless(moved) ? { ...moved, zone: knownZone(p.zone) ? p.zone : engineZone() } : moved;
+      // One that ran once and is over, or that ended after its last day, gets a new time only to run again.
+      const again = when !== undefined && !was.on && (was.ended === true || (was.when.kind === "once" && was.when.at <= this.now()));
+      const r = this.updateRoutine({ id: was.id, ...rest, ...(when ? { when } : {}), ...(again ? { on: true } : {}) });
+      this.store.putItem(chat.id, { ...item, state: "added", routineId: r.id });
+      return r;
+    }
     // A daily time is the person's: the zone the app sends (or this engine's own) goes on it, so it stays theirs on a server.
     const zone = knownZone(p.zone) ? p.zone : engineZone();
-    const when = checkWhen(d.when.kind === "daily" && !d.when.zone ? { ...d.when, zone } : d.when, this.now());
+    const when = checkWhen(zoneless(d.when) ? { ...d.when, zone } : d.when, this.now());
     const projectId = d.projectId && this.bots.projects().some((x) => x.id === d.projectId) ? d.projectId : undefined;
     const r = this.make(b.id, { ...d, when, ...(projectId ? { projectId } : { projectId: undefined }) }, "bot");
     this.store.putItem(chat.id, { ...item, state: "added", routineId: r.id });
@@ -1723,6 +1873,7 @@ export class BotWakes {
           const asks = x.kind === "appask" ? `${x.title} with ${x.app.name}?` : x.connected ? `Let it use ${x.app.name}?` : `Connect ${x.app.name}?`;
           rows.push({ at: x.at, botId: b.id, kind: "asks", text: `${name(b.id)} asks: ${asks}`, title: "Waits for you", detail: asks, threadId: b.threadId, itemId: x.id });
         }
+        if (x.kind === "deskask" && x.state === "asking" && x.at >= since) rows.push({ at: x.at, botId: b.id, kind: "asks", text: `${name(b.id)} asks: ${x.what}`, title: "Waits for you", detail: x.what, threadId: b.threadId, itemId: x.id });
         if (x.kind === "question" && x.state === "asking" && x.at >= since) rows.push({ at: x.at, botId: b.id, kind: "asks", text: `${name(b.id)} asks: ${x.questions[0]?.question ?? "a question"}`, title: "Waits for you", detail: x.questions[0]?.question ?? "A question", threadId: b.threadId, itemId: x.id });
       }
     }

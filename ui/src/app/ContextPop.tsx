@@ -18,7 +18,7 @@ import { toast } from "@liner/components/toast/toast";
 /** How full, as the thread itself carries it, in percent; undefined until the tool has said. */
 export const contextPct = (t: Pick<Thread, "usage">) => (t.usage.contextTokens && t.usage.contextWindow ? Math.min(100, Math.round((t.usage.contextTokens / t.usage.contextWindow) * 100)) : undefined);
 
-export function ContextPill({ thread, still }: { thread: Thread; /** A session of another computer: what it says is shown, and nothing opens. */ still?: boolean }) {
+export function ContextPill({ thread }: { thread: Thread }) {
   const pct = contextPct(thread);
   // Asked for as the pointer or the keyboard reaches it, so what it opens is whole from the first frame and doesn't grow under your eyes.
   const [info, setInfo] = useState<SessionInfo | null>(null);
@@ -38,12 +38,6 @@ export function ContextPill({ thread, still }: { thread: Thread; /** A session o
     </>
   );
   const said = `${pct}% of the context used`;
-  if (still)
-    return (
-      <span className="lc-under-u" data-warn={warn || undefined} role="img" aria-label={`${said} on that computer`} title={`${said} on that computer`}>
-        {face}
-      </span>
-    );
   return (
     <span className="lc-under-pre" onPointerEnter={ask} onFocus={ask}>
     <Pop label={`${said}. What fills it, and Compact now`} tip={`${compact(thread.usage.contextTokens!)} of ${compact(thread.usage.contextWindow!)} tokens in the context`} side="top" align="end" triggerClass="lc-under-u lc-under-b lc-ctxp-b" triggerAttrs={{ "data-warn": warn ? "" : undefined }} trigger={face}>

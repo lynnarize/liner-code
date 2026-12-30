@@ -25,6 +25,7 @@ import { closeTab, hideDock, onScreen, openTab, type DockState } from "./dock";
 import { hasAgents } from "./agent-rows";
 import { agentsName } from "./team-list.ts";
 import { canPr, fadeOf, hasCanvas, isCanvasItem, moreRows, PANEL_FIRST, openInView, pickOf, SESSION_ONLY, surfaceRows, type RowPick } from "./surface-row";
+import { useThere } from "./mirror";
 import { Kbd, MenuFoot, Pop, Row, Sep, SubMenu } from "./ui";
 import { followTabs } from "./session-moves.ts";
 import * as os from "./os";
@@ -78,7 +79,10 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
   const shown = dock.panes[dock.at]?.tab;
   const open = [...new Set(dock.panes.flatMap((p) => p.tabs))];
   // The five the head always names come first, open or not; anything else open follows in the order it was opened.
-  const tabs: Tab[] = [...PANEL_FIRST, ...open.filter((t) => !(PANEL_FIRST as readonly string[]).includes(t))];
+  // One on another computer has the few it has there, all of them named, so it needs no + to open another.
+  const there = useThere(thread);
+  const first: readonly string[] = there ? there.surfaces : PANEL_FIRST;
+  const tabs: Tab[] = [...first, ...open.filter((t) => !first.includes(t))];
   /*
     Too many tabs for the room left of +, Fill and Hide (which never move): the row scrolls, with a fade at each end that
     has more, and the open tab is scrolled whole into view whenever it changes. A tab always keeps its name: one shrunk to
@@ -132,7 +136,7 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
           const name = nameOf(t);
           const n = counts[t];
           const on = t === shown;
-          const own = !(PANEL_FIRST as readonly string[]).includes(t);
+          const own = !first.includes(t);
           return (
             <span key={t} className="lc-ptab" data-tab={t} data-on={on || undefined} data-own={own || undefined}>
               {/* The Terminal is the drawer under the chat, not a surface here: its name shows it there (Session.tsx fromPanel). */}
@@ -172,7 +176,7 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
         {createPortal(
           <>
             {tabList}
-            <SurfaceMenu thread={thread} dock={dock} onDock={onDock} onBelow={onBelow} onMake={onMake} />
+            {!there && <SurfaceMenu thread={thread} dock={dock} onDock={onDock} onBelow={onBelow} onMake={onMake} />}
             <span className="lc-grow" data-drag />
           </>,
           into.tabs,
@@ -191,7 +195,7 @@ export function PanelTabs({ thread, dock, onDock, nameOf, counts, onBelow, onMak
     <div className="lc-ptabs" data-empty={open.length === 0 || undefined}>
       {tabList}
       {/* +, Fill the window and Hide the panel stay where they are, outside the tabs' scrolling row. */}
-      <SurfaceMenu thread={thread} dock={dock} onDock={onDock} onBelow={onBelow} onMake={onMake} />
+      {!there && <SurfaceMenu thread={thread} dock={dock} onDock={onDock} onBelow={onBelow} onMake={onMake} />}
       <span className="lc-grow" />
       {fill}
       {hide}

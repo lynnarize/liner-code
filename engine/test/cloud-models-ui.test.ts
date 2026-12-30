@@ -120,7 +120,7 @@ test("The model picked is remembered for each computer apart, and what is kept w
   s.setItem("lc:env-models", "[1]");
   assert.equal(cloud.envPickRead(s, "c1"), undefined);
   // The model on show is what starts, so what runs is what was read.
-  assert.deepEqual(env.envStart("c1", "p1", "Fix it", FIRST), { computerId: "c1", projectId: "p1", text: "Fix it", agent: FIRST });
+  assert.deepEqual(env.envStart("c1", "p1", "Fix it", { agent: FIRST }), { computerId: "c1", projectId: "p1", text: "Fix it", agent: FIRST });
 });
 
 const there = (o: Partial<Thread> = {}): Thread => ({ id: "r-1", agent: `@${GO.models[0].ref}`, status: "done", remote: { computerId: "c1", threadId: "t1" }, ...o }) as Thread;
@@ -186,7 +186,7 @@ test("A message sent from Home at once waits for what its computer can run, a mo
   // Until then the box has the picked model by the name this Mac has for it, which is the one it has after.
   assert.equal(cloud.labelHere([{ id: "opencode.api-fireworks", models: [{ id: FIRST.slice(FIRST.indexOf(":") + 1), label: FW.models[0].label, description: "" }] }], FIRST), cloud.labelThere(main().tools, FIRST));
   const home = ui("Home.tsx");
-  assert.match(home, /envStart\(env\.id, project\.id, m\.text, await envRuns\.runs\(\)\)/);
+  assert.match(home, /envStart\(env\.id, project\.id, m\.text, await envRuns\.runs\(\), m\.files\)/);
   assert.match(home, /envRuns\.chip \?\? envRuns\.still/);
 });
 
@@ -384,4 +384,30 @@ test("Keep keys there says what each way means: Codex there can read the file, a
   assert.doesNotMatch(env.keepKeysLine(false, "this Mac", { bots: true, codex: true }), /Codex/, "there is no file to read");
   assert.match(env.keepKeysLine(false, "this Mac", { bots: true, codex: false }), /bots on these keys wait for this Mac\.$/);
   assert.doesNotMatch(env.keepKeysLine(false, "this Mac", { bots: false, codex: false }), /bots/);
+});
+
+test("A level picked in a session on a computer goes with the next message, stands until that computer has it, and goes when another model that hasn't got it is picked", () => {
+  const t = there({ id: "r-level", effort: "high" });
+  assert.deepEqual([cloud.effortNext(t), cloud.sendsAs(t)], ["high", {}]);
+  cloud.pickEffort(t, "low");
+  assert.deepEqual([cloud.effortNext(t), cloud.sendsAs(t)], ["low", { effort: "low" }]);
+  assert.deepEqual(cloud.sendsAs({ ...t, effort: "low" }), {}, "it is the session's own now");
+  cloud.pickEffort(t, "low");
+  cloud.pickNext(t, FIRST, [{ id: "low" }]);
+  assert.deepEqual(cloud.sendsAs(t), { agent: FIRST, effort: "low" }, "the other model takes it too");
+  cloud.pickNext(t, CC.models[0].ref);
+  assert.deepEqual(cloud.sendsAs(t), { agent: CC.models[0].ref }, "a level it hasn't got would have the message refused");
+  cloud.pickEffort(t, "");
+  assert.equal(cloud.sendsAs(t).effort, "", "the model's own default is a pick as well");
+  assert.deepEqual(cloud.sendsAs({ ...t, remote: undefined, id: "mine-level" }), {});
+});
+
+test("The level kept for a computer goes with a new session only where its model takes it, and the picker has the levels that computer says", () => {
+  const s = store();
+  cloud.envEffortKeep(s, "c1", "low");
+  assert.deepEqual([cloud.envEffortRead(s, "c1"), cloud.envEffortRead(s, "c2")], ["low", undefined]);
+  const tools = [{ ...FW, models: [{ ...FW.models[0], efforts: [{ id: "low", label: "Low" }] }] }, CC];
+  assert.equal(cloud.levelThere(tools, FIRST, "low"), "low");
+  assert.equal(cloud.levelThere(tools, CC.models[0].ref, "low"), undefined);
+  assert.deepEqual(cloud.asProviders(tools).map((p) => [p.models[0].efforts?.length, p.supports.effort]), [[1, true], [undefined, false]]);
 });

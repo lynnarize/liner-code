@@ -132,18 +132,22 @@
 }
 
 /* ---------- The switch's row (Places.tsx ComputerCard) ---------- */
-.lc-pf-on {
-  min-height: 60px;
+.lc-pf-row.lc-pf-on[data-two] {
+  min-height: 56px;
   padding-block: 10px;
 }
 .lc-pf-on .lc-pf-t {
   font-weight: 500;
 }
-.lc-pf-on .lc-pf-s {
+.lc-pf-on .lc-pf-s:not([data-short]) {
   overflow: visible;
   white-space: normal;
 }
-.lc-pf-on .lc-pop > .lc-ib {
+/* The ··· of both rows of the card stand in one column, with their dots as far from its edge as the icons are on the other side. */
+:is(.lc-pf-on, .lc-dk-row) > .lc-pop {
+  margin-right: -5px;
+}
+:is(.lc-pf-on, .lc-dk-row) > .lc-pop > .lc-ib {
   width: 26px;
   height: 26px;
 }

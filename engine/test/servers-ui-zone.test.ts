@@ -32,9 +32,6 @@ test("A daily time in another zone than the app's reads with that zone's short n
   assert.equal(zoneShort("Not/AZone"), "Not/AZone", "a zone the system can't name is said as it is");
 });
 
-test("The New routine pop-up and an offer's Add send the app's zone, and a routine kept in another zone keeps its own", () => {
-  const pop = ui("bots/NewRoutine.tsx");
-  assert.match(pop, /const keptZone = routine\?\.when\.kind === "daily" \? routine\.when\.zone : undefined;/);
-  assert.match(pop, /when: zoned\(when, keptZone \?\? appZone\(\)\)/);
+test("Add on an offer sends the app's zone, so a time the bot offers is the person's wherever it lives", () => {
   assert.match(ui("bots/ChatItems.tsx"), /rpc\("bots\.answerRoutine", \{ threadId, item: it\.id, yes, zone: appZone\(\) \}\)/);
 });

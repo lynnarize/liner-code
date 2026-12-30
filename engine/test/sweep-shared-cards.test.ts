@@ -109,7 +109,7 @@ test("The chat's Ship and pull request cards wear the cards' bordered skin and o
   assert.match(css, /\.lc-ship:is\(\[data-p="1"\], \[data-p="2"\], \[data-p="3"\]\) \.lc-ship-morph \{[^}]*border-radius: var\(--lc-r-box\);/, "the open Ship card is not at the box's corner");
   const pr = src("PrCard.tsx");
   assert.ok(!/data-kind="(accent|primary)"/.test(pr), "a pull request card's action is not ink");
-  assert.match(pr, />\s*Open on GitHub\s*</, "the card still says View pull request");
+  assert.match(pr, /\{merged \? "Open on GitHub" : "Merge on GitHub"\}/, "the card still says View pull request");
   assert.ok(!/StateMark state=\{k\.state/.test(pr), "the card's checks still draw the nine-dot shapes");
   const ship = src("Ship.tsx");
   assert.match(ship, /<PaneButton ink className="lc-ship-next"[^\n]*>\s*Open a pull request/, "Open a pull request is not the card's ink action");

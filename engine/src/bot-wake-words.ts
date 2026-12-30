@@ -17,7 +17,11 @@ const fenced = (text: string) => {
 const DAYS = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
 
 /** "every day at 07:00", "weekdays at 07:00", "every 2 hours", "once, at Fri 18 Dec, 09:00", "when its check prints something new". */
-export function whenWords(w: WakeWhen) {
+export function whenWords(w: WakeWhen): string {
+  if ("until" in w && w.until) {
+    const { until, ...rest } = w;
+    return `${whenWords(rest as WakeWhen)}, until ${new Date(`${until}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" })}`;
+  }
   if (w.kind === "once") return `once, at ${new Date(w.at).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
   if (w.kind === "every") return w.minutes % 60 === 0 ? `every ${w.minutes === 60 ? "hour" : `${w.minutes / 60} hours`}` : `every ${w.minutes} minutes`;
   if (w.kind === "reset") return "each time the week of the plan starts afresh";
@@ -68,12 +72,18 @@ export function waitPrompt(w: Pick<BotWait, "for" | "request" | "said">, o: { re
     .join("\n\n");
 }
 
-/** What the bot hears with its next turn of the person's answer on its offer card. */
-export function offerAnswered(title: string, yes: boolean, when?: WakeWhen) {
+/** What the bot hears with its next turn of the person's answer on its offer card. `changed`: the card changed one it had; `off`: that one is switched off. */
+export function offerAnswered(title: string, yes: boolean, when?: WakeWhen, changed?: { off: boolean }) {
+  if (changed) return yes ? `(From Liner Code, ${INFO_ONLY}: the person pressed Change on your routine “${title}”, so it ${changed.off ? "is changed. It is switched off, and only they turn it on" : `runs ${when ? whenWords(when) : "as offered"} now`}.)` : `(From Liner Code, ${INFO_ONLY}: the person pressed No on the change to your routine “${title}”, so it stays as it was.)`;
   return yes ? `(From Liner Code, ${INFO_ONLY}: the person pressed Add on your routine “${title}”, so it runs ${when ? whenWords(when) : "as offered"}.)` : `(From Liner Code, ${INFO_ONLY}: the person pressed No on your routine “${title}”, so it won't run. Don't offer it again unless they ask.)`;
 }
 
 /** The answer to wake_quiet or wake_failed outside a wake. */
 export const ONLY_IN_A_WAKE = "That is only for a turn you woke for by itself (a routine or a wait). Nothing changed.";
+/** One of the bot's own routines as it is now, whole, for the bot to change it (bot_routine with change alone). */
+export const routineNow = (r: Pick<BotRoutine, "title" | "when" | "what" | "on" | "atLimit" | "missed" | "weekCap">, project?: string) =>
+  `Your routine “${r.title}” runs ${whenWords(r.when)}${project ? `, about the project ${project}` : ""}${r.on ? "" : ", and is switched off now"}. At a plan limit it ${r.atLimit === "skip" ? "skips that run" : "waits"}; a time missed while Liner Code was off ${r.missed === "skip" ? "is skipped" : "is made up once"}; it may use ${r.weekCap} tokens a week.\nWhat you do each time:\n${fenced(r.what)}\nNothing changed. Once you know what the person wants, call bot_routine with change and only what is to differ; words you give for what replace all of these, a when replaces the whole time, and project none takes its project away.`;
+/** A line of bot_status for each routine the bot has. */
+export const routineLine = (r: Pick<BotRoutine, "title" | "when" | "on">) => `- “${r.title}”: ${whenWords(r.when)}${r.on ? "" : " (switched off)"}`;
 /** What bot_routine answers once its card is up. */
 export const OFFER_SHOWN = "Shown to the person as a card; it runs only if they press Add. End your turn now.";

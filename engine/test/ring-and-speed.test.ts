@@ -226,7 +226,7 @@ test("the speed stands on the line, the ring gone to the sidebar's foot, with no
   const at = under.indexOf("<Speed thread={thread} model={modelNow} />");
   assert.ok(at > 0, "the speed is on the line");
   assert.doesNotMatch(under, /UsageRing/, "the ring moved to the sidebar's foot (board Foot)");
-  assert.match(under, /\{!mirrored && <Speed thread=\{thread\} model=\{modelNow\} \/>\}/, "not on a session mirrored from another computer, whose records are there");
+  assert.doesNotMatch(under, /mirrored && <Speed/, "a session on another computer has its speed as any other");
   assert.doesNotMatch(speed, /lc-under-dot|l-ok\b/, "nothing but the figure moving says it's live");
   // Words alone on the line, with no gauge before the figure and no shield before the access level (the owner, 2026-12-28).
   assert.match(speed, /trigger=\{<><b>\{\w+(?:\.tps)?\}<\/b>tok\/s<\/>\}/);

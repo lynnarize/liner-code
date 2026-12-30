@@ -128,7 +128,7 @@ export async function rig(t: { after(f: () => unknown): void }, o: { on?: boolea
   const f = tool();
   // The feature's switch, on both computers: on here unless a test says so, off in the app that is given out (TRIPS_ON).
   const sw = { mac: o.on ?? true, server: o.on ?? true, /** Which machine the Mac's home is on. */ machine: "this-mac" };
-  const env = { PATH: "/usr/bin:/bin", HOME: temp("home"), LINER_ALLOW_LOCAL_ORIGIN: "1", ...who };
+  const env = { PATH: "/usr/bin:/bin", LINER_CHROME: "none", HOME: temp("home"), LINER_ALLOW_LOCAL_ORIGIN: "1", ...who };
   const stops: (() => unknown)[] = [];
   t.after(async () => {
     for (const s of stops) await s();

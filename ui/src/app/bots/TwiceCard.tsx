@@ -38,15 +38,15 @@ export function TwiceCard({ bot }: { bot: Bot }) {
         <span />
         {t.kind === "newer" ? (
           <>
-            <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={use("here")}>
+            <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} onClick={use("here")}>
               Keep this Mac's
             </button>
-            <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={busy} onClick={use("there")}>
+            <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="lg" disabled={busy} onClick={use("there")}>
               Use {t.server.name}'s
             </button>
           </>
         ) : (
-          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" onClick={() => openBotPlaces()}>
+          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" onClick={() => openBotPlaces()}>
             Where bots live
           </button>
         )}

@@ -156,7 +156,7 @@ test("A bot's chat reads as a chat: no time line or Copy row under a turn, its o
   assert.match(tl, /if \(words && marker && !chat\)/, "a Copy row still ends each turn in a chat");
   // None of a turn's time line at all since 2026-12-23 (bots-thinking.test.ts).
   assert.match(tl, /if \(!running && marker && !chat && /, "a turn still draws its time line in a chat");
-  assert.match(ui("bots/BotChat.tsx"), /const ownTool = \(it: Item\) => it\.kind === "tool" && \/\(\^\|\[_\.:\]\)\(bot_\[a-z\]\+\|app_\(find\|use\|connect\)\)\$\/\.test\(it\.tool\);/);
+  assert.match(ui("bots/BotChat.tsx"), /const ownTool = \(it: Item\) => it\.kind === "tool" && \/\(\^\|\[_\.:\]\)\(bot_\[a-z\]\+\|app_\(find\|use\|connect\)\|computer_\[a-z\]\+\)\$\/\.test\(it\.tool\);/);
   const css = readFileSync(new URL("../../ui/src/app/bots/bots.css", import.meta.url), "utf8");
   assert.match(css, /\.lc-botchat \.lc-turn \{\s*display: contents;/);
   assert.match(css, /\.lc-botchat \.lc-tl \{\s*gap: 6px;/);

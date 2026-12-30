@@ -19,6 +19,7 @@ import { SURFACES, surfaceOf } from "./Surfaces";
 import { type DockState } from "./dock";
 import { hasAgents } from "./agent-rows";
 import { canPr, hasCanvas, isCanvasItem, moreRows, startPage, type StartRow } from "./surface-row";
+import { useThere } from "./mirror";
 import { keys, runPick, SIDE_ICON, useBooted } from "./Switcher";
 
 /** The icon a row leads with, by its surface: the one + gives it. */
@@ -36,6 +37,7 @@ export function PanelStart({ thread, dock, onDock, changes, onBelow, onMake }: {
   const addons = useEngine((s) => s.addons);
   const project = useEngine((s) => s.projects.find((p) => p.id === thread.projectId));
   const pins = usePins();
+  const there = useThere(thread);
   const worked = useItemsWhere(thread.id, isSubagent).length;
   const drew = useItemsWhere(thread.id, isCanvasItem);
   const device = useBooted();
@@ -63,6 +65,7 @@ export function PanelStart({ thread, dock, onDock, changes, onBelow, onMake }: {
     thread,
     worked,
     apps: ordered,
+    has: there?.surfaces,
   });
   const press = (r: StartRow) => runPick({ thread, dock, onDock, onBelow, onMake }, r.pick);
   return (
@@ -71,7 +74,7 @@ export function PanelStart({ thread, dock, onDock, changes, onBelow, onMake }: {
         <Group label="Start here" rows={page.here} press={press} />
         {page.session.length > 0 && <Group label="In this session" rows={page.session} press={press} />}
         {page.more.length > 0 && <Group label="More" rows={page.more} press={press} />}
-        <Group label="Your apps" rows={page.apps} press={press} />
+        {page.apps.length > 0 && <Group label="Your apps" rows={page.apps} press={press} />}
       </div>
     </div>
   );

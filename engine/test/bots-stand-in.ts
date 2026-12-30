@@ -106,7 +106,8 @@ export function boot(home = realpathSync(mkdtempSync(join(tmpdir(), "lc-bots-hom
   // A new bot asks which model its sessions use before its first one (bots-main.test.ts); these tests start work straight away.
   if (!store.settings.botDefaults) store.setSettings({ botDefaults: { askOnce: false } });
   // A bare PATH, so finding the agent tools doesn't start any; and git's own name for the commits Land makes.
-  const env = { PATH: "/usr/bin:/bin", ...who };
+  // Nor has a bot a browser here, whatever Chrome this computer has.
+  const env = { PATH: "/usr/bin:/bin", LINER_CHROME: "none", ...who };
   const runtime = new Runtime(store, env);
   booted.push(runtime);
   runtime.providerInfo = [info("claude", ["claude-opus-5-5"])];

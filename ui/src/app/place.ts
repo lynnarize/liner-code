@@ -13,7 +13,8 @@
   place, and the first one forgotten would send your words, or your yes, to the other computer.
 
   The two pages say little to each other, in a few fixed words (bots/server-page.ts): what to show, a pop-up of the window's, a
-  notice. Only servers.*, instabox.*, the moves, Land here and net.online go to this Mac's own engine from a server's page (engine.ts rpcMac).
+  notice. Only servers.*, instabox.*, the moves, Land here, net.online and a sign-in filled from this Mac's Vault (desk.logins,
+  desk.signIn) go to this Mac's own engine from a server's page (engine.ts rpcMac).
   The server's page has the base `/remote/<id>` of the Mac's engine, which puts the server's token in place of the Mac's: no page
   ever holds a server's token. engine/test/servers-ui-frame.test.ts runs both pages side by side and reads every request.
 

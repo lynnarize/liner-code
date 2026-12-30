@@ -53,8 +53,8 @@ export const workAsks = (bot: Bot, tasks: readonly BotTask[], threads: readonly 
 export const modelAsk = (bot: Bot, tasks: readonly BotTask[]) => tasks.find((t) => (t.planIn ?? t.botId) === bot.id && !t.helper && t.state === "line" && t.ask);
 /** Its customers on Telegram who wait for you, and its offer to connect: both stand on a card in its chat, on the computer it lives on. */
 const customersAsk = (bot: Bot) => !bot.lives && Boolean(waitWords(bot.customersWait) || bot.telegramAsk);
-/** A question of the bot's own: in its chat, or on a card there (which model a piece of its work should use, a skill it offers, what the bots it makes should think with, those it once suggested, something in an app of yours, a customer who waits). */
-const itsQuestion = (bot: Bot, chat: Thread | undefined, tasks: readonly BotTask[]) => Boolean(botAsks(chat) || modelAsk(bot, tasks) || bot.skillAsk || (bot.makeAsk && !bot.lives) || bot.teamAsk || (bot.appAsk && !bot.lives) || customersAsk(bot));
+/** A question of the bot's own: in its chat, or on a card there (which model a piece of its work should use, a skill it offers, what the bots it makes should think with, those it once suggested, something in an app of yours or on its computer, a customer who waits). */
+const itsQuestion = (bot: Bot, chat: Thread | undefined, tasks: readonly BotTask[]) => Boolean(botAsks(chat) || modelAsk(bot, tasks) || bot.skillAsk || (bot.makeAsk && !bot.lives) || bot.teamAsk || (bot.appAsk && !bot.lives) || (bot.deskAsk && !bot.lives) || customersAsk(bot));
 /** What else can hold a bot until you press: the messages between bots it began, and its routines with its week's part of the plan. */
 export type Stops = { talks: readonly BotTalk[]; routines: readonly BotRoutine[]; now?: number };
 const NO_STOPS: Stops = { talks: [], routines: [] };
@@ -120,6 +120,7 @@ export function botLine(bot: Bot, chat: Thread | undefined, tasks: readonly BotT
   if (bot.makeAsk && !bot.lives) return { text: `Which model for ${andList(bot.makeAsk.split(", "))}?`, asks: true };
   if (bot.teamAsk) return { text: "Make the bots I suggest?", asks: true };
   if (bot.appAsk && !bot.lives) return { text: appAskLine(bot.appAsk), asks: true };
+  if (bot.deskAsk && !bot.lives) return { text: bot.deskAsk, asks: true };
   if (bot.telegramAsk && !bot.lives) return { text: "Connect Telegram?", asks: true };
   const plan = planDot(bot, chat, tasks, o.plans ?? [], o.threads ?? []);
   if (plan) return { text: planNeedsWords(plan)!, plan, ...(plan === "start" ? { asks: true as const } : {}) };

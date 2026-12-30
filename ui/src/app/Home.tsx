@@ -251,8 +251,8 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
     begun.current = false;
     sentFor.current = "";
     if (env) {
-      // Only the words go to an environment: files would be dropped there, so it is said and nothing goes.
-      const refused = homeRefusal({ files: m.files.length }, env.name, os.Here);
+      // An older Liner Code there takes the words only: files would be dropped, so it is said and nothing goes.
+      const refused = homeRefusal({ files: env.facts?.asks ? 0 : m.files.length }, env.name, os.Here);
       setSay(refused);
       // Thrown on, so the composer puts the ask back; the line under the box has said why.
       if (refused) throw new Error(refused);
@@ -261,7 +261,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
     if (opens) setSending(true);
     try {
       if (env) {
-        const t = await rpc("environments.start", envStart(env.id, project.id, m.text, await envRuns.runs()));
+        const t = await rpc("environments.start", envStart(env.id, project.id, m.text, await envRuns.runs(), m.files));
         if (afterStart({ here: here.current, quietly }) === "toast") toast("Started in the background", { description: `On ${env.name}. It's in the sidebar.`, action: { label: "Open", onClick: () => onStarted(t.id) }, duration: 6000 });
         else {
           const tray = box.current?.querySelector(".lc-tray");
@@ -380,6 +380,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
               // Nor is a draft checked on an environment: its split would start sessions on this Mac.
               checkOff={mode_ === "creator" || Boolean(env)}
               remoteWho={env ? (envRuns.chip ?? envRuns.still) : undefined}
+              remoteFiles={Boolean(env?.facts?.asks)}
             />
             <Unfold open={Boolean(say)}>
               <p className="lc-home-env-say" role="alert">

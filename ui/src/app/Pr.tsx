@@ -19,6 +19,7 @@ import { getState, isCheckpoint, rpc, saidBy, subscribe, useEngine, useItemsWher
 import { I, ModelMark, StepMark } from "./icons";
 import { tr } from "./lang.ts";
 import { andList as names } from "./list-words";
+import { computerOf } from "./mirror";
 import { agentOf, checkpointsOf, duration, markOf, plural, sumLines } from "./model";
 import { PrCard } from "./PrCard";
 import { PrOverview, type OverFact } from "./PrOver";
@@ -26,7 +27,7 @@ import { branchFact, branchFactOfPr, checksFact, checksOfCard, checksOfPr, first
 import "./pr-over.css";
 import { SurfaceNote } from "./Surfaces";
 import { Lines, MenuFind, MenuNone, MenuScroll, PanelHead, Pop, Row, Sep } from "./ui";
-import { PANE_PICK, PaneBody, PaneButton, PaneCheck, PaneFoot, PaneHead, PaneRow, PaneSection, PaneTool } from "./Pane";
+import { PANE_PICK, PaneBody, PaneButton, PaneCheck, PaneFoot, PaneHead, PaneRow, PaneSection, PaneTool, PaneWords } from "./Pane";
 import { onPicker, pickerLists, prActions, prWord, takePicker } from "./pr-pick";
 import { gitAgo } from "./when.ts";
 import * as os from "./os";
@@ -38,8 +39,14 @@ type Gh = "ready" | "missing" | "signed-out" | "no-remote" | "failed";
   Why there are no pull requests to show, in the one empty state, with at most one thing to press. With nothing to show
   the surface has no bar (board 4 topic 4), so Look again (`onRetry`) is the note's own button, in the panel as in the chat.
 */
-function GhNote({ gh, detail, onRetry }: { gh: Gh; detail?: string; onRetry?: () => void }) {
+function GhNote({ gh, detail, onRetry, there }: { gh: Gh; detail?: string; onRetry?: () => void; /** The computer that asked, where it isn't this one: its GitHub CLI is set up there. */ there?: string }) {
   const again = (words = "Look again") => onRetry && <PaneButton onClick={onRetry}>{words}</PaneButton>;
+  if (there && (gh === "missing" || gh === "signed-out"))
+    return (
+      <SurfaceNote icon={<I.pr size={20} />} title={gh === "missing" ? `${there} needs the GitHub CLI` : `Sign in to GitHub on ${there}`} action={again()}>
+        {gh === "missing" ? <>Install <span className="lc-code">gh</span> there, then run <span className="lc-code">gh auth login</span>.</> : <>Run <span className="lc-code">gh auth login</span> there.</>}
+      </SurfaceNote>
+    );
   if (gh === "missing")
     return (
       <SurfaceNote
@@ -296,8 +303,8 @@ function sessionPrAgent(o: { thread: Thread; agentName: string; fields: () => { 
           emit({ type: "stage", stage: "idle" });
           return;
         }
-        // From the chat, the tests run on this Mac first.
-        if (o.itemId && !(await testFirst({ threadId, itemId: o.itemId, agentName: o.agentName }, emit, signal, local.set))) return;
+        // From the chat, the tests run on this Mac first; another computer's session has none of them here.
+        if (o.itemId && !o.thread.remote && !(await testFirst({ threadId, itemId: o.itemId, agentName: o.agentName }, emit, signal, local.set))) return;
         const f = o.fields();
         let title = f?.title.trim() ?? "";
         let body = f?.body.trim() ?? "";
@@ -451,6 +458,8 @@ export function PrSurface({ thread, agentName, visible, onOpenSession }: { threa
     [],
   );
 
+  // One on another computer: its own pull request is asked of that computer, and the project's others, its words and its merge are GitHub's page.
+  const away = thread.remote ? computerOf(thread)?.name : undefined;
   // The project's pull requests, for the head's picker: asked for when the picker opens, when another is picked, and on Look again.
   const [list, setList] = useState<{ prs: PrInfo[]; gh: Gh; detail?: string } | null>(null);
   const [picking, setPicking] = useState(false);
@@ -458,7 +467,7 @@ export function PrSurface({ thread, agentName, visible, onOpenSession }: { threa
   // Another pull request of the project, picked to look at (its number); none is this session's own.
   const [other, setOther] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const wantList = picking || other !== null;
+  const wantList = !thread.remote && (picking || other !== null);
   useEffect(() => {
     if (!wantList) return;
     let live = true;
@@ -483,7 +492,7 @@ export function PrSurface({ thread, agentName, visible, onOpenSession }: { threa
   const wordsOf = other ?? (st?.pr?.state === "CLOSED" ? undefined : st?.pr?.number);
   useEffect(() => {
     const key = `${wordsOf}:${n}`;
-    if (!visible || wordsOf === undefined || wordsRead.current.has(key)) return;
+    if (!visible || thread.remote || wordsOf === undefined || wordsRead.current.has(key)) return;
     let live = true;
     void rpc("worklists.pr", { projectId: thread.projectId, number: wordsOf })
       .then((d) => {
@@ -501,7 +510,7 @@ export function PrSurface({ thread, agentName, visible, onOpenSession }: { threa
   const lookAgain = <PaneTool label="Look again" icon={<I.refresh size={16} />} onClick={again} />;
 
   // Nothing to show yet, or no way to: no bar (nothing on it to use), and the note's own button looks again.
-  if (!st || st.gh !== "ready") return !st ? <SurfaceNote icon={<I.pr size={20} />} title="Asking GitHub" /> : <GhNote gh={st.gh} detail={st.detail} onRetry={again} />;
+  if (!st || st.gh !== "ready") return !st ? <SurfaceNote icon={<I.pr size={20} />} title="Asking GitHub" /> : <GhNote gh={st.gh} detail={st.detail} onRetry={again} there={away} />;
   // One closed without merging is over: the branch reads as having none, so another can open.
   const pr = st.pr?.state === "CLOSED" ? null : st.pr;
   const approved = pr?.reviews.filter((r) => r.state === "APPROVED").length ?? 0;
@@ -509,7 +518,7 @@ export function PrSurface({ thread, agentName, visible, onOpenSession }: { threa
   const shown = other !== null ? list?.prs.find((p) => p.number === other) : undefined;
 
   /** The head's "#N ⌄": this session's pull request and the project's others (pr-pick.ts). */
-  const picker = (number?: number) => (
+  const picker = (number?: number) => thread.remote ? <PaneWords>{number ? `#${number}` : "This branch"}</PaneWords> : (
     <Pop label="Pull requests in this project" menu triggerClass={PANE_PICK} open={picking} onOpenChange={(o) => (setPicking(o), o || setFind(""))} trigger={<>{other !== null ? `#${other}` : number ? `#${number}` : "This branch"}<I.chevD size={12} /></>}>
       {(close) => (
         <>
@@ -614,6 +623,7 @@ export function PrSurface({ thread, agentName, visible, onOpenSession }: { threa
         agent={agent}
         diff={pr ? { add: pr.additions, del: pr.deletions } : (diff ?? { add: 0, del: 0 })}
         start={Boolean(pr)}
+        merges={!thread.remote}
         by={pr?.author}
         head={(h) => {
           const url = h.url ?? pr?.url;
@@ -872,11 +882,11 @@ export function PrChatCard({ threadId, it, fresh, run, ask }: { threadId: string
     );
   }
   if (!st) return <p className="lc-notice">Asking GitHub</p>;
-  if (st.gh !== "ready") return <GhNote gh={st.gh} detail={st.detail} onRetry={() => setN((x) => x + 1)} />;
+  if (st.gh !== "ready") return <GhNote gh={st.gh} detail={st.detail} onRetry={() => setN((x) => x + 1)} there={thread.remote ? computerOf(thread)?.name : undefined} />;
   const pr = st.pr?.state === "CLOSED" ? null : st.pr;
   return (
     <div className="lc-prchat">
-      <PrCard key={it.id} title={pr?.title ?? thread.title} branch={branch} base={pr?.base ?? st.base ?? "main"} agent={agent} diff={pr ? { add: pr.additions, del: pr.deletions } : (st.diff ?? { add: 0, del: 0 })} start={live || Boolean(pr)} />
+      <PrCard key={it.id} title={pr?.title ?? thread.title} branch={branch} base={pr?.base ?? st.base ?? "main"} agent={agent} diff={pr ? { add: pr.additions, del: pr.deletions } : (st.diff ?? { add: 0, del: 0 })} start={live || Boolean(pr)} merges={!thread.remote} />
       {under}
     </div>
   );

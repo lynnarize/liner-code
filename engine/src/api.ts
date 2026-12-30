@@ -8,9 +8,9 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readF
 import { readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
-import { canFollow, isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, hostedName, IMPORT_NAMES, isPair, isRemote, NO_PROJECT, READS_GO_KEY, RESTORED, ROUTINES_ON, sealable, sessionIconOf, splitModel, startIn, startOf, runsFast, throughPair, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
+import { ASKS, canFollow, isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, hostedName, IMPORT_NAMES, isPair, isRemote, NO_PROJECT, READS_GO_KEY, RESTORED, ROUTINES_ON, sealable, sessionIconOf, splitModel, startIn, startOf, runsFast, throughPair, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
 import type { Vault } from "./vault.ts";
-import type { AddedAgent, CommandInfo, DayModelUse, Effort, Endpoint, FileChange, Item, FoundRepo, GitCommit, ListedModel, ModelInfo, ModelUser, OnceRun, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, RestoredSettings, RpcResult, ServerBot, ServerFacts, SessionInfo, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
+import type { AddedAgent, AskMethod, CommandInfo, DayModelUse, Effort, Endpoint, FileChange, Item, FoundRepo, GitCommit, ListedModel, ModelInfo, ModelUser, OnceRun, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, RestoredSettings, RpcResult, ServerBot, ServerFacts, SessionInfo, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, classWaysIn, pairShare, TUNING } from "./sidekick.ts";
 import { accountId, emptyUsage, keptSince, languageOf, prChecksOf, prTitle, speedOf, speedOver, USUAL_MIN_TURNS, type SpeedInsight } from "../../contracts/src/index.ts";
 import { branchOf, capture, changes, diffFiles, forget, isRepo, keep, literal, local, lookChanged, PATCH, prefixOf, through, undo } from "./checkpoints.ts";
@@ -22,6 +22,7 @@ import { Imported } from "./imported.ts";
 import { folderAt, inside } from "./main-folder.ts";
 import { outside, run, shellOf, which } from "./exec.ts";
 import { editors, openWith } from "./apps.ts";
+import type { DeskHelp } from "./desk/setup.ts";
 import { Backgrounds } from "./backgrounds.ts";
 import { findFiles, gitStatus, readInside, tree } from "./files.ts";
 import { savedModelsNamed } from "./providers/claude.ts";
@@ -344,12 +345,14 @@ const MIRROR_SENDS = new Set(["thread.send", "thread.stop", "approval.answer", "
   What only reads a mirror from the store (its timeline, its usage, what it waits on): passed to the handler as for any session.
   Nothing here touches a file, git, a process or a tool on this Mac.
 */
-const MIRROR_READS = new Set(["thread.items", "thread.load", "thread.output", "thread.shares", "thread.info", "question.partial", "approval.rules"]);
+const MIRROR_READS = new Set(["thread.items", "thread.load", "thread.output", "thread.shares", "thread.info", "usage.speed", "question.partial", "approval.rules", "term.list"]);
+/** What the app asks of a mirror's own computer (computers.ts ask), from the list both sides keep. */
+const MIRROR_ASKS = new Set<string>(ASKS);
 /**
   What the app asks as a session opens or as you type, answered for a mirror as for a session with nothing there, without
   looking: its folder, ports, servers, terminals, team and designs are that computer's, and no tool is opened or asked.
 */
-const MIRROR_QUIET: Record<string, unknown> = { "thread.warm": null, "precheck.draft": null, "launch.seen": null, "agent.commands": { commands: [], skills: [] }, "ports.list": [], "launch.list": { servers: [], file: false }, "term.list": [], "swarm.get": null, "design.list": [] };
+const MIRROR_QUIET: Record<string, unknown> = { "thread.warm": null, "precheck.draft": null, "launch.seen": null, "agent.commands": { commands: [], skills: [] }, "ports.list": [], "launch.list": { servers: [], file: false }, "swarm.get": null, "design.list": [] };
 /** A mirror's own fields here: where it sits in your sidebar and the icon you know it by, never how it runs. */
 const MIRROR_OWN = new Set(["pinned", "snoozedUntil", "done", "group", "archived", "unread", "icon"]);
 /**
@@ -368,7 +371,7 @@ const LOOK_WAIT_MS = 5_000;
 /** A server's own engine (server-mode.ts), by what the api asks of it. */
 export type ServerModeApi = { name: string; zone: string; facts(): ServerFacts; /** A tool was installed or signed in there since this was last asked. */ changed(): boolean; botsNow(): ServerBot[]; restartWhenIdle(): { busy: number }; setKey(p: RpcParams<"server.setKey">): null; /** The API endpoints and Go its bots may use (server-models.ts). */ apis?: Pick<ServerApis, "set" | "look" | "listed"> };
 
-type Extras = { /** A server added with its address and password (vps/): only the Mac's own engine adds one. */ vps?: Vps; alwaysOn?: AlwaysOnKeeper; phones?: Phones; phoneDoor?: PhoneListener; routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** The backups of a bot made on a server that is nowhere any more, deleted (servers.ts); false where there are none. */ removeBackup?(botId: string): Promise<boolean>; /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi; /** Sessions that go on on a server: the Mac's half (trips.ts), and a server's (trip-guest.ts). */ trips?: Trips; guests?: TripGuests; /** The person's computers at Instabox (instabox/): only the Mac's own engine has them. */ instabox?: Instabox };
+type Extras = { /** What this computer does for its bots' computers, here and on its servers (desk/setup.ts). */ deskHelp?: DeskHelp; /** A server added with its address and password (vps/): only the Mac's own engine adds one. */ vps?: Vps; alwaysOn?: AlwaysOnKeeper; phones?: Phones; phoneDoor?: PhoneListener; routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** The backups of a bot made on a server that is nowhere any more, deleted (servers.ts); false where there are none. */ removeBackup?(botId: string): Promise<boolean>; /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi; /** Sessions that go on on a server: the Mac's half (trips.ts), and a server's (trip-guest.ts). */ trips?: Trips; guests?: TripGuests; /** The person's computers at Instabox (instabox/): only the Mac's own engine has them. */ instabox?: Instabox };
 
 export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv, x: Extras) {
   syncProviders(store.settings, runtime.keys, runtime.promo, runtime.stuckKeys);
@@ -875,7 +878,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       store.putProject(gone ? { ...rest, missing: true } : rest);
     }
   };
-  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, platform: process.platform, projects: store.projects, threads: x.server ? store.threads.filter((t) => !t.guest) : store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, ...(x.server ? { server: { name: x.server.name, zone: x.server.zone } } : {}), routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: tasksShown(store.botTasks), botFolders: store.botFolders, botGroups: store.botGroups, botAsks: store.botAsks, botRoutines: store.botRoutines, botWaits: waitsShown(store.botWaits), wakeRuns: store.wakeRuns, botPlans: plansShown(store.botPlans), botTalks: store.botTalks, ...(x.bots?.pause.state ? { botsPause: x.bots.pause.state } : {}), botHolds: x.bots?.holds.list() ?? [], ...(x.bots?.apps ? { apps: x.bots.apps.status() } : {}), ...(x.trips ? { trips: [...store.trips], ...(x.trips.strays().length ? { tripStrays: x.trips.strays() } : {}), ...(x.trips.on ? { tripsOn: true as const } : {}) } : {}) });
+  const snapshot = (): Snapshot => (lookFolders(), { version: updates.state.app.current, seq: store.seq, keys: keyList(), home: store.home, platform: process.platform, projects: store.projects, threads: x.server ? store.threads.filter((t) => !t.guest) : store.threads, agents: store.agents, providers: shown(), settings: store.settings, groups: store.groups, ...(x.server ? { server: { name: x.server.name, zone: x.server.zone } } : {}), routines: x.routines.routines, runs: x.routines.recent, updates: updates.state, limits: [...limits.values()], addons: runtime.addons?.list() ?? [], addonsOff: runtime.addons?.off ?? false, bots: store.bots, botTasks: tasksShown(store.botTasks), botFolders: store.botFolders, botGroups: store.botGroups, botAsks: store.botAsks, botRoutines: store.botRoutines, botWaits: waitsShown(store.botWaits), wakeRuns: store.wakeRuns, botPlans: plansShown(store.botPlans), botTalks: store.botTalks, ...(x.bots?.pause.state ? { botsPause: x.bots.pause.state } : {}), botHolds: x.bots?.holds.list() ?? [], ...(x.bots?.apps ? { apps: x.bots.apps.status(), desks: x.bots.desks.status() } : {}), ...(x.trips ? { trips: [...store.trips], ...(x.trips.strays().length ? { tripStrays: x.trips.strays() } : {}), ...(x.trips.on ? { tripsOn: true as const } : {}) } : {}) });
 
   // Each change to your add-ons reaches the app; the sessions get theirs from the runtime (relink), and a
   // ported DeepSeek Harness plugin whose add-on went off, or to another version, has its program stopped.
@@ -1267,6 +1270,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   const boxesOf = () => {
     if (!x.instabox) throw new Error("Instabox isn't available here.");
     return x.instabox;
+  };
+  const deskHelpOf = () => {
+    if (!x.deskHelp) throw new Error("That is done on your own computer.");
+    return x.deskHelp;
   };
   const vpsOf = () => {
     if (!x.vps) throw new Error("A server can't be added from here.");
@@ -1866,7 +1873,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const last = u?.contextTokens && u.contextWindow ? { used: u.contextTokens, max: u.contextWindow, parts: [], measured: false, ...(u.compactAt ? { compactAt: u.compactAt } : {}) } : undefined;
       const context: SessionInfo["context"] = s.context ? { ...s.context, measured: true } : last;
       // A tool that says only how much is in it: what fills it is worked out from what the session holds.
-      const files = () => (t.bot !== undefined || t.security ? [] : instructionFiles(s.provider, path, runtime.envFor(s.provider)));
+      const files = () => (t.bot !== undefined || t.security || isRemote(t) ? [] : instructionFiles(s.provider, path, runtime.envFor(s.provider)));
       const worked = context && !context.sources?.length ? forMeter(() => contextPartsOf(store.timeline(id), context.used, { at: s.context ? undefined : u.contextAt, sees: runtime.seesPictures(id), cut: u.contextCut, wrote: u.contextWrote, keepsYours: familyOf(s.provider) === "codex", files })) : undefined;
       return {
         machine: env.LINER_MACHINE || hostname().replace(/\.local$/, ""),
@@ -2152,7 +2159,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         // Its row says how the turn it is back to ended (Thread.stopped), not how the last of those taken off did.
         // What the tool suggested you send next answered a turn that came off, so it goes too.
         const mark = left.findLast((x) => x.kind === "turn");
-        store.patchThread(threadId, { usage: { ...store.thread(threadId).usage, contextTokens: undefined, contextWindow: undefined }, turns: from - 1, status: "idle", held: undefined, suggestion: undefined, providerSession: undefined, sessions: undefined, forkSession: undefined, verdict: undefined, reviewSince: undefined, toReview: runtime.toReview(threadId), unread: false, done: false, stopped: mark?.kind === "turn" && mark.status === "stopped" ? true : undefined });
+        store.patchThread(threadId, { usage: { ...store.thread(threadId).usage, contextTokens: undefined, contextWindow: undefined }, turns: from - 1, status: "idle", held: undefined, suggestion: undefined, blocked: undefined, cutWork: undefined, providerSession: undefined, sessions: undefined, forkSession: undefined, verdict: undefined, reviewSince: undefined, toReview: runtime.toReview(threadId), unread: false, done: false, stopped: mark?.kind === "turn" && mark.status === "stopped" ? true : undefined });
         return { turn: from, files: undone, ...(memory ? { memory } : {}) };
       });
     },
@@ -3306,6 +3313,22 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "apps.set": (p) => botsOf().apps.set(p),
     "apps.disconnect": (p) => botsOf().apps.disconnect(p),
     "apps.answer": (p) => botsOf().apps.answer(p),
+    // The bots' computers (desk/service.ts), and what only the person's own computer does for one on a server: its Vault, and setting it up.
+    "desk.status": () => botsOf().desks.lookNow(),
+    "desk.watch": (p) => botsOf().desks.watch(p),
+    "desk.take": (p) => botsOf().desks.take(p),
+    "desk.back": (p) => botsOf().desks.back(p),
+    "desk.sleep": (p) => botsOf().desks.sleep({ botId: botsOf().live(p.botId).id }),
+    "desk.shot": (p) => botsOf().desks.shot(p),
+    "desk.show": (p) => botsOf().desks.show(p),
+    "desk.wipe": (p) => botsOf().desks.wipe(p),
+    "desk.decline": (p) => botsOf().desks.decline(p),
+    "desk.allow": (p) => botsOf().desks.allow(p),
+    "desk.site": (p) => botsOf().desks.site(p),
+    "desk.fill": (p) => botsOf().desks.fill(p),
+    "desk.logins": (p) => deskHelpOf().logins(p),
+    "desk.signIn": (p) => deskHelpOf().signIn(p),
+    "desk.setUp": (p) => deskHelpOf().setUp(p),
     "bots.knowledge": (p) => botsOf().writer.knowledge(botsOf().live(p.id).id),
     "bots.fileFor": (p) => botsOf().writer.fileFor({ id: botsOf().live(p.id).id, name: String(p.name ?? ""), customers: p.customers === true }),
     "bots.saveAnswer": (p) => botsOf().writer.saveAnswer(botsOf().live(p.id).id, { ...(p.answer !== undefined ? { answer: String(p.answer) } : {}), q: String(p.q ?? ""), a: String(p.a ?? "") }).knowledge,
@@ -3758,15 +3781,31 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       return x.computers.command(t, method, q);
     }
     if (method === "thread.remove") {
+      x.terms.closeThread?.(t.id);
       if (x.computers) x.computers.dropMirror(t.id);
       else (store.removeThread(t.id), store.emit({ type: "thread.removed", id: t.id }));
       return null;
     }
     if (method === "thread.update") {
+      // Its title and its access are that computer's to change: it is asked, and says so with its next push.
+      const theirs = Object.keys(q).filter((k) => k !== "id" && q[k] !== undefined);
+      if (x.computers && theirs.length && theirs.every((k) => k === "title" || k === "access")) return x.computers.ask(t, "thread.update", q);
       const bad = Object.keys(q).find((k) => k !== "id" && !MIRROR_OWN.has(k));
       if (bad) throw new Error(`${x.computers?.nameOf(t.remote!.computerId) ?? "Another computer"} decides that for this session: only where it sits in your sidebar is yours here.`);
       const patch = Object.fromEntries(Object.entries(q).filter(([k, v]) => k !== "id" && v !== undefined).map(([k, v]) => [k, v === null ? undefined : k === "icon" ? sessionIconOf(v) : v]));
       return store.patchThread(t.id, patch);
+    }
+    const computer = x.computers?.list().find((c) => c.id === t.remote!.computerId);
+    // A Terminal there, and a site it serves, over the person's own ssh (env-reach.ts); the folder is only where that shell starts, on that computer.
+    if (method === "term.open" && x.environments && computer?.shell) {
+      const { cols, rows, command, title } = q as RpcParams<"term.open">;
+      return x.terms.open(store.project(t.projectId).path, cols, rows, command, t.id, title, x.environments.opens.terminal(computer, t.there?.folder));
+    }
+    if (method === "browser.proxy" && x.environments && computer?.shell) return x.environments.opens.site(computer.id, computer, q.port).then(async (port) => ({ url: await x.proxies.url(port, computer.id.toLowerCase()) }));
+    if (MIRROR_ASKS.has(method) && x.computers && computer?.facts?.asks) {
+      const asked = x.computers.ask(t, method as AskMethod, q);
+      // What the app asks by itself, as a session opens or while its panel is up: a computer that sleeps has nothing to say, which is no error.
+      return Object.hasOwn(MIRROR_QUIET, method) ? asked.catch(() => MIRROR_QUIET[method]) : asked;
     }
     if (Object.hasOwn(MIRROR_QUIET, method)) return MIRROR_QUIET[method];
     if (MIRROR_READS.has(method)) return pass();

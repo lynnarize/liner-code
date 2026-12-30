@@ -80,17 +80,17 @@ export function useMove(m: MoveState, bot: Pick<Bot, "name">): { title: string; 
     acts: stuck ? (
       <>
         {keepable && (
-          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => act("servers.keepHere")}>
+          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} onClick={() => act("servers.keepHere")}>
             Keep it here
           </button>
         )}
-        <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={busy} onClick={() => act("servers.retryMove")}>
+        <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="lg" disabled={busy} onClick={() => act("servers.retryMove")}>
           Try again
         </button>
       </>
     ) : waits ? (
       // Nothing is held yet, so it simply ends: there is no step to try again.
-      <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => act("servers.keepHere")}>
+      <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} onClick={() => act("servers.keepHere")}>
         Keep it here
       </button>
     ) : null,
@@ -131,12 +131,12 @@ function Card({ m, bot, onShut }: { m: MoveState; bot: Bot; onShut: () => void }
         {v.acts}
         {/* It is awake here again, with why it didn't go above: asked for anew, as what goes along may be another thing by now. */}
         {m.step === "failed" && m.dir === "to" && !m.kept && (
-          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" onClick={() => askMove({ bot, serverId: m.serverId, dir: "to" })}>
+          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" onClick={() => askMove({ bot, serverId: m.serverId, dir: "to" })}>
             Try again
           </button>
         )}
         {!v.going && (
-          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" onClick={onShut}>
+          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" onClick={onShut}>
             Got it
           </button>
         )}

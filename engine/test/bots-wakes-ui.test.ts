@@ -1,6 +1,6 @@
 /*
   Bots waking up, in the app (bots step 4): what a routine's row says about when it runs and how its last run went, token
-  counts, the New routine pop-up's choices and the commands its checks run, the turns a quiet run leaves out of the chat and
+  counts, a routine's card and what an offer to change one says, the turns a quiet run leaves out of the chat and
   the label over the ones it shows, a wait's words, and While you were away (when it counts as away, shown once per time
   away). The pure rules (ui/src/app/bots/wake-words.ts, away-time.ts) run as they are; the wiring is read from the source,
   as the other UI tests do.
@@ -10,8 +10,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Bot, BotRoutine, Item, WakeRun, WakeWhen } from "../../contracts/src/index.ts";
 import { capAsks, sameWeek, weekFrom, WAKE_BOT_WEEK } from "../../contracts/src/wakes.ts";
-import { awayIcon, awayRange, awayTokens, barOf, botWeek, BUILD_FAILS, commandLine, dailyClock, formOf, hideQuiet, hourTicks, lastWords, latest, newForm, PR_OPENS, routineWeek, splitCommand, titleFrom, tokenWords, waitWords, wakeLabels, whenOf, whenWords, windowWords } from "../../ui/src/app/bots/wake-words.ts";
+import { awayIcon, awayRange, awayTokens, barOf, botWeek, commandLine, dailyClock, hideQuiet, hourTicks, lastWords, nextWords, offerLines, tokenWords, waitWords, wakeLabels, whenWords, windowWords } from "../../ui/src/app/bots/wake-words.ts";
 import { capCard, capLine } from "../../ui/src/app/bots/safety-words.ts";
+import { askBot, changeAsk, onAskBot, routineAsk, withAsk } from "../../ui/src/app/bots/ask-bot.ts";
 import { AWAY_MS, awayFor, cameBack, claim, readHere, seen, wentAway, type HereState } from "../../ui/src/app/bots/away-time.ts";
 
 const ui = (f: string) => readFileSync(new URL(`../../ui/src/app/${f}`, import.meta.url), "utf8");
@@ -34,7 +35,7 @@ test("A routine's row says when it runs in plain words, for every kind of time a
   assert.equal(whenWords({ kind: "once", at: at(19, 9) }, NOW), "Once, tomorrow 9:00");
   assert.equal(whenWords({ kind: "once", at: at(22, 9) }, NOW), "Once, Tuesday 9:00");
   assert.equal(whenWords({ kind: "once", at: new Date(2027, 0, 18, 9).getTime() }, NOW), "Once, 18 January 2027 9:00");
-  assert.equal(whenWords({ kind: "check", command: BUILD_FAILS, minutes: 15 }, NOW), "Checks every 15 minutes");
+  assert.equal(whenWords({ kind: "check", command: ["x"], minutes: 15 }, NOW), "Checks every 15 minutes");
   assert.equal(whenWords({ kind: "check", command: ["x"], minutes: 240 }, NOW), "Checks every 4 hours");
   assert.equal(dailyClock("07:05"), "7:05");
 });
@@ -64,7 +65,7 @@ test("A routine's row says how its last run went, for every state a run ends in,
   assert.deepEqual(lastWords(once, [run({ state: "quiet", endedAt: at(18, 9, 12) })], NOW), { text: "Checked 9:12, nothing new" });
   assert.deepEqual(lastWords(once, [], NOW), { text: "Off" });
   // A check that ran since its last wake, and found nothing, says when it looked.
-  const check = routine({ when: { kind: "check", command: PR_OPENS, minutes: 15 }, checkedAt: at(18, 9, 12) });
+  const check = routine({ when: { kind: "check", command: ["x"], minutes: 15 }, checkedAt: at(18, 9, 12) });
   assert.deepEqual(lastWords(check, [run({ dueAt: at(18, 6), at: at(18, 6), endedAt: at(18, 6, 3) })], NOW), { text: "Checked 9:12, nothing new" });
   assert.deepEqual(lastWords(check, [], NOW), { text: "Checked 9:12, nothing new" });
   assert.deepEqual(lastWords(routine({ nextAt: at(19, 7) }), [], NOW), { text: "Next: tomorrow, 7:00" });
@@ -92,7 +93,6 @@ test("A week begun on one clock is the same week on another, so a bot at its cap
     assert.deepEqual([capAsks({ ...bot, capGo: from }, own, NOW), capAsks({ ...bot, capWait: from }, own, NOW)], [false, false], "and what the person said of it holds");
     assert.equal(capAsks(bot, own, NOW + 7 * 86400000), false);
     assert.equal(botWeek(bot, NOW).used, 3_000_000);
-    assert.equal(routineWeek({ week: { from, tokens: 140_000 }, weekCap: 1_000_000 }, NOW), "This week: 140k of 1M tokens");
     assert.deepEqual([capLine(bot, NOW).text, capLine({ ...bot, capGo: from }, NOW).text], ["Reached", "Goes on this week"]);
   }
 });
@@ -110,23 +110,43 @@ test("A bot with customers and no routine asks too as its week is used up, and i
   assert.match(ui("bots/BotRoutines.tsx"), /answersCustomers\(bot\) \? "Wakes and replies to customers use at most" : "Wakes use at most"/);
 });
 
-test("What Test now saw is shown only for the command it ran: an answer that comes after the command, its project or the test changed is dropped", () => {
-  const t = latest();
-  const one = t.start();
-  assert.equal(t.is(one), true);
-  t.drop();
-  assert.equal(t.is(one), false, "the form changed while it checked");
-  const two = t.start();
-  const three = t.start();
-  assert.deepEqual([t.is(two), t.is(three)], [false, true], "tested again");
-  const pop = ui("bots/NewRoutine.tsx");
-  assert.match(pop, /const untested = \(\) => \(tests\.drop\(\),/);
-  assert.match(pop, /const put = [^\n]*untested\(\)\);/);
-  assert.match(pop, /setProjectId\(v\), untested\(\)/);
-  assert.match(pop, /\(said\) => tests\.is\(one\) && setTest/);
-  assert.match(pop, /\(e: Error\) => tests\.is\(one\) && /);
-  // Run now says why a run didn't go, by how the engine left it, never that it runs.
-  assert.match(pop, /run\.state === "skipped" \|\| run\.state === "waiting" \? \(setBusy\(false\), setError\(tr\(run\.note/);
+test("A press that asks a bot for a routine puts the words in its chat's box: alone there, in place of an ask nobody touched, or after what you were writing", () => {
+  const first = routineAsk();
+  assert.equal(withAsk("", first, undefined), first);
+  assert.equal(withAsk("  \n", first, undefined), first);
+  assert.equal(withAsk(first, changeAsk("Morning note"), first), "Change the routine “Morning note”: ", "the one before it, as it was put");
+  assert.equal(withAsk("Half a thought ", first, first), `Half a thought\n\n${first}`, "your own words stay");
+  const got: string[] = [];
+  const stop = onAskBot("gull", (w) => got.push(w));
+  askBot("gull", "one");
+  askBot("heron", "two");
+  stop();
+  askBot("gull", "three");
+  assert.deepEqual(got, ["one"], "only that bot's chat, and only while it is there");
+  // Every way to a routine goes through the chat, and none opens a form.
+  assert.match(ui("bots/BotPage.tsx"), /askBot\(bot\.id, routineAsk\(\)\)[\s\S]{0,200}Create a routine/);
+  assert.match(ui("bots/BotRoutines.tsx"), /aria-label="Add a routine" onClick=\{\(\) => askBot\(bot\.id, routineAsk\(\)\)\}/);
+  assert.match(ui("bots/RoutineCard.tsx"), /done\(\(\) => askBot\(bot\.id, changeAsk\(r\.title\)\)\)/);
+  assert.match(ui("bots/BotChat.tsx"), /useEffect\(\(\) => onAskBot\(bot\.id, askFor\), \[bot\.id\]\);/);
+});
+
+test("A routine's card says when it runs next, and what it waits for or stopped at in its place", () => {
+  assert.deepEqual(nextWords(routine({ nextAt: at(19, 7) }), [], false, NOW), { label: "Next run", text: "Tomorrow, 7:00" });
+  assert.deepEqual(nextWords(routine({ when: { kind: "check", command: ["x"], minutes: 15 }, nextAt: at(18, 10, 15) }), [], false, NOW), { label: "Next check", text: "Today, 10:15" });
+  assert.equal(nextWords(routine({ on: false }), [], false, NOW), undefined, "one that is off runs at no time");
+  assert.deepEqual(nextWords(routine({ nextAt: at(19, 7) }), [], true, NOW), { label: "Status", text: "Waits for Resume" });
+  assert.deepEqual(nextWords(routine({ nextAt: at(19, 7), stopped: { by: "failures", why: "No remote", at: NOW } }), [], false, NOW), { label: "Status", text: "Paused: failed 3 times", tone: "warn" });
+});
+
+test("An offer card says what a routine doesn't do as every other does, and of a change only what it changes", () => {
+  const d = { title: "Morning note", what: "Write me a note", when: { kind: "daily", at: "07:00" } as WakeWhen, atLimit: "wait" as const, missed: "once" as const };
+  const named = (id: string) => (id === "p1" ? "shop" : undefined);
+  assert.deepEqual(offerLines(d, named), []);
+  assert.deepEqual(offerLines({ ...d, atLimit: "skip", missed: "skip", weekCap: 250_000 }, named), ["Skips a run at a plan limit", "Skips a time it missed", "Uses at most 250k tokens a week"]);
+  const changes = { id: "r1", was: { ...d, atLimit: "skip" as const, weekCap: 250_000, projectId: "p1" } };
+  assert.deepEqual(offerLines({ ...d, atLimit: "skip", projectId: "p1", weekCap: 250_000, changes }, named), [], "as it was");
+  assert.deepEqual(offerLines({ ...d, changes }, named), ["In no project", "Waits at a plan limit"]);
+  assert.deepEqual(offerLines({ ...d, atLimit: "skip", projectId: "p1", changes: { ...changes, was: { ...changes.was, projectId: undefined } } }, named), ["In shop"]);
 });
 
 test("Token counts read short: under a thousand as they are, then k and M with one decimal while it matters", () => {
@@ -151,35 +171,9 @@ test("What a bot's wakes used counts only this week's tokens, against its cap or
   assert.equal(windowWords({ label: "Weekly", usedPercent: 80, resetsAt: at(18, 9) }, NOW), "Weekly 0%", "a window past its reset is empty");
 });
 
-test("Your own check is typed as words and runs with no shell: quoted words stay together, and it is shown back as it will run", () => {
-  assert.deepEqual(splitCommand("gh pr list --json number,title"), ["gh", "pr", "list", "--json", "number,title"]);
-  assert.deepEqual(splitCommand(`grep -c "TODO later" 'my file.txt'`), ["grep", "-c", "TODO later", "my file.txt"]);
-  assert.deepEqual(splitCommand(`  echo   "" a\\ b  `), ["echo", "", "a b"]);
-  assert.deepEqual(splitCommand(""), []);
+test("A check's command is shown as it will run, a word with a space or a quote in it in quotes", () => {
   assert.equal(commandLine(["grep", "-c", "TODO later", "my file.txt"]), "grep -c 'TODO later' 'my file.txt'");
   assert.equal(commandLine(["echo", "it's", ""]), `echo "it's" ""`);
-  for (const argv of [["grep", "-c", "TODO later"], ["echo", "it's here"], ["a", "", "b c"]]) assert.deepEqual(splitCommand(commandLine(argv)), argv, "what is shown runs as shown");
-});
-
-test("The New routine pop-up's choices make the times and checks the engine takes, and a routine opens on the choice it was made with", () => {
-  const f = newForm(NOW);
-  assert.equal(f.pick, "weekdays");
-  assert.deepEqual(whenOf({ ...f, pick: "daily", time: "07:00" }, NOW), { kind: "daily", at: "07:00" });
-  assert.deepEqual(whenOf({ ...f, pick: "weekdays", time: "07:00" }, NOW), { kind: "daily", at: "07:00", days: [1, 2, 3, 4, 5] });
-  assert.deepEqual(whenOf({ ...f, pick: "weekly", time: "08:30", day: 1 }, NOW), { kind: "daily", at: "08:30", days: [1] });
-  assert.deepEqual(whenOf({ ...f, pick: "hours", hours: 6 }, NOW), { kind: "every", minutes: 360 });
-  assert.deepEqual(whenOf({ ...f, pick: "once", onceAt: "2026-12-19T09:00" }, NOW), { kind: "once", at: at(19, 9) });
-  assert.deepEqual(whenOf({ ...f, pick: "once", onceAt: "2026-12-17T09:00" }, NOW), { missing: "Pick a time that hasn't passed." });
-  assert.deepEqual(whenOf({ ...f, pick: "build" }, NOW), { kind: "check", command: ["gh", "run", "list", "--status", "failure", "--limit", "1", "--json", "databaseId,displayTitle,url,createdAt"], minutes: 15 });
-  assert.deepEqual(whenOf({ ...f, pick: "pr" }, NOW), { kind: "check", command: ["gh", "pr", "list", "--state", "open", "--limit", "1", "--json", "number,title,url,createdAt"], minutes: 15 });
-  assert.deepEqual(whenOf({ ...f, pick: "own", command: `npm run "check deps"`, minutes: 30 }, NOW), { kind: "check", command: ["npm", "run", "check deps"], minutes: 30 });
-  assert.deepEqual(whenOf({ ...f, pick: "own", command: "   " }, NOW), { missing: "Write the command to run." });
-  // Back again: each time opens on its own choice; one the choices can't say is kept as it is.
-  for (const w of [{ kind: "daily", at: "07:00" }, { kind: "daily", at: "07:00", days: [1, 2, 3, 4, 5] }, { kind: "daily", at: "08:30", days: [3] }, { kind: "every", minutes: 240 }, { kind: "once", at: at(19, 9) }, { kind: "check", command: BUILD_FAILS, minutes: 15 }, { kind: "check", command: PR_OPENS, minutes: 15 }, { kind: "check", command: ["npm", "run", "check deps"], minutes: 60 }, { kind: "daily", at: "07:00", days: [1, 4] }, { kind: "every", minutes: 90 }] satisfies WakeWhen[]) assert.deepEqual(whenOf(formOf(w, NOW), NOW), w, JSON.stringify(w));
-  assert.equal(formOf({ kind: "check", command: BUILD_FAILS, minutes: 15 }, NOW).pick, "build");
-  assert.equal(formOf({ kind: "daily", at: "07:00", days: [1, 4] }, NOW).pick, "keep");
-  assert.equal(titleFrom("check for old pull requests and tell me which to close"), "Check for old pull requests");
-  assert.equal(titleFrom("Write me a note. Then more."), "Write me a note");
 });
 
 test("A wait says what it waits for, how long, and how it ended, live from the wait", () => {
@@ -313,21 +307,39 @@ test("A bot's page has its Routines with a named switch each, its Waits, and wha
   assert.match(ui("bots/settings/Overview.tsx"), /<Group name="Limits">\s*<WakeLimits bot=\{bot\} \/>/);
   const r = ui("bots/BotRoutines.tsx");
   assert.match(r, /<NamedSwitch name=\{`Routine: \$\{r\.title\}`\}/);
-  assert.match(r, /No routines yet\. Ask \$\{bot\.name\} in the chat, or press Add\./);
   assert.match(r, /rpc\("bots\.update", \{ id: bot\.id, wakeCap: cap \}\)/);
   assert.match(r, /At 90% bots pause, or go on with their backup: the last tenth is yours\. What each bot used is Liner's estimate\./);
-  const pop = ui("bots/NewRoutine.tsx");
-  assert.match(pop, /What should \{bot\.name\} do\?/);
-  assert.match(pop, /rpc\("bots\.updateRoutine"/);
-  assert.match(pop, /rpc\("bots\.addRoutine"/);
-  assert.match(pop, /Checks run on this Mac without a model, so watching costs nothing\./);
+  const card = ui("bots/RoutineCard.tsx");
+  assert.match(card, /rpc\("bots\.updateRoutine", \{ id: r\.id, on \}\)/);
+  assert.match(card, /rpc\("bots\.removeRoutine", \{ id: r\.id \}\)/);
+  // Run now says why a run didn't go, by how the engine left it, never that it runs.
+  assert.match(card, /if \(run\.state === "skipped" \|\| run\.state === "waiting"\) return setError\(tr\(run\.note/);
   const items = ui("bots/ChatItems.tsx");
   assert.match(items, /rpc\("bots\.answerRoutine", \{ threadId, item: it\.id, yes, zone: appZone\(\) \}\)/);
-  assert.match(items, /it\.state === "added" \? "Added" : "You said no"/);
+  assert.match(items, /it\.state === "added" \? \(was \? "routine changed" : "routine added"\) : "you said no"/);
   assert.match(items, /rpc\("bots\.dropWait", \{ id: wait\.id \}\)/);
   const chat = ui("bots/BotChat.tsx");
-  assert.match(chat, /const OWN = new Set<Item\["kind"\]>\(\["user", "work", "result", "botchange", "routineoffer", "skilloffer", "botwait", "question", "botmake", "botproposal", "botfolders", "botstuck", "botbackup", "botfacts", "botplan", "botline", "customerask", "customersdone", "appask", "appoffer", "appuse"\]\);/);
+  assert.match(chat, /const OWN = new Set<Item\["kind"\]>\(\["user", "work", "result", "botchange", "routineoffer", "skilloffer", "botwait", "question", "botmake", "botproposal", "botfolders", "botstuck", "botbackup", "botfacts", "botplan", "botline", "customerask", "customersdone", "appask", "appoffer", "appuse", "deskask", "deskuse"\]\);/);
   // Its words carry no word of git's machinery, as the other bot screens don't.
   const shown = (src: string) => [...src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "").matchAll(/"([^"\n]*)"|`([^`]*)`|>\s*([^<>{}=;()]+?)\s*</g)].map((m) => m[1] ?? m[2] ?? m[3]).join("\n");
-  for (const f of ["bots/wake-words.ts", "bots/BotRoutines.tsx", "bots/NewRoutine.tsx", "bots/AwayCard.tsx"]) assert.doesNotMatch(shown(ui(f)), /\b(worktree|merge)\b/i, f);
+  for (const f of ["bots/wake-words.ts", "bots/BotRoutines.tsx", "bots/RoutineCard.tsx", "bots/AwayCard.tsx"]) assert.doesNotMatch(shown(ui(f)), /\b(worktree|merge)\b/i, f);
+});
+
+test("What a bot asks in its chat is a small card with large buttons, and long words on it are cut with a way to the rest", () => {
+  const items = ui("bots/ChatItems.tsx");
+  const offer = items.slice(items.indexOf("export function RoutineOffer"), items.indexOf("const Was ="));
+  assert.doesNotMatch(offer, /until you (change|add) it/);
+  assert.match(offer, /<Cut text=\{d\.what\} lines=\{2\} tight all=\{all\} onAll=\{setAll\} \/>/);
+  // The command a check runs is never cut: it is what the press allows.
+  assert.match(offer, /<code className="lc-mono">\{commandLine\(d\.when\.command\)\}<\/code>/);
+  assert.match(ui("bots/Cut.tsx"), /\{all \? "Show less" : "Show more"\}/);
+  const team = ui("bots/BotCards.tsx").split('className="lc-bk-acts"')[1].split("</div>")[0];
+  const safety = ui("bots/Safety.tsx");
+  const cards = { offer, team, safety: safety.slice(safety.indexOf("export function StuckCard")), skill: ui("bots/settings/SkillOffer.tsx"), apps: ui("bots/apps/AppCards.tsx"), telegram: ui("bots/telegram/ConnectCard.tsx"), customer: ui("bots/telegram/CustomerCard.tsx"), move: ui("bots/MoveCard.tsx"), twice: ui("bots/TwiceCard.tsx"), desk: ui("bots/desk/DeskItems.tsx") };
+  for (const [name, card] of Object.entries(cards)) {
+    const buttons = card.match(/className="lc-btn l-focus"[^>]*/g) ?? [];
+    assert.ok(buttons.length > 0, name);
+    for (const b of buttons) assert.match(b, /data-size="lg"/, `${name}: ${b}`);
+  }
+  for (const [sheet, card] of [["bots/settings/settings.css", ".lc-sko"], ["bots/safety.css", ".lc-sf-card"], ["bots/server-page.css", ".lc-mvc"], ["bots/apps/apps.css", ".lc-app-offer"]]) assert.match(ui(sheet), new RegExp(`\\n\\${card} \\{[^}]*width: 440px`), card);
 });

@@ -25,7 +25,7 @@
 */
 import { randomUUID } from "node:crypto";
 import { appendFileSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { PUSH_MAX_BYTES, PUSH_MAX_EVENTS, type ComputerFacts, type InboxCommand, type PushedEvent, type PushRequest } from "../../../contracts/src/computers.ts";
+import { ANSWER_MAX_BYTES, PUSH_MAX_BYTES, PUSH_MAX_EVENTS, type ComputerFacts, type InboxCommand, SENT_FILES_MAX, type PushedEvent, type PushRequest, type SentFile, type ThereOf } from "../../../contracts/src/computers.ts";
 import type { EngineEvent, Item, Thread } from "../../../contracts/src/index.ts";
 import { onlyOpened } from "../../../contracts/src/index.ts";
 import { uid, type Store } from "../store.ts";
@@ -96,12 +96,16 @@ export type ReporterOptions = {
   onReach?: (ok: boolean) => void;
   /** The most the outbox may hold on disk before its oldest events go. */
   outboxMax?: number;
+  /** Where a session works here, for the Mac's own row of it (Thread.there). */
+  thereOf?: (t: Thread) => ThereOf | undefined;
   /** Keys out of what's sent (redact.ts): each event as it goes into the outbox, and each session with a push. */
   redact?: (text: string) => string;
   /** The most one push may weigh, in bytes (PUSH_MAX_BYTES), for tests. */
   pushMaxBytes?: number;
   /** A session an app started through the Mac, to make here (InboxCommand "start"); it says any refusal in the session itself. */
   onStart?: (c: Extract<InboxCommand, { kind: "start" }>, stop: AbortSignal) => Promise<void>;
+  /** What the Mac asks about a session here (InboxCommand "ask"), answered by this computer's engine (asks.ts). */
+  onAsk?: (c: Extract<InboxCommand, { kind: "ask" }>) => Promise<unknown>;
   /** Whether a message of the Mac's may have to wait before it goes (its tool is still being got ready). One with another model always may. */
   mayWait?: (threadId: string) => boolean;
   /**
@@ -305,7 +309,9 @@ export class Reporter {
     for (const p of this.outbox) {
       if (events.length >= this.limit) break;
       const id = threadOf(p.event);
-      const t = id && !threads.has(id) ? this.o.store.threads.find((x) => x.id === id) : undefined;
+      const found = id && !threads.has(id) ? this.o.store.threads.find((x) => x.id === id) : undefined;
+      const there = found && this.o.thereOf?.(found);
+      const t = found && there ? { ...found, there } : found;
       // Room for the brackets and keys around them.
       const size = Buffer.byteLength(JSON.stringify(p)) + (t ? Buffer.byteLength(JSON.stringify(t)) : 0) + 2;
       if (events.length && bytes + size > this.maxBytes - 1024) break;
@@ -470,6 +476,11 @@ export class Reporter {
         let forget = false;
         for (const [i, c] of commands.entries()) {
           if (!c || typeof c.id !== "string") continue;
+          // A question is answered beside everything else, and never acked or remembered: the Mac asks it once.
+          if (c.kind === "ask") {
+            void this.answer(c);
+            continue;
+          }
           if (this.onOwn.has(c.id)) continue;
           const did = this.done.includes(c.id);
           if (!did && c.kind === "stop") this.stopWaits(c.threadId);
@@ -492,7 +503,7 @@ export class Reporter {
           this.keep();
         }
         if (forget) return await this.forget(ids);
-        await this.o.door.ack(ids);
+        if (ids.length) await this.o.door.ack(ids);
       } catch (e) {
         if (await this.refused(e)) return;
         if (this.stopped) return;
@@ -501,6 +512,21 @@ export class Reporter {
         await this.sleep(backoff(this.pollFails, this.w.min, this.w.max), false);
       }
     }
+  }
+
+  /** One question of the Mac's, answered with what this computer's engine says or why it can't. Keys are taken out of it as out of all that is sent. */
+  private async answer(c: Extract<InboxCommand, { kind: "ask" }>) {
+    let out: string;
+    try {
+      const result = this.o.onAsk ? await this.o.onAsk(c) : undefined;
+      if (!this.o.onAsk) throw new Error("This computer can't answer that.");
+      out = JSON.stringify({ result: result ?? null });
+      if (Buffer.byteLength(out) > ANSWER_MAX_BYTES - 1024) throw new Error("That is too big to send to your Mac.");
+    } catch (e) {
+      out = JSON.stringify({ error: (e instanceof Error ? e.message : String(e)).slice(0, 2000) || "That didn't work there." });
+    }
+    // Stopped, or the Mac no longer waits for it: nobody to tell.
+    if (!this.stopped) await this.o.door.answer(c.id, this.o.redact ? this.o.redact(out) : out).catch((e: unknown) => console.error(`[reporter] ${c.method}: the answer didn't reach the Mac (${e instanceof Error ? e.message : String(e)})`));
   }
 
   /** A command run without holding up the inbox, after what its session waits for already, then remembered as run and acked by itself. */
@@ -547,6 +573,18 @@ export class Reporter {
     await this.o.onForget();
   }
 
+  /** The files of a message, fetched from the Mac, as thread.send takes them. Each keeps its id in its name, by which the Mac knows its own copy again. */
+  async filesOf(files: SentFile[]): Promise<{ name: string; data: string }[]> {
+    const out: { name: string; data: string }[] = [];
+    for (const f of files.slice(0, SENT_FILES_MAX)) {
+      const bytes = await this.o.door.file(f).catch((e: unknown) => {
+        throw new Error(`${String(f.name).slice(0, 150)} didn't arrive: ${e instanceof Error ? e.message : String(e)}`);
+      });
+      out.push({ name: `${f.id}-${String(f.name).replace(/[\\/\u0000-\u001f]/g, "-").slice(0, 150)}`, data: bytes.toString("base64") });
+    }
+    return out;
+  }
+
   /** One command from the Mac, through the engine's api. A failed one is said in the session and still acked. */
   async run(c: InboxCommand, stop: AbortSignal = new AbortController().signal) {
     try {
@@ -561,7 +599,7 @@ export class Reporter {
           // It may have waited a while: others may be at work now.
           const full = this.o.refuseSend?.(c.threadId, c.text);
           if (full) return this.notice(c.threadId, full);
-          await this.o.call("thread.send", { id: c.threadId, text: String(c.text ?? "") });
+          await this.o.call("thread.send", { id: c.threadId, text: String(c.text ?? ""), ...(c.files?.length ? { files: await this.filesOf(c.files) } : {}) });
           return;
         }
         case "stop":

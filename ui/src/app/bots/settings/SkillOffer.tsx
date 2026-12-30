@@ -93,19 +93,19 @@ export function SkillOffer({ it, threadId, bot }: { it: Extract<Item, { kind: "s
       <div className="lc-sko-a">
         {asking ? (
           <>
-            <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={busy || (edit !== null && (!edit.name.trim() || !edit.when.trim() || !edit.text.trim()))} onClick={() => answer(true)}>
+            <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="lg" disabled={busy || (edit !== null && (!edit.name.trim() || !edit.when.trim() || !edit.text.trim()))} onClick={() => answer(true)}>
               {it.was ? "Save the change" : "Save the skill"}
             </button>
             {edit ? (
-              <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => (setEdit(null), setError(null))}>
+              <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} onClick={() => (setEdit(null), setError(null))}>
                 Back to its words
               </button>
             ) : (
-              <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => setEdit(it.draft)}>
+              <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} onClick={() => setEdit(it.draft)}>
                 Change it first
               </button>
             )}
-            <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="sm" disabled={busy} onClick={() => answer(false)}>
+            <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} onClick={() => answer(false)}>
               No thanks
             </button>
           </>
@@ -113,7 +113,7 @@ export function SkillOffer({ it, threadId, bot }: { it: Extract<Item, { kind: "s
           <>
             <span className="lc-bs-ln">{SAID[it.state as keyof typeof SAID]}</span>
             <span className="lc-grow" />
-            <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" onClick={() => setWhole(false)}>
+            <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="lg" onClick={() => setWhole(false)}>
               Hide
             </button>
           </>

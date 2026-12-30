@@ -12,6 +12,7 @@ installed and signed in, they can go to ChatGPT through Codex instead (see AI pi
 Liner Security's free checks send the names and versions of a project's dependencies (its lockfile) to the
 package registry, through `npm audit` or pnpm, yarn or bun audit.
 A bot you connect to Telegram talks to api.telegram.org, and one you let use your apps to composio.dev (see below).
+A bot can open web pages in a computer of its own (Bots' own computers, below).
 Your bots go to live on a computer of yours that stays on by themselves, once you were told that they do (Always on, below).
 If you add a Linear key, Linear's issues come from api.linear.app with it. If you set up Ping an app,
 one line goes to your webhook when a session needs you. Apps outside Liner Code reach it only once you
@@ -60,6 +61,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
                                         POST /hooks/r/<id>?key=…  a routine's webhook (its own secret; none is taken while routines are off)
                                         POST /wake/<id>  a bot's wait ended by its command on this computer, with the wait's own key from its 0600 file (bot-wakes.ts); a server engine answers it on its socket too, so through /remote/<id>/wake/<id> as well, still only with that key
                                         GET  /apps/signed-in  the person's browser, or the shell for a sign-in page inside the window, back from Composio's sign-in: no token, only while one waits, only its own state, once (apps-composio/account.ts)
+                                        GET  /desk/<bot>/live, POST /desk/<bot>/hand  a bot's own computer as a window watches it, and the person's hand there, with the app's token and that window's view (desk/service.ts)
                                         ANY  /remote/<server id>/…  the window reaching one of the Mac's servers, with the app's token, passed on through its tunnel with the server's token (servers.ts)
                                         POST /outside    the stdio MCP server's calls (outside.ts), with the key in outside.json
                                         POST /promo/v1/chat/completions  a voucher's model, from OpenCode with a key of this run's, sent on to linercode.dev with the voucher (promo.ts)
@@ -213,15 +215,26 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
     ack is a repeat and is dropped; `ack` is the highest seq kept. A notification is titled with the computer's name first.
   - `GET /inbox?wait=1` → `{commands}`: at once when something waits, else after 50 seconds with none; one long-poll per
     computer (a newer one ends the older). Commands: `send`, `stop`, `approval` (with `grant` and `scope` as given),
-    `proposal`, `question` (what you did to a mirror; `send` has `agent` when you picked another model, which the session goes on
-    with as when it is changed in the app: `thread.update`, then the message. One it can't run is said in the session with the words
+    `proposal`, `question` (what you did to a mirror; `send` has `agent` when you picked another model and `effort` when you picked how
+    hard it thinks, `""` for the model's own default, which the session goes on with as when it is changed in the app: `thread.update`, then the message. One it can't run is said in the session with the words
     you wrote, and the message isn't sent),
     `config` (after `computers.update`), `forget`. `POST /inbox/ack` `{ids}` drops them; one handed out and not acked is
     handed out again after a minute, and at once with any later one of its session, or when that Liner just started (`&fresh=1`), so a
     session's commands always go together and in order; the computer knows by its id one it works at already.
+    `send` and `start` carry `files` (`{id, name, size, sha256}`, 25 MB each, 20 at most) for what was attached; the computer fetches each with
+    `GET /file/<id>`, only while that message waits in its own inbox, and drops one whose SHA-256 is another.
+  - `POST /answer/<id>` `{result}` or `{error}`: what an `ask` command was asked. An `ask` `{method, threadId, params}` is one of the calls in
+    `ASKS` (`contracts/src/computers.ts`: the changes, commit, push and pull request of a session's folder, its files, its commands and
+    skills, its ports, its title and access), handed out once, never kept and never acked. The computer runs it with its own engine for a session it has told this
+    Mac of (`headless/asks.ts`), and both sides take the params field by field (`askParams`). Here the answer is waited for (30 seconds, 4 minutes
+    where a model writes or the network is asked), taken once, from that computer alone, and made again field by field (`computer-asks.ts`). A
+    computer says it can with `ComputerFacts.asks`; one that sleeps or runs an older Liner Code is refused at once with why.
   On a mirror `thread.send`, `thread.stop`, `approval.answer`, `proposal.answer` and `question.answer` queue a command and never run here (the ask
   shows as answered once the computer's push says so); reads of its timeline and your own sorting (pin, snooze, settle, group,
-  archive, read) work; `thread.remove` removes only the mirror (later pushes don't bring it back); anything else is refused
+  archive, read) work; `thread.remove` removes only the mirror (later pushes don't bring it back); a call in `ASKS` is asked of its computer; `term.open` and `browser.proxy` go over the person's
+  `ssh` to a computer reached that way (`env-reach.ts`, `Computer.shell`): a Terminal is `ssh` itself in the session's folder there, and a site is
+  `ssh -L` from a free port of 127.0.0.1 to that computer's localhost, shown under `<computer id>.localhost` so it shares no cookies with this
+  Mac's pages; anything else is refused
   (`api.ts`, and `Runtime.mirror` as the last line). Neither the restart's carrying on, a limit's reopening, warm-ups, prompt
   checks nor the Reviewer touch a mirror, and the store keeps a mirror's asks and status as the computer last said across
   this engine's restarts; one not heard from for 10 minutes has its working mirrors shown idle with a notice
@@ -278,7 +291,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
     cancelled after the computer paired runs the same script.
   - `environments.agents` → `{[computerId]: EnvTools}`, for every paired computer (`Computers.agents`): what a session there can run
     on. The computer says it in its facts (`ComputerFacts.tools`: Go, each endpoint, and Claude Code and Codex where they are
-    installed there, each with its models by the names a session's agent has, or `why` it runs nothing now), checked field by field
+    installed there, each with its models by the names a session's agent has and the efforts each takes, or `why` it runs nothing now), checked field by field
     (`toolsOf`) and held to what it may use now: an endpoint's name and models are Settings' own, and one switched on since is
     there at once. One on an older Liner Code says none: it is told by what 0.3.9 runs (chat endpoints through OpenCode, Anthropic's
     protocol through the Claude Code fetched for it, Responses not at all) and the Go models this Mac's OpenCode
@@ -296,7 +309,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
     list is asked for again a minute after it failed, OpenCode's fetch after 15. Claude Code and Codex join the engine's tools only once their program is there (PATH, else `~/.local/bin`) and
     their sign-in file is (`sign-ins.ts`), looked at every 5 seconds by `stat` alone; they get neither the relay's tokens nor
     OpenCode's folders (`Runtime.envFor`), and no `ANTHROPIC_API_KEY` of a shell's. The facts go at once when any of it changes.
-  - `environments.start` `{computerId, projectId, text, agent?}` → the mirror `Thread`: a session of the person's own started there
+  - `environments.start` `{computerId, projectId, text, agent?, effort?, files?}` → the mirror `Thread`: a session of the person's own started there
     from Home, queued as `liner_start` does on a computer (`repo` the project's origin with credentials out, `folder` its
     folder's name, the title from the text, `agent` the model picked, checked against `environments.agents` first and refused with why). With none
     picked the computer chooses, but where this Mac knows better (an older Liner Code there, a key known here to be refused) it is
@@ -523,7 +536,10 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   here stay, and the move's plan says so (`MovePlan.kitStays`).
 - **Bots waking by themselves** (`bot-wakes.ts`, `bot-wake-words.ts`, `bot-wake-tools.ts`, types in `contracts/src/wakes.ts`,
   kept as `botRoutines`, `botWaits` and `wakeRuns` in `state.json`, the newest 500 runs and about 300 waits). A routine is made only by the
-  person (`bots.addRoutine`, or `bots.answerRoutine` yes on the bot's `routineoffer` card from `bot_routine`). A 30-second
+  person (`bots.addRoutine`, or `bots.answerRoutine` yes on the bot's `routineoffer` card from `bot_routine`), and the app has no form
+  for one: Create a routine and Edit put words in the chat's box (`ui/src/app/bots/ask-bot.ts`) and the bot asks for the rest. With `change`
+  `bot_routine` reads one of the bot's own, or offers a change (`RoutineDraft.changes`), of which yes takes over only what differs from
+  how the routine read as the card was made. A 30-second
   tick finds what is due: a routine's next time is saved (and written at once) before its run starts; a check runs its
   command with no shell for 60 seconds and makes a run only when it printed something new. Before a run: the routine's and
   the bot's weekly caps, then the tool's plan windows (read through `askLimits`, paced: one at a time, good for 4 minutes, a
@@ -594,6 +610,19 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   (`RUNS=200 FROM=5000` for more of them). The writing: `draft.ts`
   (the rules, one JSON object back, `Runtime.apart`), `checks.ts` and `numbers.ts` (what keeps a reply from going by itself),
   `knowledge.ts` (`bots.knowledge`, `fileFor`, `saveAnswer`, `removeAnswer`, `undoAnswer`), and `telegram.try`.
+- **Bots' own computers** (`desk/`, types in `contracts/src/desk.ts`, held by `Bots.desks`). `service.ts` says which bot has one, wakes it as a tool
+  or a window asks and lets it sleep after ten minutes, and answers the eight `computer_*` tools (`tools.ts`, offered through `lessFor` only where there is one)
+  and the `desk.*` calls. Two kinds do the same things. `linux.ts` is a desktop on a server (TigerVNC, Openbox, Chrome) in an account of the bot's own, run through
+  `helper.ts`, a small Python program that `setup-script.ts` puts there; `DESK_VERSION` says when a server has to be set up again. `local.ts` is the person's own Chrome
+  without a window, with a folder in `<home>/desks`. `chrome.ts` drives either over pipes (`cdp.ts`), and `page-script.ts` reads a page and numbers what can be used on it. Which account is whose, and what a bot
+  is still to hear, is in `<home>/desks.json`.
+  A window opens a view (`desk.watch`), reads `GET /desk/<bot>/live` and sends what the hand does to `POST /desk/<bot>/hand`: the screen's own protocol for a desktop (noVNC in the
+  window, `rfb.ts` `Gate` on the way in), one JPEG after another and a list of `DeskHand` for a browser. Both go through `/remote/<id>/` as the rest, so no WebSocket is needed.
+  `desk.take` and `desk.back` give and return control; a `deskask` item is the card on which a bot asks for it, `deskuse` the quiet line of a turn that used it, `Bot.deskAsk` what its row says. What came of it goes to
+  the bot in a turn of its own once it has its computer back (`Desks.give`), or with its next one (`noteFor`). Google signs nobody in where a program drives the browser, so there the same Chrome is
+  started again with nothing driving it while the person has control (`undrive`).
+  `setup.ts` runs on the person's own computer only: `desk.setUp` sends the script over the server's `ssh` as root, or gives the line for a Terminal, and `desk.logins` and
+  `desk.signIn` fill a login of Vault. `LINER_CHROME` names another browser for `local.ts`, and `engine/test/desk-rig.ts` has a computer that is only written down.
 - **The person's apps for bots** (`apps-composio/`, types in `contracts/src/apps.ts`, held by `Bots.apps`; `engine/src/apps.ts` is
   something else). `account.ts` holds the one Composio account: `apps.signIn` (OAuth from the live metadata, back through the
   engine's own `/apps/signed-in`), `apps.key` (another account's lets go of the first one's apps and cards: `sameAs`, `anotherAccount`), the renewal (one at a time, saved before it is used), kept in Vault

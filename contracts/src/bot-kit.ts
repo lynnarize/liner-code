@@ -73,11 +73,13 @@ export const QUICK_LEN = 80;
 */
 export type KitWhen = Exclude<WakeWhen, { kind: "check" } | { kind: "once" }> | { kind: "event"; event: "build" | "pr"; minutes: number };
 export type KitRoutine = { title: string; what: string; when: KitWhen };
-/** The commands behind the two events, the same as the New routine pop-up's (ui/src/app/bots/wake-words.ts). */
+/** The commands behind the two events. A bot offers them by name (bot-wake-tools.ts), so none is written wrong. */
 export const EVENT_COMMANDS: Record<"build" | "pr", string[]> = {
   build: ["gh", "run", "list", "--status", "failure", "--limit", "1", "--json", "databaseId,displayTitle,url,createdAt"],
   pr: ["gh", "pr", "list", "--state", "open", "--limit", "1", "--json", "number,title,url,createdAt"],
 };
+/** And the one that waits for one pull request to merge or close: quiet while it is open, then it says which. */
+export const mergeCommand = (n: number) => ["gh", "pr", "view", String(n), "--json", "number,title,state,url", "--jq", 'if .state == "OPEN" then {wakeAgent: false, number, title, state} else {number, title, state, url} end'];
 export const eventOf = (command: readonly string[]) => (["build", "pr"] as const).find((k) => EVENT_COMMANDS[k].length === command.length && EVENT_COMMANDS[k].every((x, i) => x === command[i]));
 
 /** Everything a bot is made of that may travel. */

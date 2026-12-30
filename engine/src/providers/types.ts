@@ -154,6 +154,8 @@ export type TurnSink = {
   effortNow?(level: string | undefined): void;
   /** `why`: the provider refused the request, or is overloaded or down (ErrorWhy), so another tool may get round it. `status`: what its API answered with, where the tool says. */
   error(message: string, o?: { why?: ErrorWhy; status?: number }): void;
+  /** The turn ends on a step the tool itself blocked, with nobody asked, and nothing it did after got past it: said in words, and the session asks for the person (Thread.blocked). */
+  blocked?(words: string): void;
   /** The tool's plan ran out of usage; `until` is when its window reopens, if it said. */
   limited(message: string, until?: number): void;
   /** One of the plan's windows, as the tool reported it mid-turn (Claude Code's rate limit events). */
@@ -341,6 +343,8 @@ export type OpenOptions = {
     later turn runs, since it answered the turn before.
   */
   onSuggest?: (text: string) => void;
+  /** What runs in the background besides agents, by name, each time that changes (Thread.leftWork). */
+  onLeftWork?: (names: string[]) => void;
   /** A line for the timeline said with no turn open (Claude Code held back a message from another session): it opens none. */
   onNotice?: (text: string) => void;
 };

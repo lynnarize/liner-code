@@ -657,7 +657,7 @@ export class Apps {
   }
   /** Whether the turn going in a chat left a card there that waits: such a turn shows, whatever else it said (bot-wakes.ts). */
   static waitsIn(items: readonly Item[]) {
-    return items.some((x) => (x.kind === "appask" || x.kind === "appoffer") && x.state === "asking");
+    return items.some((x) => (x.kind === "appask" || x.kind === "appoffer" || x.kind === "deskask") && x.state === "asking");
   }
 
   /** apps.answer: the person's press on a card in a bot's chat. */

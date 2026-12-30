@@ -34,7 +34,7 @@ test("··· holds the session's own actions in the drawing's order: split, pin,
 
 test("The Reviewer and what is allowed here stand in ··· while the list and the rail are off the page, after the split, and only then", () => {
   // The panel open, an app's own view, a page too narrow for the rail: nothing else on the page reaches these two.
-  assert.match(read("Session.tsx"), /reviewer=\{shape === "none" \? reviewer : undefined\}/, "they are shown twice, or can't be reached");
+  assert.match(read("Session.tsx"), /reviewer=\{shape === "none" && !there \? reviewer : undefined\}/, "they are shown twice, or can't be reached");
   const held = span(menu, "{reviewer && (", "\n          )}");
   assert.match(held, /<SubMenu title="Reviewer"[^\n]*<ReviewerWord [^\n]*reviewer=\{reviewer\} \/>[^\n]*>\s*\{\(\) => reviewer\.menu\(close\)\}/);
   assert.match(held, /<AllowedHere thread=\{t\} close=\{close\} \/>\s*<Sep \/>/);
@@ -44,7 +44,7 @@ test("The Reviewer and what is allowed here stand in ··· while the list and t
 test("An archived session's ··· has no split, pin or move, and Bring it back in Archive's place, as its row's menu in the sidebar", () => {
   assert.match(menu, /\{splits && !t\.archived && \(/);
   assert.match(menu, /\{!t\.archived && inYourList\(t\) && <Row title=\{t\.pinned \? "Unpin" : "Pin"\}/);
-  assert.match(menu, /\{!t\.archived && inYourList\(t\) && <MoveTo /);
+  assert.match(menu, /\{!t\.archived && !away && inYourList\(t\) && <MoveTo /);
   assert.match(menu, /\{t\.archived \? <Row title="Bring it back"[^\n]*void unarchive\(t\)\)\} \/> : <Row title="Archive"/);
   const back = span(top, "async function unarchive(", "\n}\n");
   assert.match(back, /rpc\("thread\.update", \{ id: t\.id, archived: false \}\)/);
@@ -58,7 +58,7 @@ test("The page splits only where it has halves, by the way each row says, and Sp
 
 test("Keep this Mac awake is the setting Settings has, for every session, and stays out of a window that shows a server", () => {
   assert.match(menu, /const keepAwake = useEngine\(\(s\) => s\.settings\.keepAwake !== false\);/);
-  assert.match(menu, /\{!there && <Row title=\{`Keep \$\{os\.here\} awake`\}[^\n]*sw=\{keepAwake\} onPick=\{\(\) => void rpc\("settings\.save", \{ keepAwake: !keepAwake \}\)/);
+  assert.match(menu, /\{!there && !away && <Row title=\{`Keep \$\{os\.here\} awake`\}[^\n]*sw=\{keepAwake\} onPick=\{\(\) => void rpc\("settings\.save", \{ keepAwake: !keepAwake \}\)/);
   assert.match(read("settings/Maintenance.tsx"), /keys="keepAwake" read=\{\(s\) => s\.keepAwake !== false\}/);
 });
 
@@ -74,18 +74,18 @@ test("Archive leaves the page and can be taken back; Liner Security's sessions a
   assert.match(menu, /const own = !t\.security;/);
 });
 
-test("The title has no menu: a double-click or F2 renames it, its own icon stands before it only when picked, and a mirror's does nothing", () => {
+test("The title has no menu: a double-click or F2 renames it, its own icon stands before it only when picked, and a mirror's does nothing where its computer can't be asked", () => {
   const session = read("Session.tsx");
   assert.doesNotMatch(session, /EnvMenu|className="lc-tt"/);
-  assert.match(session, /<h1 className="lc-title" key=\{thread\.title\} onDoubleClick=\{thread\.remote \? undefined : \(\) => setRenaming\(true\)\}/);
+  assert.match(session, /<h1 className="lc-title" key=\{thread\.title\} onDoubleClick=\{named \? \(\) => setRenaming\(true\) : undefined\}/);
   assert.match(session, /\{!slot && <SessionIcon thread=\{thread\} size=\{17\} \/>\}/);
   assert.match(span(session, 'className="lc-title-edit"', "/>"), /onFocus=\{\(e\) => e\.target\.select\(\)\}/, "a new name is typed after the old one");
   const f2 = span(session, 'if (e.key !== "F2"', "setRenaming(true);");
   assert.match(f2, /!keysOn\.current/, "F2 renames both halves");
   assert.match(f2, /e\.target\.closest\("\.lc-panel, \.lc-below, \.lc-apptab"\)/, "F2 in the terminal is taken from the shell");
-  // Another computer's session has none of this: each would act here.
-  assert.match(session, /\{!thread\.remote && \(\s*<TopToggles\s*more=\{<SessionMore /);
-  assert.match(session, /if \(thread\.remote\) return;\s*const onKey = \(e: KeyboardEvent\) => \{\s*if \(e\.key !== "F2"/);
+  // Another computer's session is renamed there, where its Liner Code takes it, and what would act here is out of its menu (computers-ui.test.ts).
+  assert.match(session, /<TopToggles\s*more=\{<SessionMore [^\n]*onRename=\{named \? /);
+  assert.match(session, /if \(!named\) return;\s*const onKey = \(e: KeyboardEvent\) => \{\s*if \(e\.key !== "F2"/);
 });
 
 test("The header has no team chip and the live line no Stop of its own: the team is on the list", () => {

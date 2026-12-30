@@ -127,9 +127,10 @@ test("A reply to a customer says by Send who gets it, whoever they call themselv
   assert.match(foot(draw("CustomerCard", ask({ from: "\u0410na" }))), /Some letters of this name only look like plain ones\./);
 });
 
-test("A text is folded past the lines or letters the Mac folds at, or for a gap with no line in it, and says how much there is", () => {
+test("A text is folded past so many lines or letters, never fewer than the Mac puts in a box, or for a gap with no line in it, and says how much there is", () => {
   const mac = readFileSync(join(ROOT, "ui/src/app/bots/apps/AppCards.tsx"), "utf8");
-  assert.match(mac, new RegExp(`LONG = \\{ lines: ${LONG.lines}, chars: ${LONG.chars} \\}`));
+  const [, lines, chars] = mac.match(/LONG = \{ lines: (\d+), chars: (\d+) \}/)!.map(Number);
+  assert.ok(lines <= LONG.lines && chars <= LONG.chars, "what the phone shows open, the Mac may box, and not the other way round");
   assert.deepEqual([foldOf("a\n".repeat(13) + "a"), foldOf("a".repeat(1200)), foldOf("a\n\n\n\nb")], [{ folded: false }, { folded: false }, { folded: false }]);
   const fold = (s: string, end?: boolean) => foldOf(s, end) as { folded: true; text: string; lines: number };
   assert.equal(fold("a\n".repeat(14) + "a").lines, 15);

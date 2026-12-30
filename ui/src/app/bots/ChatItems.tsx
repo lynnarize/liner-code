@@ -5,7 +5,7 @@
   timeline's answers, drawn as grey bubbles by bots.css.
   A group chat (GroupChat.tsx) draws its work and what came back with these too: each with the face of the bot that does it,
   the helper's with its tool's logo in its maker's colours (it has no face), and its work's words as groups.ts says them.
-  Bots waking by themselves (step 4) add a routine the bot offers, with Add and No, a wait it set with the command that ends
+  Bots waking by themselves (step 4) add a routine the bot offers, with Add routine and Not now, a wait it set with the command that ends
   it, and a small label over each turn it woke for.
 */
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -19,15 +19,18 @@ import { I, StateMark } from "../icons";
 import { CopyIcon, Lines } from "../ui";
 import { Attachments } from "../Timeline";
 import { BotFace } from "./Face";
-import { useGrow } from "./leaving";
+import { Cut } from "./Cut";
+import { FoldsAway, useGrow } from "./leaving";
 import { botById, copyNote, taskMark, taskWords } from "./words";
 import { againOn, groupTaskWords } from "./groups";
-import { clockOf, commandLine, routineIcon, waitWords, whenWords, type WakeLabel as WakeLabelOf } from "./wake-words";
+import { clockOf, commandLine, offerLines, routineIcon, waitWords, whenWords, type WakeLabel as WakeLabelOf } from "./wake-words";
 import { onWords, serverName } from "./server-words";
 import { appZone } from "./zone";
 import { PushedLine } from "./BotWork";
 import { FactsLine } from "./Safety";
+import { testWords } from "./safety-words";
 import { Message, Quoted } from "./MessageActions";
+import "./settings/settings.css";
 
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const open = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id } }));
@@ -311,16 +314,35 @@ export function ChatAsk({ threadId, it }: { threadId: string; it: Extract<Item, 
 }
 
 /**
-  A routine the bot offers (bot_routine): its title, when it runs, what it does and, for a check, the exact command Liner will
-  run, with Add and No. Nothing runs before Add. Answered, one quiet line says how.
+  A routine the bot offers (bot_routine), kept small: its title, when it runs, the first lines of what it does and, for a check, the
+  exact command Liner will run, with Test. Nothing runs before Add routine. For a change to one it has, only what changes, beside
+  what it was, struck out. Answered, one quiet line says how.
 */
 export function RoutineOffer({ it, threadId, bot }: { it: Extract<Item, { kind: "routineoffer" }>; threadId: string; bot: Bot | undefined }) {
   const project = useEngine((s) => (it.draft.projectId ? s.projects.find((p) => p.id === it.draft.projectId)?.name : undefined));
   const runsOn = useEngine((s) => serverName(s));
   const [busy, setBusy] = useState(false);
+  const [all, setAll] = useState(false);
+  const card = useRef<HTMLElement>(null);
   const fresh = useFreshPress(it.id);
+  // Answered while it shows, the line that says so comes in as the card goes.
+  const [asked] = useState(it.state === "asking");
   const d = it.draft;
+  const was = d.changes?.was;
+  const projects = useEngine((s) => s.projects);
   const Icon = routineIcon(d.when) === "eye" ? I.eye : I.clock;
+  const retimed = !was || JSON.stringify(was.when) !== JSON.stringify(d.when);
+  const [test, setTest] = useState<{ busy?: boolean; said?: string }>({});
+  useGrow(() => card.current, `${all} ${test.said ?? ""}`);
+  const testNow = () => {
+    if (d.when.kind !== "check" || !bot) return;
+    const watch = d.when.once === true;
+    setTest({ busy: true });
+    void rpc("bots.testCheck", { botId: bot.id, command: d.when.command, ...(d.projectId ? { projectId: d.projectId } : {}) }).then(
+      (said) => setTest({ said: testWords(said, bot.name, watch) }),
+      (e: Error) => setTest({ said: e.message }),
+    );
+  };
   const answer = (yes: boolean) => {
     setBusy(true);
     // A daily time made from the offer is read at the person's own clock, wherever the bot lives.
@@ -328,45 +350,68 @@ export function RoutineOffer({ it, threadId, bot }: { it: Extract<Item, { kind: 
       .catch(fail)
       .finally(() => setBusy(false));
   };
+  if (it.state !== "asking")
+    return (
+      <p className="lc-sko-done" data-came={asked || undefined}>
+        <Icon size={14} />
+        <span>
+          {d.title}: {it.state === "added" ? (was ? "routine changed" : "routine added") : "you said no"}
+        </span>
+      </p>
+    );
   return (
-    <section {...fresh} className="lc-ccard lc-bc-offer" aria-label={`${bot?.name ?? "It"} offers a routine: ${d.title}`}>
-      <div className="lc-bc-rh">
-        <Icon size={14} className="lc-ccard-ic" />
-        <span className="lc-bc-rk">{bot?.name ?? "It"} offers a routine</span>
-      </div>
+    <section ref={card} {...fresh} className="lc-ccard lc-sko lc-bc-offer" aria-label={was ? `${bot?.name ?? "It"} wants to change a routine: ${was.title}` : `${bot?.name ?? "It"} offers a routine: ${d.title}`}>
       <div className="lc-bc-ob">
-        <b className="lc-bc-ot">{d.title}</b>
-        <span className="lc-bc-ow">{whenWords(d.when)}</span>
-        <p className="lc-bc-ox">{d.what}</p>
-        {d.when.kind === "check" && (
-          <p className="lc-bc-ocmd">
-            <span>
-              {runsOn ? `Runs on ${runsOn}` : "It runs"}
-              {project ? ` in ${project}` : ""}, without a model:
-            </span>
-            <code className="lc-mono">{commandLine(d.when.command)}</code>
-          </p>
+        <Icon size={16} />
+        <h3>
+          {d.title}
+          {was && was.title !== d.title && <Was>{was.title}</Was>}
+        </h3>
+        <p>
+          {whenWords(d.when)}
+          {was && retimed && <Was>{whenWords(was.when)}</Was>}
+        </p>
+        {offerLines(d, (id) => projects.find((p) => p.id === id)?.name).map((l) => (
+          <p key={l}>{l}</p>
+        ))}
+      </div>
+      {(!was || was.what !== d.what) && <Cut text={d.what} lines={2} tight all={all} onAll={setAll} />}
+      {d.when.kind === "check" && retimed && (
+        <p className="lc-bc-ocmd">
+          <span>
+            {runsOn ? `Runs on ${runsOn}` : "It runs"}
+            {project ? ` in ${project}` : ""}, without a model:
+          </span>
+          <code className="lc-mono">{commandLine(d.when.command)}</code>
+          {test.said && <span role="status">{test.said}</span>}
+        </p>
+      )}
+      <div className="lc-sko-a">
+        <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="lg" disabled={busy} onClick={() => answer(true)}>
+          {was ? "Change routine" : "Add routine"}
+        </button>
+        <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy} onClick={() => answer(false)}>
+          Not now
+        </button>
+        {d.when.kind === "check" && retimed && (
+          <button type="button" className="lc-btn l-focus" data-kind="plain" data-size="lg" disabled={busy || test.busy} onClick={testNow}>
+            {test.busy ? "Checking…" : "Test"}
+          </button>
         )}
       </div>
-      <div className="lc-bc-rf">
-        {it.state === "asking" ? (
-          <>
-            <span>Nothing runs until you add it.</span>
-            <span className="lc-grow" />
-            <button type="button" className="lc-btn l-focus" data-kind="ghost" data-size="sm" disabled={busy} onClick={() => answer(false)}>
-              No
-            </button>
-            <button type="button" className="lc-btn l-focus" data-kind="ink" data-size="sm" disabled={busy} onClick={() => answer(true)}>
-              Add
-            </button>
-          </>
-        ) : (
-          <span>{it.state === "added" ? "Added" : "You said no"}</span>
-        )}
-      </div>
+      <FoldsAway of={card} />
     </section>
   );
 }
+
+/** What a change takes the place of, struck out beside the new words, and said as such to a screen reader. */
+const Was = ({ children }: { children: string }) => (
+  <>
+    {" "}
+    <span className="l-sr-only">Was: </span>
+    <s>{children}</s>
+  </>
+);
 
 /** A wait the bot set (bot_wait): what it waits for, the command that ends it with Copy, how it stands now, and Drop while it waits. */
 export function WaitRow({ it }: { it: Extract<Item, { kind: "botwait" }> }) {

@@ -211,7 +211,7 @@ export function linkHelpers(dir: string, env: NodeJS.ProcessEnv, helpers = HELPE
 /** "cursor-agent" → "LINER_BIN_CURSOR_AGENT". */
 export const binVar = (cmd: string) => `LINER_BIN_${cmd.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
 
-export type Secrets = { token?: string; keys: Record<string, string>; /** Names of keys the shell keeps and couldn't open (desktop/src/keys.ts), never their values. */ stuck?: string[]; vault?: { key?: string; why?: string; fresh?: true } };
+export type Secrets = { token?: string; keys: Record<string, string>; /** Names of keys the shell keeps and couldn't open (desktop/src/keys.ts), never their values. */ stuck?: string[]; vault?: { key?: string; why?: string; fresh?: true }; /** The person's shell hasn't said its environment yet: it comes on a line of its own (takeShell). */ shellSoon?: true };
 
 /**
   The engine's token and the keys from the keychain, taken out of `env`. Everything the engine
@@ -236,19 +236,39 @@ export function takeSecrets(env: NodeJS.ProcessEnv): Secrets {
 /** The token and keys from the line the shell writes first on the engine's stdin. */
 export function secretsFrom(line: string | null): Secrets {
   try {
-    const v = JSON.parse(line ?? "") as { token?: unknown; keys?: unknown; stuck?: unknown };
+    const v = JSON.parse(line ?? "") as { token?: unknown; keys?: unknown; stuck?: unknown; shellSoon?: unknown };
     const keys = v.keys && typeof v.keys === "object" ? Object.fromEntries(Object.entries(v.keys).filter((e): e is [string, string] => typeof e[1] === "string")) : {};
     const stuck = Array.isArray(v.stuck) ? v.stuck.filter((n): n is string => typeof n === "string" && n !== "") : [];
     // The key Vault's file is sealed under, why there is none, or that none was needed yet (vault-box.ts): the shell always says one of them.
     const said = (v as { vault?: { key?: unknown; why?: unknown; fresh?: unknown } }).vault;
     const vault = said && typeof said === "object" ? { ...(typeof said.key === "string" ? { key: said.key } : {}), ...(typeof said.why === "string" ? { why: said.why } : {}), ...(said.fresh === true ? { fresh: true as const } : {}) } : undefined;
-    return { token: typeof v.token === "string" && v.token ? v.token : undefined, keys, ...(stuck.length ? { stuck } : {}), ...(vault ? { vault } : {}) };
+    return { token: typeof v.token === "string" && v.token ? v.token : undefined, keys, ...(stuck.length ? { stuck } : {}), ...(vault ? { vault } : {}), ...(v.shellSoon === true ? { shellSoon: true as const } : {}) };
   } catch {
     return { token: undefined, keys: {} };
   }
 }
 
-/** A stream's first line, or null if it ends first. The stream stays open (the engine's stdin is its lifeline). */
+/**
+  What the person's shell says at this launch, put into `env` as it stands, since all that runs here was handed that one object: the
+  engine starts on what the shell said at the last launch, as its rc files can take seconds. A name it no longer has goes. The helpers'
+  folder (linkHelpers) comes first on the PATH again. A line that says nothing changes nothing.
+*/
+export function takeShell(line: string | null, dir: string, env: NodeJS.ProcessEnv, own: NodeJS.ProcessEnv = process.env): void {
+  let said: Record<string, unknown> = {};
+  try {
+    said = (JSON.parse(line ?? "") as { shell?: Record<string, unknown> }).shell ?? {};
+  } catch {
+    // The shell went away, or had nothing to say.
+  }
+  for (const [name, value] of Object.entries(said))
+    for (const e of [own, env]) {
+      if (typeof value === "string") e[name] = value;
+      else if (value === null) delete e[name];
+    }
+  if (typeof said.PATH === "string") env.PATH = linkHelpers(dir, env).env.PATH;
+}
+
+/** A stream's next line, or null if it ends first. The stream stays open (the engine's stdin is its lifeline), and what came after the line waits for the next one. */
 export function firstLine(stream: NodeJS.ReadableStream): Promise<string | null> {
   return new Promise((resolve) => {
     let got = "";
@@ -259,6 +279,7 @@ export function firstLine(stream: NodeJS.ReadableStream): Promise<string | null>
       stream.off("data", data);
       stream.off("end", end);
       stream.pause();
+      if (got.length > nl + 1) stream.unshift(got.slice(nl + 1));
       resolve(got.slice(0, nl));
     };
     const end = () => {
@@ -267,6 +288,8 @@ export function firstLine(stream: NodeJS.ReadableStream): Promise<string | null>
     };
     stream.on("data", data);
     stream.once("end", end);
+    // The line before left it paused.
+    stream.resume();
   });
 }
 

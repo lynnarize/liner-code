@@ -304,6 +304,9 @@ const isInfo = (d: unknown): d is ProviderInfo => {
 */
 const LOOK_FIRST = new Set(["thread.create", "thread.send", "thread.carryOn", "thread.tryAgain", "compare.start", "git.message", "pr.draft", "thread.retitle", "titles.look", "titles.regenerate", "agent.commands", "usage.limits", "bots.create", "bots.hello", "bots.pickModel", "bots.answerProposal", "bots.importMake", "telegram.try"]);
 
+/** How long the first look at the tools waits for the app's window, which asks within a tenth of a second or two (Extras.windowFirst). */
+const WINDOW_FIRST_MS = 1000;
+
 /** An output longer than this is sent cut when a session opens (loadedCopy). */
 export const LOAD_OUTPUT_MAX = 4096;
 /** How much of a cut output's end is sent: its last lines, whole, and never less than the whole last line's start. */
@@ -371,7 +374,7 @@ const LOOK_WAIT_MS = 5_000;
 /** A server's own engine (server-mode.ts), by what the api asks of it. */
 export type ServerModeApi = { name: string; zone: string; facts(): ServerFacts; /** A tool was installed or signed in there since this was last asked. */ changed(): boolean; botsNow(): ServerBot[]; restartWhenIdle(): { busy: number }; setKey(p: RpcParams<"server.setKey">): null; /** The API endpoints and Go its bots may use (server-models.ts). */ apis?: Pick<ServerApis, "set" | "look" | "listed"> };
 
-type Extras = { /** What this computer does for its bots' computers, here and on its servers (desk/setup.ts). */ deskHelp?: DeskHelp; /** A server added with its address and password (vps/): only the Mac's own engine adds one. */ vps?: Vps; alwaysOn?: AlwaysOnKeeper; phones?: Phones; phoneDoor?: PhoneListener; routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** The backups of a bot made on a server that is nowhere any more, deleted (servers.ts); false where there are none. */ removeBackup?(botId: string): Promise<boolean>; /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi; /** Sessions that go on on a server: the Mac's half (trips.ts), and a server's (trip-guest.ts). */ trips?: Trips; guests?: TripGuests; /** The person's computers at Instabox (instabox/): only the Mac's own engine has them. */ instabox?: Instabox };
+type Extras = { /** The app is opening its window on this engine: its sessions go to it before the tools are looked for (WINDOW_FIRST_MS). */ windowFirst?: boolean; /** Your shell's environment, while it is still on its way: nothing is looked for on the PATH of the last launch (main.ts). */ shellKnown?: Promise<void>; /** What this computer does for its bots' computers, here and on its servers (desk/setup.ts). */ deskHelp?: DeskHelp; /** A server added with its address and password (vps/): only the Mac's own engine adds one. */ vps?: Vps; alwaysOn?: AlwaysOnKeeper; phones?: Phones; phoneDoor?: PhoneListener; routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** The backups of a bot made on a server that is nowhere any more, deleted (servers.ts); false where there are none. */ removeBackup?(botId: string): Promise<boolean>; /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi; /** Sessions that go on on a server: the Mac's half (trips.ts), and a server's (trip-guest.ts). */ trips?: Trips; guests?: TripGuests; /** The person's computers at Instabox (instabox/): only the Mac's own engine has them. */ instabox?: Instabox };
 
 export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv, x: Extras) {
   syncProviders(store.settings, runtime.keys, runtime.promo, runtime.stuckKeys);
@@ -510,10 +513,16 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   let detectGen = 0;
   let detecting: Promise<ProviderInfo[]> | undefined;
   let forcing = false;
+  // The first look holds the engine up (it reads Claude's SDK and starts the tools), just as the window asks for its sessions. So it
+  // comes after them, while the window draws. Without a list from the last launch it is the window that waits for the look.
+  let windowHas: () => void = () => {};
+  const windowAsked = x.windowFirst && seeded ? new Promise<void>((r) => ((windowHas = r), setTimeout(r, WINDOW_FIRST_MS))) : undefined;
   const detect = (force = false): Promise<ProviderInfo[]> => {
     const gen = ++detectGen;
     forcing ||= force;
     const run = (async () => {
+      if (x.shellKnown) await x.shellKnown;
+      await windowAsked;
       const found = await Promise.all(
         Object.values(providers).map((p) =>
           // One look per tool a round: a base tool's own and its endpoints' share one start of it (endpoint.ts detectOnce).
@@ -3841,7 +3850,11 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   return {
     ready,
     library,
-    hello: async () => (store.settings.onboarded ? handlers["state.get"]({}) : snapshot()),
+    hello: async () => {
+      // Once it is on its way: what is waiting for it would otherwise run before it is written.
+      setImmediate(windowHas);
+      return store.settings.onboarded ? handlers["state.get"]({}) : snapshot();
+    },
     updates,
     maintenance,
     async call(method: string, params: unknown) {

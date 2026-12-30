@@ -888,7 +888,8 @@ ui/                        the app (React 19 + Vite), built from Liner UI
   lang/                    the app's words in Indonesian, laid over the English as it is built (npm run words)
 desktop/                   the Electron shell
   src/main.ts              the window, the bridge the page calls, menus with your keys, notifications, the Dock badge
-  src/engine.ts            the engine as a child process on Electron's own Node (ELECTRON_RUN_AS_NODE), restarts, your login PATH
+  src/engine.ts            the engine as a child process on Electron's own Node (ELECTRON_RUN_AS_NODE), restarts, your login PATH (it starts on the last launch's)
+  src/code-cache.ts        the page's compiled code, kept from the last launch and used at this one
   src/keys.ts              API keys sealed with safeStorage; the Swift shell's keychain items come over once
   src/update.ts            puts a downloaded release in the app's place when you restart or quit
   src/preload.ts           window.__LINER__ and window.linerShell for the page, the traffic lights' place as CSS variables
@@ -950,7 +951,7 @@ docs/BACKEND.md            what the backend needs, now and later
 | API keys | `~/Library/Application Support/Liner Code/keys.json`, sealed with a key macOS keeps in the login keychain as "Liner Code Safe Storage" (the engine gets them in memory only) |
 | When each of your keys was last used, for Vault: a time and which bot, never a key | `~/.liner-code/key-uses.json` |
 | Secrets and logins you keep in Vault, the tokens of your Telegram bots and what opens your Composio account | `~/.liner-code/vault/vault.json`, sealed with a key of its own that sits in `keys.json` beside the API keys (run from source: in a file next to it, readable only by you) |
-| The window's frame and material | `~/Library/Application Support/Liner Code/shell.json` |
+| The window's frame and material, and the PATH, locale and certificate files your shell gave at the last launch, to start on | `~/Library/Application Support/Liner Code/shell.json` |
 | Engine log | `~/Library/Logs/Liner Code/engine.log`, and `engine.previous.log` from the launch before (a test home's own: `$LINER_HOME/logs`) |
 | A downloaded update, waiting to go in, and which release's notes you have read | `~/.liner-code/updates/` |
 | What the last few releases brought: their words and pictures, for What's new with no connection | `~/.liner-code/updates/notes/` |

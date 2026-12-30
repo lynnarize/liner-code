@@ -43,6 +43,13 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - Show a task: do it once on the bot's computer, and the bot offers it back as a skill. It learns what you pressed and where you wrote, never what.
 - Bots on your own Mac get a browser instead, on the Chrome you have, with sign-ins apart from yours.
 
+### Faster
+
+- Liner Code opens sooner. It no longer waits for your shell's start-up files to finish before it shows your sessions. It starts with
+  what your shell said last time and takes over what it says now a moment later. The first launch after this update still waits once.
+- The app's code is no longer read afresh at every launch, and your sessions are asked for while the window is still loading.
+- Design's and Security's lists are there as you press their icons, where they stayed empty for a moment the first time.
+
 ### Fixed
 
 - Pop-ups of a bot that lives on your server open in the middle of the window, not off to the right.

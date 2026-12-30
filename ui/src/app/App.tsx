@@ -82,14 +82,16 @@ import { keptRead, keptWrite, textRead, wordRead, wordWrite } from "./kept.ts";
 const DesignScreen = early(() => import("./design/Shell").then((m) => m.DesignShell));
 const DesignShell = DesignScreen.View;
 // Its sidebar body, your designs (the design's own lean, pages and layers are on the sheet, in the face), loads with it, never for someone who stays in Code.
-const DesignDrawer = lazyAgain(() => import("./design/Drawer").then((m) => m.DesignDrawer));
+const DesignList = early(() => import("./design/Drawer").then((m) => m.DesignDrawer));
+const DesignDrawer = DesignList.View;
 /** Liner Design's session helpers, loaded only when the Design face is (or is about to be) up. */
 const designSession = () => import("./design/session");
 // Its first-open sheet, over whichever of the two shows.
 // Liner Security's face and its sidebar body: loaded the first time the window shows Security, never for someone who doesn't.
 const SecurityScreen = early(() => import("./security/Shell").then((m) => m.SecurityShell));
 const SecurityShell = SecurityScreen.View;
-const SecuritySide = lazyAgain(() => import("./security/Side").then((m) => m.SecuritySide));
+const SecurityList = early(() => import("./security/Side").then((m) => m.SecuritySide));
+const SecuritySide = SecurityList.View;
 // The scans of pull requests and issues running in the background, bottom right, on every face.
 const ScanDock = lazyAgain(() => import("./security/ScanDock").then((m) => m.ScanDock));
 // An app outside Liner Code asking first, or signing in (Liner MCP), bottom right above the scans, on every face.
@@ -1097,6 +1099,9 @@ export function App() {
     else setPop((was) => (was === at ? null : at));
     if (at === "code" && sidebar && view.kind === "firstbot") leaveFirst();
   };
+  // The pointer or the keyboard on the icon of Design or Security: its list's code comes now, before the press. Fetched on the press
+  // the list stood empty for a third of a second, which is how long React holds an empty place it has shown.
+  const nearPlace = (at: RailPlace) => void (at === "design" ? DesignList.fetch() : at === "security" ? SecurityList.fetch() : undefined)?.catch(() => {});
   const leaveFirst = () => {
     const v = beforeFirst.current;
     // Home is your sessions: a page of another place that was up before gives way to New session.
@@ -1476,6 +1481,7 @@ export function App() {
                 onAddons: showAddons,
                 onUsage: () => go({ kind: "usage" }),
                 onNewGroup,
+                onNear: nearPlace,
               }}
             />
           </div>

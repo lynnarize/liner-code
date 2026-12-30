@@ -73,6 +73,15 @@
           root.dataset.native = window.linerShell.platform === "darwin" ? "mac" : window.linerShell.platform;
         } else if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.liner) root.dataset.native = "mac";
       })();
+      // Your sessions, asked of the engine while the app's code is still being read, so they are here for the app's first drawing
+      // (src/app/engine.ts takes it over). Only in the app's own window: any other page asks for itself.
+      (function () { try {
+        var l = window.__LINER__;
+        if (window.parent !== window || location.search || !l || !l.token) return;
+        var cut = new AbortController();
+        window.__LC_EVENTS__ = { cut: cut, answer: fetch((l.base || "") + "/events", { headers: { "x-liner-token": l.token }, signal: cut.signal }) };
+        window.__LC_EVENTS__.answer.catch(function () {});
+      } catch (e) {} })();
     </script>
   </head>
   <body>

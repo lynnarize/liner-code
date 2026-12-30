@@ -78,11 +78,15 @@ test("⌘N and the card on top make the open list's own thing, and ⌘1 to ⌘9 
   assert.match(app, /if \(row\.dataset\.designTab \|\| row\.dataset\.bot \|\| row\.dataset\.group\) row\.click\(\);/);
 });
 
-test("Only the open place's list is mounted, and Design's and Security's load the first time each is opened", () => {
+test("Only the open place's list is mounted, and Design's and Security's load as you reach for each the first time", () => {
   assert.match(side, /place === "code" \? \(\s*<SessionList /);
   assert.match(side, /\{place === "design" \? p\.design : p\.security\}/);
-  assert.match(app, /const DesignDrawer = lazyAgain\(/);
-  assert.match(app, /const SecuritySide = lazyAgain\(/);
+  assert.match(app, /const DesignDrawer = DesignList\.View;/);
+  assert.match(app, /const SecuritySide = SecurityList\.View;/);
+  // Asked for as the pointer or the keyboard comes to the icon: on the press the list stood empty for a third of a second.
+  assert.match(app, /const nearPlace = \(at: RailPlace\) => void \(at === "design" \? DesignList\.fetch\(\) : at === "security" \? SecurityList\.fetch\(\) : undefined\)\?\.catch\(/);
+  assert.match(app, /onNear: nearPlace,/);
+  assert.match(rail, /onPointerEnter: \(\) => p\.onNear\(k\),\s*onFocus: \(\) => p\.onNear\(k\),/);
   // One part in both places: beside the rail and as a pop-up.
   assert.equal(side.split("<SessionList ").length - 1, 1);
   assert.equal(side.split("<BotsPane ").length - 1, 1);
@@ -93,7 +97,8 @@ test("Only the open place's list is mounted, and Design's and Security's load th
 test("Pointing at the rail opens nothing: no list floats over the page, and only a press shows one", () => {
   // Home's and Bots' lists floated as you pointed at their icons until the owner asked for it to go (2026-12-23).
   for (const [name, text] of Object.entries({ app, side, rail, rules: read("rail-rules.ts"), css: read("app.css"), railCss: read("rail.css"), list: read("bots/BotList.tsx") })) assert.doesNotMatch(text, /usePeek|keepsPeek|PEEK_|lc-peek\b|data-as="peek"|floating=|!floating/, `${name} still knows the floating list`);
-  assert.doesNotMatch(rail, /onPointerEnter/);
+  // It only has the list's code fetched (nearPlace, checked above), which shows nothing.
+  assert.deepEqual(rail.match(/onPointerEnter[^\n]*/g), ["onPointerEnter: () => p.onNear(k),"]);
 });
 
 test("A pop-up takes the keyboard: focus goes in, Escape gives it back to the icon, and a press outside closes it", () => {

@@ -43,6 +43,19 @@ const shimsApart: Plugin = {
   },
 };
 
+/*
+  An import of node:http has Node read every name it exports, and three of them (WebSocket and its events) load all of undici as they
+  are read: 17 ms of each start, of the engine and of every agent's tools, for names nothing here uses. Taken as a built-in module
+  instead, a name is read only where it is used.
+*/
+const httpAlone: Plugin = {
+  name: "http-alone",
+  setup(b) {
+    b.onResolve({ filter: /^(node:)?http$/ }, () => ({ path: "node:http", namespace: "http-alone" }));
+    b.onLoad({ filter: /.*/, namespace: "http-alone" }, () => ({ contents: `module.exports = process.getBuiltinModule("node:http");`, loader: "js" }));
+  },
+};
+
 await build({
   entryPoints: Object.fromEntries(ENTRIES.map((e) => [named(e), join(here, "src", `${e}.ts`)])),
   outdir: src,
@@ -51,7 +64,7 @@ await build({
   format: "esm",
   target: "node24",
   external: ["@anthropic-ai/claude-agent-sdk"],
-  plugins: [shimsApart],
+  plugins: [shimsApart, httpAlone],
   legalComments: "none",
   logLevel: "warning",
 });

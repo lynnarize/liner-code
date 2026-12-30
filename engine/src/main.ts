@@ -59,7 +59,7 @@ import { SshEnv } from "./ssh-env.ts";
 import { Awake, worksHere } from "./awake.ts";
 import { CompactAhead } from "./compact-ahead.ts";
 import { clearOwn } from "./providers/agy-chat.ts";
-import { dropMarks, firstLine, killLeft, linkHelpers, marksKept, secretsFrom, startedHere, sweepMarks, type Proc, takeSecrets, withPath } from "./exec.ts";
+import { dropMarks, firstLine, killLeft, linkHelpers, marksKept, secretsFrom, startedHere, sweepMarks, type Proc, takeSecrets, takeShell, withPath } from "./exec.ts";
 import { devWaits } from "./providers/acp.ts";
 import { goTaken } from "./headless/go.ts";
 import { UsagePing, usageTarget } from "./usage-ping.ts";
@@ -86,6 +86,8 @@ delete process.env.ELECTRON_RUN_AS_NODE;
 // either way they're out of the environment before anything starts.
 const handed = takeSecrets(process.env);
 let secrets = handed;
+/** By the app, that is, which opens its window as soon as this is up. */
+let handedOver = false;
 if (process.env.LINER_SECRETS === "stdin" && !serving) {
   const line = await firstLine(process.stdin);
   if (line === null) {
@@ -93,6 +95,7 @@ if (process.env.LINER_SECRETS === "stdin" && !serving) {
     process.exit(1);
   }
   secrets = secretsFrom(line);
+  handedOver = true;
 }
 delete process.env.LINER_SECRETS;
 
@@ -119,6 +122,15 @@ if (ping) {
 // The shell passes your login shell's PATH; without it, a Dock-launched app can't find agents.
 // Helpers agents take for granted (ripgrep) go first on the PATH of everything the engine runs.
 const env: NodeJS.ProcessEnv = linkHelpers(join(store.home, "bin"), withPath(process.env, process.env.LINER_PATH || process.env.PATH)).env;
+// Where your shell hasn't said that PATH yet, this is the one it gave at the last launch. What it says now comes on the next line of
+// stdin, and the first look at the tools waits for it (api.ts detect), and with that every session.
+const shellKnown = secrets.shellSoon
+  ? firstLine(process.stdin).then((line) => {
+      takeShell(line, join(store.home, "bin"), env);
+      // Read on, so its closing is heard (quit, below).
+      process.stdin.resume();
+    })
+  : undefined;
 const tools = new AgentTools(store, env);
 const runtime = new Runtime(store, env, tools);
 // Your add-ons: kept beside the engine's state, handed to each session's tool by the runtime, asked for through the agent tools.
@@ -131,6 +143,8 @@ for (const [k, v] of Object.entries(secrets.keys)) if (v) runtime.keys.set(k, v)
 for (const k of secrets.stuck ?? []) if (!runtime.keys.has(k)) runtime.stuckKeys.add(k);
 // Vault's key, while nothing here was ever sealed: the shell keeps one when asked, and answers on the next line of stdin (desktop engine.ts).
 const keepVaultKey = async () => {
+  // The line before the answer is your shell's.
+  await shellKnown;
   const said = firstLine(process.stdin);
   process.stdout.write("LINER_VAULT_KEEP\n");
   const line = await said;
@@ -239,7 +253,7 @@ if (serverMode) {
   tools.noBrowser = NO_BROWSER;
   if (Number(process.env.LINER_DRAIN_MS) > 0) serverMode.drainMs = Number(process.env.LINER_DRAIN_MS);
 }
-const extras: Parameters<typeof createApi>[3] = { routines, terms, logs, proxies, tools, designs, design, launch, dsh, security, bots, vault, outside: { apply: () => outside.now?.apply() }, ...(serverMode ? { server: serverMode } : {}) };
+const extras: Parameters<typeof createApi>[3] = { routines, terms, logs, proxies, tools, designs, design, launch, dsh, security, bots, vault, ...(shellKnown ? { shellKnown } : {}), windowFirst: handedOver, outside: { apply: () => outside.now?.apply() }, ...(serverMode ? { server: serverMode } : {}) };
 const api = createApi(store, runtime, env, extras);
 // "Make it an app": the card's Create starts a session of its own, through the same door the app uses.
 const offers = new Offers({

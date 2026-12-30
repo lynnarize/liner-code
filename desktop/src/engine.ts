@@ -39,6 +39,9 @@ export class Engine {
   private log?: WriteStream;
   private keys: Record<string, string> = {};
   private keysRead: Promise<void> = Promise.resolve();
+  private env: NodeJS.ProcessEnv = {};
+  /** The environment the person's shell gives at this launch, while the engine runs on the last launch's (start). */
+  private soon?: Promise<NodeJS.ProcessEnv>;
   /** The names of the keys that are kept and didn't open (keys.ts stuck), read once the keys are: the engine says so of what they are for. */
   private stuck: string[] = [];
   stuckKeys?: () => string[];
@@ -52,8 +55,12 @@ export class Engine {
     `keys` may still be on their way: the shell starts the engine before Electron is ready, and the keys need Electron
     (safeStorage). The engine reads its code meanwhile and waits for its first stdin line, the token and the keys,
     which goes as soon as they are read. A key saved before then (setKey) is kept over what was read.
+    `soon`: `env` is what the person's shell said at the last launch, and this is what it says now, which goes on the next line. The
+    engine shows the window its sessions meanwhile, and looks for no tool and starts no session before it.
   */
-  start(paths: Paths, env: NodeJS.ProcessEnv, keys: Record<string, string> | Promise<Record<string, string>>) {
+  start(paths: Paths, env: NodeJS.ProcessEnv, keys: Record<string, string> | Promise<Record<string, string>>, soon?: Promise<NodeJS.ProcessEnv>) {
+    this.env = env;
+    this.soon = soon?.then((now) => (this.env = now), () => this.env).finally(() => (this.soon = undefined));
     mkdirSync(logDir, { recursive: true });
     try {
       renameSync(logFile, previousLogFile);
@@ -72,7 +79,7 @@ export class Engine {
       this.stuck = (this.stuckKeys?.() ?? []).filter((name) => !this.keys[name]);
       if (this.vaultKey) this.vault = this.vaultKey();
     });
-    this.launch(paths, env);
+    this.launch(paths);
   }
 
   /** A key saved or removed since launch, so an engine that comes back after a crash has it as it is now. */
@@ -82,7 +89,8 @@ export class Engine {
     else delete this.keys[provider];
   }
 
-  private launch(paths: Paths, env: NodeJS.ProcessEnv) {
+  private launch(paths: Paths) {
+    const { env, soon } = this;
     const child = spawn(process.execPath, [paths.engine, "--port", String(this.port), "--ui", paths.ui], {
       cwd: dirname(paths.engine),
       // The token and keys go over stdin, not the environment: anything running as you can read a
@@ -94,7 +102,10 @@ export class Engine {
     this.child = child;
     // An engine that fell over as it started: its exit below brings it back. Unheard, this EPIPE would stop the shell with an error box.
     child.stdin.on("error", (e) => console.error("[shell] the engine's stdin:", e.message));
-    void this.keysRead.then(() => child.stdin.writable && child.stdin.write(`${JSON.stringify({ token: this.token, keys: this.keys, ...(this.stuck.length ? { stuck: this.stuck } : {}), vault: this.vault })}\n`));
+    void this.keysRead
+      .then(() => child.stdin.writable && child.stdin.write(`${JSON.stringify({ token: this.token, keys: this.keys, ...(this.stuck.length ? { stuck: this.stuck } : {}), vault: this.vault, ...(soon ? { shellSoon: true } : {}) })}\n`))
+      .then(() => soon)
+      .then((now) => now && child.stdin.writable && child.stdin.write(`${JSON.stringify({ shell: Object.fromEntries([...SHELL_NAMES, "LINER_USER_NAME", "LINER_MACHINE"].map((n) => [n, now[n] ?? null])) })}\n`));
     let buffer = "";
     child.stdout.on("data", (data: Buffer) => {
       this.log?.write(data);
@@ -140,7 +151,7 @@ export class Engine {
       }
       // A quit inside the wait doesn't bring one back.
       this.retry = setTimeout(() => {
-        if (!this.stopping) this.launch(paths, env);
+        if (!this.stopping) this.launch(paths);
       }, 800);
     });
   }
@@ -236,11 +247,25 @@ const shellEnv = (sh: string, flags: string[], timeout: number) =>
   });
 
 /**
+  What to keep of `env` (loginEnvironment) for the next launch, which starts on it while the shell is still reading its rc files: the
+  shell's own values, never one that the app was opened with, as launchd's SSH_AUTH_SOCK is another after each restart of the Mac. And
+  never __MISE_DIFF, which holds every value mise set, tokens too: that one stays in memory.
+*/
+export const keptOf = (env: NodeJS.ProcessEnv, opened: NodeJS.ProcessEnv = process.env): Record<string, string> =>
+  Object.fromEntries(SHELL_NAMES.flatMap((n) => (env[n] && (n === "PATH" || (n !== "__MISE_DIFF" && env[n] !== opened[n])) ? [[n, env[n]]] : [])));
+
+/** The environment of the last launch, from what was kept of it; nothing where none was, or not in a form this app wrote. */
+export function keptEnvironment(kept: unknown, opened: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv | undefined {
+  const said = kept && typeof kept === "object" ? Object.entries(kept).filter((e): e is [string, string] => SHELL_NAMES.includes(e[0]) && typeof e[1] === "string" && e[1] !== "") : [];
+  return said.some(([n]) => n === "PATH") ? { ...opened, ...Object.fromEntries(said) } : undefined;
+}
+
+/**
   The user's shell's PATH, CA, SSH-agent and locale variables, which an app opened from the Dock
   doesn't get, plus where tools often land. A folder that isn't there yet is kept too: a tool's installer makes it while the
   app runs, and the engine has this PATH for as long as it runs, so without it the tool would be found only after a quit.
 */
-export async function loginEnvironment(): Promise<NodeJS.ProcessEnv> {
+export async function loginEnvironment(kept: () => unknown = () => undefined): Promise<NodeJS.ProcessEnv> {
   const env = { ...process.env };
   if (process.platform === "win32") return windowsEnvironment(env);
   const sh = process.env.SHELL || "/bin/zsh";
@@ -248,6 +273,9 @@ export async function loginEnvironment(): Promise<NodeJS.ProcessEnv> {
   // login shell alone doesn't read. A shell whose .zshrc stalls still gets its login PATH.
   const first = await shellEnv(sh, ["-i", "-l", "-c"], 8000);
   const shell = first.PATH ? first : await shellEnv(sh, ["-l", "-c"], 5000);
+  // A shell that said nothing at all this time (its rc files stalled) said it at an earlier launch.
+  const before = shell.PATH ? undefined : keptEnvironment(kept());
+  if (before) return before;
   // The shell starts from this environment, so a value it doesn't change comes back the same; one it
   // sets (1Password's SSH_AUTH_SOCK over launchd's) wins.
   for (const n of SHELL_NAMES) if (n !== "PATH" && shell[n]) env[n] = shell[n];

@@ -52,6 +52,8 @@ test("the bundle: built where engine/src would be, it starts, says its version, 
   const host = readFileSync(join(src, "dsh-host.js"), "utf8");
   assert.match(host, /from "\.\/dsh-shims\.js"/);
   assert.doesNotMatch(host, /class HarnessError/);
+  // Node reads every name node:http exports as it is imported, and loads all of undici for three of them (build.ts httpAlone).
+  for (const e of ["engine.js", "mcp.js", "outside.js"]) assert.doesNotMatch(readFileSync(join(src, e), "utf8"), /^import .* from "(?:node:)?http";$/m, `${e} waits for undici as it starts`);
   // The staged app around it: its package.json, and only the Agent SDK in node_modules, as the build scripts copy it,
   // so a bundle that needed any other package would fail here.
   writeFileSync(join(app, "package.json"), JSON.stringify({ name: "liner-code", version: "9.8.7", type: "module" }));

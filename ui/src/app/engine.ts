@@ -19,6 +19,8 @@ declare global {
   interface Window {
     /** Set by the macOS shell: where the engine is and the token it expects. */
     __LINER__?: { base?: string; token?: string; machine?: string; user?: string; language?: string };
+    /** The event stream as the page's head asked for it, before any of this was read (ui/index.html): the first connect's. */
+    __LC_EVENTS__?: { cut: AbortController; answer: Promise<Response> };
   }
 }
 
@@ -696,7 +698,9 @@ async function connect() {
   for (;;) {
     // The engine writes at least a heartbeat every 15 seconds: three missed means it has stopped answering
     // (frozen, or the connection is half open), so the stream is dropped and the app says it's reconnecting
-    const cut = new AbortController();
+    const early = window.__LC_EVENTS__;
+    delete window.__LC_EVENTS__;
+    const cut = early?.cut ?? new AbortController();
     let quiet = 0;
     const listen = () => {
       clearTimeout(quiet);
@@ -707,7 +711,7 @@ async function connect() {
       // A server's page says once that the person opened it: a computer that sleeps until it is used is kept for that, never for a reconnect (engine/src/instabox/boxes.ts).
       const opened = PLACE && first ? "?opened=1" : "";
       first = false;
-      const res = await fetch(`${base()}/events${opened}`, { headers: { "x-liner-token": token() }, signal: cut.signal });
+      const res = await (early?.answer ?? fetch(`${base()}/events${opened}`, { headers: { "x-liner-token": token() }, signal: cut.signal }));
       if (!res.ok || !res.body) throw new Error(String(res.status));
       wait = 300;
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();

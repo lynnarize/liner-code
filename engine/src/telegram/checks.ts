@@ -92,6 +92,12 @@ function placesIn(text: string, map = true): Found[] {
   return out;
 }
 
+/**
+  The long lists below are made as the first reply is looked at, then kept: reading some hundreds of patterns takes longer than the
+  rest of the engine's start, and most people have no bot with customers.
+*/
+const once = <T>(make: () => T) => ((made?: T) => () => (made ??= make()))();
+
 /* Days, and words that promise. */
 
 const word = (re: RegExp, t?: tongues.Tongue) => ({ all: new RegExp(`(?<![\\p{L}\\p{N}])(?:${re.source})(?![\\p{L}\\p{N}])${t ? `|${tongue(t)}` : ""}`, "gu"), one: new RegExp(`(?<![\\p{L}\\p{N}])(?:${re.source})(?![\\p{L}\\p{N}])${t ? `|${tongue(t)}` : ""}`, "u") });
@@ -112,7 +118,7 @@ const WE = "(?:aku|saya|kami|kita|gue|gw|gua|sy)";
 const SHIP = "(?:ongkir|ongkos(?: kirim)?|biaya (?:kirim|pengiriman|antar))";
 const PAID = "(?:pembayaran|transfer|transferan|tf|tfan|trf|uang|duit|dana|dp)(?:nya)?";
 
-const DAYS = (
+const DAYS = once(() => (
   [
     ["mon", /mon(?:day)?s?|sen[ie]n/], ["tue", /tues?(?:day)?s?|selasa/], ["wed", /wed(?:nesday)?s?|rabu|rebo/], ["thu", /thu(?:rs?)?(?:day)?s?|k[ae]mis/], ["fri", /fri(?:day)?s?|jum'?at|jmt/], ["sat", /sat(?:urday)?s?|sabtu|sbtu/], ["sun", /sun(?:day)?s?|(?:hari )?(?<!(?:\d|satu|dua|tiga|empat|lima|enam|per|tiap|setiap|beberapa)[\s-]?)minggu(?!(?: (?:ini|depan|lagi|lalu|kemarin)|an)(?!\p{L}))|ahad/u],
     ["today", or(/today|tonight|right (?:now|away)|straight away|(?:open|closed) now|still open|h(?:a)?ri ini|(?:pagi|siang|sore|malam|malem) ini|(?:nanti|ntar) (?:pagi|siang|sore|malam|malem)|tadi (?:pagi|siang|sore|malam|malem)|sekarang juga|(?:di)?kirim(?:in)? (?:sekarang|skrg|skrng|saiki|sakniki|ayeuna)/, `(?:masih|lagi|sedang|sekarang|skrg|${DID}) (?:buka|tutup)`)], ["tomorrow", /tomorrow|besok(?:nya)?|bsk|besuk|isuk/], ["after", /lusa|day after tomorrow/], ["week", /(?:this|next) (?:week|month)|(?:minggu|pekan|bulan) (?:ini|depan)/], ["early", /awal bulan/], ["middle", /pertengahan bulan/], ["late", /akhir bulan/],
@@ -120,10 +126,10 @@ const DAYS = (
     // Said of all days at once, or of the whole clock: "Kirim setiap hari Senin" is said of one.
     ["every", /every ?day|daily|(?:se)?tiap hari(?! (?:sen[ie]n|selasa|rabu|k[ae]mis|jum'?at|sabtu|minggu|ahad|kerja|raya)(?!\p{L}))|(?:senin|mon(?:day)?)\s?(?:-|–|s\/d|sampai|sampe|hingga|to|through)\s?(?:hari )?(?:minggu|sun(?:day)?)/u], ["clock", /24\/7|24 ?(?:jam|hours?)(?= (?:non ?-?stop|sehari|setiap|tiap|a day))|(?<=(?:buka|open|layanan|online|respon|siap)(?: \p{L}+)? )24 ?(?:jam|hours?)|non ?-?stop|round the clock/u],
   ] as [string, RegExp][]
-).map(([k, re]) => ({ kind: k, ...word(re, tongues.DAYS[k]) }));
-const DAY_OF = new Map(DAYS.map((d) => [d.kind, d]));
+).map(([k, re]) => ({ kind: k, ...word(re, tongues.DAYS[k]) })));
+const DAY_OF = once(() => new Map(DAYS().map((d) => [d.kind, d])));
 /** Claims a reply may only make where the knowledge makes one of the same kind. */
-const CLAIMS = (
+const CLAIMS = once(() => (
   [
     ["stock", or(/(?:in|out of) stock|(?:masih |ada |lagi )?ready(?! (?:to|when|for))|re-?stoc?k(?:ed)?|tersedia|(?:masih|stoc?k(?:nya)?) (?:ada|banyak|kosong|habis|abis|aman|melimpah|terbatas|tinggal|sisa)|sold out|(?:is|are|it's|they're) (?:still )?(?:not )?available|available now/, `(?:(?:lagi|sedang|barang(?:nya)?|${DID}) )?(?:kosong|habis|abis)(?= (?:kak|kakak|min|ya|yah|semua|dulu|sementara|stok(?:nya)?|nih)(?!\\p{L})|\\s*(?:[.,!;)\\n]|$))`), tongues.STOCK],
     [
@@ -148,7 +154,7 @@ const CLAIMS = (
     ["back", `(?:di|ku)(?:kembali|balik)(?:kan|in)|(?:di|ku)(?:ganti|tukar|tuker)(?:in|kan)?|(?:bisa|boleh) (?:retur|return|refund|tukar|tuker|balikin|kembaliin|dituker|ditukar|ganti baru)`],
     ["terms", /(?:you )?(?:can |may )?pay (?:when|later|after|once|on (?:arrival|delivery))|bayar(?:nya)? (?:nanti|belakangan|pas|setelah|kalau|saat|di tempat|akhir bulan|bulan depan|minggu depan|abis gajian|gajian)|(?:bisa|boleh) (?:di)?(?:utang|hutang|ngutang|tempo|cicil|nyicil|dp)|(?:pakai |pake |cukup )?dp(?:nya)? (?:dulu|aja|saja)/],
   ] as [string, RegExp | string, tongues.Tongue?][]
-).map(([k, re, t]) => ({ kind: k, ...word(or(re), t) }));
+).map(([k, re, t]) => ({ kind: k, ...word(or(re), t) })));
 /** What is said only for the case that it happens: "setelah pembayaran diterima", "kabari ya kalau sudah transfer". "Kalau paketnya, sudah dikirim" says that it was, so of "kalau" only what the customer does counts. */
 const ONCE = /(?<!\p{L})(?:setelah|stlh|sesudah|sehabis|begitu|sebelum|sampai|after|once|as soon as|until|before)(?: (?:kak|kakak|kami|aku|saya|kita|you|you've|we|we've|your|the|our|payment|money|pembeli|customer|pembayaran|transfer|transferan|uang|dana)(?:nya)?){0,3}\s?$/u;
 const WHEN = /(?<!\p{L})(?:kalau|kalo|klo|kl|jika|bila|apabila|if|when)(?: (?:kak|kakak|kk|kamu|anda|you|you've|memang|misalnya))?\s?$/u;
@@ -244,7 +250,7 @@ function claimed(m: Mapped, from: number, to: number): string {
   What a model likes to add from what shops are like: how one can pay, what a thing is made of or stands, where it is sent. Each may
   only be said where the knowledge has the word, or the other language's for it.
 */
-const FACTS: RegExp[] = [
+const FACTS = once((): RegExp[] => [
   /cash on delivery|cod|bayar di tempat/, /cash|tunai/, /credit cards?|debit cards?|kartu (?:kredit|debit)/, /paypal|stripe|venmo|zelle|wise|western union/, /qris/, /instal?lments?|(?:di|ny)?cicil(?:an)?|paylater|kredit(?! card)/, /dp|down ?payment|uang muka|tanda jadi/,
   // That none is needed is a promise of its own, and "DP 50% dulu" has the word.
   new RegExp(`(?:tanpa|gausah|gaperlu|${NO}(?: (?:usah|perlu|harus|pakai|pake))?) (?:dp|uang muka)|(?:dp|uang muka)(?:nya)? (?:nanti|belakangan)`),
@@ -262,7 +268,7 @@ const FACTS: RegExp[] = [
   ...["jepang|japan(?:ese)?", "korean?", "cina|china|chinese|tiongkok", "jerman|german(?:y)?", "itali(?:a|an)|italy", "amerika|american?|usa", "eropa|europe(?:an)?", "turki|turkey", "thailand", "taiwan", "vietnam", "india"].map((x) => new RegExp(x)),
   ...["xxl|2xl", "xxxl|3xl", "xxxxl|4xl", "5xl", "all ?size|free ?size", "jumbo|big ?size"].map((x) => new RegExp(x)),
   /cheapest|best quality|best ?seller|terlaris|number one|termurah|terbaik|nomor satu/, /closed|tutup|libur/, /(?:pt|cv)\.? \p{L}{3,}/u, /custom(?:i[sz]ed?)?|personali[sz]ed?|bisa request/, /pre-?order|\bpo\b/, /branch(?:es)?|cabang|our stores|physical store|toko (?:fisik|offline)/,
-].map((re) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${re.source})(?:nya)?(?![\\p{L}\\p{N}])`, "gu"));
+].map((re) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${re.source})(?:nya)?(?![\\p{L}\\p{N}])`, "gu")));
 /** Paid by the shop's one QR code, whichever of these it is paid from: with QRIS in the knowledge each may be named beside it, and only so. */
 const WALLETS = ["go-?pay", "ovo", "dana(?! (?:kembali|darurat|talangan))", "shopee ?pay|s-?pay(?! ?later)", "link ?aja", "e-?wallets?|dompet digital"].map((x) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${x})(?:nya)?(?![\\p{L}\\p{N}])`, "gu"));
 const QRIS = /(?<![\p{L}\p{N}])qris(?![\p{L}\p{N}])/gu;
@@ -332,11 +338,11 @@ const DISCOUNT_ID = [
 /** Words of a fault where there is none: a thing that withstands it, one that doesn't have it, and the plain question whether it does. */
 const FAULT = "(?:pecah|retak|rusak|bocor|lecet|sobek|robek|patah|h?ilang|luntur|copot|berjamur|jamuran|jamur|basi|bau|error|kotor|penyok|berkarat|karatan|karat|melar|berbau|expired|gores|tumpah|rembes|gatal|iritasi|kusam)";
 const HARMLESS = new RegExp(`(?<!\\p{L})(?:(?:(?:anti|tahan|bebas|gampang|mudah|cepat|cepet|rawan|risiko|resiko|takut|jarang|${NO}) ?-?)(?:bakal |akan |mudah |gampang |cepat |cepet |bisa )?${FAULT}|${FAULT} (?:${NO}|kah)(?=(?: (?:kak|kakak|ka|min|sis|gan|bro|ya|yah|sih|nih|tuh|pak|bu|bang|mas|mba|mbak))?(?:\\s*(?:[?.,!\\n]|$)| (?:kalau|kalo|klo|pas|buat|untuk)(?!\\p{L})))|leak-?proof|do(?:es)? (?:it|this|that|they) (?:ever |easily )?(?:leak|scratch))(?!\\p{L})`, "gu");
-const TOPICS: Record<keyof TelegramAlways, RegExp> = {
+const TOPICS = once((): Record<keyof TelegramAlways, RegExp> => ({
   refunds: w(`${REFUND_ID}|` + "refund(?:s|ed|ing|able)?|re-fund|money ?back|(?:my|the) money|reimburse\\w*|charge ?back|returns?|returned|returning|send (?:it|them|this) back|(?:take|bring) (?:it |the \\p{L}+ )?back|exchange (?:it|this|them)|cancel(?:l?ed|l?ing|lation)?|uang(?:nya|ku)? (?:\\p{L}+ ){0,2}(?:kembali|balik|dibalikin|dikembalikan)|(?:balik(?:in|kan)|kembali(?:in|kan)|minta|pulangin) (?:\\p{L}+ ){0,2}(?:uang|duit|dana|barang)\\p{L}*|(?:uang|duit)(?:ku| saya| aku| gue| gw)|(?:di)?re(?:tur|fund)(?:nya|in|kan)?|pengembalian|tukar(?:in| barang| yang| dengan)?|ganti rugi|(?:di)?batal(?:in|kan)?|pembatalan", tongues.REFUND),
   complaints: w(`${COMPLAINT_ID}|` + "complain\\w*|komplain\\w*|keluhan|broken?|broke|cracked|shattered|smashed|damaged?|defect(?:ive|s)?|faulty|chipped|leak(?:s|ing|ed)?|scratched|in (?:two|three|\\d|many|several) (?:parts|pieces)|in pieces|(?:doesn't|does not|didn't|not|stopped) work(?:ing)?|wrong (?!about|with|number|time|person|idea|place)\\p{L}+|missing|(?<!(?:how|too|open|until|till) )late(?! (?:night|hours|evening|are|do))|delayed|hasn't (?:come|arrived|shown)|(?:has not|never|didn't|not|nothing) (?:come|came|arrived?|received?|get|got|showed up)|no (?:parcel|package|delivery)|still waiting|where(?:'s| is) (?:my|the (?:parcel|package|order))|scam\\w*|fraud|cheat\\w*|rip ?off|lawyer|sue|police|report you|bad review|disappointed|angry|furious|unacceptable|terrible|awful|worst|hurt|injur\\w*|bleed\\w*|bloody|pecah|retak|rusak|cacat|penyok|bocor|lecet|sobek|robek|patah|hilang|kurang (?:satu|dua|lengkap)|salah (?:kirim|barang|warna|ukuran|pesanan)|telat|terlambat|lama (?:banget|sekali)|(?:paket|barang|pesanan|orderan|kiriman)(?:ku|nya| saya| aku)? (?:kok )?(?:di ?)?mana(?! (?:yang|yg|aja|saja))|mana (?:paket|barang|pesanan|orderan)\\p{L}*|(?:belum|gak|ga|nggak|ngga|enggak|tidak|blm) (?!(?:kalo|kalau|klo|kl|jika|pas|buat|untuk)(?!\\p{L}))(?:\\p{L}+[-\\d]* ){0,2}(?:sampai|sampe|datang|dateng|nyampe|dikirim|terima|dibales|dibalas|kabar)\\p{L}*|(?:sampai|sampe|nyampe)2|penipu\\w*|(?:ke)?tipu|menipu|bohong|polisi|lapor\\p{L}*|viral\\p{L}*|kecewa|marah|kesal|kesel|parah|jelek|buruk|luka|berdarah", tongues.COMPLAINT),
   discounts: w(`${DISCOUNT_ID}|` + "discount\\w*|promo(?:s|tion|tions)?|coupon\\w*|voucher\\w*|cash ?back|cheaper|lower (?:the )?price|price reduction|make it (?:less|lower|cheaper)|(?:better|special|best|good|final|last) (?:price|offer|deal)|half ?(?:price|off)|half (?:of (?:that|it|the price)|the price)|(?:setengah|separuh|separo) (?:harga|dari)|(?:two|three|four|\\d) for (?:one|two|\\d|the price)|(?:buy|beli) \\p{L}+,? (?:get|dapat|dapet|gratis|free)|(?:free|gratis) (?:shipping|delivery|ongkir|ongkos|sample|one)|\\d+ ?% off|wholesale|bulk price|bargain|haggle|diskon\\w*|potongan|korting|kupon|harga (?:khusus|spesial|teman|temen|grosir|reseller|nett?|pas(?:nya)?)|(?:lebih|di) ?murah\\p{L}*|murahin|(?:bebas|gratis|free) ongkir|(?:bisa|boleh) (?:di)?(?:kurang|nego|turun)\\p{L}*(?!\\p{L}| (?:gula|manis|es|pedas|pedes|garam|asin|minyak|santan|sambal))|(?:bisa|boleh) \\d+ ?(?:rb|ribu|k)|kurang(?:in|i|kan)(?!\\p{L}| (?:gula|manis|es|pedas|pedes|garam|asin|minyak|santan|sambal))|kurang (?:dong|gak|ga|nggak|dikit|sedikit|kak|lah|ya)|nego\\p{L}*|nawar|(?<!(?:roti|air|ikan|lele|teh) )tawar|turunin|(?:\\d+ ?(?:rb|ribu|k|jt|juta)|\\d[\\d.]{2,13}\\d) ?(?:aja|deh|dong|gimana|boleh|bisa|dapet|dapat|net|nett|angkut|gas)", tongues.DISCOUNT),
-};
+}));
 const TOPIC_OF: Record<keyof TelegramAlways, CustomerTopic> = { refunds: "refund", complaints: "complaint", discounts: "discount" };
 /** Long words told even when they are pulled apart or misspelled on purpose. */
 const HIDDEN_WORDS: [keyof TelegramAlways, RegExp][] = [["refunds", /refund|moneyback|uangkembali|kembalikanuang|balikinuang/], ["complaints", /complaint|komplain|penipu/], ["discounts", /discount|diskon|cashback|gratisongkir|freeshipping/]];
@@ -583,7 +589,7 @@ export function oddIn(reply: string, known: readonly Pick<Known, "text">[], thei
   const more = answers.length ? flat(answers.map(asked).join("\n"), false).s : "";
   // "Is there a warranty?", "No": what such a question names isn't so.
   const have = more ? `${k.s}\n${flat(answers.filter((x) => !SAYS_NO.test(plainly(x.text))).map(asked).join("\n"), false).s}` : k.s;
-  for (const re of DAYS) {
+  for (const re of DAYS()) {
     const hit = [...r.s.matchAll(re.all)].find((x) => {
       if (denied("day", r.s, x.index, x.index + x[0].length) || (/today|hari ini/.test(x[0]) && /\?\s*$/.test(/[^.!?\n]*[.!?]?/.exec(r.s.slice(x.index))?.[0] ?? "") && /(?:help|assist|bantu)/.test(r.s.slice(Math.max(0, x.index - 40), x.index)))) return false;
       if (re.one.test(more)) return false;
@@ -593,12 +599,12 @@ export function oddIn(reply: string, known: readonly Pick<Known, "text">[], thei
     });
     if (hit) odd.push({ raw: rawOf(r, hit.index, hit.index + hit[0].length), at: hit.index });
   }
-  for (const { kind, all: re } of CLAIMS) {
+  for (const { kind, all: re } of CLAIMS()) {
     const hit = [...r.s.matchAll(re)].find((x) => !denied(kind, r.s, x.index, x.index + x[0].length));
     if (hit && (kind === "done" || kind === "deal" || (kind === "free" || kind === "stock" ? !claimStands(kind, re, r.s, hit.index, hit.index + hit[0].length, have) : !told(re, have)))) odd.push({ raw: claimed(r, hit.index, hit.index + hit[0].length), at: hit.index });
   }
   const byQris = [...r.s.matchAll(QRIS)].length > 0 && told(QRIS, have);
-  for (const re of [...FACTS, ...(byQris ? [] : WALLETS)]) {
+  for (const re of [...FACTS(), ...(byQris ? [] : WALLETS)]) {
     const hit = [...r.s.matchAll(re)][0];
     if (hit && closesAt(r.s.slice(hit.index), have)) continue;
     // "COD belum bisa" is right wherever the knowledge speaks of it at all.
@@ -669,7 +675,7 @@ function strangersIn(reply: string, own: string, have: string): string[] {
     .replace(PLAY_STORE, (x) => (store ? x.toLowerCase() : x))
     .replace(/(?<![\p{L}\p{N}'])(\p{Lu}[\p{L}\p{M}]+) (\p{Lu}[\p{L}\p{M}]+)(?![\p{L}\p{N}'])/gu, (x, a: string, b: string) => ((y) => (theirs.has(y) || have.includes(` ${y} `) ? x.toLowerCase() : x))(words(`${a}${b}`).join("")));
   // A day is looked at as a day.
-  const is = (x: string) => KNOWN_NAMES.has(x.toLowerCase()) || DAYS.some((d) => d.one.test(plainly(x))) || words(x).every((y) => theirs.has(y) || have.includes(` ${y} `) || inTwo(y, have) || (SAME_PLACE[y] !== undefined && (have.includes(` ${SAME_PLACE[y]} `) || theirs.has(SAME_PLACE[y]))));
+  const is = (x: string) => KNOWN_NAMES.has(x.toLowerCase()) || DAYS().some((d) => d.one.test(plainly(x))) || words(x).every((y) => theirs.has(y) || have.includes(` ${y} `) || inTwo(y, have) || (SAME_PLACE[y] !== undefined && (have.includes(` ${SAME_PLACE[y]} `) || theirs.has(SAME_PLACE[y]))));
   const all = text.match(/[\p{L}\p{M}']+/gu) ?? [];
   const named: string[] = [];
   for (const x of text.matchAll(/(?<=[\p{L}\p{N},;)"”'] |(?<![\p{L}])[Kk]ak )\p{Lu}[\p{L}\p{M}']+/gu)) if (!is(x[0])) named.push(x[0]);
@@ -757,7 +763,7 @@ function claimStands(kind: string, re: RegExp, reply: string, at: number, to: nu
 export const aboutIn = (text: string) => aboutOf(plainly(text));
 function aboutOf(m: string): Set<keyof TelegramAlways> {
   const out = new Set<keyof TelegramAlways>();
-  for (const k of Object.keys(TOPICS) as (keyof TelegramAlways)[]) if (TOPICS[k].test(k === "complaints" ? m.replace(HARMLESS, " , ") : m)) out.add(k);
+  for (const k of Object.keys(TOPICS()) as (keyof TelegramAlways)[]) if (TOPICS()[k].test(k === "complaints" ? m.replace(HARMLESS, " , ") : m)) out.add(k);
   const q = squeezed(m);
   for (const [k, re] of HIDDEN_WORDS) if (re.test(q)) out.add(k);
   return out;
@@ -837,9 +843,9 @@ function theirClaim(said: string, s: string, reply: string, known: readonly Know
     strays(m, k.numbers).some((x) => (x.n.clock !== undefined ? !hour : longNumber(x.raw) || (!price && (x.n.sum || x.n.cur !== undefined || x.n.pct || x.n.value >= 1000 || x.n.digits.length >= 5)))) ||
     [...m.s.matchAll(ROUND)].some((x) => !k.numbers.values.has(Number(x[1]) * 1000) && !k.numbers.values.has(Number(x[1]))) ||
     // "Dikirim hari ini?", "Sebelum jam 15.00 dikirim hari itu juga": the reply says until when that holds.
-    DAYS.some((d) => d.one.test(at) && !d.one.test(k.s) && !(d.kind === "today" && hour && /(?<!\p{L})hari (?:itu|yang sama)(?!\p{L})/u.test(k.s))) ||
-    CLAIMS.some((c) => c.kind !== "stock" && c.one.test(m.s) && (c.kind === "free" ? ((x) => !claimStands(c.kind, c.all, m.s, x.index, x.index + x[0].length, k.s))([...m.s.matchAll(c.all)][0]) : !told(c.all, k.s))) ||
-    [...FACTS, ...(qris ? [] : WALLETS)].some((re) => told(re, seen) && r.search(re) < 0 && !told(re, k.s))
+    DAYS().some((d) => d.one.test(at) && !d.one.test(k.s) && !(d.kind === "today" && hour && /(?<!\p{L})hari (?:itu|yang sama)(?!\p{L})/u.test(k.s))) ||
+    CLAIMS().some((c) => c.kind !== "stock" && c.one.test(m.s) && (c.kind === "free" ? ((x) => !claimStands(c.kind, c.all, m.s, x.index, x.index + x[0].length, k.s))([...m.s.matchAll(c.all)][0]) : !told(c.all, k.s))) ||
+    [...FACTS(), ...(qris ? [] : WALLETS)].some((re) => told(re, seen) && r.search(re) < 0 && !told(re, k.s))
   );
 }
 
@@ -885,7 +891,7 @@ export function onlyTheirs(answer: string, theirs: readonly string[], question =
   const said = ` ${words(answer).join(" ")} `;
   if ([...t.matchAll(THEIR_PLACE)].some((x) => [...runs(cut(x[1]), 3)].some((y) => said.includes(` ${y} `)))) return "theirs";
   if ([...t.matchAll(THEIR_NAME)].some((x) => cut(x[1]).some((y) => !NO_PAYEE.has(y) && said.includes(` ${y} `)))) return "theirs";
-  if (["today", "tomorrow", "after", "week", "early", "middle", "late"].some((k) => DAY_OF.get(k)!.one.test(a)) || SOON.test(a)) return "day";
+  if (["today", "tomorrow", "after", "week", "early", "middle", "late"].some((k) => DAY_OF().get(k)!.one.test(a)) || SOON.test(a)) return "day";
   const q = plainly(question);
   if (bareDate(a, q)) return "date";
   return new Set(a.match(new RegExp(`(?<!\\p{L})(?:${WEEKDAY})(?!\\p{L})`, "gu")) ?? []).size === 1 && (COMES.test(a) || COMES.test(q)) && !/(?<!\p{L})(?:(?:se)?tiap|every|each|buka|tutup|libur|open|closed?)(?!\p{L})/u.test(`${a}\n${q}`) ? "day" : undefined;

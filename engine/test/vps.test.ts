@@ -30,6 +30,8 @@ function rig(t: { after(f: () => void): void }, cfg: Partial<Cfg> = {}, o: Param
   mkdirSync(bin);
   writeFileSync(join(bin, "systemctl"), '#!/bin/sh\ncase "$*" in *is-enabled*) echo enabled;; *is-active*) echo active;; esac\n', { mode: 0o755 });
   writeFileSync(join(bin, "loginctl"), "#!/bin/sh\necho Linger=yes\n", { mode: 0o755 });
+  // A server's package program, which the Mac these tests may run on has none of.
+  writeFileSync(join(bin, "apt-get"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   const f = fakeVps(root, { passwords: { root: PW, ubuntu: PW }, root: ACCOUNT, bin, ...cfg });
   const r = vpsRig({ ...o, env: { PATH: `${f.bin}:/usr/bin:/bin`, ...(o.env ?? {}) } });
   t.after(r.cleanup);
@@ -159,7 +161,7 @@ test("A password signs in once, a key and an account of Liner Code's own take ov
   const id = await r.go("203.0.113.9:2222", "root", PW);
   const run = await r.ended(id);
   assert.equal(states(run), "done done done done done done", JSON.stringify(run));
-  assert.deepEqual(run.ready, { computerId: "c1", serverId: "s_1", system: run.ready!.system, cores: run.ready!.cores, memory: run.ready!.memory, sessions: 2, bots: 3, hello: { text: "Hello from your VPS.", model: "big-flash", label: "Flash" }, safer: { at: "ask", updates: 12 } });
+  assert.deepEqual(run.ready, { computerId: "c1", serverId: "s_1", system: run.ready!.system, cores: run.ready!.cores, ...(run.ready!.memory ? { memory: run.ready!.memory } : {}), sessions: 2, bots: 3, hello: { text: "Hello from your VPS.", model: "big-flash", label: "Flash" }, safer: { at: "ask", updates: 12 } });
   const calls = r.f.calls();
   const conf = (c: (typeof calls)[number]) => readFileSync(c.args[c.args.indexOf("-F") + 1], "utf8");
   // One connection with the password; each other on the key alone, with nobody to ask.

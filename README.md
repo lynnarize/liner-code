@@ -25,16 +25,43 @@
 
 </div>
 
+## What it is
+
+Liner Code is a desktop app for the coding agents you already have. It runs Claude Code, Codex, OpenCode and Hermes on your
+Mac or PC with your own sign-ins, so there is no new subscription. In place of a terminal log you get plans to approve,
+questions to answer, and a diff to read after every turn.
+
+It also works with models from an API key, such as DeepSeek, Kimi or OpenRouter, once OpenCode is installed. Cursor, Grok Build
+and Antigravity are in beta.
+
 ## Features
 
-- **Lead + sidekick:** the lead plans, a quicker model does the work it can hand over.
-- **Every turn is a diff:** undo it, commit it, or ask about a line.
-- **A second opinion:** a model from another maker checks each change.
-- **Designs:** ask for a screen, point at a part to change it, then build it.
-- **Bots:** give one a job, and it starts the work and tells you how it went.
+**Coding**
 
-Works with Claude Code, Codex, OpenCode and Hermes on your own sign-ins, and with models from an API key.
-Cursor, Grok Build and Antigravity are in beta.
+- **Lead + sidekick.** A strong model plans and talks to you. It hands the simpler edits and test runs to a quicker model
+  beside it, then reads what came back.
+- **Every turn is a diff.** Liner Code takes a git snapshot before and after each turn, so you can undo it, commit it, or ask
+  about a single line.
+- **A second opinion.** A model from another maker reads any sizeable change before it's yours. What it finds goes back to be fixed.
+- **Everything beside the session.** Changes, files, a browser, a terminal and the pull request open in one panel.
+- **Models side by side.** Send one prompt to several models, see what each cost, and keep the best answer.
+
+**Design and security**
+
+- **Designs.** Ask any agent for a screen and it draws it in real HTML. Point at a part to change it, then press Build it.
+- **Liner Security.** Your own agent looks for holes in a project without changing it, and a model from another
+  maker can check each finding.
+
+**Bots**
+
+- **A teammate with one job.** A bot has a name, a memory and a chat that never ends. Ask it for work and it starts the session,
+  then tells you how it went.
+- **Routines.** It can wake up on a schedule, or when a build fails or a pull request opens. Its work stays in a copy until you
+  press Land.
+
+**Workshop:** ask for something Liner Code doesn't have, and an agent makes it as an add-on.
+
+The [guide](docs/GUIDE.md) explains how the agents share the work.
 
 <table>
   <tr>

@@ -1,5 +1,5 @@
 /*
-  README.md's table "Every file Liner Code keeps, and where" says every: the names the engine joins to its data folder, and to a bot's
+  docs/PRIVACY.md's table "Every file Liner Code keeps, and where" says every: the names the engine joins to its data folder, and to a bot's
   own folder in it, are read out of the source here and each has to stand in the table. Run with
   `node --test engine/test/kept-files.test.ts`.
 */
@@ -9,8 +9,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = join(import.meta.dirname, "../..");
-const readme = readFileSync(join(root, "README.md"), "utf8");
-const table = readme.slice(readme.indexOf("<summary>Every file Liner Code keeps, and where</summary>")).split("</details>")[0];
+const privacy = readFileSync(join(root, "docs/PRIVACY.md"), "utf8");
+const table = privacy.slice(privacy.indexOf("<summary>Every file Liner Code keeps, and where</summary>")).split("</details>")[0];
 
 /** Where a plain `home` is another tool's folder, or the person's own. Liner Code headless, on another computer, has a folder of its own. */
 const NOT_OURS = /^(?:headless\/.*|(?:bot-)?imports\/.*|tool-address\.ts|dsh-hosts\.ts|providers\/(?:acp|claude)\.ts)$/;
@@ -38,7 +38,7 @@ function kept(): { home: string[]; bot: string[] } {
   return { home: [...home].sort(), bot: [...bot].sort() };
 }
 
-test("Every file and folder Liner Code keeps in its data folder, and in a bot's, has a row in the README", () => {
+test("Every file and folder Liner Code keeps in its data folder, and in a bot's, has a row in docs/PRIVACY.md", () => {
   const { home, bot } = kept();
   assert.ok(home.includes("state.json") && home.includes("servers") && home.length > 40 && bot.includes("memory.json") && bot.includes("apps.json"), "the names were read");
   const says = (path: string) => [`${path}\``, `${path}/`].some((p) => table.includes(p));

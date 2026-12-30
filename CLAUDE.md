@@ -69,5 +69,6 @@ in `engine/test/bots-groups-members.test.ts`). Run that file alone before you bl
 
 ## Docs to keep true
 
-`README.md` ("Your accounts and your data" lists everything the app sends out), `SECURITY_MODEL.md`, `docs/BACKEND.md`.
+`docs/PRIVACY.md` ("Your accounts and your data" lists everything the app sends out, "Where things live" every file it keeps), `docs/GUIDE.md`,
+`SECURITY_MODEL.md`, `docs/BACKEND.md`. `README.md` stays short: what is new goes in those.
 When the app gains or loses a network request or a route without the token, update them in the same change.

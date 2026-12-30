@@ -76,6 +76,6 @@ Merge commits and squash merges are both used. Either is fine.
 - `CHANGELOG.md` is what the website is built from. Notes for the next release go in
   `docs/CHANGELOG-next.md`.
 
-What the app sends off the machine is in the README ("Your accounts and your data") and in
+What the app sends off the machine is in [docs/PRIVACY.md](docs/PRIVACY.md) and in
 [SECURITY_MODEL.md](SECURITY_MODEL.md). If a change adds or drops a network request, or a route
 that doesn't check the token, update those in the same pull request.

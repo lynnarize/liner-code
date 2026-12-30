@@ -14,5 +14,4 @@ happened. A crash or a bug that is not a vulnerability is a
 a Problem…** in the app starts that form. Look through the log before you attach it: it can hold
 folder names and parts of what the agents did.
 
-What the app sends off the machine, and the threat model, are in the README ("Your accounts and
-your data") and in [SECURITY_MODEL.md](SECURITY_MODEL.md).
+What the app sends off the machine, and the threat model, are in [docs/PRIVACY.md](docs/PRIVACY.md) and in [SECURITY_MODEL.md](SECURITY_MODEL.md).

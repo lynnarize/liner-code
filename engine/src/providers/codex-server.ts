@@ -21,7 +21,7 @@ import { join, resolve } from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import type { Access, ErrorWhy, LimitWindow, ModelHolds, PlanEntry, Question, Usage } from "../../../contracts/src/index.ts";
 import { ACCESS_NAMES, compactsAuto, compactsFrom, rank } from "../../../contracts/src/index.ts";
-import { below, closesOnExit, endAll, jsonLines, killTree, lstartUtc, markedPids, markFile, marking, noEscapes, RUN_ENV, run, spawn, tailLines, THREAD_ENV, threadMark, which, withCodexPath, type Mark, type Proc } from "../exec.ts";
+import { below, closesOnExit, endAll, jsonLines, killTree, markedPids, markFile, marking, noEscapes, RUN_ENV, spawn, tailLines, THREAD_ENV, threadMark, which, withCodexPath, type Mark, type Proc } from "../exec.ts";
 import { VERSION } from "../version.ts";
 import { onlyReads } from "../reads.ts";
 import { argvLine, commandRisk, ruleFor, writesDown } from "../risk.ts";
@@ -33,6 +33,7 @@ import { dataUrl } from "./attachments.ts";
 import { askToTrust, codexConfigs, codexProjects, heldFor, ownFiles, projectWordsFor } from "./project-files.ts";
 import { LINER_WAIT_SEC, ResumeFailed, saysOf, scrub, type OpenOptions, type ProviderSession, type ToolUpdate, type TurnSink, type TurnText, type WakeTurn } from "./types.ts";
 import type { Connection } from "../addons.ts";
+import { lately, listed, type Started } from "./strays.ts";
 import { besides, moreUnsent, withUnsent, within } from "./unsent.ts";
 
 type Json = Record<string, unknown>;
@@ -203,21 +204,6 @@ const IN_USE_TEXT = "This conversation is open in another Codex client, such as 
 const KILL_AFTER_MS = 2000;
 /** How long a close looks for what the app server started before ending it: a slow look never holds the close. */
 const CLOSE_LOOK_MS = 1500;
-
-/** A process as one `ps` lists it, with when it started (ms, to the second), which tells it from another given its pid since. */
-type Started = Proc & { start?: number };
-
-/** This user's processes with their parents and starts, in one `ps` (read in UTC, as exec.ts startedAt reads one). Windows: none. */
-async function listed(): Promise<Started[]> {
-  if (process.platform === "win32") return [];
-  const uid = process.getuid?.();
-  const r = await run("ps", ["-A", "-ww", "-o", "pid=", "-o", "ppid=", "-o", "uid=", "-o", "lstart=", "-o", "command="], { env: { ...process.env, LC_ALL: "C", TZ: "UTC" }, timeout: 5000, maxBuffer: 64 * 1024 * 1024 }).catch(() => null);
-  if (!r || r.code !== 0) return [];
-  return r.stdout.split("\n").flatMap((l): Started[] => {
-    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\w{3} \w{3} +\d+ \d\d:\d\d:\d\d \d{4})\s(.*)$/.exec(l);
-    return m && (uid === undefined || Number(m[3]) === uid) ? [{ pid: Number(m[1]), ppid: Number(m[2]), start: lstartUtc(m[4]), command: m[5].trim() }] : [];
-  });
-}
 
 /**
   How the app server's processes are looked at, here so a test can stand in for a program whose environment can't be read:
@@ -663,7 +649,7 @@ export class CodexServer {
   watching(on: boolean) {
     if (on && !this.watch) {
       void this.look();
-      this.watch = setInterval(() => void this.look(), codexLooks.every);
+      this.watch = setInterval(() => void this.look(true), codexLooks.every);
       this.watch.unref();
     } else if (!on && this.watch) {
       clearInterval(this.watch);
@@ -672,11 +658,11 @@ export class CodexServer {
     }
   }
 
-  /** Remembers what is below the app server now, with each one's start. */
-  private async look() {
+  /** Remembers what is below the app server now, with each one's start. `again`: one of the looks every few seconds, which a listing another session just made answers too. */
+  private async look(again = false) {
     const pid = this.child?.pid;
     if (!pid) return;
-    const all = await codexLooks.list().catch(() => [] as Started[]);
+    const all = await (again ? lately(codexLooks.list, codexLooks.every / 2) : codexLooks.list()).catch(() => [] as Started[]);
     // below() keeps the listing's own rows, starts and all.
     for (const p of below(all, pid) as Started[])
       if (p.start !== undefined) {

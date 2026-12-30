@@ -18,6 +18,7 @@ import { SideMark } from "../SideList";
 import { ConfirmDialog, Empty } from "../system";
 import { Pop, Row, Sep, usePresence } from "../ui";
 import { useGlide } from "../glide";
+import { Newest } from "../newest.ts";
 import * as os from "../os";
 import { archivedAt, archivedOf, countsOf, deleteManyAsk, ENDING_WORDS, endingOf, ENDINGS, FILTER_WORDS, foundOf, groupsOf, keepPick, previewOf, stamp, stepPick, type Ending } from "./archive-list";
 import { Section } from "./parts";
@@ -29,8 +30,8 @@ const MARK: Record<Ending, "done" | "problem" | "limit" | "stopped"> = { finishe
 const TONE: Record<Ending, string | undefined> = { finished: undefined, problem: "danger", limit: "warn", stopped: undefined };
 /** How long the selection's bar takes to go (archive.css .lc-ar-bar). */
 const BAR_OUT_MS = 120;
-/** The timelines read for the preview, by session: an archived session doesn't change, so one read stays good while Settings is open. */
-const read = new Map<string, Item[]>();
+/** The timelines read for the preview, by session: an archived session doesn't change, so one read stays good. The last ten looked at. */
+const read = new Newest<Item[]>(10);
 
 export function ArchivePlace({ onOpen }: { onOpen?: (threadId: string) => void }) {
   const threads = useEngine((x) => x.threads);
@@ -99,7 +100,7 @@ export function ArchivePlace({ onOpen }: { onOpen?: (threadId: string) => void }
     if (had) return setItems({ id: picked, items: had });
     let live = true;
     void rpc("thread.items", { id: picked })
-      .then((got) => (read.set(picked, got), live && setItems({ id: picked, items: got })))
+      .then((got) => (read.set(picked, got, 1), live && setItems({ id: picked, items: got })))
       .catch(() => live && setItems({ id: picked, items: [] }));
     return () => void (live = false);
   }, [picked]);

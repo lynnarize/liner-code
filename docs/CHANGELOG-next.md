@@ -72,3 +72,9 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - When Liner Code restarts while a session's background work was still running, the session says what ended, and the agent hears it with your
   next message, instead of waiting for a report that never comes.
 - A routine that stopped because its tool was signed out turns on again by itself once you've signed in.
+- Liner Code is lighter while an agent works: the window wakes about half as often for the marks that move, and several sessions running commands
+  share one look at your computer's processes.
+- Pictures in messages, old versions of a design and the previews of archived sessions no longer stay in memory for as long as the window is open.
+- When your computer is short of memory, the agent tools of sessions you haven't used for 5 minutes close, not only after 30. Your next message
+  goes on where the session was.
+- A bot's browser you left open to watch isn't drawn while the window is hidden.

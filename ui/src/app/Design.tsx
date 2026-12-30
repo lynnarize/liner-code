@@ -28,6 +28,7 @@ import { updateLook, useLook } from "./look";
 import { SurfaceNote, useCwd, useKeptDock } from "./Surfaces";
 import { copyText, PanelHead, Pop, Row, saidCopied, Sep, SubMenu, usePresence } from "./ui";
 import { MOTION } from "./motion.ts";
+import { Newest } from "./newest.ts";
 import { Over, PANE_PICK, PANE_TOOL, PaneButton, PaneFoot, PaneHead, PaneTool } from "./Pane";
 import * as os from "./os";
 import { SendBox } from "./Composer";
@@ -90,18 +91,9 @@ const WRAP_X = 48;
 const WRAP_Y = 104;
 const evenTo = (n: number, room: number) => (room > n && (room - n) % 2 ? n - 1 : n);
 
-/** Versions' HTML, kept while the app is open: a version never changes. */
-const kept = new Map<string, Promise<string>>();
-export function versionHtml(threadId: string, design: string, version: number) {
-  const key = `${threadId}:${design}:${version}`;
-  let p = kept.get(key);
-  if (!p) {
-    p = rpc("design.read", { threadId, design, version }).then((r) => r.html);
-    p.catch(() => kept.delete(key));
-    kept.set(key, p);
-  }
-  return p;
-}
+/** Versions' HTML, kept as it is read, since a version never changes: the newest used, 16 MB of them (one can be 2 MB). */
+const kept = Newest.reads<string>(16 * 1024 * 1024, (html) => html.length);
+export const versionHtml = (threadId: string, design: string, version: number) => kept(`${threadId}:${design}:${version}`, () => rpc("design.read", { threadId, design, version }).then((r) => r.html));
 
 /** The sizes a design is drawn at, with their icons. */
 const SIZES: { id: DesignSize; label: string }[] = [

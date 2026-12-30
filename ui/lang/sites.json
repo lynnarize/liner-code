@@ -1475,8 +1475,8 @@
    "fb32781 violet 2"
   ],
   "ui/src/app/look.ts": [
-   "4d1c47d keydown 1",
-   "4d1c47d pointerdown 1"
+   "5a69e2b keydown 1",
+   "5a69e2b pointerdown 1"
   ],
   "ui/src/app/model.ts": [
    "0676b6c {0}h 1",

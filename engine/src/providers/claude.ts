@@ -47,7 +47,7 @@ import type { Connection } from "../addons.ts";
 import { closerOf, heldIn, heldWords, leftOut, onlyGit, projectWords, saidNotNow, sayNotNow, standsNow, trust, type ProjectHolds } from "./claude-trust.ts";
 import { watchTrust } from "./trust-watch.ts";
 import { broughtBy, TRUST_FOLDER } from "./project-files.ts";
-import { listed, Seen, type Started } from "./strays.ts";
+import { lately, listed, Seen, type Started } from "./strays.ts";
 import { chatOnly } from "../bot-words.ts";
 
 /** The SDK itself, read as it is first asked for something: reading it is a good part of the engine's start, which the window waits for. */
@@ -3622,7 +3622,7 @@ class ClaudeSession implements ProviderSession {
     const was = this.ran;
     this.ran = busy;
     if ((!busy && !was) || !this.owns.some((o) => o.pid && !o.gone)) return;
-    const all = await claudeLooks.list().catch(() => [] as Started[]);
+    const all = await (busy ? lately(claudeLooks.list, claudeLooks.every / 2) : claudeLooks.list()).catch(() => [] as Started[]);
     for (const pid of this.roots(all)) this.strays.see(all, pid);
   }
 

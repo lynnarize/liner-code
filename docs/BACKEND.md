@@ -659,9 +659,9 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   line or a refused sign-in (`problem.kind: "auth"`, with its `tool` and another tool's model as `fallback`), is given again as
   it was started, with its lines, files, design, goal and what was said into it, rather than "continue" (`thread.tryAgain`). So is
   one a quit or a crash cut before that (`carryCut`).
-- **Idle tools** (`Runtime.idleCheck`). A session's tool is closed after 30 minutes with nothing happening in it (`IDLE_MS`), a bot's work
-  that ended with no message of the person's in it after 2 (`IDLE_DONE_MS`, `Runtime.botsDone`), when nothing of its own still runs and it
-  can resume. The next message opens it again where it was.
+- **Idle tools** (`Runtime.idleCheck`). A session's tool is closed after 30 minutes with nothing happening in it (`IDLE_MS`), or 5 while this
+  computer is short of memory (`IDLE_SHORT_MS`, `easeMemory`), a bot's work that ended with no message of the person's in it after 2
+  (`IDLE_DONE_MS`, `Runtime.botsDone`), when nothing of its own still runs and it can resume. The next message opens it again where it was.
 - **Another network** (`net-address.ts`). An idle tool keeps its connection to its model open, and a VPN or another Wi-Fi leaves
   that one dead: the next message sat on it for minutes. Before a session that sat idle is used again (`Runtime.openSession`,
   `cutOff`) the engine reads the address this computer would send from, by connecting a UDP socket to a documentation address,

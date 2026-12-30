@@ -66,6 +66,7 @@ import { Message } from "./bots/MessageActions";
 import { botById } from "./bots/words";
 import { point, short, tr } from "./lang.ts";
 import { andList } from "./list-words";
+import { Newest } from "./newest.ts";
 import { projectSaid } from "./no-project";
 import { CHANGED_FILE } from "./same-words";
 import { widerWords } from "./wider-words";
@@ -3091,17 +3092,9 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
 const PICTURE = /\.(?:png|jpe?g|gif|webp|avif|bmp|svg)$/i;
 /** Saved as "<time>-name.png"; the name is what you attached. */
 const attachedName = (path: string) => nameOf(path).replace(/^[0-9a-z]{6,10}-/, "");
-const pictures = new Map<string, Promise<string>>();
-const pictureOf = (path: string) => {
-  let p = pictures.get(path);
-  if (!p) {
-    p = rpc("attachment.read", { path }).then((r) => `data:${r.mime};base64,${r.data}`);
-    // A failed read is asked again next time, not remembered.
-    p.catch(() => pictures.delete(path));
-    pictures.set(path, p);
-  }
-  return p;
-};
+/** Whole pictures as text, a screenshot often some MB: the newest shown stay, 48 MB of them, and an older one is read again. */
+const pictures = Newest.reads<string>(48 * 1024 * 1024, (src) => src.length);
+const pictureOf = (path: string) => pictures(path, () => rpc("attachment.read", { path }).then((r) => `data:${r.mime};base64,${r.data}`));
 function usePicture(path: string) {
   const [state, setState] = useState<{ src?: string; failed?: boolean }>({});
   useEffect(() => {

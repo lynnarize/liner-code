@@ -1,3 +1,5 @@
+// First: React's root listens as it is made.
+import "./app/quiet-loops.ts";
 import { StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/inter/opsz.css";

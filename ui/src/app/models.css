@@ -206,7 +206,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.lc-mpop > .lc-model > :not(.lc-pc-m) {
+/* Everything else in it keeps its size: its mark, not its name in either of its two forms. */
+.lc-mpop > .lc-model > :not(.lc-pc-m, .lc-model-n) {
   flex: none;
 }
 .lc-mpop .lc-model {

@@ -57,3 +57,4 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - When Liner Code restarts while a session's background work was still running, the session says what ended, and the agent hears it with your
   next message, instead of waiting for a report that never comes.
 - A routine that stopped because its tool was signed out turns on again by itself once you've signed in.
+- A model's name too long for its button in Settings ends in “…” again, rather than in the middle of a letter.

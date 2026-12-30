@@ -78,3 +78,4 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - When your computer is short of memory, the agent tools of sessions you haven't used for 5 minutes close, not only after 30. Your next message
   goes on where the session was.
 - A bot's browser you left open to watch isn't drawn while the window is hidden.
+- A model's name too long for its button in Settings ends in “…” again, rather than in the middle of a letter.

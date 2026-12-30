@@ -115,7 +115,7 @@ test("The look-up comes to an end however a text and its patterns are made, and 
   };
   for (const say of [tr, tw]) say("Nothing changed here.");
   // Plain English by the thousand: what this repo says of itself, sentence by sentence and by the paragraph.
-  const prose = ["README.md", "SECURITY_MODEL.md", "CHANGELOG.md", "docs/BACKEND.md"].map((f) => readFileSync(join(ROOT, f), "utf8")).join("\n\n");
+  const prose = ["README.md", "docs/GUIDE.md", "docs/PRIVACY.md", "docs/DEVELOPING.md", "SECURITY_MODEL.md", "CHANGELOG.md", "docs/BACKEND.md"].map((f) => readFileSync(join(ROOT, f), "utf8")).join("\n\n");
   const plain = [...prose.replace(/\n(?!\n)/g, " ").split(/(?<=[.?!]) |\n+/), ...prose.split(/\n\n+/)].map((s) => s.trim()).filter((s) => s.length > 20 && s.length < 4000);
   assert.ok(plain.length > 2000, `${plain.length} of them`);
   const changed = plain.filter((s, i) => [ask(tr, s, fields[i % fields.length]), ask(tw, s, fields[(i * 7) % fields.length])].some((to) => to !== s));

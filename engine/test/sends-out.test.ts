@@ -1,6 +1,6 @@
 /*
-  README.md says what Liner Code sends out ("Your accounts and your data"). What its git and gh reach is read out of the source here
-  and held against a list, each with the words of the README that tell of it: a new one fails until it is written down there.
+  docs/PRIVACY.md says what Liner Code sends out ("Your accounts and your data"), and docs/GUIDE.md how it looks for updates. What its git and gh reach is read out of the source here
+  and held against a list, each with the words of those two that tell of it: a new one fails until it is written down there.
   Run with `node --test engine/test/sends-out.test.ts`.
 */
 import { test } from "node:test";
@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, sep } from "node:path";
 
 const root = join(import.meta.dirname, "../..");
-const readme = readFileSync(join(root, "README.md"), "utf8").replace(/\s+/g, " ");
+const said = ["docs/PRIVACY.md", "docs/GUIDE.md"].map((f) => readFileSync(join(root, f), "utf8")).join("\n").replace(/\s+/g, " ");
 
 /** The commands that ask another computer something. */
 const GIT = /^(?:clone|fetch|ls-remote|pull|push)$/;
@@ -43,7 +43,7 @@ function calls(): string[] {
   return [...out].sort();
 }
 
-/** Every one there is, with what the README says of it. */
+/** Every one there is, with what those pages say of it. */
 const SAID: Record<string, string> = {
   "api.ts: gh api user": "`gh auth status`, `gh api user`, `gh api user/repos`",
   "api.ts: gh api user/repos": "The GitHub list in Add project, and the folder menu as you search in it or open its GitHub list, asks `gh` whether you're signed in, your name and the repositories you can reach",
@@ -92,9 +92,9 @@ const SAID: Record<string, string> = {
   "worklists.ts: gh view": "`gh pr view --json comments`",
 };
 
-test("Every git and gh that reaches out is written down in the README, with what starts it", () => {
+test("Every git and gh that reaches out is written down in the docs, with what starts it", () => {
   const found = calls();
-  assert.deepEqual(found.filter((c) => !Object.hasOwn(SAID, c)), [], "written in README.md, and on the list here");
+  assert.deepEqual(found.filter((c) => !Object.hasOwn(SAID, c)), [], "written in docs/PRIVACY.md, and on the list here");
   assert.deepEqual(Object.keys(SAID).filter((c) => !found.includes(c)), [], "no call on the list that is gone");
-  assert.deepEqual(Object.entries(SAID).filter(([, words]) => !readme.includes(words)), []);
+  assert.deepEqual(Object.entries(SAID).filter(([, words]) => !said.includes(words)), []);
 });

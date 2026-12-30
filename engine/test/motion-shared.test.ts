@@ -6,6 +6,7 @@
 */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import { test } from "node:test";
 import { EASE_IN, MOTION, movesOf, pulled, sameSpots, SETTLE, type Spot } from "../../ui/src/app/motion.ts";
 
@@ -209,10 +210,41 @@ test("A menu whose parts change height while it is open is put in its new place 
   assert.match(ui, /\(watch\(\), flushSync\(place\)\)/);
 });
 
-test("What you press in a view just opened moves as ever at Quick: its entering window ends at the first press or key", () => {
+test("What you press in a view just opened moves as ever at Quick: its entering window ends at the first press or key, and leaves nothing listening on the view", () => {
   const look = src("look.ts");
-  assert.match(fn(look, "entering"), /for \(const k of \["pointerdown", "keydown"\]\) el\.addEventListener\(k, \(\) => opened\(el\), \{ once: true, capture: true \}\);/);
-  assert.match(fn(look, "opened"), /clearTimeout\(open\.timer\);\s*open\.watch\.disconnect\(\);\s*windows\.delete\(el\);/);
+  const code = stripTypeScriptTypes(look.slice(look.indexOf("const windows = new WeakMap"), look.indexOf("/** Ends what has started in a view")).replace("export function", "function"));
+  let settled = 0;
+  let over = () => {};
+  let watching = 0;
+  class Watch {
+    observe() {
+      watching++;
+    }
+    disconnect() {
+      watching--;
+    }
+  }
+  const entering = new Function("document", "window", "MutationObserver", "clearTimeout", "ENTER_MS", "settle", `${code}\nreturn entering;`)({ documentElement: { dataset: { motion: "quick" } } }, { setTimeout: (f: () => void) => ((over = f), 1) }, Watch, () => {}, 700, () => settled++) as (el: unknown) => void;
+  const on: string[] = [];
+  class View extends EventTarget {
+    addEventListener(...a: Parameters<EventTarget["addEventListener"]>) {
+      on.push(a[0]);
+      super.addEventListener(...a);
+    }
+    removeEventListener(...a: Parameters<EventTarget["removeEventListener"]>) {
+      on.splice(on.indexOf(a[0]), 1);
+      super.removeEventListener(...a);
+    }
+  }
+  const view = new View();
+  entering(view);
+  entering(view);
+  assert.deepEqual([settled, watching, on.length], [2, 1, 2], "opened again while it opens, it is one window");
+  view.dispatchEvent(new Event("pointerdown"));
+  assert.deepEqual([watching, on], [0, []], "a press ends it");
+  // The page's own sheet, in which one session after another opens.
+  for (let i = 0; i < 20; i++) (entering(view), over());
+  assert.deepEqual([watching, on], [0, []], "and so does its time, so sessions opened all day leave nothing behind");
 });
 
 test("Behind Home fades as it closes, and a tick is drawn whether or not it is on, so it can come and go", () => {

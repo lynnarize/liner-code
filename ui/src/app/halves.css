@@ -4,6 +4,16 @@
   background: none;
   box-shadow: none;
 }
+/* The shares are the page's own and nothing in the halves reads them: handed down, a drag of the edge would style both chats again on
+   every move. */
+@property --lc-half-a {
+  syntax: "*";
+  inherits: false;
+}
+@property --lc-half-b {
+  syntax: "*";
+  inherits: false;
+}
 /* Each half keeps what it needs to be read and written in, whatever the window's size and wherever its edge is (beside.ts
    HALF_LEAST): 440 wide beside the other, 320 high over it. With no room for both, the page scrolls between them. The box is a pixel
    bigger all round than the page, or a scroller would cut the halves' own ring off at its edges. */

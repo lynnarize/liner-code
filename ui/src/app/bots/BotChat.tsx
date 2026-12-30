@@ -31,7 +31,7 @@ import { clock } from "../model";
 import { Timeline } from "../Timeline";
 import { ContextMenu, Held, Row, Sep, ShowSidebar, usePresence, useSteady } from "../ui";
 import { MOTION } from "../motion";
-import { watchFoot } from "../session-moves.ts";
+import { watchFoot, wordsOnce } from "../session-moves.ts";
 import { useReadWhileShown } from "../unread";
 import { wordRead, wordWrite } from "../kept.ts";
 import { BotFace } from "./Face";
@@ -200,6 +200,14 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // The chat takes another width as the column opens or shuts: its bubbles break their lines once, for where they end.
+  const columnOn = pageOpen || Boolean(talk);
+  const besideWas = useRef(columnOn);
+  useLayoutEffect(() => {
+    if (besideWas.current === columnOn) return;
+    besideWas.current = columnOn;
+    wordsOnce(root.current?.querySelector<HTMLElement>(":scope > .lc-body") ?? null);
+  }, [columnOn]);
   // Closed by its × or Esc, the focus goes back to the pill that opened it.
   const closePage = () => (setPageOpen(false), requestAnimationFrame(() => pill.current?.focus()));
   const threadRef = useRef<HTMLElement>(null);

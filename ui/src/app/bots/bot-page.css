@@ -90,6 +90,12 @@
   padding: 8px 14px;
   border-radius: 19px;
 }
+/* While the profile or the lists move, a bubble breaks its lines where it will at the end (session-moves.ts wordsOnce, list-move.ts): the share is --lc-bk-wide's. */
+:is(.lc-app, .lc-body)[data-lists] .lc-tl[data-words] :is(.lc-bc-yb, .lc-bc-b1) {
+  flex: none;
+  width: max-content;
+  max-width: min(560px, calc(var(--lc-words) * 0.8));
+}
 /* One line high before its first word is in, and "Thinking" as high as that, so one takes the other's place. */
 .lc-onebot .lc-bc-b1,
 .lc-onebot .lc-bc-think {

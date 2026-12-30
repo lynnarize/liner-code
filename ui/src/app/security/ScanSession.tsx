@@ -23,7 +23,7 @@
   problem reads like a scan, with that problem beside it.
   With ?ls-mock=d, e or f in the dev URL, a scan session shows the mockup's data from scan-mock.ts instead of its timeline.
 */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { prefersReducedMotion } from "@liner/lib/spring";
 import type { Item, ScanRecord, SecurityFinding, SecurityItem, Severity, Thread } from "@contracts";
 import { askName, DEPTH_LABEL, DISMISS_LABEL, fixName, lookText, scanName, SECOND_LOOK_LABEL, SEVERITIES, splitModel, targetName } from "@contracts";
@@ -41,7 +41,7 @@ import { MOTION } from "../motion.ts";
 import { Pop, Row, ShowSidebar, Unfold, usePresence } from "../ui";
 import { agentOf, checkpointsOf, markOf, modelLabel, plural, toolMarkOf, turnsOf } from "../model";
 import { Session, type SessionSlot } from "../Session";
-import { watchFoot } from "../session-moves.ts";
+import { watchFoot, wordsOnce } from "../session-moves.ts";
 import { LiveLine, Timeline } from "../Timeline";
 import { FoundPanel, placeOf, type FoundData } from "./FoundPanel";
 import { askToFix, SevMark, Tag, toolName, TwoLines } from "./parts";
@@ -236,6 +236,13 @@ function ScanChat({ thread, sidebar, onSidebar }: { thread: Thread; sidebar: boo
     // Back to the panel's own default (shut when narrow): wide again, it shows as it would have.
     if (q && narrow) setPanel(null);
   }, [q?.id, narrow]);
+  // As the panel comes or goes the chat takes another width: its lines break once, as a session's do.
+  const besideWas = useRef(panel);
+  useLayoutEffect(() => {
+    if (besideWas.current === panel) return;
+    besideWas.current = panel;
+    wordsOnce(root.current?.querySelector<HTMLElement>(":scope > .lc-body") ?? null);
+  }, [panel]);
   const { ref: scroller, contentRef, away, jump, stick, follow } = useStickToBottom();
   const jumpLife = usePresence(away, MOTION.menuOut);
   // Shut, by you or as the scan ends, the panel stays as it was drawn while its column closes over it, then goes, as a session's

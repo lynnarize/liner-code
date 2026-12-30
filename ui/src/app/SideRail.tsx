@@ -23,6 +23,28 @@ export function SideRail({ off }: { off?: boolean }) {
     else el.style.setProperty("--lc-side", `${w}px`);
     rail.current?.setAttribute("aria-valuenow", String(w ?? SIDE_DEFAULT));
   };
+  /*
+    The width while you drag, on the few parts that take it and not as --lc-side: every part of the app inherits that one, so each
+    pixel worked out the style of the whole window again (12 ms with a long chat open), and the edge fell behind the pointer.
+    Without a width the parts go back to the stylesheet's own.
+  */
+  const follow = (w: number | undefined) => {
+    const el = shell.current;
+    const part = (name: string) => el?.querySelector<HTMLElement>(`:scope > ${name}, :scope > .lc-side > ${name}`) ?? null;
+    const list = part(".lc-list");
+    const buttons = part(".lc-wb");
+    if (!el || !list) return;
+    const left = w === undefined ? 0 : list.offsetLeft + w;
+    const px = (n: number) => (w === undefined ? "" : `${n}px`);
+    const wb = buttons && w !== undefined ? left - buttons.offsetLeft - 8 : 0;
+    el.style.gridTemplateColumns = w === undefined ? "" : `${left}px minmax(0, 1fr)`;
+    list.style.width = px(w ?? 0);
+    if (buttons) buttons.style.width = px(wb);
+    const strip = part(".lc-side-drag");
+    if (strip) strip.style.width = px(left);
+    if (rail.current) rail.current.style.left = px(left - 4);
+    if (w !== undefined) rail.current?.setAttribute("aria-valuenow", String(w));
+  };
   // The width you kept, on the shell before the first paint, so the sidebar never opens at the default and then jumps.
   useLayoutEffect(() => set(sideRead(globalThis.localStorage)), []);
 
@@ -34,6 +56,9 @@ export function SideRail({ off }: { off?: boolean }) {
     if (!d) return;
     drag.current = null;
     cancelAnimationFrame(d.frame);
+    // Where the edge was let go, as the width everything reads, in the same frame as the drag's own comes off.
+    if (d.now !== d.w) set(d.now);
+    follow(undefined);
     delete shell.current?.dataset.sizing;
     document.body.style.removeProperty("cursor");
     document.body.style.removeProperty("user-select");
@@ -68,13 +93,9 @@ export function SideRail({ off }: { off?: boolean }) {
         if (!d) return;
         d.now = sideClamp(d.w + e.clientX - d.x, innerWidth);
         cancelAnimationFrame(d.frame);
-        d.frame = requestAnimationFrame(() => set(d.now));
+        d.frame = requestAnimationFrame(() => follow(d.now));
       }}
-      onPointerUp={() => {
-        const d = drag.current;
-        if (d) set(d.now);
-        done(true);
-      }}
+      onPointerUp={() => done(true)}
       onPointerCancel={() => done(true)}
       onLostPointerCapture={() => done(true)}
       onDoubleClick={() => {

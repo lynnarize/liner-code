@@ -7,8 +7,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { revealSpeed } from "../../ui/src/app/reveal-speed.ts";
 
-/** What a pace comes out as on a screen of 60 frames a second: words go out every third frame, where 34 ms was meant. */
-const real = (speed: number) => (speed * 0.034) / 0.05;
+/** What a pace comes out as on a screen of 60 frames a second: itself, since every frame takes the words due by then (words-in.test.ts). */
+const real = (speed: number) => speed;
 
 test("A reply that is all here is shown within about a second, and a fast one never falls behind", () => {
   const words = 1000;
@@ -19,15 +19,15 @@ test("A reply that is all here is shown within about a second, and a fast one ne
 });
 
 test("A reply that comes at the speed of reading, or a short one, comes up as it always did", () => {
-  assert.equal(revealSpeed({ chars: 40 * 6 * 5, seconds: 5, streaming: true }), 90);
-  assert.equal(revealSpeed({ chars: 200, seconds: 3, streaming: false }), 90);
+  assert.equal(revealSpeed({ chars: 40 * 6 * 5, seconds: 5, streaming: true }), 70);
+  assert.equal(revealSpeed({ chars: 200, seconds: 3, streaming: false }), 70);
   // A clock that is behind the one the reply was timed by: nothing negative, nothing endless.
   assert.ok(Number.isFinite(revealSpeed({ chars: 600, seconds: -20, streaming: true })));
 });
 
 test("Every reply the timeline draws is given its pace: a session's answer, a bot's words, and what a lead says round its plan", () => {
   const timeline = readFileSync(new URL("../../ui/src/app/Timeline.tsx", import.meta.url), "utf8");
-  const live = [...timeline.matchAll(/<StreamedMarkdown[^\n]*animate=\{(?!false)[^\n]*/g)].map((m) => m[0]);
+  const live = [...timeline.matchAll(/<StreamedWords[^\n]*animate=\{(?!false)[^\n]*/g)].map((m) => m[0]);
   assert.equal(live.length, 4);
   for (const line of live) assert.match(line, /speed=\{wordPace\(it, /, `a reply is left at the default pace: ${line}`);
 });

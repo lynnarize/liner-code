@@ -22,6 +22,18 @@ export async function listed(): Promise<Started[]> {
   });
 }
 
+let last: { list: () => Promise<Started[]>; at: number; got: Promise<Started[]> } | undefined;
+/**
+  A listing no older than `within` ms, for the looks every few seconds while a command runs: with several sessions at work each
+  asked for a `ps` of every process of its own, and one answers them all. Never for the look as a command ends, nor for a close:
+  what the command started a moment ago is only in a listing made after it.
+*/
+export function lately(list: () => Promise<Started[]>, within: number): Promise<Started[]> {
+  const now = performance.now();
+  if (!last || last.list !== list || now - last.at > within) last = { list, at: now, got: list() };
+  return last.got;
+}
+
 /** The processes seen below an agent's process, each with its start. */
 export class Seen {
   private starts = new Map<number, number>();

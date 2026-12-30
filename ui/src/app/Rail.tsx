@@ -42,6 +42,8 @@ export type RailProps = {
   /** The list open as a pop-up now, if one is. */
   pop: RailPlace | null;
   onPlace: (place: RailPlace) => void;
+  /** The pointer or the keyboard came to a place's icon, so what its list needs can be fetched before the press. */
+  onNear: (place: RailPlace) => void;
   bots: number;
   /** What finished on Home and with your bots and you haven't opened (rail-rules.ts placeNews): words for a screen reader on both icons. */
   done: { code: number; bots: number };
@@ -135,6 +137,8 @@ export function Rail(p: RailProps) {
             extra: {
               "data-place": k,
               "data-quiet": p.pop !== null || undefined,
+              onPointerEnter: () => p.onNear(k),
+              onFocus: () => p.onNear(k),
               // Hidden, it opens a pop-up; beside its list, it only changes which one shows.
               ...(p.shown ? {} : { "aria-haspopup": "dialog", "aria-expanded": p.pop === k }),
               ...(k === "bots"

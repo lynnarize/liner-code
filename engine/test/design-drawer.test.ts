@@ -44,7 +44,7 @@ test("Liner Design's list stands under New design, which opens its Library at it
 test("The Design sidebar holds only recent designs, under their projects' folders: no open-design tabs and no lean, pages or layers", () => {
   const live = code(app);
   assert.doesNotMatch(live, /OpenDesigns|DesignSide|DesignFiles/, "the open tabs, the design's layers or Design Home's list are still in the sidebar");
-  assert.match(app, /const DesignDrawer = lazyAgain\(\(\) => import\("\.\/design\/Drawer"\)\.then\(\(m\) => m\.DesignDrawer\)\);/);
+  assert.match(app, /const DesignList = early\(\(\) => import\("\.\/design\/Drawer"\)\.then\(\(m\) => m\.DesignDrawer\)\);\nconst DesignDrawer = DesignList\.View;/);
   // Open as the list or as a pop-up (the rail, 2026-12-22), and told when neither shows, and when another face's page is on the sheet.
   assert.match(span(app, "design={", "security={"), /<DesignDrawer shown=\{\(sidebar \|\| pop === "design"\) && !settings\} away=\{face !== "design" \|\| !keptOnFaceChange\(view\.kind\)\} \/>/, "the drawer isn't Design's list, or isn't told when it is out of sight");
   assert.match(drawer, /const at = away \? HOME_TAB : tabAt;/, "a design is lit while a session is on the page");

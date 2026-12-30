@@ -16,10 +16,11 @@
   A side chat doesn't run in plan mode, which makes every turn end in a plan or a question, even
   "hello": it runs in the default mode with the editing tools taken away, and answers directly.
 */
-import { getSessionMessages, query, resolveSettings, type HookInput, type HookJSONOutput, type Settings, type ElicitationRequest, type ModelInfo as SdkModel, type ElicitationResult, type McpServerConfig, type Options, type PermissionMode, type Query, type SDKControlGetContextUsageResponse, type SDKMessage, type SDKPermissionRuleEntry, type SDKResultMessage, type SDKUserMessage, type SessionStore, type SpawnedProcess, type SpawnOptions } from "@anthropic-ai/claude-agent-sdk";
+import type { HookInput, HookJSONOutput, Settings, ElicitationRequest, ModelInfo as SdkModel, ElicitationResult, McpServerConfig, Options, PermissionMode, Query, SDKControlGetContextUsageResponse, SDKMessage, SDKPermissionRuleEntry, SDKResultMessage, SDKUserMessage, SessionStore, SpawnedProcess, SpawnOptions } from "@anthropic-ai/claude-agent-sdk";
 import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
@@ -46,11 +47,16 @@ import type { Connection } from "../addons.ts";
 import { closerOf, heldIn, heldWords, leftOut, onlyGit, projectWords, saidNotNow, sayNotNow, standsNow, trust, type ProjectHolds } from "./claude-trust.ts";
 import { watchTrust } from "./trust-watch.ts";
 import { broughtBy, TRUST_FOLDER } from "./project-files.ts";
-import { listed, Seen, type Started } from "./strays.ts";
+import { lately, listed, Seen, type Started } from "./strays.ts";
 import { chatOnly } from "../bot-words.ts";
 
+/** The SDK itself, read as it is first asked for something: reading it is a good part of the engine's start, which the window waits for. */
+type Sdk = typeof import("@anthropic-ai/claude-agent-sdk");
+let read: Sdk | undefined;
+const theSdk = () => (read ??= createRequire(import.meta.url)("@anthropic-ai/claude-agent-sdk") as Sdk);
+
 /** The SDK's query() and transcript reader, held here so tests can stand in a Claude Code of their own. */
-export const sdk = { query, getSessionMessages };
+export const sdk: Pick<Sdk, "query" | "getSessionMessages"> = { query: (o) => theSdk().query(o), getSessionMessages: (id, o) => theSdk().getSessionMessages(id, o) };
 
 /**
   How long, in milliseconds: a resumed Claude Code has to say it's up, the connections have to be
@@ -802,7 +808,7 @@ export async function autoOffBy(env: NodeJS.ProcessEnv, cwd: string): Promise<Au
   if (autoOffIn(remote)) by.add("managed");
   if (autoOffIn(user)) by.add("user");
   try {
-    const resolved = await resolveSettings({ cwd, settingSources: custom ? ["project", "local"] : ["user", "project", "local"], serverManagedSettings: remote as Settings });
+    const resolved = await theSdk().resolveSettings({ cwd, settingSources: custom ? ["project", "local"] : ["user", "project", "local"], serverManagedSettings: remote as Settings });
     for (const { source, settings } of resolved.sources) if (autoOffIn(settings)) by.add(source === "managed" ? "managed" : source === "user" ? "user" : source === "project" || source === "local" ? "project" : "settings");
     if (!by.size && autoOffIn(resolved.effective)) by.add("settings");
   } catch {}
@@ -3616,7 +3622,7 @@ class ClaudeSession implements ProviderSession {
     const was = this.ran;
     this.ran = busy;
     if ((!busy && !was) || !this.owns.some((o) => o.pid && !o.gone)) return;
-    const all = await claudeLooks.list().catch(() => [] as Started[]);
+    const all = await (busy ? lately(claudeLooks.list, claudeLooks.every / 2) : claudeLooks.list()).catch(() => [] as Started[]);
     for (const pid of this.roots(all)) this.strays.see(all, pid);
   }
 

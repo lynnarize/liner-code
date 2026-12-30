@@ -61,6 +61,7 @@ import { BRIEF_MIN_MS, BRIEF_WIND_MS, briefCap, briefPrompt, isSidekickTool, kno
 import { isSubagentTool, needsSubagentTool, SUBAGENT_MS, subagentLeadNote, subagentPrompt, subagentResult, subagentRules, subagentTask, subagentTitle, type SubagentOutcome } from "./subagent.ts";
 import { SwarmManager, pickSwarmWorkerModel, swarmCoordinatorDirective, swarmCoordinatorRules } from "./swarm.ts";
 import { PromoRelay } from "./promo.ts";
+import { machineLoad, shortOf } from "./machine.ts";
 import { noteFailure } from "./maintenance.ts";
 import { KIND_WORDS, outOfCredit, problemOf } from "./problems.ts";
 import { begun, leftCut, leftNotes, leftUnheard, sendAgain, steersOf } from "./again.ts";
@@ -357,6 +358,11 @@ export const IDLE_MS = 30 * 60_000;
   through their lines would otherwise leave a tool open for each piece, more than two gigabytes for eighteen of them.
 */
 export const IDLE_DONE_MS = 2 * 60_000;
+/**
+  The same while this computer is short of memory (machine.ts shortOf, the notice the app shows): what a close costs is less than
+  every app swapping, so only sessions of the last few minutes keep their tool.
+*/
+export const IDLE_SHORT_MS = 5 * 60_000;
 /** "10 minutes", "1 minute", "30 seconds". */
 export const spanOf = (ms: number) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} minute${Math.round(ms / 60_000) === 1 ? "" : "s"}` : `${Math.max(1, Math.round(ms / 1000))} second${Math.max(1, Math.round(ms / 1000)) === 1 ? "" : "s"}`);
 /** A quiet read that ran out of time: its model never answered. */
@@ -548,6 +554,10 @@ export class Runtime {
   warmMs = WARM_MS;
   /** How long a session sits idle before its tool is closed (IDLE_MS), here so a test can shorten it. */
   idleMs = IDLE_MS;
+  /** The shorter wait while memory is short (IDLE_SHORT_MS), whether it is, and how that is asked: here so a test can say. */
+  idleShortMs = IDLE_SHORT_MS;
+  private short = false;
+  memoryShort = async () => shortOf(await machineLoad()).includes("memory");
   idleDoneMs = IDLE_DONE_MS;
   /** Whether a session is a bot's work that has ended, with no message of the person's in it (bots.ts). */
   botsDone?: (t: Thread) => boolean;
@@ -723,6 +733,7 @@ export class Runtime {
     this.watchdog = setInterval(() => {
       this.beat();
       this.resumeLimited();
+      void this.easeMemory();
       // Timelines nobody has used in a while go from memory (read again from their logs when asked for): never one at work.
       this.store.letGoTimelines((id) => this.isRunning(id) || this.prTests.has(id) || this.briefs.has(id) || Boolean(this.subagents.get(id)?.size) || this.wakes.has(id));
     }, WATCH_MS);
@@ -2054,7 +2065,14 @@ export class Runtime {
   /** How long a thread's sessions may sit idle before they are closed. */
   private idleFor(threadId: string) {
     const t = this.store.threads.find((x) => x.id === threadId);
-    return t?.work && this.botsDone?.(t) ? Math.min(this.idleMs, this.idleDoneMs) : this.idleMs;
+    const ms = this.short ? Math.min(this.idleMs, this.idleShortMs) : this.idleMs;
+    return t?.work && this.botsDone?.(t) ? Math.min(ms, this.idleDoneMs) : ms;
+  }
+  /** Asks whether memory is short, only while a tool has sat idle long enough for that to close it, and closes those it does. */
+  async easeMemory() {
+    const waits = [...this.live.values()].filter((l) => l.idle && !l.unused && Date.now() - l.idle.at >= this.idleShortMs);
+    this.short = waits.length > 0 && !this.quitting && (await this.memoryShort().catch(() => false));
+    if (this.short) for (const l of waits) if (l.idle) (clearTimeout(l.idle.timer), (l.idle.timer = this.idleTimer(l, 0)));
   }
   /** A bot's work ended: its session's clock goes by the shorter wait from here (bots.ts end). */
   rest(threadId: string) {

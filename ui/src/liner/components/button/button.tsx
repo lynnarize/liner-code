@@ -42,10 +42,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   useIsoLayoutEffect(() => {
     const el = contentRef.current;
     if (!el) return;
-    const measure = () => setWidth(el.offsetWidth);
-    const ro = new ResizeObserver(measure);
+    // The observer reports once by itself before the first paint. Read here as well, each button of a long page laid out its part of
+    // the page there and then, also the parts content-visibility leaves out until they come near the screen.
+    const ro = new ResizeObserver(() => setWidth(el.offsetWidth));
     ro.observe(el);
-    measure();
     const id = requestAnimationFrame(() => setReady(true));
     return () => {
       ro.disconnect();

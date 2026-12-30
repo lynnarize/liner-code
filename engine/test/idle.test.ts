@@ -109,6 +109,34 @@ test("a session idle past the limit is closed, and its next turn resumes it with
   }
 });
 
+test("While this computer is short of memory a session idle for a few minutes is closed, and with memory to spare it keeps its tool", async () => {
+  const f = fake();
+  try {
+    const { runtime } = setup();
+    runtime.idleMs = 60_000;
+    runtime.idleShortMs = 40;
+    let short = true;
+    let asked = 0;
+    runtime.memoryShort = async () => (asked++, short);
+    await runtime.send("t", "write the parser");
+    await runtime.easeMemory();
+    assert.equal(asked, 0, "used just now, so nothing is asked of this computer");
+    await tick(60);
+    short = false;
+    await runtime.easeMemory();
+    await tick(30);
+    assert.deepEqual([asked, f.made[0].closed], [1, false], "memory to spare: it waits out its usual time");
+    short = true;
+    await runtime.easeMemory();
+    await until(() => f.made[0].closed, "closed, as memory is short");
+    await runtime.send("t", "now the tests");
+    assert.equal(f.made[1].o.resume, "sid-1", "and the next message goes on where it was");
+    await runtime.closeThread("t");
+  } finally {
+    f.restore();
+  }
+});
+
 /** Two turns with the network as it is at each: how many sessions were opened. The idle limit is out of the way. */
 async function twoTurns(first: string | undefined, second: string | undefined, x: Opts = {}) {
   const f = fake(x);

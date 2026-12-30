@@ -17,6 +17,7 @@ import { closeSheet, openSheet, useSheetParting } from "../../sheet";
 import { MenuNone, Pop, Row } from "../../ui";
 import { deskSays, keyHand, keysym, modsOf, pastes } from "./desk-words";
 import { DeskChannel, handOf, pictures } from "./desk-line";
+import { whileSeen } from "./while-seen.ts";
 import type { DeskAsk } from "./open-desk";
 import "./desk.css";
 
@@ -245,7 +246,7 @@ function Page({ bot, seen, mine, on, hand, onUp, onOver }: Shown & { on?: string
   useEffect(() => {
     let there = true;
     let up = false;
-    const stop = pictures(bot, seen.view, (jpeg) => {
+    const draw = (jpeg: Blob) =>
       void createImageBitmap(jpeg).then((b) => {
         const c = canvas.current;
         if (!there || !c) return b.close();
@@ -254,10 +255,11 @@ function Page({ bot, seen, mine, on, hand, onUp, onOver }: Shown & { on?: string
         b.close();
         if (!up) ((up = true), onUp());
       }, () => {});
-    }, onOver);
+    const [show, off] = whileSeen(draw, document);
+    const stop = pictures(bot, seen.view, show, onOver);
     send.current = handOf(bot, seen.view, () => {});
     hand.current = { key: (e, down) => send.current(keyHand(e.nativeEvent, down)), words: (text) => send.current({ t: "text", text }), let: () => {} };
-    return () => ((there = false), stop(), void (hand.current = null));
+    return () => ((there = false), off(), stop(), void (hand.current = null));
   }, [bot, seen.view]);
   const at = (e: { clientX: number; clientY: number }) => {
     const r = canvas.current!.getBoundingClientRect();

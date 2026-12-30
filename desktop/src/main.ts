@@ -21,7 +21,8 @@ import { heldOnYou, openAsk, quitQuestion, QuitWhenDone, type Live } from "./fin
 import { afterCrash, BOT_WINDOW, botFrame, BotWindows, closeOf, fitsIn, forMain, hideEvery, isId, leavesItsPlace, MenuFaces, PAGE_CALLS, saysItself, senderOf, TRAY_CALLS } from "./window-state";
 import { copyItem, editMenu, textActions } from "./edit-menu";
 import { fileIn, folderOf, openAsText, openIn as openInWith, type Opener } from "./editor";
-import { Engine, loginEnvironment, logFile, previousLogFile, whoami, type Paths } from "./engine";
+import { Engine, keptEnvironment, keptOf, loginEnvironment, logFile, previousLogFile, whoami, type Paths } from "./engine";
+import { KEEP_COMPILED, useCompiledCode } from "./code-cache";
 import { keepAliveAfterLastGpuFallback } from "./gpu";
 import { Keys } from "./keys";
 import { mac, type Rect } from "./mac";
@@ -74,12 +75,13 @@ const devUrl = process.env.LINER_UI_URL;
 const firstCopy = app.requestSingleInstanceLock();
 if (!firstCopy) app.quit();
 keepAliveAfterLastGpuFallback(app);
+useCompiledCode(app);
 /**
   Started now, before Electron is ready, since neither needs it: your login shell's environment (its
-  rc files can take a second or two, and the engine waits on it) and your name and the computer's.
-  The window and its boot screen don't wait on either.
+  rc files can take a second or two) and your name and the computer's. The window doesn't wait on either, nor does the engine from the
+  second launch on: it starts on what they were at the last one (prefs.login) and is told what they are now.
 */
-const envAtLaunch = firstCopy ? loginEnvironment() : undefined;
+const envAtLaunch = firstCopy ? loginEnvironment(() => prefs.login?.env) : undefined;
 const whoAtLaunch = firstCopy ? whoami() : undefined;
 
 let win: BrowserWindow | null = null;
@@ -118,7 +120,7 @@ const boot = { base: "", token: "", machine: "This Mac", user: "", /** The langu
   `port` is asked for again at the next launch: the page's address includes it, and what the
   page keeps (folds, choices) is kept per address, so a new port each launch would forget it all.
 */
-type Prefs = { /** The language of the app's words, as the page last said it, so the menus have it from the start. */ language?: string; material?: string; /** Settings' Mode, when it isn't the system's. */ appearance?: "light" | "dark"; /** What the page was last painted on, and whether the window was dark then: for the next launch's boot screen (material.ts bootGround). */ ground?: string; groundDark?: boolean; bounds?: Rectangle; maximized?: boolean; /** Where a bot's own window was last left. */ botBounds?: Rectangle; port?: number; /** From before it was Settings' switch alone (carryKeepAwake). */ keepAwake?: boolean; /** The app icon's finish, picked in Settings › Appearance (app-icon.ts). */ icon?: AppIcon };
+type Prefs = { /** The language of the app's words, as the page last said it, so the menus have it from the start. */ language?: string; material?: string; /** Settings' Mode, when it isn't the system's. */ appearance?: "light" | "dark"; /** What the page was last painted on, and whether the window was dark then: for the next launch's boot screen (material.ts bootGround). */ ground?: string; groundDark?: boolean; bounds?: Rectangle; maximized?: boolean; /** Where a bot's own window was last left. */ botBounds?: Rectangle; port?: number; /** From before it was Settings' switch alone (carryKeepAwake). */ keepAwake?: boolean; /** The app icon's finish, picked in Settings › Appearance (app-icon.ts). */ icon?: AppIcon; /** What your shell gave at the last launch (engine.ts keptOf) and your name then, for the engine to start on. */ login?: { env: Record<string, string>; user: string; machine: string } };
 const prefsFile = () => join(app.getPath("userData"), "shell.json");
 let prefs: Prefs = {};
 let saveTimer: NodeJS.Timeout | undefined;
@@ -281,7 +283,7 @@ function createWindow(secondary = false, bot?: { bot: string; thread: string }) 
     // Elsewhere the system's own frame and title bar (the page leaves no room for window buttons
     // over its top right), its menu bar shown while Alt is held; the keys work either way.
     ...(isMac ? { titleBarStyle: "hidden" as const, trafficLightPosition: LIGHTS, vibrancy: mac ? ("sidebar" as const) : undefined } : { autoHideMenuBar: true }),
-    webPreferences: { preload: join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, devTools: inspect },
+    webPreferences: { preload: join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, devTools: inspect, ...KEEP_COMPILED },
   });
   windows.set(w.id, w);
   if (bot) botWindows.add({ ...bot, w });
@@ -1544,8 +1546,8 @@ nativeTheme.on("updated", () => {
 });
 
 /*
-  The engine starts before Electron is ready, as soon as your shell's environment and your name are known (both started
-  above, at launch): reading its own code, about a tenth of a second, then runs beside Electron's start and the window's
+  The engine starts before Electron is ready, on your shell's environment and your name as they were at the last launch. What they are
+  now (both asked above, at launch) goes to it as soon as it is known, and the very first launch waits for it. Reading its own code, about a tenth of a second, then runs beside Electron's start and the window's
   instead of after them. The keys need Electron (safeStorage), so they're read first thing once it's ready and go to the
   engine with the token over its stdin, as before; it waits for that line before it starts anything. A dev run
   (LINER_UI_URL) starts no engine of its own.
@@ -1579,10 +1581,23 @@ if (enginePaths && envAtLaunch && whoAtLaunch) {
   const bundle = bundlePath();
   // A packaged app with no .app to swap (Windows) still says it isn't a copy run from source.
   const self = bundle ? { LINER_APP_VERSION: app.getVersion(), LINER_APP_BUNDLE: bundle } : app.isPackaged ? { LINER_APP_VERSION: app.getVersion(), LINER_APP_PACKAGED: "1" } : {};
-  void Promise.all([envAtLaunch, whoAtLaunch]).then(([env, who]) => {
+  const now = Promise.all([envAtLaunch, whoAtLaunch]).then(([env, who]) => {
     shellEnv = env;
-    engine.start(enginePaths, { ...env, ...self, LINER_USER_NAME: who.user, LINER_MACHINE: who.machine }, keysAtLaunch);
+    const login = { env: keptOf(env), ...who };
+    // Windows has no shell to wait for, and its environment is there at once.
+    if (!isWin && JSON.stringify(login) !== JSON.stringify(prefs.login)) {
+      prefs.login = login;
+      savePrefs();
+    }
+    return { ...env, ...self, LINER_USER_NAME: who.user, LINER_MACHINE: who.machine };
   });
+  const { login } = prefs;
+  const before = isWin ? undefined : keptEnvironment(login?.env);
+  if (login && before) {
+    boot.user = login.user;
+    boot.machine = login.machine;
+    engine.start(enginePaths, { ...before, ...self, LINER_USER_NAME: login.user, LINER_MACHINE: login.machine }, keysAtLaunch, now);
+  } else void now.then((env) => engine.start(enginePaths, env, keysAtLaunch));
 }
 
 void app.whenReady().then(async () => {
@@ -1606,7 +1621,7 @@ void app.whenReady().then(async () => {
   setTimeout(() => oldScripts(runDir()), 5000);
   mac?.quietWritingBadge();
   // The page reads your name (liner:boot) as it loads: the dev server's page at once, the engine's
-  // only once the engine is up, which waits on it below anyway.
+  // once the engine is up, which has it from the last launch or waits on it.
   const whoP = (whoAtLaunch ?? whoami()).then((who) => ((boot.user = who.user), (boot.machine = who.machine), who));
 
   if (devUrl) {

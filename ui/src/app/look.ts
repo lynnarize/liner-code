@@ -324,18 +324,25 @@ export function entering(el: Element | null) {
   if (open) clearTimeout(open.timer);
   const watch = open?.watch ?? new MutationObserver(() => settle(el));
   if (!open) watch.observe(el, { childList: true, subtree: true, attributes: true });
-  windows.set(el, { watch, timer: window.setTimeout(() => (watch.disconnect(), windows.delete(el)), ENTER_MS) });
-  if (!open) for (const k of ["pointerdown", "keydown"]) el.addEventListener(k, () => opened(el), { once: true, capture: true });
+  windows.set(el, { watch, timer: window.setTimeout(() => opened(el), ENTER_MS) });
+  if (!open) for (const k of PRESSES) el.addEventListener(k, pressed, true);
   settle(el);
 }
+const PRESSES = ["pointerdown", "keydown"];
+const pressed = (e: Event) => opened(e.currentTarget as Element);
 
-/** What you press in a view just opened is yours and moves as ever: its entering window ends there, or a fold pressed in the first moment snapped open. */
+/**
+  What you press in a view just opened is yours and moves as ever: its entering window ends there, or a fold pressed in the first
+  moment snapped open. It ends by itself too, and takes what listens for a press with it: the page's own sheet stays while sessions
+  come and go in it, so each one opened left two behind.
+*/
 function opened(el: Element) {
   const open = windows.get(el);
   if (!open) return;
   clearTimeout(open.timer);
   open.watch.disconnect();
   windows.delete(el);
+  for (const k of PRESSES) el.removeEventListener(k, pressed, true);
 }
 
 /** Ends what has started in a view: getAnimations works its styles out first, so what this frame starts is there. */

@@ -43,6 +43,21 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - Show a task: do it once on the bot's computer, and the bot offers it back as a skill. It learns what you pressed and where you wrote, never what.
 - Bots on your own Mac get a browser instead, on the Chrome you have, with sign-ins apart from yours.
 
+### Faster
+
+- Liner Code opens sooner. It no longer waits for your shell's start-up files to finish before it shows your sessions. It starts with
+  what your shell said last time and takes over what it says now a moment later. The first launch after this update still waits once.
+- The app's code is no longer read afresh at every launch, and your sessions are asked for while the window is still loading.
+- Design's and Security's lists are there as you press their icons, where they stayed empty for a moment the first time.
+
+### Changed
+
+- A reply's words come in evenly, one or two at a time on every frame, and no longer in small clumps.
+- Opening or closing the side panel, a bot's profile or what a scan found moves the chat smoothly: its lines take their new width once,
+  and no longer jump about on the way.
+- Dragging the edge of the session list, or the one between two sessions, keeps up with the pointer beside a long chat.
+- The message box grows by a line smoothly in a long chat.
+
 ### Fixed
 
 - Pop-ups of a bot that lives on your server open in the middle of the window, not off to the right.
@@ -57,4 +72,10 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - When Liner Code restarts while a session's background work was still running, the session says what ended, and the agent hears it with your
   next message, instead of waiting for a report that never comes.
 - A routine that stopped because its tool was signed out turns on again by itself once you've signed in.
+- Liner Code is lighter while an agent works: the window wakes about half as often for the marks that move, and several sessions running commands
+  share one look at your computer's processes.
+- Pictures in messages, old versions of a design and the previews of archived sessions no longer stay in memory for as long as the window is open.
+- When your computer is short of memory, the agent tools of sessions you haven't used for 5 minutes close, not only after 30. Your next message
+  goes on where the session was.
+- A bot's browser you left open to watch isn't drawn while the window is hidden.
 - A model's name too long for its button in Settings ends in “…” again, rather than in the middle of a letter.

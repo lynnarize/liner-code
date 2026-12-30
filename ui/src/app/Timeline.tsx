@@ -13,6 +13,7 @@ import { addonKey, PR_TEST_TOOL, BROWSER_TOOL as BROWSER, BROWSER_WORDS, bareTit
 import { appIcon, OfferCard } from "./Addon";
 import { toComposer } from "./Find";
 import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
+import { StreamedWords } from "./Streamed";
 import { getState, isCheckpoint, rpc, saidBy, threadOf, useEngine, useItems, useItemsWhere, wordsMayGo } from "./engine";
 import { Clock } from "./Clock";
 import { byMinute, stopwatch } from "./stopwatch.ts";
@@ -65,6 +66,7 @@ import { Message } from "./bots/MessageActions";
 import { botById } from "./bots/words";
 import { point, short, tr } from "./lang.ts";
 import { andList } from "./list-words";
+import { Newest } from "./newest.ts";
 import { projectSaid } from "./no-project";
 import { CHANGED_FILE } from "./same-words";
 import { widerWords } from "./wider-words";
@@ -311,7 +313,7 @@ const wordPace = (it: Extract<Item, { kind: "text" }>, text: string, streaming =
 /** A reply, its block on its own: an earlier answer sits still while a later one streams. */
 const Answer = memo(function Answer({ it, planning, animate, onGrow }: { it: Extract<Item, { kind: "text" }>; planning: boolean; animate: boolean; onGrow?: () => void }) {
   const text = useWords(it);
-  return <StreamedMarkdown className="lc-md" text={planning && it.streaming ? untag(text).replace(/<\/?[a-z]*$/i, "") : untag(text)} streaming={it.streaming} speed={wordPace(it, text)} animate={animate} onGrow={onGrow} />;
+  return <StreamedWords className="lc-md" text={planning && it.streaming ? untag(text).replace(/<\/?[a-z]*$/i, "") : untag(text)} streaming={it.streaming} speed={wordPace(it, text)} animate={animate} onGrow={onGrow} />;
 });
 
 /** A bot's words in its chat: one bubble, with what you can do with it beside it while you are at it (bots/MessageActions.tsx; Copy in a group's chat). */
@@ -320,7 +322,7 @@ const ChatSay = memo(function ChatSay({ it, animate, onGrow, head }: { it: Extra
   return (
     <Message it={it} className="lc-bc-say" words={text} data-head={head ? "" : undefined}>
       {head}
-      <StreamedMarkdown className="lc-md lc-bc-b1" text={text} streaming={it.streaming} speed={wordPace(it, text)} animate={animate} onGrow={onGrow} />
+      <StreamedWords className="lc-md lc-bc-b1" text={text} streaming={it.streaming} speed={wordPace(it, text)} animate={animate} onGrow={onGrow} />
     </Message>
   );
 });
@@ -472,9 +474,9 @@ const Turn = memo(function Turn({ threadId, n, items, latest, agents, providers,
           // What the lead says around its plan reads in order around this line, and the card and
           // those words take the same keys when the turn ends (the engine's ids), so they settle
           // in place: nothing moves above the card or comes in twice.
-          if (draft.before.trim()) blocks.push({ key: it.id, node: <StreamedMarkdown className="lc-md" text={draft.before} streaming={false} speed={wordPace(it, draft.before, false)} animate={fresh(it.id)} onGrow={onGrow} /> });
+          if (draft.before.trim()) blocks.push({ key: it.id, node: <StreamedWords className="lc-md" text={draft.before} streaming={false} speed={wordPace(it, draft.before, false)} animate={fresh(it.id)} onGrow={onGrow} /> });
           blocks.push({ key: `${it.id}-plan`, id: it.id, node: <PlanDraft text={draft.plan} title={draft.title} /> });
-          if (draft.after) blocks.push({ key: `${it.id}-after`, node: <StreamedMarkdown className="lc-md" text={draft.after} streaming={it.streaming} speed={wordPace(it, draft.after)} animate={fresh(it.id)} onGrow={onGrow} /> });
+          if (draft.after) blocks.push({ key: `${it.id}-after`, node: <StreamedWords className="lc-md" text={draft.after} streaming={it.streaming} speed={wordPace(it, draft.after)} animate={fresh(it.id)} onGrow={onGrow} /> });
         }
       }
       else if (it.kind === "plan") plan = { it, part: partNow() };
@@ -3090,17 +3092,9 @@ function You({ threadId, it, fresh, onReview }: { threadId: string; it: Extract<
 const PICTURE = /\.(?:png|jpe?g|gif|webp|avif|bmp|svg)$/i;
 /** Saved as "<time>-name.png"; the name is what you attached. */
 const attachedName = (path: string) => nameOf(path).replace(/^[0-9a-z]{6,10}-/, "");
-const pictures = new Map<string, Promise<string>>();
-const pictureOf = (path: string) => {
-  let p = pictures.get(path);
-  if (!p) {
-    p = rpc("attachment.read", { path }).then((r) => `data:${r.mime};base64,${r.data}`);
-    // A failed read is asked again next time, not remembered.
-    p.catch(() => pictures.delete(path));
-    pictures.set(path, p);
-  }
-  return p;
-};
+/** Whole pictures as text, a screenshot often some MB: the newest shown stay, 48 MB of them, and an older one is read again. */
+const pictures = Newest.reads<string>(48 * 1024 * 1024, (src) => src.length);
+const pictureOf = (path: string) => pictures(path, () => rpc("attachment.read", { path }).then((r) => `data:${r.mime};base64,${r.data}`));
 function usePicture(path: string) {
   const [state, setState] = useState<{ src?: string; failed?: boolean }>({});
   useEffect(() => {

@@ -596,7 +596,7 @@ export function App() {
   }, []);
   // Import bots, from the Bots icon's menu and Search (bots/import-nav.ts).
   const [importing, setImporting] = useState<{ ways?: boolean } | null>(null);
-  // The same in the whole window, from Settings › Bots and that pop-up, and once by itself (below).
+  // The same as a welcome, from Settings › Bots and that pop-up, and once by itself (below).
   const [bringing, setBringing] = useState(false);
   useEffect(() => {
     const on = (e: Event) => setImporting({ ways: (e as CustomEvent<{ ways?: boolean } | null>).detail?.ways });
@@ -628,7 +628,7 @@ export function App() {
     const main = mainBot(bots);
     setViewNow(main ? { kind: "bot", id: main.id } : { kind: "home" });
   }, [view.kind, ready, noBots]);
-  // The first time that page is up with bots in your other apps, they are offered over it, in the whole window. Once: Not now leaves you on the page.
+  // The first time that page is up with bots in your other apps, they are offered over it, in a pop-up. Once: Not now leaves you on the page.
   const offers = view.kind === "firstbot" && noBots && showBots && !settings && !importing && !bringing && !setupIs.up;
   useEffect(() => {
     if (!offers || !bringsItself(localStorage)) return;

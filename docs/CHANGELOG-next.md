@@ -52,6 +52,7 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 
 ### Changed
 
+- Bringing your bots in from other apps, the first time you open Bots, is a pop-up in the middle of the window and no longer fills it.
 - A reply's words come in evenly, one or two at a time on every frame, and no longer in small clumps.
 - Opening or closing the side panel, a bot's profile or what a scan found moves the chat smoothly: its lines take their new width once,
   and no longer jump about on the way.

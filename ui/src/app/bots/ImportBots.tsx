@@ -8,7 +8,7 @@
   a name you have already gets a number. Lines and text files with a key in them are left out; what the words name is said, so you
   can add it. What the file says for itself stands as said by the file, never as Liner's words. The engine reads and checks
   (engine/src/bot-import.ts), and makes exactly the review shown here.
-  With bots in your other apps it opens on them, and Back has the other ways in. BringBots.tsx is the same import in the whole window,
+  With bots in your other apps it opens on them, and Back has the other ways in. BringBots.tsx is the same import as a welcome,
   for the first time: it draws the review and what they think with from here, so both ask and show the same.
 */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";

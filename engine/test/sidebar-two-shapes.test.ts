@@ -127,6 +127,22 @@ test("The apps your bots can use stand at the foot of the Bots list, outside wha
   assert.match(rail, /\.lc-sb-notes:empty,\s*\.lc-sb-foot-ln:empty \{\s*display: none;/);
 });
 
+test("The Apps button and your circle stand on one line with a bot's message box", () => {
+  // They stood 9 and 10 lower than the box, and the button was 6 less high (the owner, 2026-12-31).
+  const box = px(block(bare("bots/bot-page.css"), '.lc-onebot .lc-composer[data-box="one"] .lc-card'), "min-height");
+  const under = px(block(app, ".lc-compose"), "padding", 2);
+  assert.ok(block(app, ".lc-app").includes(`--lc-foot-mid: calc(var(--lc-gap) + ${under}px + ${box / 2}px);`), "the line isn't the box's middle");
+  const line = block(rail, ".lc-sb-foot-ln");
+  assert.equal(px(line, "height"), box);
+  assert.match(line, new RegExp(`margin: 8px 0 calc\\(var\\(--lc-foot-mid\\) - ${box / 2}px\\);`));
+  assert.equal(px(block(bare("bots/apps/apps.css"), ".lc-pick.lc-apps-pill"), "height"), box);
+  // Your circle is the last button of the rail, so half of that button is left out.
+  const half = px(block(rail, ".lc-rail-b"), "height") / 2;
+  assert.ok(block(rail, ".lc-rail").includes(`bottom: calc(var(--lc-foot-mid) - ${half}px);`), "your circle is off the line");
+  // And it is big enough to hold its own beside them: 24 looked lost there (the owner, 2026-12-31).
+  assert.ok(px(block(rail, ".lc-rail-mark"), "height") >= 32, "your circle is small beside the box");
+});
+
 test("No pop-up of the lists or the rail gives itself a width", () => {
   for (const file of ["Sidebar.tsx", "Rail.tsx", "bots/BotList.tsx", "design/Drawer.tsx", "security/Side.tsx"]) {
     for (const m of read(file).matchAll(/<(Pop|SubMenu|ContextMenu)\b[^>]*?\bwidth=/g)) assert.fail(`${file}: ${m[0].slice(0, 90)}`);

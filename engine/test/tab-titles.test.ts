@@ -212,10 +212,10 @@ test("The title is 36 high in the title's type with buttons of 30 and icons of 1
   assert.match(rule(css, ".lc-lt-n"), /font-size: var\(--lc-t-title\);\s*font-weight: 600;/);
   assert.match(rule(css, ".lc-lt .lc-lt-b"), /width: 30px;\s*height: 30px;/);
   assert.match(rule(css, ".lc-lt .lc-lt-b > svg"), /width: 18px;/);
-  // The rail starts 2 under the top row with buttons of 36; the list starts 2 over it.
-  const top = (sheet: string, sel: string) => Number(rule(sheet, sel).match(/top: calc\(var\(--lc-top-at\) \+ var\(--lc-top-row\) ([+-] \d+)px\)/)![1].replace(" ", ""));
+  // The rail starts right under the top row with buttons of 40; the list starts 2 over it.
+  const top = (sheet: string, sel: string) => Number(rule(sheet, sel).match(/top: calc\(var\(--lc-top-at\) \+ var\(--lc-top-row\)(?: ([+-] \d+)px)?\)/)![1]?.replace(" ", "") ?? 0);
   const over = Number(box.match(/margin: (\d+)px 0;/)![1]);
-  assert.equal(top(read("app.css"), ".lc-list") + over + 18, top(read("rail.css"), ".lc-rail") + 18);
+  assert.equal(top(read("app.css"), ".lc-list") + over + 18, top(read("rail.css"), ".lc-rail") + 20);
 });
 
 test("A list that loads by itself has its title at once, and puts its View, its ··· and the put-away list that is open on it", () => {

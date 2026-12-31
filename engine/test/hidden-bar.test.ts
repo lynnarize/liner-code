@@ -27,16 +27,16 @@ test("The rail's icons keep their size and place as the lists hide, and nothing 
   assert.doesNotMatch(rail + app, /--lc-rail-hid/, "the wider rail is back");
   // Nor do they travel: nothing about their boxes is eased.
   for (const sel of [".lc-rail", ".lc-rail-b", ".lc-rail-b > svg", ".lc-rail-mark"]) assert.doesNotMatch(of(rail, sel), /--lc-list-ms/, `${sel} moves with the lists`);
-  assert.match(of(rail, ".lc-rail-b"), /width: 36px;\s*height: 36px;/);
-  assert.match(of(rail, ".lc-rail-b > svg"), /width: 19px;\s*height: 19px;/);
+  assert.match(of(rail, ".lc-rail-b"), /width: 40px;\s*height: 40px;/);
+  assert.match(of(rail, ".lc-rail-b > svg"), /width: 22px;\s*height: 22px;/);
 });
 
-test("Hidden, the sheet has the same gap on every side, the icons stand 8 in from its edge, and it has no strip or ground under them", () => {
+test("Hidden, the sheet has the same gap on every side, the icons stand 6 in from its edge, and it has no strip or ground under them", () => {
   assert.match(of(app, ".lc-app"), /--lc-left: var\(--lc-gap\);/);
   assert.match(of(rail, ".lc-rail"), /left: var\(--lc-gap\);[\s\S]*width: calc\(var\(--lc-rail\) - var\(--lc-gap\)\);/);
   const [gap, room] = [px(app, "--lc-gap"), px(app, "--lc-rail")];
   // The button's own edge from the sheet's: on it, the open place's plate would run along the sheet's corner.
-  assert.equal(gap + (room - gap - 36) / 2 - gap, 8);
+  assert.equal(gap + (room - gap - 40) / 2 - gap, 6);
   assert.doesNotMatch(of(rail, ".lc-rail"), /background|box-shadow|border/);
 });
 
@@ -44,7 +44,7 @@ test("No page's top row takes a press on an icon to move the window, though a bo
   const hole = of(rail, `${HID} > .lc-rail-hole`);
   assert.match(hole, /pointer-events: none;\s*-webkit-app-region: no-drag;/);
   // It covers what the rail does.
-  for (const line of [/top: calc\(var\(--lc-top-at\) \+ var\(--lc-top-row\) \+ 2px\);/, /bottom: 10px;/, /left: var\(--lc-gap\);/, /width: calc\(var\(--lc-rail\) - var\(--lc-gap\)\);/]) for (const box of [hole, of(rail, ".lc-rail")]) assert.match(box, line);
+  for (const line of [/top: calc\(var\(--lc-top-at\) \+ var\(--lc-top-row\)\);/, /bottom: calc\(var\(--lc-foot-mid\) - 20px\);/, /left: var\(--lc-gap\);/, /width: calc\(var\(--lc-rail\) - var\(--lc-gap\)\);/]) for (const box of [hole, of(rail, ".lc-rail")]) assert.match(box, line);
   // After the page in the document, since the last word on a spot decides whether it drags.
   const shell = ui("App.tsx");
   assert.ok(shell.indexOf('className="lc-rail-hole"') > shell.indexOf("          </main>\n"));

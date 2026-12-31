@@ -160,8 +160,8 @@ test("The rail holds Home, Bots, Design and Security, then your apps, and at its
   assert.match(rail, /\{ROUTINES_ON && icon\(/, "Routines shows while it is switched off");
   // Every icon has a name, and says which is open.
   assert.match(rail, /aria-label=\{o\.say \?\? o\.name\} aria-current=\{o\.on \? \(o\.page \? "page" : "true"\) : undefined\}/);
-  assert.match(block(railCss, ".lc-rail-b"), /width: 36px;\s*height: 36px;/);
-  assert.match(block(railCss, ".lc-rail-b > svg"), /width: 19px;\s*height: 19px;/);
+  assert.match(block(railCss, ".lc-rail-b"), /width: 40px;\s*height: 40px;/);
+  assert.match(block(railCss, ".lc-rail-b > svg"), /width: 22px;\s*height: 22px;/);
 });
 
 test("Inbox's name says how many sessions and bots need you, by the same count as its own Needs you tab", () => {

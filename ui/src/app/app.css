@@ -592,6 +592,9 @@ pre {
      a server's page, which is a frame on the sheet (bots/server-page.css .lc-framed). */
   --lc-top-row: var(--lc-head);
   --lc-top-at: var(--lc-gap);
+  /* How far up from the window's foot the middle of a bot's one-line message box is: the gap, the 8 under the box (.lc-compose) and half
+     its 44 (bots/bot-page.css). Your circle, Update and Apps stand on that line too, so the window's foot reads as one row. */
+  --lc-foot-mid: calc(var(--lc-gap) + 8px + 22px);
   /* The list's width as drawn: the one you set, but never so wide that the chat keeps less than 640 of the window, nor under
      its least for it (side-width.ts sideMax), so a width kept from a wide screen gives way in a small window. */
   --lc-side-now: min(var(--lc-side), max(224px, 100vw - 700px));

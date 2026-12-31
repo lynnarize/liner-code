@@ -13,14 +13,15 @@
   without a GitHub account: nothing is asked of gh or Linear for it.
 */
 import { resolve } from "node:path";
-import type { IssueItem, PrCheck, PrCheckCounts, PrDetail, PrItem, PrState, Project, ReviewEvent, WorkComment, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "../../contracts/src/index.ts";
+import type { IssueItem, PrCheck, PrCheckCounts, PrDetail, PrItem, PrState, Project, ReviewEvent, RunnerPick, RunnerPlan, MovedChecks, WorkComment, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "../../contracts/src/index.ts";
 import { hostOn, scmKey, scmSettings, trackerOn } from "../../contracts/src/index.ts";
 import { run as runCmd, which as whichCmd } from "./exec.ts";
+import { moveChecks, runnerPlan, waitsForInstabox, type Gh } from "./instabox-checks.ts";
 import type { Runner } from "./sourcecontrol.ts";
 import type { Store } from "./store.ts";
 import { ghCheck } from "./surfaces.ts";
 
-export type WorklistCtx = { env: NodeJS.ProcessEnv; keys: Map<string, string>; run?: Runner; which?: (cmd: string, env: NodeJS.ProcessEnv) => string | null; fetch?: typeof fetch; now?: () => number };
+export type WorklistCtx = { env: NodeJS.ProcessEnv; keys: Map<string, string>; run?: Runner; which?: (cmd: string, env: NodeJS.ProcessEnv) => string | null; fetch?: typeof fetch; now?: () => number; /** Whether an Instabox account is connected: without one, no check is asked whether it waits there. */ instabox?: () => boolean };
 /** The part of the store a list reads. */
 export type WorklistStore = Pick<Store, "projects" | "threads" | "settings" | "home">;
 
@@ -224,7 +225,7 @@ export class Worklists {
   */
   forget(projectId?: string) {
     if (projectId === undefined) return this.kept.clear();
-    for (const k of [...this.kept.keys()]) if (k.startsWith(`prs:${projectId}:`) || k.startsWith(`issues:${projectId}:`)) this.kept.delete(k);
+    for (const k of [...this.kept.keys()]) if (k.startsWith(`prs:${projectId}:`) || k.startsWith(`issues:${projectId}:`) || k === `runners:${projectId}`) this.kept.delete(k);
   }
 
   /** Whether gh is here and signed in, asked at most once a minute: undefined when it is, else why not. */
@@ -413,9 +414,42 @@ export class Worklists {
     const r = await this.run(["pr", "checks", String(n), "--json", CHECK_FIELDS], p.path);
     // gh pr checks exits 1 with failing checks and 8 with pending ones, its JSON written all the same.
     const rows = jsonOf<GhCheckRow[]>(r.stdout);
-    if (Array.isArray(rows)) return rows.map(checkOf);
+    if (Array.isArray(rows)) return this.instaboxWaits(rows.map(checkOf), rows, p);
     if (/no checks reported/i.test(r.stderr)) return [];
     throw new Error(ghWhy(r.stderr, `gh couldn't read #${n}'s checks.`));
+  }
+
+  /** Marks the queued checks that wait for Instabox, the first ten: one that was refused there looks the same on GitHub as one about to start. */
+  private async instaboxWaits(checks: PrCheck[], rows: GhCheckRow[], p: Project): Promise<PrCheck[]> {
+    if (!this.ctx.instabox?.()) return checks;
+    const queued = checks.filter((c, i) => c.url && (rows[i].state ?? "").toUpperCase() === "QUEUED").slice(0, 10);
+    await pool(queued, AT_ONCE, async (c) => {
+      const since = await waitsForInstabox(this.ghIn(p), c.url);
+      if (since === undefined) return;
+      c.instaboxSince = since;
+      // GitHub gives a queued job a start as well, which would read as running.
+      delete c.startedAt;
+    });
+    return checks;
+  }
+
+  private ghIn(p: Project): Gh {
+    return (args, input) => this.run(args, p.path, 30_000, input);
+  }
+
+  /** The project's checks that could run on Instabox instead (instabox-checks.ts), kept ten minutes. The Demo has none. */
+  async runners(store: WorklistStore, projectId: string): Promise<RunnerPlan> {
+    const { p, demo } = await this.ghProject(store, projectId);
+    if (demo) return { private: false, canPush: false, jobs: [] };
+    return this.keep(`runners:${p.id}`, 10 * 60_000, false, () => runnerPlan(this.ghIn(p)));
+  }
+
+  /** Opens the pull request that moves the picked checks to Instabox, as you. */
+  async moveChecks(store: WorklistStore, projectId: string, picks: RunnerPick[]): Promise<MovedChecks> {
+    const { p, demo } = await this.ghProject(store, projectId);
+    if (demo) throw new Error("The sample project has no checks to move.");
+    // Also after a failure: the files or an open pull request may not be as they were read.
+    return moveChecks(this.ghIn(p), picks).finally(() => this.forget(p.id));
   }
 
   /**

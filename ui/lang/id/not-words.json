@@ -975,6 +975,7 @@
    "## Type"
   ],
   "asked: for a person in the app, or for an agent, a log or a file": [
+   "Instabox's GitHub app has to be connected to this repository first, on the CI page of its dashboard. Until then these checks stay queued.",
    "A Liner Security session that only reads gets no secrets.",
    "A bot's chat doesn't handle {0}.",
    "A card holds four questions at most. Ask the ones that matter most.",

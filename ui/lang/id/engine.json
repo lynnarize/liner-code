@@ -4338,5 +4338,19 @@
  "The accounts for the bots' computers couldn't be made.": "Akun untuk komputer bot tidak bisa dibuat.",
  "The server can't fence the bots' computers off from its own network, so nothing was switched on.": "Server tidak bisa memagari komputer bot dari jaringannya sendiri, jadi tidak ada yang dinyalakan.",
  "The server didn't take the rule that lets Liner Code start them.": "Server tidak menerima aturan yang mengizinkan Liner Code menyalakannya.",
- "A desktop can be put on Ubuntu and Debian only for now, and this server runs something else.": "Untuk sekarang desktop hanya bisa dipasang di Ubuntu dan Debian, dan server ini memakai yang lain."
+ "A desktop can be put on Ubuntu and Debian only for now, and this server runs something else.": "Untuk sekarang desktop hanya bisa dipasang di Ubuntu dan Debian, dan server ini memakai yang lain.",
+ "gh couldn't read the repository.": "gh tidak bisa membaca repositorinya.",
+ "gh couldn't read the repository's main branch.": "gh tidak bisa membaca branch utama repositori.",
+ "gh couldn't read {0}.": "gh tidak bisa membaca {0}.",
+ "gh couldn't read the pull requests.": "gh tidak bisa membaca pull request-nya.",
+ "GitHub didn't take the change.": "GitHub tidak menerima perubahannya.",
+ "gh couldn't read the branches.": "gh tidak bisa membaca branch-nya.",
+ "GitHub didn't take the branch.": "GitHub tidak menerima branch-nya.",
+ "GitHub didn't open the pull request.": "GitHub tidak membuka pull request-nya.",
+ "gh couldn't read the workflow files.": "gh tidak bisa membaca file workflow-nya.",
+ "Pick a check first.": "Pilih pemeriksaan dulu.",
+ "You can't push to this repository.": "Kamu tidak bisa push ke repositori ini.",
+ "The workflow files changed since. Open this again.": "File workflow-nya sudah berubah. Buka ini lagi.",
+ "gh can't change workflow files yet. Run gh auth refresh -s workflow, then try again.": "gh belum bisa mengubah file workflow. Jalankan gh auth refresh -s workflow, lalu coba lagi.",
+ "The sample project has no checks to move.": "Proyek contoh tidak punya pemeriksaan untuk dipindahkan."
 }

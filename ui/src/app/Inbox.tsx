@@ -17,7 +17,7 @@
 */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { IssueItem, PrCheck, PrDetail, PrItem, ReviewEvent, WorkComments, WorklistResult } from "@contracts";
-import { hostOn, scmSettings, trackerOn } from "@contracts";
+import { hostOn, INSTABOX_HOME, scmSettings, trackerOn } from "@contracts";
 import { Segmented } from "@liner/components/segmented/segmented";
 import { toast } from "@liner/components/toast/toast";
 import { openSession } from "./Addon";
@@ -27,6 +27,8 @@ import { rpc, useEngine } from "./engine";
 import { useThere } from "./bots/server-bots";
 import { GhWords } from "./GhWords";
 import { I, N } from "./icons";
+import { stuckSaid } from "./instabox-checks.ts";
+import { RunOnInstabox } from "./InstaboxChecks";
 import { keptRead, keptWrite } from "./kept.ts";
 import { isSampleProject, listedProjects, plural, since } from "./model";
 import { ScmIcon } from "./scm-icons";
@@ -337,7 +339,7 @@ export function Inbox({ sidebar, onSidebar, pick, tab }: { sidebar: boolean; onS
         </div>
         {picked ? (
           picked.kind === "pr" ? (
-            <PrDetailColumn key={picked.key} pr={picked.pr} onMerged={merged} />
+            <PrDetailColumn key={picked.key} pr={picked.pr} onMerged={merged} onOpened={() => ((lookFresh.current = true), setAgain((n) => n + 1))} />
           ) : (
             <IssueDetailColumn key={picked.key} issue={picked.issue} onPr={(projectId, n) => openKey(inboxPrKey(projectId, n))} />
           )
@@ -493,7 +495,7 @@ const METHOD_WORD: Record<"squash" | "merge" | "rebase", string> = { squash: "Sq
 /** The same in the menu of other ways: one word, and what becomes of its commits at the row's end. */
 const METHOD_ROW: Record<"squash" | "merge" | "rebase", { name: string; end: string; note: string }> = { squash: { name: "Squash", end: "As one", note: "Its commits as one" }, merge: { name: "Merge", end: "A commit", note: "With a merge commit" }, rebase: { name: "Rebase", end: "On top", note: "Its commits on top of the base" } };
 
-function PrDetailColumn({ pr, onMerged }: { pr: PrItem; onMerged: (pr: PrItem) => void }) {
+function PrDetailColumn({ pr, onMerged, onOpened }: { pr: PrItem; onMerged: (pr: PrItem) => void; /** A pull request was opened from here: the list reads again. */ onOpened: () => void }) {
   const [full, setFull] = useState<PrDetail | null>(null);
   // Its details couldn't be read (gh offline, signed out): Files says so rather than reading for ever.
   const [fullFailed, setFullFailed] = useState(false);
@@ -559,6 +561,8 @@ function PrDetailColumn({ pr, onMerged }: { pr: PrItem; onMerged: (pr: PrItem) =
   const mergeable = (pr.state === "open" || pr.state === "draft") && merging !== "done";
   const others = (["squash", "merge", "rebase"] as const).filter((m) => m !== method);
   const ordered = checks ? checksInOrder(checks) : [];
+  // A row's id starts with its place in the list (checksOfInbox).
+  const checkAt = (k: { id: string }) => ordered[Number(k.id.split(":")[0])];
   return (
     <section className="lc-ibx-det" aria-label={`Pull request #${pr.number}`}>
       <div className="lc-ibx-dscroll">
@@ -644,12 +648,18 @@ function PrDetailColumn({ pr, onMerged }: { pr: PrItem; onMerged: (pr: PrItem) =
               <ChecksCard
                 checks={checksOfInbox(ordered, (c) => checkSaid(c))}
                 title="Checks"
+                headEnd={mergeable && <RunOnInstabox key={pr.projectId} projectId={pr.projectId} onMoved={onOpened} />}
                 onOpen={(k) => k.url && bridge.openExternal(k.url)}
                 end={(k) => (
                   <span className="lc-ibx-ck-end">
-                    <span className="lc-ibx-ck-t">{k.detail}</span>
+                    <span className="lc-ibx-ck-t">{stuckSaid(checkAt(k)) ?? k.detail}</span>
+                    {stuckSaid(checkAt(k)) && (
+                      <button type="button" className="lc-btn" data-kind="plain" data-size="sm" title="Instabox’s CI page says why it waits" onClick={() => bridge.openExternal(INSTABOX_HOME)}>
+                        See why
+                      </button>
+                    )}
                     {k.state === "failed" && pr.state !== "merged" && pr.state !== "closed" && (
-                      <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={starting} title="A session on its branch, told what failed and the end of its log" onClick={() => fix(ordered[Number(k.id.split(":")[0])].name)}>
+                      <button type="button" className="lc-btn" data-kind="plain" data-size="sm" disabled={starting} title="A session on its branch, told what failed and the end of its log" onClick={() => fix(checkAt(k).name)}>
                         Fix in a session
                         <Tag tone="new">New</Tag>
                       </button>

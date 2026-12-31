@@ -213,7 +213,10 @@ Everything Liner Code sends out, and every file it keeps. How it looks for its o
   0 turns that off. **Liner posts for you only when you press it:** Comment posts your words with
   `gh pr comment` or `gh issue comment` (or Linear's `commentCreate` with your key), Approve,
   Request changes and a review's Comment use `gh pr review`, each as you, with the words sent on
-  stdin. Open on GitHub and Open on Linear open the page in your browser, and Merge asks you first.
+  stdin. With an Instabox account connected, an open pull request also reads, through `gh api`, whether the project is private and, if it is,
+  its GitHub Actions workflow files, to offer running its checks on Instabox, and which machine a queued check waits for. Open pull request in
+  that pop-up makes a branch, a commit and a pull request on GitHub as you; nothing of this goes to Instabox, which is only asked what your plan
+  allows, as its settings do. Open on GitHub and Open on Linear open the page in your browser, and Merge asks you first.
   Settings › Projects and
   git asks each tool it finds (git, gh, glab, az, fj or tea, Cursor's `origin`) for its version
   and whether it's signed in; only names come back, never a token.

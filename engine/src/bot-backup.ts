@@ -16,7 +16,7 @@
   Usage is what the tools themselves say (api.ts limits), as the rest of the app has it.
 */
 import type { BackupChoice, BackupWhy, Bot, LimitWindow, OnBackup, ProviderId, ProviderInfo, ToolLimits } from "../../contracts/src/index.ts";
-import { BOT_RUNS_ON, botRuns, hostedName, LIMIT_AGAIN_MS, limitKey, planWord, runsBots, samePlan, sameTool, splitModel, WAKE_PLAN_KEEP, windowsOf } from "../../contracts/src/index.ts";
+import { BOT_RUNS_ON, botRuns, mayRunBots, hostedName, LIMIT_AGAIN_MS, limitKey, planWord, runsBots, samePlan, sameTool, splitModel, WAKE_PLAN_KEEP, windowsOf } from "../../contracts/src/index.ts";
 import type { Bots, BotsRuntime } from "./bots.ts";
 import { uid, type Store } from "./store.ts";
 
@@ -63,7 +63,12 @@ export class BotBackup {
   of(b: Bot): string | undefined {
     const pick = b.backup ?? this.store.settings.botBackup;
     if (!pick || pick === "none" || pick === b.agent) return undefined;
-    return botRuns(providerOf(pick) as ProviderId) ? pick : undefined;
+    return this.can(providerOf(pick) as ProviderId) ? pick : undefined;
+  }
+  /** Whether a bot may run on a tool, by its id; an agent you added also has to say so where it was found (runsBots). */
+  private can(provider: ProviderId) {
+    const infos = this.runtime.providerInfo as ProviderInfo[];
+    return botRuns(provider) || (mayRunBots(provider) && infos.some((p) => p.id === provider && runsBots(p)));
   }
   /** Whether a chat is a bot's that has a backup, so the session's own Carry on at a limit leaves it to this (runtime.ts). */
   covers(botId: string | undefined) {
@@ -245,7 +250,7 @@ export class BotBackup {
   /** A model that may be a backup: of a tool bots can run on, as a bot's own is. */
   check(ref: string, b?: Bot) {
     const m = /^@([\w.-]+):(.+)$/.exec(String(ref));
-    if (!m || !botRuns(m[1] as ProviderId)) throw new Error(`A backup is a model of ${BOT_RUNS_ON}, as a bot's own model is.`);
+    if (!m || !this.can(m[1] as ProviderId)) throw new Error(`A backup is a model of ${BOT_RUNS_ON}, as a bot's own model is.`);
     if (b && ref === b.agent) throw new Error("That is its own model already.");
     return ref;
   }

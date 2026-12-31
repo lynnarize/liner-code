@@ -16,6 +16,7 @@ import type { AddedAgent, BuiltinProvider, ProviderId, RegistryAgent, ToolAccoun
 import { ACCOUNT_HOME } from "../../../contracts/src/index.ts";
 import { binVar, run, which } from "../exec.ts";
 import { acpProvider } from "./acp.ts";
+import { chatsWith } from "./liner-cli.ts";
 import type { Provider } from "./types.ts";
 
 /** The variable that moves each tool's config folder, so a second account signs in apart. */
@@ -83,6 +84,7 @@ export function addedProvider(a: AddedAgent): Provider {
     cmd: a.command,
     env: a.env,
     added: a.from,
+    chats: chatsWith(a.command),
     login: a.command.map(quote).join(" "),
     detail: a.from === "registry" ? `From the ACP registry${a.version ? `, ${a.version}` : ""}` : `Runs ${a.command.map(quote).join(" ")}`,
   });

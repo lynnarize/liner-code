@@ -31,6 +31,7 @@ import { goKeys, goUsage, hermesGoKey } from "./opencode-go.ts";
 import { AGY_BOT_CHECK, AGY_OWN_CHECK, AGY_BOTS_FROM, AGY_NOT_BARE, agyBotsHere, agyDir, agyNotes, agyReads, agySettings, AGY_OWN_FROM, begunHere, CHANGED, didNothing, inTurn, keptAs, laidStill, layChat, layOwn, layWork, loosened, neverRan, serverFrom, setAside, notHeld, running, turnedDown, unreadRules, type AgyLaid } from "./agy-chat.ts";
 import { asksToRead, commandStartsPrograms, inAny, inputStartsPrograms, realOf, startsPrograms } from "./agy-places.ts";
 import { agyUnfit, lookAtAgy, lookAtOwn, lookAtWork } from "./agy-check.ts";
+import { LINER_CLI, LINER_CLI_BOTS_FROM, linerCliVersion, notOnlyBots, TOOLS as ASK_TOOLS } from "./liner-cli.ts";
 import { chatOnly } from "../bot-words.ts";
 import { commandOf as slashOf, openOpenCodeServer, opencodeCatalogue, opencodeModels, runsByItself, shellLineIn } from "./opencode-server.ts";
 import { askToTrust, heldFor, HERMES_HELD, OPENCODE_HELD, OPENCODE_STILL, ownFiles, projectWordsFor, type OwnTool } from "./project-files.ts";
@@ -1177,7 +1178,7 @@ export const secretFile = (path: string, platform = process.platform) =>
   skills); a shell's history, where tokens get typed; a browser's cookies and saved logins; Liner Code's own keys (its /outside
   door's, the dev build's engine token, the surfaces'), and what agy keeps of bots' chats and work, whole (agy-chat.ts).
 */
-const CREDENTIAL = /(?:^|[\\/])(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.password-store|Keychains|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.pgpass|\.my\.cnf|\.terraformrc|id_(?:rsa|ed25519|ecdsa|dsa)[^\\/]*|[^\\/]*\.(?:pem|key|p12|pfx|keychain|keychain-db|kdbx))(?:[\\/]|$)|[\\/]\.config[\\/](?:gh|gcloud|op|hub|git[\\/]credentials|github-copilot)(?:[\\/]|$)|[\\/]\.codex[\\/](?:auth\.json$|shell_snapshots(?:[\\/]|$))|[\\/]\.claude\.json$|[\\/]\.claude[\\/]\.credentials\.json$|[\\/]opencode[\\/]auth\.json$|[\\/]\.hermes[\\/]auth\.json$|[\\/]\.gemini[\\/](?:oauth_creds|google_accounts|mcp-oauth-tokens)\.json$|[\\/]\.grok[\\/]user-settings\.json$|[\\/]\.cursor[\\/]cli-config\.json$|[\\/]\.liner-(?:code|server)[\\/](?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|backups|phone|instabox|vps|token|server-keys\.json|server-models|telegram-keys\.json|composio-keys\.json|agy|bots[\\/][^\\/]+[\\/](?:telegram|agy|apps\.json))(?:[\\/]|$)|[\\/]\.liner-headless(?:[\\/]|$)|^[\\/]proc[\\/][^\\/]+[\\/](?:task[\\/][^\\/]+[\\/])?(?:environ|cmdline|mem|maps)$|[\\/]\.(?:zsh|bash|sh|python|node_repl|psql|mysql|sqlite|irb|rediscli)_history$|[\\/]\.zhistory$|[\\/]fish_history$|[\\/]\.lesshst$|[\\/]cookies\.sqlite$|[\\/]Library[\\/]Cookies(?:[\\/]|$)|[\\/]Application Support[\\/].*[\\/](?:Cookies|Login Data)$/i;
+const CREDENTIAL = /(?:^|[\\/])(?:\.ssh|\.gnupg|\.aws|\.azure|\.kube|\.docker|\.password-store|Keychains|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.pgpass|\.my\.cnf|\.terraformrc|id_(?:rsa|ed25519|ecdsa|dsa)[^\\/]*|[^\\/]*\.(?:pem|key|p12|pfx|keychain|keychain-db|kdbx))(?:[\\/]|$)|[\\/]\.config[\\/](?:gh|gcloud|op|hub|git[\\/]credentials|github-copilot)(?:[\\/]|$)|[\\/]\.codex[\\/](?:auth\.json$|shell_snapshots(?:[\\/]|$))|[\\/]\.claude\.json$|[\\/]\.claude[\\/]\.credentials\.json$|[\\/]opencode[\\/]auth\.json$|[\\/]\.(?:hermes|liner-code-cli)[\\/]auth\.json$|[\\/]\.gemini[\\/](?:oauth_creds|google_accounts|mcp-oauth-tokens)\.json$|[\\/]\.grok[\\/]user-settings\.json$|[\\/]\.cursor[\\/]cli-config\.json$|[\\/]\.liner-(?:code|server)[\\/](?:outside\.json|dev-token|surface-keys|mcp-apps\.json|computers\.json|keys\.json|pairing\.json|headless\.json|vault|servers|backups|phone|instabox|vps|token|server-keys\.json|server-models|telegram-keys\.json|composio-keys\.json|agy|bots[\\/][^\\/]+[\\/](?:telegram|agy|apps\.json))(?:[\\/]|$)|[\\/]\.liner-headless(?:[\\/]|$)|^[\\/]proc[\\/][^\\/]+[\\/](?:task[\\/][^\\/]+[\\/])?(?:environ|cmdline|mem|maps)$|[\\/]\.(?:zsh|bash|sh|python|node_repl|psql|mysql|sqlite|irb|rediscli)_history$|[\\/]\.zhistory$|[\\/]fish_history$|[\\/]\.lesshst$|[\\/]cookies\.sqlite$|[\\/]Library[\\/]Cookies(?:[\\/]|$)|[\\/]Application Support[\\/].*[\\/](?:Cookies|Login Data)$/i;
 /**
   A key or a folder of them by its path alone: ~/.ssh, a .pem, a cloud's sign-in and the like (a .env file is risk.ts namesSecret's),
   Liner Code's own (linerKey), and a process's environment and memory under /proc, where a running engine's keys can be read.
@@ -2216,11 +2217,16 @@ class AcpSession implements ProviderSession {
   private fresh(id: string) {
     this.session = id;
     // Started again after its process ended, it loads this session rather than the one it opened with.
-    this.o.resume = this.o.chat ? keptAs(id) : id;
+    this.o.resume = this.keptId(id);
     this.spent = 0;
     this.counted = { input: 0, output: 0, reads: 0 };
     if (this.pid === "hermes") this.o.onHermesCounted?.({ ...this.counted });
     if (this.system) this.soulSent = true;
+  }
+
+  /** The conversation as Liner Code keeps it: a bot's chat on agy with the agent it began with (agy-chat.ts keptAs). */
+  private keptId(id: string) {
+    return this.o.chat && this.known.bots ? keptAs(id) : id;
   }
 
   /** The end of its stderr, fit to show. */
@@ -2263,7 +2269,7 @@ class AcpSession implements ProviderSession {
     // A bot's chat only talks (OpenOptions.chat): agy runs on folders of Liner Code's, which leave its own tools and all of the person's out.
     // A bot's work runs on one as well, so its limit holds whatever the person lets agy do in a terminal.
     this.laid = !this.known.bots ? undefined : this.o.chat ? layChat(this.o) : this.o.botWork ? layWork(this.o) : this.ownHere() ? layOwn(this.o) : undefined;
-    const args = [...own, ...(this.laid?.args ?? [])];
+    const args = [...own, ...(this.laid?.args ?? []), ...(this.o.chat && this.known.chats ? ["--chat"] : [])];
     const cwd = this.laid?.cwd ?? this.o.cwd;
     // A name of its own for Liner Code's server in each process (AcpSpec.tagged): handed over in session/new, load or resume
     // (mcpServers), and told to the model at the process's first turn (turn).
@@ -2366,6 +2372,8 @@ class AcpSession implements ProviderSession {
   */
   private sessionMeta() {
     if (!this.system) return {};
+    // Liner Code Cli takes a chat's words as its whole system prompt, at a resume too (liner-cli.ts).
+    if (this.o.chat && this.known.chats) return { _meta: { [LINER_CLI]: { systemPrompt: this.o.soul ?? "" } } };
     // A bot's chat is told what it is and its tools by the names they have in this process: agy takes a new prompt with each resume
     // (seen from AGY_BOTS_FROM on, the first a chat runs on), so an edited job is what it goes by. Its tools go up front, as agy
     // otherwise keeps them behind a file the chat can't read (below).
@@ -2422,9 +2430,13 @@ class AcpSession implements ProviderSession {
       this.httpUnsaid = !this.http && Boolean(this.known.httpUnsaid?.());
       const own = ((caps?._meta as Json | undefined)?.antigravity as Json | undefined)?.systemPrompt as Json | undefined;
       this.system = Boolean(this.known.systemPrompt && own?.append);
+      if (this.o.chat && this.known.chats) {
+        this.system = ((caps?._meta as Json | undefined)?.[LINER_CLI] as Json | undefined)?.chat === 1;
+        if (!this.system) throw new Error(`${this.called} didn't start as a chat that only talks, so nothing was sent.`);
+      }
       let s: Json | null = null;
       // A bot's chat goes on only with a conversation begun with this very agent, which it keeps for good (agy-chat.ts keptAs).
-      const from = this.o.chat && this.o.resume ? begunHere(this.o.resume) : this.o.resume;
+      const from = this.o.chat && this.known.bots && this.o.resume ? begunHere(this.o.resume) : this.o.resume;
       if (from && (this.canResume || this.canLoad)) {
         const params = { sessionId: from, cwd, mcpServers: this.mcpServers(), ...this.sessionMeta() };
         // One it refuses starts a new session below; one it never answers ends the start, as it would the new one's too.
@@ -2551,6 +2563,12 @@ class AcpSession implements ProviderSession {
     agent file it can't find is no error to it, and it would answer with every tool it has. Asked before each message, so at each start too (go).
   */
   private async laidHeld() {
+    if (this.o.chat && this.known.chats) {
+      if (!this.o.mcp) throw new Error("The bot's own tools aren't here, so nothing was sent.");
+      const no = notOnlyBots(await this.request(ASK_TOOLS, { sessionId: this.session }, HANDSHAKE_MS), this.server, CHAT_TOOLS);
+      if (no) throw new Error(no);
+      return;
+    }
     const laid = this.laid;
     if (laid && !laid.chat && !laidStill(laid)) throw new Error("What holds this session to its access level was changed, so nothing was sent. Send your message again.");
     // Without Liner Code's server there is nothing to know agy's folder by, and nothing a bot could do.
@@ -3403,7 +3421,7 @@ class AcpSession implements ProviderSession {
       if (this.o.chat) {
         const all = { ...this.calls.get(id), ...(u as ToolCall) };
         const mine = this.ours(all);
-        if (!(mine && CHAT_TOOLS.includes(mine.name)) && !didNothing(all, this.server)) this.stray(all);
+        if (!(mine && CHAT_TOOLS.includes(mine.name)) && !(this.known.bots && didNothing(all, this.server))) this.stray(all);
       }
       // Antigravity's checklist (its update_steps tool, which it never sends as an ACP plan) fills the Plan card, each call with
       // its steps as they stand, and draws no row: its other updates name it by id only.
@@ -3779,7 +3797,7 @@ class AcpSession implements ProviderSession {
     if (this.o.scan && !this.opencode) sink.notice(`${this.called} can't be kept off the web or from sending agents of its own, so this scan runs with them.`, undefined, { once: true });
     sink.effortNow?.(this.effortGap());
     if (!this.session) throw new Error("The agent didn't open a session.");
-    sink.session(this.o.chat ? keptAs(this.session) : this.session);
+    sink.session(this.keptId(this.session));
     this.toldSession = true;
     if (this.lost) {
       const lost = this.lost;
@@ -3827,7 +3845,7 @@ class AcpSession implements ProviderSession {
     };
     signal.addEventListener("abort", cancel, { once: true });
     let cut = "";
-    if (this.opencode || this.known.endsWork)
+    if (this.opencode || this.known.endsWork || (this.o.chat && this.known.chats))
       this.cut = (why) => {
         cut ||= why;
         cancel();
@@ -4542,6 +4560,8 @@ type Known = {
   own?: { can: () => boolean; look?: (path: string, o: OpenOptions) => Promise<void> };
   /** A bot can run on it: its chat and its work run on folders laid down for them (AcpSpec.botsFrom, agy-chat.ts). */
   bots?: boolean;
+  /** Its own program holds a bot's chat to the bot's tools (AcpSpec.chats, liner-cli.ts). */
+  chats?: boolean;
   /** The program its gate last passed takes connections at an address without saying so (AcpSpec.httpFrom). */
   httpUnsaid?: () => boolean;
 };
@@ -4639,6 +4659,8 @@ export type AcpSpec = {
     no way to have its own tools taken off, so it opens no bot's chat.
   */
   botsFrom?: string;
+  /** It may be Liner Code Cli, whose own program holds a bot's chat (liner-cli.ts): which one it is, its --version says before each chat. */
+  chats?: boolean;
   /** The first version the person's own sessions run on settings of Liner Code's, so the access level alone decides (agy-chat.ts layOwn); an older one runs on theirs. */
   ownFrom?: string;
   /** The first version whose ACP Liner Code drives: an older one, or another program of the same name, isn't taken for it. */
@@ -4806,7 +4828,11 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
       // A package runner (npx, uvx) reports its own version, not the agent's.
       const runner = /^(npx|uvx|bunx|pnpx)$/.test(cmd[0]);
       const detail = spec.detail ?? "Talks over the Agent Client Protocol";
-      if (!spec.min) return { ...base, available: true, version: runner ? undefined : await versionOf(path, envOf(env)), detail };
+      if (!spec.min) {
+        const version = runner ? undefined : await versionOf(path, envOf(env));
+        // Said only where it can: an agent you added runs no bot unless it says so (contracts runsBots).
+        return { ...base, available: true, version, detail, supports: { ...base.supports, ...(spec.chats && versionAtLeast(linerCliVersion(version), LINER_CLI_BOTS_FROM) ? { bots: true } : {}) } };
+      }
       const gate = await checkGate(path, envOf(env), spec.min, label, cmd[0]);
       if (gate.why) return { ...base, available: false, version: gate.version, detail: gate.why };
       if (!spec.listed) return { ...base, available: true, version: gate.version, detail };
@@ -4862,7 +4888,9 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
     },
     open: (o) => {
       if (o.bare && spec.botsFrom) throw new Error(AGY_NOT_BARE);
-      if (o.chat && !(spec.botsFrom && agyBotsHere())) throw new Error(`${label} can't be kept from tools of its own here, so no bot can run on it.`);
+      const cant = `${label} can't be kept from tools of its own here, so no bot can run on it.`;
+      if (o.chat && !(spec.chats || (spec.botsFrom && agyBotsHere()))) throw new Error(cant);
+      if (o.chat && o.bare && spec.chats) throw new Error(`${label} can't write to customers yet. Pick another model.`);
       const env = envOf(o.env);
       // The program that runs is the one the gate passed, found again and checked again before each start.
       // The version the gate passed last, for what a version brings without saying so (AcpSpec.httpFrom).
@@ -4882,7 +4910,16 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
             }
             return path;
           }
-        : undefined;
+        : o.chat && spec.chats
+          ? async (e: NodeJS.ProcessEnv) => {
+              const path = which(cmd[0], e);
+              if (!path) throw new Error(`${label} isn't installed.`);
+              const version = linerCliVersion(await versionOf(path, e));
+              if (!version) throw new Error(cant);
+              if (!versionAtLeast(version, LINER_CLI_BOTS_FROM)) throw new Error(`A bot needs ${label} ${LINER_CLI_BOTS_FROM} or later. Update it, or give the bot another model.`);
+              return path;
+            }
+          : undefined;
       const httpUnsaid = spec.httpFrom ? () => versionAtLeast(ran, spec.httpFrom!) : undefined;
       const held: Known["own"] = spec.ownFrom
         ? {
@@ -4893,7 +4930,7 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
             },
           }
         : undefined;
-      const known: Known = { label, own: held, bots: Boolean(spec.botsFrom), httpUnsaid, levels: o.chat ? CHAT_MODES : spec.modes, unasked: spec.unasked, gate, systemPrompt: spec.systemPrompt, endsWork: spec.endsWork, waits: spec.waitsFrom ? () => versionAtLeast(ran, spec.waitsFrom!) : undefined, quietMs: spec.quietMs && (DEV_WAITS.quietMs ?? spec.quietMs), hintMs: spec.hintMs && (DEV_WAITS.hintMs ?? spec.hintMs), killAfterMs: spec.killAfterMs, tagged: spec.tagged, noWrites: spec.noWrites, compacts: spec.compacts, refusal: spec.refusal, failedWords: spec.failedWords, failed: spec.failed, serviceSaid: spec.serviceSaid, noModel: spec.noModel, detaches: spec.detaches };
+      const known: Known = { label, own: held, bots: Boolean(spec.botsFrom), chats: spec.chats, httpUnsaid, levels: o.chat && spec.botsFrom ? CHAT_MODES : spec.modes, unasked: spec.unasked, gate, systemPrompt: spec.systemPrompt, endsWork: spec.endsWork, waits: spec.waitsFrom ? () => versionAtLeast(ran, spec.waitsFrom!) : undefined, quietMs: spec.quietMs && (DEV_WAITS.quietMs ?? spec.quietMs), hintMs: spec.hintMs && (DEV_WAITS.hintMs ?? spec.hintMs), killAfterMs: spec.killAfterMs, tagged: spec.tagged, noWrites: spec.noWrites, compacts: spec.compacts, refusal: spec.refusal, failedWords: spec.failedWords, failed: spec.failed, serviceSaid: spec.serviceSaid, noModel: spec.noModel, detaches: spec.detaches };
       return new AcpSession({ ...o, env: isOpenCode ? { ...env, ...opencodeEnv(o.cwd, env, Boolean(o.mcp), o.scan ? OPENCODE_SCAN_DENIED : []) } : env, dirs: isOpenCode ? [...(o.dirs ?? []), opencodeOutputs(o.env)] : o.dirs }, cmd, spec.login, isOpenCode, id, known);
     },
   };

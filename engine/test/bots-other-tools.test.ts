@@ -35,7 +35,7 @@ test("A bot may run on Claude Code, Codex, OpenCode, Antigravity CLI, an account
   const old = { ...ALL[2], supports: { ...ALL[2].supports, bots: false as const } };
   assert.deepEqual([runsBots(ALL[2]), runsBots(old), pickReady(pick("opencode:opencode/free"), ALL), pickReady(pick("opencode:opencode/free"), [old]), pickReady(pick("hermes:kimi"), ALL)], [true, false, true, false, false]);
   assert.deepEqual(checkPick(pick("opencode:opencode-go/kimi", "high")), pick("opencode:opencode-go/kimi", "high"));
-  assert.throws(() => checkPick(pick("hermes:kimi")), /Claude Code, Codex, OpenCode, Antigravity CLI or an API endpoint of yours/);
+  assert.throws(() => checkPick(pick("hermes:kimi")), /Claude Code, Codex, OpenCode, Antigravity CLI, Liner Code Cli or an API endpoint of yours/);
 });
 
 test("Which of OpenCode's or an endpoint's models is the stronger is never guessed, not by price either: only one model's own effort levels compare", () => {
@@ -183,7 +183,7 @@ test("The first page lists every tool a bot could think with, endpoints by their
   // On Windows without Node there is nothing to press for one, so the row says what it needs first.
   const bare = wakeTools([{ ...ALL[0], available: false, detail: "Claude Code isn't installed. It needs Node.js first, from nodejs.org." }, { ...ALL[2], available: false, install: "npm install -g opencode-ai", detail: "OpenCode isn't installed." }], []);
   assert.deepEqual(bare.missing.map((t) => t.why), ["Claude Code isn't installed. It needs Node.js first, from nodejs.org.", undefined], "a row with no Install doesn't say why");
-  assert.match(wakeWords(none, "this Mac").line, /through Claude Code, Codex, OpenCode, Antigravity CLI or an API endpoint of yours, and none is ready on this Mac/);
+  assert.match(wakeWords(none, "this Mac").line, /through Claude Code, Codex, OpenCode, Antigravity CLI, Liner Code Cli or an API endpoint of yours, and none is ready on this Mac/);
   const old = { ...ALL[2], supports: { ...ALL[2].supports, bots: false as const } };
   assert.equal(wakeTools([old], []).here.length, 0);
   assert.equal(firstRunRow({ bots: [], providers: [ALL[2]], keys: [] })?.line, "Pick a model to wake it.");

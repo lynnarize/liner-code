@@ -336,7 +336,7 @@ Everything Liner Code sends out, and every file it keeps. How it looks for its o
   pair's sidekick can be another maker's model too, and then its briefs and what it reads go to
   that maker. Turn the Reviewer off in Settings › Agents and modes, or for one session under ···
   at its top.
-- **Bots run on your own Claude Code, Codex, OpenCode, Antigravity CLI or API endpoint, on your plan or key.** A bot's chat and
+- **Bots run on your own Claude Code, Codex, OpenCode, Antigravity CLI, Liner Code Cli or API endpoint, on your plan or key.** A bot's chat and
   the work it starts are ordinary turns of the tool or endpoint you picked for it, billed as any session is, and
   no new request goes anywhere. A bot starts sessions by itself when you ask it for work: one at a time, each in a copy of
   the project of its own (a git worktree). A project with no commits can't have a copy: a bot set to

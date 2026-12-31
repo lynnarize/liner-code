@@ -38,7 +38,7 @@ const label = parts.slice(parts.indexOf("export function FolderLabel("), parts.i
 
 test("New session is one row over its list, 36 high, that never scrolls away, and no key cap is drawn until the key is held", () => {
   // The pill and its round neighbours went with the rail (2026-12-22): the Library is in the rail, Add-ons in your menu.
-  assert.match(side, /<button type="button" className="lc-new l-focus"[\s\S]{0,260}<N\.newSession size=\{18\} \/>\s*<span>\{NEW_NAME\.code\}<\/span>/);
+  assert.match(side, /<button type="button" className="lc-new l-focus"[\s\S]{0,260}<N\.newSession size=\{14\} \/>\s*<span>\{NEW_NAME\.code\}<\/span>/);
   assert.match(read("rail.css"), /\n\.lc-new \{[^}]*flex: none;[^}]*height: 36px;/);
   assert.doesNotMatch(side + read("rail.css"), /lc-sb-kcap|<Kbd>/, "a key cap is still drawn");
 });
@@ -288,7 +288,7 @@ test("No row stands for folders not shown: the more-folders row, lc:sb-more, the
   assert.doesNotMatch(css, /\.lc-sb-mr\b|\.lc-sb-ln-none\b/);
   assert.doesNotMatch(side, /lc-sb-ln-none/);
   // With nothing to show the list says so, under New session.
-  assert.match(side, /none\(<I\.compose size=\{16\} \/>, "No sessions yet", "A session you start shows up here\."\);/);
+  assert.match(side, /none\(undefined, "No sessions yet", "A session you start shows up here\."\);/);
   assert.doesNotMatch(side, /"Nothing open"/);
 });
 

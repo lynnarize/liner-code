@@ -68,8 +68,8 @@
 }
 .lc-app:not([data-sidebar]) > .lc-rail-hole {
   position: absolute;
-  top: calc(var(--lc-top-at) + var(--lc-top-row) + 2px);
-  bottom: 10px;
+  top: calc(var(--lc-top-at) + var(--lc-top-row));
+  bottom: calc(var(--lc-foot-mid) - 20px);
   left: var(--lc-gap);
   display: block;
   width: calc(var(--lc-rail) - var(--lc-gap));
@@ -86,8 +86,8 @@
 .lc-rail {
   position: absolute;
   z-index: 4;
-  top: calc(var(--lc-top-at) + var(--lc-top-row) + 2px);
-  bottom: 10px;
+  top: calc(var(--lc-top-at) + var(--lc-top-row));
+  bottom: calc(var(--lc-foot-mid) - 20px);
   left: var(--lc-gap);
   display: flex;
   flex-direction: column;
@@ -143,7 +143,7 @@ html[data-motion="quick"] .lc-rail {
   display: grid;
   flex: none;
   /* One button and the rail's gap for each step. It shrinks to its middle, and is gone just as it gets there. */
-  transform: translateY(calc(var(--lc-j) * (var(--lc-n) + 1) * 39px)) scale(calc(1 - 0.65 * var(--lc-j)));
+  transform: translateY(calc(var(--lc-j) * (var(--lc-n) + 1) * 43px)) scale(calc(1 - 0.65 * var(--lc-j)));
   opacity: calc(1 - clamp(0, (var(--lc-j) - 0.55) / 0.4, 1));
 }
 /* Over them, so they go in behind it, and it swells a little as it takes them in. */
@@ -153,17 +153,17 @@ html[data-motion="quick"] .lc-rail {
 .lc-rail-me > .lc-rail-mark {
   scale: calc(1 + 0.12 * sin(clamp(0, (var(--lc-joined) - 0.45) / 0.55, 1) * 180deg));
 }
-/* A place's button: 36 with a 19px icon, the lists shown or hidden. */
+/* A place's button: 40 with a 22px icon, the lists shown or hidden, so the icons and your circle hold their own beside the Apps button and the message box. */
 .lc-rail-b {
   position: relative;
   display: grid;
   flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 0;
-  /* The board's 10 on a button of 36, between a row's corner and a card's. */
+  /* The board's 10 on a button of 40, between a row's corner and a card's. */
   border-radius: 10px;
   background: none;
   color: var(--l-ink-3);
@@ -173,8 +173,8 @@ html[data-motion="quick"] .lc-rail {
     color 140ms ease;
 }
 .lc-rail-b > svg {
-  width: 19px;
-  height: 19px;
+  width: 22px;
+  height: 22px;
 }
 .lc-rail-b:is([data-on], [data-open]) {
   background: color-mix(in oklab, var(--l-ink) var(--lc-plate-on-ground), var(--lc-ground));
@@ -238,12 +238,12 @@ html[data-motion="quick"] .lc-rail {
   display: grid;
   flex: none;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   background: oklch(0.88 0.05 60);
   color: oklch(0.42 0.08 55);
-  font: 600 12px/1 var(--l-font-body);
+  font: 600 16px/1 var(--l-font-body);
 }
 /* The letter of the name you gave: a tile. */
 .lc-rail-mark[data-tile] {
@@ -255,7 +255,7 @@ html[data-motion="quick"] .lc-rail {
 }
 /* ---------- New, on top of a list ---------- */
 /*
-  Makes the place's own new thing. A row like those under it, with no edge and no fill of its own at rest: its icon 18 with its
+  Makes the place's own new thing. A row like those under it, with no edge and no fill of its own at rest: its plus 14, as a bare plus fills more of its box than the drawings do, with its
   middle over the folders' icons (16 from the edge), its words over their names (32).
 */
 .lc-new {
@@ -279,7 +279,7 @@ html[data-motion="quick"] .lc-rail {
 }
 .lc-new > svg {
   flex: none;
-  margin: 0 -1px;
+  margin: 0 1px;
   color: var(--l-ink-2);
 }
 .lc-new > span {
@@ -348,7 +348,7 @@ html[data-motion="quick"] .lc-rail {
   right: 10px;
 }
 /* The foot of a list: the notes of a release over one line, which has Update at its start, level with your circle, and in Bots the apps they
-   can use (Sidebar.tsx SideFoot). The list ends over it and scrolls behind none of it. */
+   can use (Sidebar.tsx SideFoot), as high as a bot's message box and level with it (app.css --lc-foot-mid). The list ends over it and scrolls behind none of it. */
 .lc-app .lc-list {
   display: flex;
   flex-direction: column;
@@ -372,8 +372,12 @@ html[data-motion="quick"] .lc-rail {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 36px;
-  margin: 8px 0 10px;
+  height: 44px;
+  margin: 8px 0 calc(var(--lc-foot-mid) - 22px);
+}
+/* A list open as a pop-up has no message box beside its foot. */
+.lc-list[data-as="pop"] .lc-sb-foot-ln {
+  margin-bottom: 10px;
 }
 .lc-sb-notes + .lc-sb-foot-ln {
   margin-top: 10px;

@@ -63,7 +63,7 @@ test("Security's sidebar is Scans and fixes, rows named by kind, and no line in 
   // The two ways to import are the title's ···, each saying what it needs or how many it brought (they were rows at the foot until 2026-12-28).
   const more = tsx.slice(tsx.indexOf("<TitleMenu "), tsx.indexOf("</TitleMenu>"));
   for (const [words, source] of [["Import GitHub alerts", "github"], ["Import a report file", "sarif"]]) assert.match(more, new RegExp(`<Row title="${words}" note=\\{[^\\n]*goSecurity\\(\\{ kind: "findings", source: "${source}" \\}\\)`), `··· has no "${words}"`);
-  assert.ok(tsx.includes("Nothing yet. Your scans and the fixes you start show up here."), "the empty list's line is not board D's");
+  assert.ok(tsx.includes('title="Nothing yet" line="Your scans and the fixes you start show up here."'), "the empty list's line is not board D's");
   // Words are picked to fit, and the sheet never draws the ellipsis glyph on a row's title or words.
   assert.match(tsx, /\{fit\.title\(o\.title, o\.shape, at, Boolean\(o\.model\) && shows\(look, "maker"\)\)\}<\/span>\}/, "a row's name is not picked to fit");
   assert.match(tsx, /words=\{fit\.sub\(say, o\.shape, Boolean\(o\.model\) && shows\(look, "maker"\)\)\}/, "a row's words are not picked to fit");

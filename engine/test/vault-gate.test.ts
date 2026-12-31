@@ -142,6 +142,7 @@ test("a key that stands in two fields of one call is asked about once and goes b
 
 /** Calls with a field of free words that needn't be checked, or one such field of a call, each with why. */
 const UNCHECKED: Record<string, string> = {
+  "worklists.moveChecks": "Which of the project's own checks move, by their ids in its workflow files.",
   "thread.send shown.reports.0.text": "What an agent reported, not the person's words.",
   "canvas.selection": "Where the mouse is on a design, with what was drawn there.",
   "memory.forget": "Names the line to take out.",

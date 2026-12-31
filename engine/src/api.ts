@@ -677,7 +677,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   // Settings › Source control & issues, and the Pull requests and Issues lists (one Worklists, shared with Liner's MCP server).
   const scm = new SourceControl({ env, keys: runtime.keys });
   // A request to Linear carries its key: when it last went is noted for its row in Vault.
-  const lists = useWorklists({ env, keys: runtime.keys, fetch: (to, init) => (String(to).startsWith(`https://${LINEAR_HOST}/`) && x.vault?.keyUses.given("scm.linear"), fetch(to, init)) });
+  const lists = useWorklists({ env, keys: runtime.keys, instabox: () => Boolean(x.instabox?.state().account), fetch: (to, init) => (String(to).startsWith(`https://${LINEAR_HOST}/`) && x.vault?.keyUses.given("scm.linear"), fetch(to, init)) });
   // A side chat works in its session's own folder, so letting it go never touches the worktree.
   const dropSide = (id: string) => {
     store.thread(id);
@@ -3115,6 +3115,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "worklists.comments": (t) => lists.comments(store, t),
     "worklists.comment": async ({ body, ...t }) => (await lists.comment(store, t, body), null),
     "worklists.review": async ({ projectId, number, event, body }) => (await lists.review(store, projectId, number, event, body), null),
+    "worklists.runners": ({ projectId }) => lists.runners(store, projectId),
+    "worklists.moveChecks": ({ projectId, picks }) => lists.moveChecks(store, projectId, picks),
     "sourcecontrol.scan": (p) => scm.scan(p?.force === true),
     "sourcecontrol.setToken": async ({ id, token }) => {
       if (id !== "bitbucket" && id !== "linear") throw new Error("Liner keeps a key for Bitbucket or Linear only.");

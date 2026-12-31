@@ -290,6 +290,8 @@ export class Instabox {
   private soon?: NodeJS.Timeout;
   private looking?: Promise<void>;
   private lastTick = 0;
+  /** This Mac slept, and no look has dealt with it yet. */
+  private slept = false;
   /** When those whose answer never came were last looked for. */
   private soughtAt = 0;
   private told = "";
@@ -967,18 +969,21 @@ export class Instabox {
   }
   /** One look at everything; asked for again while one goes, that one is waited for. */
   tick(): Promise<void> {
+    // Noted while a look goes too: these come on through one that waits long for answers, and stop only while this Mac sleeps, also in the middle of one.
+    const now = this.now();
+    if (this.lastTick > 0 && now - this.lastTick > this.waits.tickMs * 2 + 60_000) this.slept = true;
+    this.lastTick = now;
     this.looking ??= this.ticks().finally(() => {
       this.looking = undefined;
-      // Counted from its end too: a look that waited long for answers isn't a Mac that slept.
-      this.lastTick = this.now();
+      if (this.slept) this.lookSoon(0);
     });
     return this.looking;
   }
   private async ticks() {
     const now = this.now();
     // This Mac slept: its lines are dead, and what was read of a computer is old.
-    const slept = this.lastTick > 0 && now - this.lastTick > this.waits.tickMs * 2 + 60_000;
-    this.lastTick = now;
+    const slept = this.slept;
+    this.slept = false;
     if (!this.opens) return;
     if (this.data.making.length && !this.going && now - this.soughtAt >= this.waits.lookMs) {
       this.soughtAt = now;

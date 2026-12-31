@@ -592,6 +592,9 @@ pre {
      a server's page, which is a frame on the sheet (bots/server-page.css .lc-framed). */
   --lc-top-row: var(--lc-head);
   --lc-top-at: var(--lc-gap);
+  /* How far up from the window's foot the middle of a bot's one-line message box is: the gap, the 8 under the box (.lc-compose) and half
+     its 44 (bots/bot-page.css). Your circle, Update and Apps stand on that line too, so the window's foot reads as one row. */
+  --lc-foot-mid: calc(var(--lc-gap) + 8px + 22px);
   /* The list's width as drawn: the one you set, but never so wide that the chat keeps less than 640 of the window, nor under
      its least for it (side-width.ts sideMax), so a width kept from a wide screen gives way in a small window. */
   --lc-side-now: min(var(--lc-side), max(224px, 100vw - 700px));
@@ -2147,11 +2150,75 @@ svg.lc-mark {
   line-height: 18px;
   color: var(--l-ink-3);
 }
-/* A list with nothing in it: the one empty state (system.tsx Empty) at the sidebar's left, 12 under the list's heading and
-   16 in from its sides (written past system.css's own margin for a left empty state, which loads after this file). */
+/* A list with nothing in it (system.tsx EmptyList): in the middle of the list's free height, a little over it as the eye takes for
+   the middle. With something under it (what was brought in from other tools) it stands on top, a row's room from it. */
+.lc-sb-inner:has(> .lc-sb-none) {
+  box-sizing: border-box;
+  min-height: 100%;
+}
 .lc-empty.lc-sb-none[data-align] {
-  margin: 12px 0 0;
-  padding: 0 8px;
+  max-width: 232px;
+  padding: 24px 8px 64px;
+  text-wrap: balance;
+}
+.lc-empty.lc-sb-none[data-align]:not(:last-child) {
+  margin: 0 auto;
+  padding-bottom: 28px;
+}
+/* The row it draws: paper with a hairline edge, the mark and two lines of words, and the next one showing behind it. */
+.lc-ghost {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 136px;
+  height: 40px;
+  box-sizing: border-box;
+  margin: 8px 0 6px;
+  padding: 0 12px;
+  border-radius: var(--lc-r-card);
+  background: var(--l-surface);
+  box-shadow: inset 0 0 0 0.5px var(--lc-line2);
+}
+.lc-ghost::before {
+  content: "";
+  position: absolute;
+  right: 10px;
+  bottom: 100%;
+  left: 10px;
+  height: 7px;
+  border-radius: var(--lc-r-row) var(--lc-r-row) 0 0;
+  background: color-mix(in oklab, var(--l-surface) 55%, transparent);
+  box-shadow: inset 0 0.5px 0 0.5px var(--lc-hair);
+}
+.lc-ghost-m {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+.lc-ghost-m > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.7;
+}
+.lc-ghost-l {
+  display: grid;
+  flex: 1;
+  gap: 5px;
+}
+.lc-ghost-l::before,
+.lc-ghost-l::after {
+  content: "";
+  height: 5px;
+  border-radius: 3px;
+  background: var(--l-wash-2);
+}
+.lc-ghost-l::after {
+  width: 58%;
 }
 /* The sidebar's menus: their icons in the muted grey as every menu's (.lc-row-tick), the picked one's icon in full ink. */
 .lc-sb-menu {

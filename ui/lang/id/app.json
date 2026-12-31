@@ -2975,5 +2975,22 @@
  "· undone": "· diurungkan",
  "“{0}” didn't land": "“{0}” gagal digabungkan",
  "“{0}” works in the same folder.": "“{0}” bekerja di folder yang sama.",
- "⌘-click to open": "⌘-klik untuk membuka"
+ "⌘-click to open": "⌘-klik untuk membuka",
+ "Queued {0} min": "Mengantre {0} mnt",
+ "Queued {0} h": "Mengantre {0} jam",
+ "Run on Instabox": "Jalankan di Instabox",
+ "#{0} already moves them": "#{0} sudah memindahkannya",
+ "Opened #{0}": "#{0} dibuka",
+ "Run checks on Instabox": "Jalankan pemeriksaan di Instabox",
+ "Open pull request anyway": "Tetap buka pull request",
+ "Your free plan is full": "Paket gratis kamu penuh",
+ "It allows one computer, and {0} is using it. Instabox would refuse these checks.": "Paket ini hanya untuk satu komputer, dan {0} sedang memakainya. Instabox akan menolak pemeriksaan ini.",
+ "It allows one computer, and you have one. Instabox would refuse these checks.": "Paket ini hanya untuk satu komputer, dan kamu sudah punya satu. Instabox akan menolak pemeriksaan ini.",
+ "These checks stop using your GitHub minutes.": "Pemeriksaan ini tidak lagi memakai menit GitHub kamu.",
+ "$0.04 a minute": "$0,04 per menit",
+ "Paid plans only": "Hanya paket berbayar",
+ "Instabox’s GitHub app": "Aplikasi GitHub Instabox",
+ "Once, on its CI page. Needs admin access.": "Sekali, di halaman CI-nya. Perlu akses admin.",
+ "Free plan: one check at a time, 100 a day.": "Paket gratis: pemeriksaan berjalan satu per satu, 100 per hari.",
+ "Instabox’s CI page says why it waits": "Halaman CI Instabox menjelaskan kenapa ini menunggu"
 }

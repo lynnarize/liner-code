@@ -103,6 +103,7 @@ I.monitor,svg/monitor.svg,Monitor,Devices & access
 I.more,svg/more.svg,More,Controls
 I.moveTo,svg/move-to.svg,Move to,Files & editing
 I.node,svg/issue.svg,Issue,Status & time
+I.newSession,svg/add.svg,Add,Controls
 I.notes,svg/notes.svg,Notes,Files & editing
 I.now,svg/working.svg,Working,Status & time
 I.offline,svg/offline.svg,Offline,Status & time
@@ -205,7 +206,7 @@ N.link,svg/link.svg,Link,Code & actions
 N.more,svg/more.svg,More,Controls
 N.newBot,svg/new-bot.svg,New bot,Navigation states
 N.newDesign,svg/new-design.svg,New design,Navigation states
-N.newSession,svg/new-session.svg,New session,Workspace
+N.newSession,svg/add.svg,Add,Controls
 N.plus,svg/add.svg,Add,Controls
 N.pr,svg/pull-request.svg,Pull request,Code & actions
 N.puzzle,svg/add-on.svg,Add-on,Tools & design

@@ -40,7 +40,7 @@ const now = 1_000_000_000_000;
 
 test("New session is one row with no edge or fill until you point at it, and each place's New has its own name", () => {
   assert.deepEqual(RAIL_PLACES.map((p) => NEW_NAME[p]), ["New session", "New bot", "New design", "New check"]);
-  for (const n of ["newSession: n(set.NewSession)", "newBot: n(set.NewBot)", "newDesign: n(set.NewDesign)", "shieldPlus: n(set.NewScan)"]) assert.ok(icons.includes(n), n);
+  for (const n of ["newSession: n(set.Add)", "newBot: n(set.NewBot)", "newDesign: n(set.NewDesign)", "shieldPlus: n(set.NewScan)"]) assert.ok(icons.includes(n), n);
   // Each is one whole drawing of the set (2026-12-28): no corner is cut from another icon by a mask, so two on one page share nothing.
   assert.doesNotMatch(icons, /withPlus|corner\(/);
   // The one row, in Sessions; in the other lists New is the title's + (tab-titles.test.ts).
@@ -59,7 +59,7 @@ test("New, a folder and a bots' folder stand in the same two columns: an icon's 
   const column = (pad: number, icon: number, gap: number, pull = 0) => ({ middle: pad - pull + icon / 2, words: pad - pull + icon - pull + gap });
   const at = { middle: 16, words: 32 };
   const row = block(rail, ".lc-new");
-  assert.deepEqual(column(px(row, "padding", 1), 18, px(row, "gap"), -px(block(rail, ".lc-new > svg"), "margin", 1)), at, "New");
+  assert.deepEqual(column(px(row, "padding", 1), 14, px(row, "gap"), -px(block(rail, ".lc-new > svg"), "margin", 1)), at, "New");
   const folder = block(app, ".lc-sb-fd-b");
   assert.deepEqual(column(px(folder, "padding", 1), px(block(app, ".lc-sb-fd-tile"), "width"), px(folder, "gap")), at, "a project's folder");
   const botFolder = block(botCss, ".lc-bl-h");
@@ -125,6 +125,22 @@ test("The apps your bots can use stand at the foot of the Bots list, outside wha
   const foot = side.slice(side.indexOf("function SideFoot("), side.indexOf("\n}\n", side.indexOf("function SideFoot(")));
   assert.match(foot, /<div className="lc-sb-foot">\s*\{bots && <AlwaysCard at="list" shown=\{seen\} \/>\}[\s\S]*\{bots && <AppsPill \/>\}\s*<\/div>\s*<\/div>/);
   assert.match(rail, /\.lc-sb-notes:empty,\s*\.lc-sb-foot-ln:empty \{\s*display: none;/);
+});
+
+test("The Apps button and your circle stand on one line with a bot's message box", () => {
+  // They stood 9 and 10 lower than the box, and the button was 6 less high (the owner, 2026-12-31).
+  const box = px(block(bare("bots/bot-page.css"), '.lc-onebot .lc-composer[data-box="one"] .lc-card'), "min-height");
+  const under = px(block(app, ".lc-compose"), "padding", 2);
+  assert.ok(block(app, ".lc-app").includes(`--lc-foot-mid: calc(var(--lc-gap) + ${under}px + ${box / 2}px);`), "the line isn't the box's middle");
+  const line = block(rail, ".lc-sb-foot-ln");
+  assert.equal(px(line, "height"), box);
+  assert.match(line, new RegExp(`margin: 8px 0 calc\\(var\\(--lc-foot-mid\\) - ${box / 2}px\\);`));
+  assert.equal(px(block(bare("bots/apps/apps.css"), ".lc-pick.lc-apps-pill"), "height"), box);
+  // Your circle is the last button of the rail, so half of that button is left out.
+  const half = px(block(rail, ".lc-rail-b"), "height") / 2;
+  assert.ok(block(rail, ".lc-rail").includes(`bottom: calc(var(--lc-foot-mid) - ${half}px);`), "your circle is off the line");
+  // And it is big enough to hold its own beside them: 24 looked lost there (the owner, 2026-12-31).
+  assert.ok(px(block(rail, ".lc-rail-mark"), "height") >= 32, "your circle is small beside the box");
 });
 
 test("No pop-up of the lists or the rail gives itself a width", () => {

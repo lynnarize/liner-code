@@ -45,7 +45,7 @@ export * from "./icon-sets.ts";
 export * from "./session-icon.ts";
 import type { SessionIconPick } from "./session-icon.ts";
 import { plainId } from "./model-names.ts";
-import type { IssueItem, PrCheck, PrDetail, PrItem, ReviewEvent, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "./worklists.ts";
+import type { IssueItem, MovedChecks, PrCheck, PrDetail, PrItem, ReviewEvent, RunnerPick, RunnerPlan, WorkComments, WorklistQuery, WorklistResult, WorkTarget } from "./worklists.ts";
 
 /** The tools Liner Code knows by name. */
 export type BuiltinProvider = "claude" | "codex" | "hermes" | "opencode" | "cursor" | "grok" | "antigravity" | "demo";
@@ -2871,6 +2871,9 @@ export type Rpc = {
   "worklists.comments": [WorkTarget, WorkComments];
   "worklists.comment": [WorkTarget & { body: string }, null];
   "worklists.review": [{ projectId: string; number: number; event: ReviewEvent; body: string }, null];
+  /** Run checks on Instabox: the project's checks that could move there, and the pull request that moves the picked ones, opened as you through gh. */
+  "worklists.runners": [{ projectId: string }, RunnerPlan];
+  "worklists.moveChecks": [{ projectId: string; picks: RunnerPick[] }, MovedChecks];
   /** Settings › Source control & issues: the tools found on this Mac, and the two keys Liner keeps in the keychain (never returned). */
   "sourcecontrol.scan": [{ force?: boolean }, ScmTool[]];
   "sourcecontrol.setToken": [{ id: ScmTokenId; token: string }, ScmTool];

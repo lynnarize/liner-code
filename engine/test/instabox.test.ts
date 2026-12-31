@@ -722,9 +722,29 @@ test("A look that waits long for its answer isn't taken for a Mac that slept, an
   const from = r.api.calls.length;
   r.api.answer((c) => c.method === "GET" && /\/v1\/machines\/m_/.test(c.path), { late: 500 });
   await until(() => r.api.calls.slice(from).some((c) => /\/v1\/machines\/m_/.test(c.path)), 5000, "a look");
-  off += 70_000;
+  // As time goes by for a Mac that is awake: a little at a time, not all of it at once.
+  for (let i = 0; i < 14; i++) (off += 5000), await wait(25);
   await wait(1500);
   assert.equal(cut, 0);
+});
+
+test("A Mac that falls asleep in the middle of a look is known to have slept once that look is over", { timeout: 90_000 }, async (t) => {
+  let off = 0;
+  const r = await instaboxRig({ now: () => Date.now() + off, waits: { useMs: 2 * 3_600_000 } });
+  t.after(r.cleanup);
+  await r.made();
+  r.boxes.start();
+  await until(() => r.servers.connected(box(r).serverId!), 10_000, "the line");
+  await wait(400);
+  let cut = 0;
+  const unlink = r.servers.unlink.bind(r.servers);
+  (r.servers as { unlink: (id: string) => void }).unlink = (id) => (cut++, unlink(id));
+  // Time enough for the next look to ask Instabox, whose answer is slow.
+  const from = r.api.calls.length;
+  r.api.answer((c) => c.method === "GET" && /\/v1\/machines\/m_/.test(c.path), { late: 500 });
+  await until(() => r.api.calls.slice(from).some((c) => /\/v1\/machines\/m_/.test(c.path)), 5000, "a look");
+  off += 20 * 60_000;
+  await until(() => cut > 0, 5000, "the line from before the sleep to be let go");
 });
 
 test("An error of Instabox's own while it makes one says nothing of whether it was made: it is found, not made again and not lost", { timeout: 120_000 }, async (t) => {

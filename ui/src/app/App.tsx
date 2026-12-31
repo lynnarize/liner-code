@@ -596,7 +596,7 @@ export function App() {
   }, []);
   // Import bots, from the Bots icon's menu and Search (bots/import-nav.ts).
   const [importing, setImporting] = useState<{ ways?: boolean } | null>(null);
-  // The same in the whole window, from Settings › Bots and that pop-up, and once by itself (below).
+  // The same as a welcome, from Settings › Bots and that pop-up, and once by itself (below).
   const [bringing, setBringing] = useState(false);
   useEffect(() => {
     const on = (e: Event) => setImporting({ ways: (e as CustomEvent<{ ways?: boolean } | null>).detail?.ways });
@@ -628,7 +628,7 @@ export function App() {
     const main = mainBot(bots);
     setViewNow(main ? { kind: "bot", id: main.id } : { kind: "home" });
   }, [view.kind, ready, noBots]);
-  // The first time that page is up with bots in your other apps, they are offered over it, in the whole window. Once: Not now leaves you on the page.
+  // The first time that page is up with bots in your other apps, they are offered over it, in a pop-up. Once: Not now leaves you on the page.
   const offers = view.kind === "firstbot" && noBots && showBots && !settings && !importing && !bringing && !setupIs.up;
   useEffect(() => {
     if (!offers || !bringsItself(localStorage)) return;
@@ -1246,7 +1246,7 @@ export function App() {
     if (!menu) return lastCommands.current;
     const items: SearchItem[] = [
       // "New session", as the card on top of the list says; a project's own row below names the project.
-      { id: "new", label: "New session", group: "Do", icon: <I.compose size={16} />, keywords: ["new chat", "new", "code session"], shortcut: shortcutOf("new"), onSelect: () => newSession() },
+      { id: "new", label: "New session", group: "Do", icon: <I.newSession size={16} />, keywords: ["new chat", "new", "code session"], shortcut: shortcutOf("new"), onSelect: () => newSession() },
       { id: "next-needs", label: "Next session that needs you", group: "Do", icon: <I.bell size={16} />, keywords: ["waiting", "jump"], shortcut: shortcutOf("next-needs"), onSelect: nextNeeds },
       { id: "library", label: "Library", group: "Do", icon: <I.library size={16} />, keywords: ["made", "apps", "pages", "designs", "documents", "pictures", "files"], shortcut: shortcutOf("library"), onSelect: showLibrary },
       { id: "addons", label: "Add-ons", group: "Do", icon: <I.puzzle size={16} />, keywords: ["connections", "panels", "apps", "plugins"], onSelect: showAddons },

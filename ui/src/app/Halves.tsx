@@ -173,7 +173,7 @@ export function HalfPick({ open, onNew, onPick, onClose }: { /** The other half'
       <HalfHead onClose={onClose} />
       <div ref={list} className="lc-half-pick" role="group" aria-label="What goes here?">
         <h2>What goes here?</h2>
-        <Row title="New session" icon={<I.compose size={16} />} onPick={onNew} />
+        <Row title="New session" icon={<I.newSession size={16} />} onPick={onNew} />
         {picks.length > 0 && <Sep />}
         {picks.map((t) => (
           <Row key={t.id} title={t.title || "New session"} icon={<ProjectRowMark id={t.projectId} name={projects.find((p) => p.id === t.projectId)?.name} />} end={ago(t.updatedAt)} onPick={() => onPick(t.id)} />

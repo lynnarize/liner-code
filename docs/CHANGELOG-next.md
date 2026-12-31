@@ -45,6 +45,9 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - Talk instead of typing. Press the mic beside Send, in any message box, and your words appear as you speak; nothing is sent until you press Send.
   The first press asks which language you speak and downloads it once (about 35 MB), and after that it works offline. Indonesian, English and
   some sixty more. Your voice is turned into text on your own computer and is never saved or sent. Settings › General › Voice has the rest.
+- Run a private project's GitHub checks on Instabox, so they stop using your GitHub minutes. With Instabox connected, press Run on Instabox
+  beside a pull request's checks in Inbox, pick which ones move, and Liner Code opens the pull request. If your free plan's one computer is
+  taken, it says so first, and a check that stays queued there gets See why.
 
 ### Faster
 
@@ -55,6 +58,7 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 
 ### Changed
 
+- Bringing your bots in from other apps, the first time you open Bots, is a pop-up in the middle of the window and no longer fills it.
 - A reply's words come in evenly, one or two at a time on every frame, and no longer in small clumps.
 - Opening or closing the side panel, a bot's profile or what a scan found moves the chat smoothly: its lines take their new width once,
   and no longer jump about on the way.
@@ -62,9 +66,13 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - The message box grows by a line smoothly in a long chat.
 - A new bot starts as a circle in a colour of its own, your first bot too. Bots you have, and those made from a role, keep their shape.
 - A bot that sleeps keeps its shape. A ghost no longer looks squeezed, and a circle stays round.
+- New session has a plus, in the sidebar, the search and a split page. An empty list of sessions, designs or scans is a small drawn row
+  in the middle of the sidebar, with what is missing under it.
 
 ### Fixed
 
+- In Bots, your circle and the Apps button stand on one line with the message box, and the button is as high as the box. Your circle and
+  the sidebar's icons are bigger.
 - Pop-ups of a bot that lives on your server open in the middle of the window, not off to the right.
 - A session on another computer names that computer once, under the message box, and no longer in four places. A line above the box shows only
   while the computer sleeps.
@@ -84,3 +92,5 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   goes on where the session was.
 - A bot's browser you left open to watch isn't drawn while the window is hidden.
 - A model's name too long for its button in Settings ends in “…” again, rather than in the middle of a letter.
+- A Mac that falls asleep while Liner Code is checking on your Instabox computers no longer leaves a bot half way to one of them. It goes on once
+  the Mac wakes.

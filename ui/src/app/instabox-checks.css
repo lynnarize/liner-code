@@ -1,0 +1,46 @@
+/*
+  Run checks on Instabox (InstaboxChecks.tsx): its button beside Checks, and what its pop-up has over Instabox's own (settings/instabox.css).
+*/
+.lc-ibxc .lc-btn,
+.lc-ibxc-go {
+  gap: 6px;
+}
+/* A row with a switch and one with only words are the same height. */
+.lc-ibxc .lc-ibx-have > li {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding-block: 8px;
+}
+.lc-ibxc .lc-ibx-have > li[data-off] b {
+  color: var(--l-ink-3);
+}
+.lc-ibxc .lc-ibx-n {
+  text-align: left;
+}
+.lc-ibxc-warn {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--lc-r-card);
+  background: color-mix(in oklab, var(--l-warn-text) 9%, transparent);
+}
+.lc-ibxc-warn > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--l-warn-text);
+}
+.lc-ibxc-warn > span {
+  display: grid;
+  gap: 2px;
+}
+.lc-ibxc-warn b {
+  font-size: var(--lc-t-read);
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--l-ink);
+}
+.lc-ibxc-warn small {
+  font-size: var(--lc-t-ui);
+  line-height: 18px;
+  color: var(--l-ink-2);
+}

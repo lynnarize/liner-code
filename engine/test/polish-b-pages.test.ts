@@ -108,12 +108,15 @@ test("A list hidden by a search says so at the list's left with no icon, how man
   assert.equal(one(css, ".lc-wl-empty", "padding"), "12px 24px");
 });
 
-test("The sidebar's empty lists and ⌘K with nothing found take the one empty state at the left", () => {
+test("Every empty list beside the rail is the same drawn row in the middle of its free height, and ⌘K with nothing found says so at the left", () => {
   const side = src("Sidebar.tsx");
-  assert.match(side, /const none = \(icon: ReactNode, what: string, how: string, next\?: \{ label: string; onClick: \(\) => void \}\) => <Empty className="lc-sb-none" align="left" icon=\{icon\} title=\{what\} line=\{how\} action=\{next\} \/>;/);
+  assert.match(side, /const none = \(mark: ReactNode, what: string, how: string\) => <EmptyList mark=\{mark\} title=\{what\} line=\{how\} \/>;/);
+  for (const f of ["design/Drawer.tsx", "security/Side.tsx"]) assert.match(src(f), /<EmptyList mark=\{<[IN]\.\w+ size=\{16\} \/>\} title="/, f);
   const css = sheet("app.css");
   assert.equal(blocks(css, ".lc-sb-none > span").length, 0, "the sidebar's own 12.5 line is still drawn");
-  assert.equal(one(css, ".lc-empty.lc-sb-none[data-align]", "margin"), "12px 0 0");
+  assert.equal(one(css, ".lc-sb-inner:has(> .lc-sb-none)", "min-height"), "100%");
+  // Sessions brought in from other tools stand right under it, not at the window's foot.
+  assert.equal(one(css, ".lc-empty.lc-sb-none[data-align]:not(:last-child)", "margin"), "0 auto");
   // ⌘K is Liner's palette: overridden from the app's sheet, a step more specific than its own centred grey line.
   assert.equal(one(css, ".l-root .l-cmd__empty", "text-align"), "left");
   assert.equal(one(css, ".l-root .l-cmd__empty", "font-size"), "var(--lc-t-ui)");

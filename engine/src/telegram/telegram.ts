@@ -664,8 +664,8 @@ export class Telegram {
     if (l.quiet) {
       for (const id of [...l.jobs.keys(), ...l.queue.map((x) => x.id)]) {
         this.unwrite(l, id);
-        // One that was only to be written again keeps the card it has.
-        if (!waits(l.chats.get(id)?.ask)) this.turn(l, id);
+        // One that was only to be written again keeps the card it has. One that can't be saved is taken up again (mend), and stops none of the others.
+        if (!waits(l.chats.get(id)?.ask)) this.quietly(l, () => this.turn(l, id));
       }
       return;
     }

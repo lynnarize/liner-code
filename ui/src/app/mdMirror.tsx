@@ -31,8 +31,10 @@ function inline(s: string): Tok[] {
   return out;
 }
 
+/** A stretch of the draft drawn its own way: covered, or by the class it names. */
+export type Cover = { from: number; to: number; cls?: string };
 /** The same letters with those in `covers` in a class of their own: their width stays, so the caret does too. */
-function covered(toks: Tok[], start: number, covers: readonly { from: number; to: number }[]): Tok[] {
+function covered(toks: Tok[], start: number, covers: readonly Cover[]): Tok[] {
   const out: Tok[] = [];
   let at = start;
   for (const t of toks) {
@@ -50,7 +52,7 @@ function covered(toks: Tok[], start: number, covers: readonly { from: number; to
         at = c.from;
       }
       const n = Math.min(rest.length, c.to - at);
-      out.push({ text: rest.slice(0, n), cls: "cover" });
+      out.push({ text: rest.slice(0, n), cls: c.cls ?? "cover" });
       rest = rest.slice(n);
       at += n;
     }
@@ -59,7 +61,7 @@ function covered(toks: Tok[], start: number, covers: readonly { from: number; to
 }
 
 /** The whole draft, line by line: fences, headings, quotes and lists first, then inline marks. */
-export function mirror(text: string, covers: readonly { from: number; to: number }[] = []): ReactNode {
+export function mirror(text: string, covers: readonly Cover[] = []): ReactNode {
   const lines = text.split("\n");
   // Where each line starts in the draft, for the parts drawn covered (a key caught in the box, VaultCatch.tsx).
   let start = 0;

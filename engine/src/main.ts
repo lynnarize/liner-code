@@ -393,6 +393,7 @@ const server = await startServer({
   // The person's browser, back from signing in to Composio (apps-composio/account.ts).
   signedIn: (q) => bots.apps.back(q),
   desk: bots.desks,
+  voice: (file) => api.voice(file),
   // No window left: every canvas and design watch goes, and the windows that come back watch again as they open their designs.
   alone: () => (resetWatches(design), designs.unwatchAll()),
   // A server's engine answers the Mac's tunnel on a socket in a 0700 folder of its home (server-mode.ts).

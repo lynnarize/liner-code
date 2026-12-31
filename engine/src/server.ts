@@ -18,6 +18,7 @@
                    through that server's tunnel with the server's own token in its place, only to servers in the Mac's list
   - GET  /desk/<bot>/live, POST /desk/<bot>/hand  a bot's computer as a window watches it, and the person's mouse and keys there, with
                    the app's token and that window's own view (desk/service.ts)
+  - GET  /voice/<file>  a language speech is written down in, for the window that listens (voice.ts), with the app's token
   - GET  /*        the built app, when there is one
   Every other request carries the token the shell made (x-liner-token), so other apps and web
   pages on this machine can't drive your agents.
@@ -26,14 +27,14 @@
   thing the Mac's tunnel reaches. Requests there come from the Mac's engine, which names 127.0.0.1 as their Host.
 */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { chmodSync, existsSync, readFileSync, statSync } from "node:fs";
+import { chmodSync, createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import { PANEL_FRAME, checkConnections, panelFrame, rpcErrorCode, type EngineEvent, type Snapshot } from "../../contracts/src/index.ts";
 import type { Store } from "./store.ts";
 import { PROMO_PATH } from "./promo.ts";
 
-const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".woff": "font/woff", ".json": "application/json", ".ico": "image/x-icon" };
+const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".woff": "font/woff", ".json": "application/json", ".wasm": "application/wasm", ".ico": "image/x-icon" };
 
 type Api = { call(method: string, params: unknown): Promise<unknown>; ready: Promise<unknown> };
 type Hooks = (id: string, key: string, body: unknown, headers: Record<string, string>) => boolean;
@@ -75,7 +76,7 @@ export const BEHIND_BYTES = 4 * 1024 * 1024;
 const CHECK_BYTES = 2 * 1024 * 1024;
 
 /** `alone`: the last app's event stream closed, so no window is open to let go of what it watched (a reload never says off). */
-export function startServer(o: { store: Store; api: Api; snapshot: () => Promise<Snapshot>; token: string; port: number; ui?: string; hooks?: Hooks; surface?: Surface; outside?: Outside; /** Whether a key is one of ours, asked before a call's body is read: a caller without one isn't worth 64 MB of reading. Unset: the call itself says. */ knows?: { surface(key: string): boolean; outside(key: string): boolean }; check?: Check; dsh?: Dsh; promo?: Promo; wake?: Wake; desk?: DeskDoor; signedIn?: SignedIn; alone?: () => void; /** A server's engine: the socket path it answers on too (server-mode.ts serverSocket, its folder 0700 and emptied already). */ socket?: string; /** The Mac's servers, reached at /remote/<id>/… (servers.ts). */ remote?: Remote }) {
+export function startServer(o: { store: Store; api: Api; snapshot: () => Promise<Snapshot>; token: string; port: number; ui?: string; hooks?: Hooks; surface?: Surface; outside?: Outside; /** Whether a key is one of ours, asked before a call's body is read: a caller without one isn't worth 64 MB of reading. Unset: the call itself says. */ knows?: { surface(key: string): boolean; outside(key: string): boolean }; check?: Check; dsh?: Dsh; promo?: Promo; wake?: Wake; desk?: DeskDoor; signedIn?: SignedIn; alone?: () => void; /** A server's engine: the socket path it answers on too (server-mode.ts serverSocket, its folder 0700 and emptied already). */ socket?: string; /** The Mac's servers, reached at /remote/<id>/… (servers.ts). */ remote?: Remote; /** Where a language's pack is kept, by its file's name, once it is here (voice.ts). */ voice?: (file: string) => string | undefined }) {
   const { store, api, token } = o;
   const clients = new Set<ServerResponse>();
   /** Clients whose snapshot is being taken: what's sent meanwhile waits, numbered, until it's written. */
@@ -238,6 +239,17 @@ export function startServer(o: { store: Store; api: Api; snapshot: () => Promise
       if (desk[2] === "live" && req.method === "GET") return o.desk.stream(res, desk[1], view);
       if (desk[2] === "hand" && req.method === "POST") return o.desk.hand(req, res, desk[1], view);
       return void res.writeHead(405).end();
+    }
+    // A language's pack, whole and checked, read by the window's listener (ui/src/app/voice/listener.ts).
+    const pack = /^\/voice\/([\w.-]{1,80})$/.exec(url.pathname);
+    if (pack && o.voice) {
+      if (!authed(req)) return void res.writeHead(401).end("Unauthorized");
+      if (req.method !== "GET") return void res.writeHead(405).end();
+      const file = o.voice(pack[1]);
+      if (!file) return void res.writeHead(404).end("Not found");
+      res.writeHead(200, { "content-type": "application/gzip", "content-length": statSync(file).size, "cache-control": "no-store" });
+      // The window may let go half way, or the file go: the answer ends, and nothing else does.
+      return void createReadStream(file).on("error", () => res.destroy()).pipe(res);
     }
     if ((url.pathname === "/surface" || url.pathname === "/outside") && req.method === "POST") {
       const outside = url.pathname === "/outside";

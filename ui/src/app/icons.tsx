@@ -302,6 +302,8 @@ export const I = {
   toggle: icon(set.Toggle),
   /** Thinking: a bubble with three dots, the agent mid-thought. */
   think: icon(set.Thinking),
+  /** Talk instead of typing. */
+  mic: icon(set.Microphone),
   /** Asks before it goes on: a bubble with words in it. */
   ask: icon(set.Question),
   /** Some package: a plain cube, for a model or tool with no logo of its own. */

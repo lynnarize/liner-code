@@ -37,6 +37,7 @@ import type { BotBackup, BotCopy, BotCopyMore, BotLives, BotServer, MoveAlong, M
 import type { InstaboxEvent, InstaboxRpc } from "./instabox.ts";
 import type { AlwaysOnEvent, AlwaysOnRpc } from "./always-on.ts";
 import type { ImportsEvent, ImportSource, ImportsRpc } from "./imports.ts";
+import type { VoiceState } from "./voice.ts";
 import type { PhoneRpc, PhonesRpc } from "./phone.ts";
 import type { Trip, TripAnswer, TripBack, TripCan, TripChat, TripGo, TripGuest, TripHeld, TripNote, TripPack, TripPlan, TripStray, TripRules, TripThread } from "./trips.ts";
 import type { IconBrief, IconDrawing, IconLocation, IconSet, IconSource, IconSummary } from "./icon-sets.ts";
@@ -2631,6 +2632,12 @@ export type Rpc = {
   "thread.sendAnyway": [{ id: string }, null];
   /** The app's word on whether this computer has internet (navigator.onLine): said as it changes, and again while there is none. No request is made to find out. */
   "net.online": [{ online: boolean }, null];
+  /** The languages speech is written down in, on this computer (voice.ts): asked again while one is on its way. */
+  "voice.state": [{}, VoiceState];
+  /** Downloads a pack, once; a second one asked for takes the first's place. Answers as it starts. */
+  "voice.get": [{ pack: string }, VoiceState];
+  "voice.cancel": [{}, VoiceState];
+  "voice.remove": [{ pack: string }, VoiceState];
   "thread.send": [{ id: string; text: string; /** To a session on another computer alone: the model it goes on with from this message (EnvTools.switches). */ agent?: string; /** To such a session alone too: the level it thinks at from this message, "" for its model's own default (ToolModel). */ effort?: string; files?: { name: string; data: string }[]; mode?: "queue" | "steer"; anchor?: { file: string; line: number; endLine?: number }; /** Sent from Liner Design: the design file (its slug) and what is selected, for the turn's "## Design" note (lean.ts designNote). */ design?: { file: string; sel?: DesignSelection }; /** What the person reads of it (UserShown): kept on the item, never sent to the agent. */ shown?: UserShown; /** This message only, on this model of the session's own tool ("<provider>:<model>"): the prompt check's "Use <fast model>". With an effort too, it runs at that. */ once?: string | OnceRun; /** To a bot's chat, with @ in a session's box or on the New session page: where you wrote it, told to the bot beside your words. */ about?: { threadId?: string; projectId?: string }; /** In a bot's own chat: the id of the message there it answers. The engine reads and quotes its words itself, and refuses an id that isn't in the chat; a card with one question that still asks takes the words as its answer, with what is ticked on it. */ reply?: string }, null];
   /** Puts one of the reactions (reactions.ts isReaction) on a message of a bot's own chat, or takes it off (`on`: false). Starts no turn: the bot hears of it with the person's next message, once. */
   "thread.react": [{ id: string; itemId: string; emoji: string; on: boolean }, null];
@@ -3516,3 +3523,4 @@ export * from "./trips.ts";
 export * from "./vault.ts";
 export * from "./restore.ts";
 export * from "./imports.ts";
+export * from "./voice.ts";

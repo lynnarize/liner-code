@@ -93,10 +93,10 @@ test("The box's chips are 28 high and its + and Send round and 32, no chip of th
   assert.doesNotMatch(composer, /UsageRing/, "the box still draws the usage ring the sidebar's foot has");
 });
 
-test("The box's row runs as drawn: the +, the who chip, the access chip where no line stands under the box, then the gap, then what Enter does and Send", () => {
+test("The box's row runs as drawn: the +, the who chip, the access chip where no line stands under the box, then the gap, then what Enter does, the mic and Send", () => {
   const composer = code("Composer.tsx");
   const row = composer.slice(composer.indexOf('<div className="lc-card-row" ref={tray}>'), composer.indexOf("<input ref={clip}"));
-  const order = ["{plus}", 'triggerClass="lc-seg-b lc-who"', "{!accessUnder && accessPick}", '<span className="lc-grow" />', "{steerNote}", "{sendButton}"];
+  const order = ["{plus}", 'triggerClass="lc-seg-b lc-who"', "{!accessUnder && accessPick}", '<span className="lc-grow" />', "{steerNote}", "{talk.controls}", "{sendButton}"];
   let at = -1;
   for (const o of order) {
     const i = row.indexOf(o);

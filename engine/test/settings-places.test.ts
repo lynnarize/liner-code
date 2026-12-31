@@ -9,7 +9,7 @@ import { ACCOUNT_PAGE, AGENT_PAGE, ARCHIVE_PAGE, BITBUCKET_PAGE, CLASSES_PAGE, C
 
 const ui = (p: string) => readFileSync(fileURLToPath(new URL(`../../ui/src/app/${p}`, import.meta.url)), "utf8");
 /** Everything a place's page is written in, to look for an anchor in. */
-const pages = [...["General", "Keyboard", "Appearance", "Permissions", "Vault", "Plan", "Maintenance", "AppUpdates", "About", "Agents", "AgentTools", "Bots", "ProjectsAndGit", "Projects", "SourceControl", "Worktrees", "Computers", "Connections", "Addons", "LinerMcp"].map((f) => `settings/${f}.tsx`), "Agentic.tsx", "Modes.tsx", "bots/BotDefaults.tsx"].map(ui).join("\n");
+const pages = [...["General", "Voice", "Keyboard", "Appearance", "Permissions", "Vault", "Plan", "Maintenance", "AppUpdates", "About", "Agents", "AgentTools", "Bots", "ProjectsAndGit", "Projects", "SourceControl", "Worktrees", "Computers", "Connections", "Addons", "LinerMcp"].map((f) => `settings/${f}.tsx`), "Agentic.tsx", "Modes.tsx", "bots/BotDefaults.tsx"].map(ui).join("\n");
 
 test("There are thirteen places, in four groups, in the approved order, with Maintenance and About two of them.", () => {
   assert.deepEqual(PLACES.map((p) => p.label), ["General", "Appearance", "Agent tools", "Agents and modes", "Permissions", "Vault", "Bots", "Projects and git", "Computers and devices", "MCP and add-ons", "Liner plan", "Maintenance", "About"]);
@@ -258,7 +258,7 @@ test("A page inside a place has its name in the bar after the place's, a way bac
 test("The bar lists the open place's groups alone, none for a page of one, and a group that waits for another computer isn't there or found before it.", () => {
   const at = (id: string, computers = 0) => groupsNow(PLACES.find((p) => p.id === id)!, { computers }).map((p) => p.at);
   assert.deepEqual(at("maintenance"), ["storage", "updates", "running", "archive"]);
-  assert.deepEqual(at("general"), ["basics", "sessions", "notifications", "limits", "writing", "finished", "keyboard"]);
+  assert.deepEqual(at("general"), ["basics", "sessions", "notifications", "limits", "writing", "voice", "finished", "keyboard"]);
   assert.deepEqual(at("vault"), [], "a page of one group is read whole");
   const later = { id: "computers", label: "C", group: "", words: "", parts: [{ at: "a", label: "A", words: "" }, { at: "map", label: "Map", words: "", needs: "computers" }, { at: "b", label: "B", words: "" }] } as const;
   assert.deepEqual(partsNow(later as never, { computers: 0 }).map((p) => p.at), ["a", "b"]);

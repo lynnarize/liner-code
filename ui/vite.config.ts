@@ -23,8 +23,8 @@ const ownCallers = (): Plugin => ({
   name: "own-callers",
   configureServer(server) {
     server.middlewares.use((req, res, next) => {
-      // A server's engine, seen through the Mac's (/remote/<id>/…), takes the same token, so everything under /remote has the same guard, and so has a bot's computer.
-      if (!/^\/(?:(?:rpc|events)(?:[?/]|$)|remote\/|desk\/)/.test(req.url ?? "") || devCaller(req.headers.origin, req.socket?.localPort)) return next();
+      // A server's engine, seen through the Mac's (/remote/<id>/…), takes the same token, so everything under /remote has the same guard, and so have a bot's computer and the languages speech is written down in.
+      if (!/^\/(?:(?:rpc|events)(?:[?/]|$)|remote\/|desk\/|voice\/)/.test(req.url ?? "") || devCaller(req.headers.origin, req.socket?.localPort)) return next();
       res.statusCode = 403;
       res.end("Forbidden");
     });
@@ -75,7 +75,7 @@ export default defineConfig({
   // The app's page alone: the phone's (phone.html) is a build of its own, with words this one doesn't make (vite.phone.config.ts).
   optimizeDeps: { entries: ["index.html"] },
   // cors: false, so a ported plugin's frame (an opaque origin) has its preflights for /dsh answered by the engine, not refused here first.
-  server: { port: 5179, strictPort: true, cors: false, proxy: { "/rpc": proxy, "/events": proxy, "/panel-frame": proxy, "/dsh": proxy, "/remote": proxy, "^/desk/": proxy } },
+  server: { port: 5179, strictPort: true, cors: false, proxy: { "/rpc": proxy, "/events": proxy, "/panel-frame": proxy, "/dsh": proxy, "/remote": proxy, "^/desk/": proxy, "^/voice/": proxy } },
   // Looking a word up changes nothing, so a constant nobody uses still goes from the bundle with its words.
-  build: { outDir: "dist", chunkSizeWarningLimit: 900, rollupOptions: { treeshake: { manualPureFunctions: ["__t", "__tt", "__tn", "__tj", "__tjn"] } } },
+  build: { outDir: "dist", chunkSizeWarningLimit: 900, assetsInlineLimit: (file) => (file.endsWith("/voice/mic.js") ? false : undefined), rollupOptions: { treeshake: { manualPureFunctions: ["__t", "__tt", "__tn", "__tj", "__tjn"] } } },
 });

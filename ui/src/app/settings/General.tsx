@@ -19,6 +19,7 @@ import { FewKeys, Keyboard } from "./Keyboard";
 import { ChoiceRow, Row, Section, SettingChoice, SettingSwitch, SwitchRow } from "./parts";
 import { KEYBOARD_PAGE } from "./places";
 import { fail, save } from "./shared";
+import { VoiceGroup } from "./Voice";
 
 export function General({ open, onOpen, sound }: { open: string | null; onOpen: (id: string | null) => void; onSetup: () => void; sound: boolean }) {
   const enter = useEnterMode();
@@ -68,6 +69,7 @@ export function General({ open, onOpen, sound }: { open: string | null; onOpen: 
         <SettingSwitch title="Check it fits the session" note={checks ? "Asks when the subject changes. Uses your plan." : "Needs Spot several tasks on."} words="belongs subject unrelated quick haiku" keys="precheckModel" read={(s) => s.precheckModel === true} off={!checks} disabled={!checks} />
         <SettingSwitch title="Send changed file names" note="Names and line counts, never what is in them." words="tell the agent which files changed share edits between turns" keys="shareEdits" read={(s) => s.shareEdits !== false} />
       </Section>
+      <VoiceGroup />
       <Section title="Finished sessions" anchor="finished">
         <SettingSwitch title="Settle once merged" note="Folds it away. Search still finds it." words="pull request merges done tidy" keys="settleOnMerge" read={(s) => s.settleOnMerge === true} />
         {/* Only about routine runs, so it goes while routines are switched off (contracts, ROUTINES_ON). */}

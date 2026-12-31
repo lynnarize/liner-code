@@ -49,6 +49,7 @@ import { bestWith, howEnd, pairNames, tuned } from "./fusion-words";
 import { effortParts, PICKER, pickCloses, pickSends, sideFor, stepEffort, type PickHow } from "./picker";
 import { SideKeys } from "./TopBar";
 import { Held, MenuFoot, OptionRow, Pop, Row, Sep, SendButton, SubMenu, Unfold, usePresence } from "./ui";
+import { useTalk } from "./voice/Talk";
 import * as os from "./os";
 import { drawingOf, setFace } from "./face";
 import type { BoxAsk } from "./Ask";
@@ -642,7 +643,10 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   const keyFor = agentOf(settings.agent, agents, providers);
   const keyTool = splitModel(settings.model ?? keyFor.model).provider;
   const caught = useKeyCatch({ text, setText, projectId: project.id, threadId: thread?.id, who: bot?.name ?? handed[0]?.name ?? providers.find((p) => p.id === keyTool)?.label ?? keyFor.name, where: mirrored ? "remote" : bot || handed.length ? "bot" : aside ? "side" : takesSecrets(keyTool) ? "session" : "tool" });
-  const md = useMemo(() => mirror(text, caught.covers), [text, caught.holds]);
+  // Talking instead of typing (voice/Talk.tsx): its words go into the box as typed ones do.
+  const typed = useRef<(v: string, caret: number) => void>(() => {});
+  const talk = useTalk({ field, write: (v, caret) => typed.current(v, caret), box: draftKey, hidden: false });
+  const md = useMemo(() => mirror(text, talk.guess.length ? [...talk.guess, ...caught.covers] : caught.covers), [text, caught.holds, talk.guess]);
   const clip = useRef<HTMLInputElement>(null);
   const tray = useRef<HTMLDivElement>(null);
   /*
@@ -655,7 +659,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   // The message the tool suggests you send next, in the empty box's grey words: Tab or → takes it (composer-rules.ts suggestionShown).
   const suggested = suggestionShown({ suggestion: variant === "session" ? thread?.suggestion : undefined, text, running: Boolean(busy), ask: Boolean(ask), editing: Boolean(editing), aside });
   const [grown, setGrown] = useState(() => boxTall(false, { text, files: files.length, editing: false, width: 0, words: 0, room: 0 }));
-  const line = lined ? (grown ? "tall" : "one") : undefined;
+  const line = lined ? (grown || talk.on ? "tall" : "one") : undefined;
   useTrayFit(tray, line === "one");
 
   // The lead: who you talk to, whose model the effort is for.
@@ -1081,6 +1085,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       if (m?.kind === "@") setMention(m);
     }
   };
+  typed.current = onType;
   const skillsUsed = useRef(new Map<string, string | undefined>());
   const pickFile = (c: Choice) => {
     if (!mention) return;
@@ -1998,7 +2003,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             onScroll={(e) => mirrorRef.current && (mirrorRef.current.scrollTop = e.currentTarget.scrollTop)}
             rows={variant === "home" ? 3 : 1}
             value={text}
-            placeholder={ask ? (ask.kind === "plan" ? ask.hint : ask.mode === "back" ? `Tell ${ask.who} what to do instead` : `Or tell ${ask.who} what to do instead`) : !editing && enterMode === "steer" ? "Write to steer: read at the turn's next step" : (suggested ?? placeholder)}
+            readOnly={talk.on}
+            placeholder={talk.on ? "Listening" : ask ? (ask.kind === "plan" ? ask.hint : ask.mode === "back" ? `Tell ${ask.who} what to do instead` : `Or tell ${ask.who} what to do instead`) : !editing && enterMode === "steer" ? "Write to steer: read at the turn's next step" : (suggested ?? placeholder)}
             aria-label="Message"
             onChange={(e) => {
               // The first key into an empty box while an ask is up starts sending it back: what you write is what to do instead.
@@ -2042,6 +2048,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               // An Escape the details card already took (Session.tsx, in the capture phase) put the card away: it stops no turn and answers no ask.
               if (e.key === "Escape" && e.nativeEvent.defaultPrevented) return;
+              if (talk.key(e)) return;
               if (mention && found.length) {
                 const rule = { kind: mention.kind, moved, query: mention.query, rows: found, hl };
                 const at = enterRow(rule);
@@ -2243,10 +2250,18 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             )}
             <span className="lc-grow" />
             {editing ? <span className="lc-tray-note" title="Enter saves it, Esc leaves it as it was">Editing a queued message</span> : comparing && <span className="lc-tray-note">Sending to {compare.length + 1} models</span>}
-            {steerNote}
-            {sendButton}
+            {talk.on ? (
+              talk.controls
+            ) : (
+              <>
+                {steerNote}
+                {talk.controls}
+                {sendButton}
+              </>
+            )}
           </div>
           <input ref={clip} type="file" multiple hidden onChange={(e) => (addFiles(e.target.files), (e.target.value = ""))} />
+          {talk.setup}
         </div>
         {/* What has just left the box fades here, over its place (moveBox). */}
         <div ref={gone} className="lc-tray-gone" aria-hidden />

@@ -464,6 +464,11 @@ Everything Liner Code sends out, and every file it keeps. How it looks for its o
   keeps no chat. Take a phone away here and it is out at once or, where that computer doesn't answer, as soon as it does; at Instabox your
   other phones need a new picture then. If you forget a server while it is away, phones you added can still get in there until you add it
   here again, so turn it off if one of them is lost: a computer that comes to the list is asked once which phones it lets in, and lets go of them all.
+- **Talking instead of typing** (the mic beside Send) happens on this Mac. The first time you pick a language, Liner Code downloads it from
+  GitHub (raw.githubusercontent.com, files of the open-source TinyASR), and GitHub sees that download as it sees any other; it is kept only
+  when it is exactly the file this version expects. Your voice is heard only between your press of the mic and your ✓ or ✕, or 90 seconds
+  without a word. It is turned into text inside the app's window and is never saved or sent, not to a server of yours either. The text is a
+  draft like any you type.
 - **Everything else is on this Mac**: sessions, snapshots and settings in `~/.liner-code` (see
   Where things live).
 
@@ -508,6 +513,7 @@ Everything Liner Code sends out, and every file it keeps. How it looks for its o
 | The Library's list and its pictures | `~/.liner-code/library.json`, `~/.liner-code/library-shots/` |
 | Pictures you set behind the window and Home | `~/.liner-code/backgrounds/` |
 | Add-ons with what they saved, those from npm with a folder of their own, and one being made now | `~/.liner-code/addons/`, `~/.liner-code/dsh/`, `~/.liner-code/making.json` |
+| The languages you downloaded for talking instead of typing, never any sound | `~/.liner-code/voice/` |
 | Agents you added from the registry | `~/.liner-code/agents/` |
 | Folders you trusted, each with a print of what its files said then | `~/.liner-code/claude-trust.json`, readable only by you |
 | Rules of your own for what agents may do, if you write that file | `~/.liner-code/patch.json` |

@@ -170,6 +170,17 @@ useful line. One of your agents can run alone instead.
 - **You can see it all.** Every turn's tokens, cache reads and cost, by agent and model, go to
   `~/.liner-code/usage.jsonl`, and the Usage page adds them up.
 
+## Talk instead of typing
+
+Press the mic beside Send in any message box. The first time, pick the language you speak: it is downloaded once (about 35 MB), macOS
+asks for the microphone, and you can say something to see how well it hears you. From then on the mic listens straight away.
+
+Your words appear where the caret was, the newest in grey until they settle. ✓ or Enter keeps them for you to read and change, ✕ or
+Esc puts the draft back as it was, and nothing is sent until you press Send. The language's name in that row switches it while you speak. One
+language is heard at a time, so a few English terms in an Indonesian sentence can come out misspelled.
+
+Settings › General › Voice hides the button, picks the language and the microphone, and removes what was downloaded.
+
 ## Designs
 
 On Design Home choose **Start from an idea → Icon set**, then describe the set and press Send.

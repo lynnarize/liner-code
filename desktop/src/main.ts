@@ -15,6 +15,7 @@ import { repoName } from "../../contracts/src/index.ts";
 import { sealedFrame } from "../../contracts/src/panel.ts";
 import { type Pressed, Presses, presses } from "./outward.ts";
 import { lookAt } from "./page-look.ts";
+import { mayAsk, micSettings } from "./permissions.ts";
 import { dockIcon, isAppIcon, type AppIcon } from "./app-icon";
 import { claimsScheme, extractLaunchTarget, launchQuestion, parseDeepLink, type LaunchTarget } from "./deeplink";
 import { heldOnYou, openAsk, quitQuestion, QuitWhenDone, type Live } from "./finish";
@@ -230,21 +231,17 @@ function lights(w: BrowserWindow | null) {
 /** Each window's own lights, to its own page: sent to the focused window alone, a New Window that loaded while another had focus never heard its own. */
 const syncLights = (w: BrowserWindow) => !w.isDestroyed() && w.webContents.send("liner:lights", lights(w));
 
-// Electron says yes to every permission a page asks for unless told otherwise. The app's own page
-// gets the two it uses (the clipboard for Copy, notifications); every other page and permission,
-// the Browser surface's dev servers included, gets no.
+// Electron says yes to every permission a page asks for unless told otherwise: permissions.ts has what the app's own page gets,
+// and every other page, the Browser surface's dev servers included, gets no.
 let appOrigin = "";
-const ALLOWED = new Set(["clipboard-sanitized-write", "notifications"]);
-const mayAsk = (permission: string, url: string) => {
-  try {
-    return ALLOWED.has(permission) && new URL(url).origin === appOrigin;
-  } catch {
-    return false;
-  }
-};
 function guardPermissions() {
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, done, details) => done(mayAsk(permission, details.requestingUrl)));
-  session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => mayAsk(permission, origin));
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, done, details) => {
+    if (!mayAsk(permission, details.requestingUrl, appOrigin, "mediaTypes" in details ? details.mediaTypes : undefined)) return done(false);
+    // macOS asks the person once, in its own words, and remembers: without a yes there the page would hear silence.
+    if (permission === "media" && isMac) return void systemPreferences.askForMediaAccess("microphone").then(done, () => done(false));
+    done(true);
+  });
+  session.defaultSession.setPermissionCheckHandler((_wc, permission, origin, details) => mayAsk(permission, details.requestingUrl ?? origin, appOrigin, [details.mediaType]));
 }
 
 /** A page of this Mac's, or of a computer's brought here under a name of its own (engine/src/env-reach.ts): every name under localhost is this Mac. */
@@ -905,6 +902,11 @@ async function handle(method: string, p: Record<string, unknown>, from: BrowserW
       return openFile({ threadId: str(p.threadId) || undefined, projectId: str(p.projectId) || undefined }, str(p.path));
     case "runInTerminal":
       return runInTerminal(str(p.command));
+    case "micSettings": {
+      const to = micSettings(process.platform);
+      if (to) await shell.openExternal(to);
+      return null;
+    }
     case "openExternal":
       if (/^(https?|mailto):/i.test(str(p.url))) await shell.openExternal(str(p.url));
       return;

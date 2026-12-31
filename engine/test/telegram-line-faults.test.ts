@@ -463,6 +463,32 @@ test("A message whose reply couldn't be begun for a save that failed gets one, a
   }
 });
 
+test("A bot paused while its chats can't be saved is told as that, and every customer whose reply was being written has a card once they can", async () => {
+  const r = await rig({ draft: () => new Promise(() => {}) });
+  try {
+    const b = await r.connected();
+    for (const from of ["Rina", "Dimas"]) r.tg.say({ from, text: "Hi" });
+    await until(() => r.asked.length === 2, "both replies are being written");
+    const c = r.t["kept"].get(b.id)!;
+    const save = c["save"].bind(c);
+    c["save"] = () => {
+      const e = new DiskError({ code: "EACCES" });
+      c.wrote(e);
+      throw e;
+    };
+    // Nobody is above the look a pause brings to catch what it throws: node:test fails this test for one that gets out.
+    await r.call("bots.update", { id: b.id, paused: true });
+    await until(() => r.bot(b.id).telegram?.trouble?.why === "disk", "told");
+    assert.equal(r.t["lines"].get(b.id)!.jobs.size, 0, "and neither is written any more, not the first alone");
+    c["save"] = save;
+    r.t["look30"]();
+    await until(() => r.cards(b.id).filter((x) => x.held === "paused").length === 2, "both have a card");
+    assert.deepEqual(r.sent(), []);
+  } finally {
+    await r.end();
+  }
+});
+
 test("What the owner reads on their phone of a save that failed names no folder of theirs", async () => {
   const r = await rig();
   try {

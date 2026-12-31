@@ -61,6 +61,7 @@ export const PLACES: Place[] = [
       { at: "notifications", label: "Notifications", words: "notifications notify alert dock badge sound sounds feedback taskbar tray menu bar notification area tell me when a session needs me" },
       { at: "limits", label: "Limits", words: "budget spend spending limit usage carry on reset go on opencode go key sign-in limits hermes" },
       { at: "writing", label: "Writing", words: "enter queue steer writing a message send check precheck prompt draft split tasks unrelated subject quick haiku edits changed files share between turns" },
+      { at: "voice", label: "Voice", words: "voice dictation dictate microphone mic speech speak talk listen language downloaded" },
       { at: "finished", label: "Finished sessions", words: "done settle settled merge tidying tidy tidy up archive when quiet" },
       { at: "keyboard", label: "Keyboard", words: "keyboard shortcut shortcuts keys hotkey command keybindings json record all shortcuts" },
       { at: KEYBOARD_PAGE, label: "All shortcuts", words: "keyboard shortcut shortcuts keys hotkey command keybindings json record" },

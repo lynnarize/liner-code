@@ -62,6 +62,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
                                         POST /wake/<id>  a bot's wait ended by its command on this computer, with the wait's own key from its 0600 file (bot-wakes.ts); a server engine answers it on its socket too, so through /remote/<id>/wake/<id> as well, still only with that key
                                         GET  /apps/signed-in  the person's browser, or the shell for a sign-in page inside the window, back from Composio's sign-in: no token, only while one waits, only its own state, once (apps-composio/account.ts)
                                         GET  /desk/<bot>/live, POST /desk/<bot>/hand  a bot's own computer as a window watches it, and the person's hand there, with the app's token and that window's view (desk/service.ts)
+                                        GET  /voice/<file>  a downloaded language, for the window that turns speech into text, with the app's token (voice.ts)
                                         ANY  /remote/<server id>/…  the window reaching one of the Mac's servers, with the app's token, passed on through its tunnel with the server's token (servers.ts)
                                         POST /outside    the stdio MCP server's calls (outside.ts), with the key in outside.json
                                         POST /promo/v1/chat/completions  a voucher's model, from OpenCode with a key of this run's, sent on to linercode.dev with the voucher (promo.ts)

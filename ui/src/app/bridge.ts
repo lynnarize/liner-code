@@ -249,6 +249,14 @@ export const bridge = {
   setAppearance(theme: "light" | "dark" | "system") {
     if (isNative()) void call("setAppearance", { theme }).catch(() => {});
   },
+  /** The microphone's own page in the system's settings, to allow it after a no (voice/Setup.tsx). */
+  micSettings() {
+    if (!this.canMicSettings()) return false;
+    void call("micSettings").catch(() => {});
+    return true;
+  },
+  /** Not from a server's page: what one may ask of this computer is a list of one (desktop window-state.ts PAGE_CALLS), and stays it. */
+  canMicSettings: () => isNative() && !PLACE,
   haptic() {
     if (isNative()) void call("haptic").catch(() => {});
   },

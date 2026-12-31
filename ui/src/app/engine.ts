@@ -774,6 +774,9 @@ const carriesWords = (method: RpcMethod) => method === "question.partial" || Obj
 /** A call to this Mac's own engine, whichever this page talks to: servers.*, the moves and Land here are the Mac's. */
 export const rpcMac = <M extends RpcMethod>(method: M, params: RpcParams<M>): Promise<RpcResult<M>> => call(macBase(), method, params);
 
+/** Where a language's pack is read from (voice/listener.ts): this Mac's own engine, whichever this page talks to. A thread has no page address of its own, so it is whole. */
+export const voiceAt = (file: string) => ({ url: new URL(`${macBase()}/voice/${file}`, location.href).href, token: token() });
+
 /** The place this page is for: "" for this Mac, or a server's id. */
 export const herePlace = PLACE;
 /** A call to the engine of one place, named at the call (New bot, on another computer), with the same look for keys in its words. */

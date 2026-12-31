@@ -65,7 +65,11 @@ const [app] = await packager({
   prune: false,
   overwrite: true,
   darwinDarkModeSupport: true,
-  ...(extraResource.some((f) => basename(f) === "Assets.car") && { extendInfo: { CFBundleIconName: "AppIcon" } }),
+  extendInfo: {
+    ...(extraResource.some((f) => basename(f) === "Assets.car") && { CFBundleIconName: "AppIcon" }),
+    // What macOS says under its question the first time you press the mic. Without it, macOS ends an app that asks.
+    NSMicrophoneUsageDescription: "Liner Code turns what you say into text on this Mac.",
+  },
   quiet: true,
   ...(identity && {
     // Left to itself the packager only warns when signing fails, and quiet hides the warning.

@@ -24,6 +24,7 @@ import { outside, run, shellOf, which } from "./exec.ts";
 import { editors, openWith } from "./apps.ts";
 import type { DeskHelp } from "./desk/setup.ts";
 import { Backgrounds } from "./backgrounds.ts";
+import { Voice } from "./voice.ts";
 import { findFiles, gitStatus, readInside, tree } from "./files.ts";
 import { savedModelsNamed } from "./providers/claude.ts";
 import { ensureSampleProject } from "./providers/demo.ts";
@@ -1009,6 +1010,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   };
 
   const backgrounds = new Backgrounds(store.home);
+  const voice = new Voice(store.home, env.LINER_VOICE_FROM ? { from: env.LINER_VOICE_FROM } : {});
   // Check my tools (Settings › Agent tools): its results stay in memory, with the time each ran (doctor.ts).
   const doctor = new Doctor({ store, runtime, env, look: () => detect(), mcp: x.tools });
 
@@ -2525,6 +2527,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       return doctor.check(tier, tool);
     },
     "tools.checked": () => doctor.rows(),
+    "voice.state": () => voice.state(),
+    "voice.get": ({ pack }) => voice.get(pack),
+    "voice.cancel": () => voice.cancel(),
+    "voice.remove": ({ pack }) => voice.remove(pack),
     "background.list": () => backgrounds.list(),
     "background.image": ({ id, dark }) => backgrounds.image(id, dark),
     "background.save": async ({ data, name }) => (await backgrounds.save(data, name), null),
@@ -3850,6 +3856,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   return {
     ready,
     library,
+    voice: (file: string) => voice.path(file),
     hello: async () => {
       // Once it is on its way: what is waiting for it would otherwise run before it is written.
       setImmediate(windowHas);

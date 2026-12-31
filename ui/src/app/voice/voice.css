@@ -1,0 +1,135 @@
+/* Talking instead of typing: the mic in the message box, what its row shows while it listens (Talk.tsx), and the pop-up that sets it up (Setup.tsx). */
+
+/* ---------- In the message box ---------- */
+.lc-vo-b {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--lc-round);
+  color: var(--l-ink-2);
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+.lc-vo-b.lc-vo-mic-b {
+  background: none;
+}
+.lc-vo-b.lc-vo-mic-b:hover {
+  background: var(--l-wash);
+}
+.lc-vo-b[data-main] {
+  background: var(--lc-act);
+  color: var(--lc-act-ink);
+}
+.lc-vo-b[aria-busy] {
+  opacity: 0.6;
+}
+/* The mic and Send stand as close as the row's other rounds. */
+.lc-card-row > .lc-vo-mic-b + .lc-send {
+  margin-left: 2px;
+}
+.lc-composer[data-box="one"] .lc-card-row > .lc-vo-mic-b {
+  margin-right: -6px;
+}
+.lc-vo-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.md-guess {
+  color: var(--l-ink-3);
+}
+
+/* ---------- The bars ---------- */
+.lc-vo-bars {
+  display: flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 20px;
+  margin-right: 4px;
+}
+.lc-vo-bars > i {
+  flex: none;
+  width: 2.5px;
+  border-radius: 2px;
+  background: var(--l-ink-3);
+  transition: height 90ms linear;
+}
+
+/* ---------- The pop-up: the app's dialog (system.css), its choice's rows (bots/safety.css) and its download's bar (updates.css) ---------- */
+/* A pixel over it: the dialog's body cuts what is over its top, the ring round the box too. */
+.lc-vo .lc-nb-box {
+  margin-top: 1px;
+}
+.lc-vo-langs {
+  max-height: 260px;
+  overflow-y: auto;
+}
+/* Each row holds its own radio, so the focus scrolls to the picked one. */
+.lc-vo .lc-sf-way {
+  position: relative;
+  min-height: 44px;
+}
+.lc-vo .lc-bp-ts {
+  font-variant-numeric: tabular-nums;
+}
+/* The tick has its place in every row, so the sizes stand in one line. */
+.lc-vo-ck {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  color: var(--l-ink-2);
+}
+.lc-vo-more {
+  justify-content: space-between;
+  width: 100%;
+  border: 0;
+  background-color: transparent;
+  font: inherit;
+  text-align: start;
+}
+.lc-vo-more > .lc-bp-tn {
+  color: var(--l-ink-2);
+}
+.lc-vo .lc-up-bar {
+  width: 100%;
+}
+/* What it heard, as it stands in the message box: the words over the bars. */
+.lc-vo-said {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+  min-height: 104px;
+  padding: 12px 14px;
+}
+.lc-vo-said > p {
+  display: flex;
+  flex-direction: column-reverse;
+  max-height: 80px;
+  margin: 0;
+  overflow-y: auto;
+  font-size: var(--lc-t-read);
+  line-height: 20px;
+  color: var(--l-ink);
+}
+.lc-vo-said > p[data-empty] {
+  color: var(--l-ink-3);
+}
+.lc-vo-by {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.lc-vo-bad {
+  margin: 12px 0 0;
+  font-size: var(--lc-t-ui);
+  line-height: var(--lc-lh-ui);
+  color: var(--l-warn-text);
+}

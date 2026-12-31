@@ -1,65 +1,53 @@
-/* Bring your bots with you (BringBots.tsx): the import in the whole window, on a sky of its own. */
-.lc-bring {
-  --sky: linear-gradient(176deg, #ffffff 4%, #f1f7ff 30%, #cfe4ff 66%, #92c3ff 100%);
-  --bring-soft: #43506a;
+/* Bring your bots with you (BringBots.tsx): the first import, on the app's sheet (app.css .lc-sheet: its shape, scrim and motion), with a sky of its own. */
+.lc-sheet.lc-bring {
+  --sky: linear-gradient(180deg, transparent 34%, #deecff 82%, #c6deff 100%);
+  --bring-soft: #55607a;
   --bring-tile: #ffffff;
-  --bring-seat: rgb(255 255 255 / 0.34);
-  --bring-seat-in: rgb(255 255 255 / 0.54);
+  --bring-seat: rgb(110 160 230 / 0.12);
+  --bring-seat-in: rgb(110 160 230 / 0.2);
   --bring-edge: rgb(20 40 80 / 0.12);
-  --bring-shade: rgb(20 60 130 / 0.13);
+  --bring-shade: rgb(20 60 130 / 0.12);
   --bring-ease: cubic-bezier(0.16, 1, 0.3, 1);
-  position: fixed;
-  inset: 0;
-  box-sizing: border-box;
-  width: 100vw;
-  max-width: none;
-  height: 100dvh;
+  width: min(520px, calc(100vw - 32px));
   max-height: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  overflow: hidden;
-  background: var(--sky), var(--lc-paper);
-  color: var(--l-ink);
   font-size: var(--lc-t-ui);
 }
-[data-theme="dark"] .lc-bring {
-  --sky: linear-gradient(176deg, #0c0f16 4%, #0e1726 34%, #14294a 70%, #1c4278 100%);
+[data-theme="dark"] .lc-sheet.lc-bring {
+  --sky: linear-gradient(180deg, transparent 34%, #17273f 82%, #1b3458 100%);
   --bring-soft: #b4c2da;
-  --bring-tile: #1d2533;
+  --bring-tile: #232c3b;
   --bring-seat: rgb(255 255 255 / 0.05);
   --bring-seat-in: rgb(255 255 255 / 0.1);
   --bring-edge: rgb(255 255 255 / 0.12);
   --bring-shade: rgb(0 0 0 / 0.3);
 }
-.lc-bring[open] {
-  animation: lc-bring-in 320ms ease both;
+/* One size from the first step to the last, so nothing jumps between them. */
+.lc-bring > .lc-bring-frame {
+  position: relative;
+  display: block;
+  height: min(520px, calc(100dvh - 32px));
+  max-height: none;
+  overflow: hidden;
+  background: var(--sky), var(--lc-float);
 }
-.lc-bring[data-closing] {
-  opacity: 0;
-  animation: none;
-  transition: opacity 140ms ease;
-}
-.lc-bring::backdrop {
-  background: none;
+.lc-bring-x {
+  position: absolute;
+  top: 12px;
+  right: 12px;
 }
 @keyframes lc-bring-in {
   from {
     opacity: 0;
   }
 }
-.lc-bring-drag {
-  position: absolute;
-  inset: 0 0 auto;
-  height: 40px;
-}
-/* The stage is drawn at one size and takes the window's (BringBots.tsx useStage). */
+/* The stage is drawn at the pop-up's size, and smaller only where the window has no room for that (BringBots.tsx useStage). */
 .lc-bring-stage {
   position: absolute;
-  top: calc(var(--bring-y) / var(--bring-z));
-  left: calc(50vw / var(--bring-z) - 560px);
-  width: 1120px;
-  height: 740px;
+  top: 0;
+  /* The half is of the pop-up, which zoom leaves as it is; only the 260px shrink with the stage. */
+  left: calc(50% - 260px);
+  width: 520px;
+  height: 520px;
   zoom: var(--bring-z);
 }
 .lc-bring-stage[data-arrived] {
@@ -68,9 +56,10 @@
 .lc-bring h1 {
   margin: 0;
   outline: 0;
+  font-size: 20px;
   font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.028em;
+  line-height: 26px;
+  letter-spacing: -0.015em;
   text-align: center;
   text-wrap: balance;
 }
@@ -91,15 +80,15 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 120px;
-  margin: -31px 0 0 -60px;
+  width: 84px;
+  margin: -22px 0 0 -42px;
   transform: translate(var(--x), var(--y));
   animation: lc-bring-out 900ms var(--bring-ease) calc(100ms + var(--i) * 70ms) backwards;
 }
 @keyframes lc-bring-out {
   from {
     opacity: 0;
-    transform: translate(560px, 250px) scale(0.4);
+    transform: translate(260px, 200px) scale(0.4);
   }
 }
 .lc-bring-apps[data-doors] > li {
@@ -108,29 +97,31 @@
 @keyframes lc-bring-down {
   from {
     opacity: 0;
-    transform: translate(var(--x), calc(var(--y) - 44px)) scale(0.8);
+    transform: translate(var(--x), calc(var(--y) - 24px)) scale(0.8);
   }
 }
 .lc-bring-apps > li > span {
   display: grid;
   place-items: center;
-  width: 62px;
-  height: 62px;
-  margin-bottom: 9px;
-  border-radius: 17px;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 6px;
+  border-radius: 12px;
   background: var(--bring-tile);
-  box-shadow: 0 0 0 0.5px var(--bring-edge), 0 10px 26px var(--bring-shade);
+  box-shadow: 0 0 0 0.5px var(--bring-edge), 0 4px 12px var(--bring-shade);
 }
 .lc-bring-apps b {
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 18px;
+  line-height: 15px;
+  white-space: nowrap;
 }
 .lc-bring-apps small {
-  min-height: 17px;
-  font-size: 13px;
-  line-height: 17px;
+  min-height: 14px;
+  font-size: 11px;
+  line-height: 14px;
   color: var(--bring-soft);
+  white-space: nowrap;
 }
 /* Once it is known what is in them they light up in turn. */
 .lc-bring-apps[data-found] > li > span {
@@ -146,8 +137,8 @@
 }
 .lc-bring-liner {
   position: absolute;
-  top: 162px;
-  left: 478px;
+  top: 194px;
+  left: 208px;
   animation: lc-bring-wake 800ms var(--bring-ease) backwards;
 }
 @keyframes lc-bring-wake {
@@ -159,17 +150,19 @@
 .lc-bring-hello,
 .lc-bring-going {
   position: absolute;
-  right: 60px;
-  left: 60px;
+  right: 24px;
+  left: 24px;
   display: flex;
   flex-direction: column;
   align-items: center;
 }
 .lc-bring-hello {
-  top: 346px;
+  top: 330px;
 }
 .lc-bring-hello > h1 {
-  font-size: 46px; /* The one title of a whole window, as drawn, off the type scale. */
+  font-size: 28px;
+  line-height: 34px;
+  letter-spacing: -0.025em;
 }
 .lc-bring-hello > h1 > span {
   display: inline-block;
@@ -179,21 +172,18 @@
 @keyframes lc-bring-word {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(12px);
   }
 }
-.lc-bring-hello > p:not(.lc-bring-err),
-.lc-bring-going > p {
-  max-width: 520px;
-  margin-top: 16px;
-  font-size: 16px;
-  line-height: 24px;
+:is(.lc-bring-hello, .lc-bring-going, .lc-bring-page) > p:not(.lc-bring-err) {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 19px;
   color: var(--bring-soft);
   text-align: center;
   text-wrap: balance;
 }
 .lc-bring-err {
-  max-width: 560px;
   text-align: center;
 }
 .lc-bring-err:empty {
@@ -201,22 +191,20 @@
 }
 .lc-bring-go {
   flex: none;
-  min-width: 280px;
-  height: 48px;
-  margin-top: 18px;
-  padding: 0 28px;
+  max-width: 100%;
+  height: 36px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 18px;
   border: 0;
   border-radius: var(--lc-r-pill);
   background: var(--l-ink);
-  box-shadow: 0 10px 24px var(--bring-shade);
   font: inherit;
-  font-size: 16px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--lc-paper);
   cursor: pointer;
-}
-.lc-bring-hello > .lc-bring-go {
-  margin-top: 34px;
 }
 .lc-bring-go:is(:disabled, [aria-disabled]) {
   opacity: 0.5;
@@ -226,11 +214,10 @@
   display: flex;
   flex: none;
   gap: 4px;
-  margin-top: 6px;
 }
 .lc-bring-quiet > button {
-  height: 36px;
-  padding: 0 14px;
+  height: 32px;
+  padding: 0 12px;
   border: 0;
   border-radius: var(--lc-r-pill);
   background: none;
@@ -240,105 +227,100 @@
   cursor: pointer;
 }
 
-/* ---------- What comes along, and what came: pages of the window's own size ---------- */
+/* ---------- What comes along, and what came ---------- */
 .lc-bring-page {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   box-sizing: border-box;
-  padding: 28px 24px 16px;
-  animation: lc-bring-up 600ms var(--bring-ease) backwards;
+  padding: 22px 16px 14px;
+  animation: lc-bring-up 500ms var(--bring-ease) backwards;
 }
 @keyframes lc-bring-up {
   from {
     opacity: 0;
-    transform: translateY(18px);
+    transform: translateY(10px);
   }
 }
 /* Under the line of faces, which is on the stage. */
 .lc-bring-page[data-here] {
-  justify-content: flex-start;
-  padding-top: calc(var(--bring-y) + 214px * var(--bring-z));
-  padding-bottom: 28px;
-}
-.lc-bring-page > h1 {
-  font-size: 28px;
-}
-.lc-bring-page > p:not(.lc-bring-err) {
-  max-width: 560px;
-  margin-top: 8px;
-  font-size: 14px;
-  line-height: 21px;
-  color: var(--bring-soft);
-  text-align: center;
-  text-wrap: balance;
-}
-.lc-bring-small {
-  flex: none;
-  margin-bottom: 8px;
-  animation: lc-bring-shrink 700ms var(--bring-ease) backwards;
-}
-@keyframes lc-bring-shrink {
-  from {
-    transform: translateY(150px) scale(2.4);
-  }
+  padding-top: calc(118px * var(--bring-z));
 }
 .lc-bring-list {
   box-sizing: border-box;
-  width: min(720px, 100%);
+  flex: 0 1 auto;
+  width: 100%;
   min-height: 0;
-  max-height: 560px;
-  margin-top: 18px;
-  padding: 6px;
+  margin-top: 14px;
+  padding: 4px;
   overflow: auto;
-  border-radius: 24px;
-  background: color-mix(in oklab, var(--bring-soft) 11%, transparent);
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--bring-soft) 10%, transparent);
 }
 .lc-bring-list :is(.lc-bim-bots, .lc-bim-made) {
-  gap: 5px;
+  gap: 4px;
 }
 .lc-bring-list :is(.lc-bim-bot, .lc-bim-made > li) {
-  padding: 12px 14px;
-  border-radius: 18px;
+  padding: 8px 10px;
+  border-radius: 12px;
   background: var(--lc-paper);
   box-shadow: 0 0 0 0.5px var(--bring-edge);
 }
-.lc-bring-list .lc-bim-bot {
-  gap: 12px;
-}
 .lc-bring-list .lc-bim-bot > .lc-tick {
   order: 1;
-  margin-top: 3px;
+  margin-top: 2px;
 }
 .lc-bring-list .lc-bim-nm > b {
-  font-size: 14px;
   font-weight: 600;
 }
 .lc-bring-list .lc-bim-app > h3 {
-  padding: 6px 12px;
+  padding: 5px 10px;
 }
 .lc-bring-list .lc-bim-stays {
-  margin: 8px 14px 6px;
+  margin: 6px 10px 4px;
+}
+/* The ways on at the right and the rest at the left, as every pop-up's foot, and in one place at every step. */
+.lc-bring-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: stretch;
+  justify-content: flex-end;
+  gap: 4px;
+  min-height: 50px;
+  margin-top: auto;
+  padding-top: 14px;
+}
+.lc-bring-frame > .lc-bring-foot {
+  position: absolute;
+  right: 16px;
+  bottom: 14px;
+  left: 16px;
+}
+/* Words at an end of the foot stand at its edge, where the lists of the other steps do. */
+.lc-bring-quiet[data-first] {
+  margin: 0 auto 0 -12px;
+}
+.lc-bring-foot > .lc-bring-quiet:last-child {
+  margin-right: -12px;
 }
 .lc-bring-with {
-  flex: none;
-  margin-top: 12px;
+  flex: 1;
+  min-width: 0;
 }
 .lc-bring-with .lc-bim-with {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 0;
 }
-.lc-bring-with .lc-nb-l {
+.lc-bring-with :is(.lc-nb-l, .lc-bs-warn) {
   margin: 0;
-  color: var(--bring-soft);
 }
-.lc-bring-page > .lc-bring-go {
-  margin-top: 14px;
+.lc-bring-with .lc-nb-l {
+  color: var(--bring-soft);
 }
 
 /* ---------- On the way ---------- */
@@ -354,7 +336,6 @@
   translate: -50% -50%;
   border-radius: 30%;
   background: var(--bring-seat);
-  box-shadow: inset 0 0 0 1px var(--bring-seat-in);
   transition: background-color 200ms ease;
   animation: lc-bring-in 400ms ease backwards;
 }
@@ -362,19 +343,19 @@
   background: var(--bring-seat-in);
 }
 .lc-bring-seats i {
-  font-size: 20px;
+  font-size: 14px;
   font-style: normal;
   font-weight: 600;
   color: var(--bring-soft);
 }
 .lc-bring-seats b {
   position: absolute;
-  top: calc(100% + 8px);
-  max-width: 130px;
+  top: calc(100% + 5px);
+  max-width: 76px;
   overflow: hidden;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 18px;
+  line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
   opacity: 0;
@@ -391,39 +372,35 @@
   pointer-events: none;
 }
 .lc-bring-face {
-  margin: -52px 0 0 -52px;
+  margin: -32px 0 0 -32px;
 }
 .lc-bring-light {
-  width: 116px;
-  height: 116px;
-  margin: -58px 0 0 -58px;
+  width: 70px;
+  height: 70px;
+  margin: -35px 0 0 -35px;
   border-radius: 50%;
   background: radial-gradient(closest-side, var(--c), color-mix(in srgb, var(--c) 45%, transparent) 45%, transparent);
 }
 .lc-bring-part {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  margin: -15px 0 0 -15px;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
   border-radius: 50%;
   background: var(--bring-tile);
-  box-shadow: 0 0 0 0.5px var(--bring-edge), 0 5px 14px var(--bring-shade);
+  box-shadow: 0 0 0 0.5px var(--bring-edge), 0 3px 8px var(--bring-shade);
 }
 .lc-bring-going {
-  top: 506px;
+  top: 352px;
 }
 .lc-bring-going > h1 {
-  font-size: 28px;
   font-variant-numeric: tabular-nums;
 }
-.lc-bring-going > p {
-  margin-top: 8px;
-}
 .lc-bring-bar {
-  width: 440px;
-  height: 5px;
-  margin-top: 20px;
+  width: 260px;
+  height: 4px;
+  margin-top: 16px;
   overflow: hidden;
   border-radius: var(--lc-r-pill);
   background: color-mix(in oklab, var(--bring-soft) 20%, transparent);
@@ -435,15 +412,6 @@
   background: var(--l-ink);
   transform: scaleX(0);
   transform-origin: 0 50%;
-}
-/* In a low window the list has the room. */
-@media (max-height: 700px) {
-  .lc-bring-small {
-    display: none;
-  }
-  .lc-bring-page {
-    padding-top: 40px;
-  }
 }
 @media (hover: hover) {
   .lc-bring-quiet > button:not(:disabled):hover {

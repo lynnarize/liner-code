@@ -1,6 +1,6 @@
 /*
   Import bots opens from more than one place (the menu of the Bots icon, Search, a copy's own words): one event App.tsx hears,
-  which draws the pop-up once over everything. The same import in the whole window (BringBots.tsx) opens from Settings › Bots and the
+  which draws the pop-up once over everything. The same import as a welcome (BringBots.tsx) opens from Settings › Bots and the
   pop-up, and by itself once (bring-rules.ts).
 */
 export const IMPORT_EVENT = "lc:import-bots";

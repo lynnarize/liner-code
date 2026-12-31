@@ -1,5 +1,5 @@
 /*
-  When the import in the whole window (BringBots.tsx) opens by itself: once, the first time you open Bots with no bot here and some
+  When the welcome that imports bots (BringBots.tsx) opens by itself: once, the first time you open Bots with no bot here and some
   in your other apps. No React and no alias imports, so plain Node can test it (engine/test/bots-bring.test.ts).
 */
 import type { ImportFound } from "../../../../contracts/src/index.ts";

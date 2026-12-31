@@ -71,6 +71,21 @@ export function Empty({ icon, title, line, action, align = "center", className }
 }
 
 /**
+  The empty state of a list beside the rail (Sessions and its put-away places, Design, Security): a row drawn as the list would
+  have it, with another behind it, over the same words, in the middle of the list's free height. `mark` is what stands before the
+  row's lines: the list's own icon, or a session's grey dot when left out. Never New's icon, which stands right above.
+*/
+export function EmptyList({ mark, title, line }: { mark?: ReactNode; title: ReactNode; line?: ReactNode }) {
+  const row = (
+    <span className="lc-ghost">
+      <span className="lc-ghost-m">{mark ?? <i />}</span>
+      <span className="lc-ghost-l" />
+    </span>
+  );
+  return <Empty className="lc-sb-none" icon={row} title={title} line={line} />;
+}
+
+/**
   The one page header (board 2 topic 3): the 44 top row every page starts with, its title 13 at 500 in ink 16 from the
   sheet's edge, what it counts after it in the fourth ink ("6 open in 3 projects"). `lead` goes before the title (Show the
   sidebar while it is hidden, a project's tile); `children` are the page's own controls, at the row's right end, 28 high.

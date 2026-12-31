@@ -40,7 +40,7 @@ const now = 1_000_000_000_000;
 
 test("New session is one row with no edge or fill until you point at it, and each place's New has its own name", () => {
   assert.deepEqual(RAIL_PLACES.map((p) => NEW_NAME[p]), ["New session", "New bot", "New design", "New check"]);
-  for (const n of ["newSession: n(set.NewSession)", "newBot: n(set.NewBot)", "newDesign: n(set.NewDesign)", "shieldPlus: n(set.NewScan)"]) assert.ok(icons.includes(n), n);
+  for (const n of ["newSession: n(set.Add)", "newBot: n(set.NewBot)", "newDesign: n(set.NewDesign)", "shieldPlus: n(set.NewScan)"]) assert.ok(icons.includes(n), n);
   // Each is one whole drawing of the set (2026-12-28): no corner is cut from another icon by a mask, so two on one page share nothing.
   assert.doesNotMatch(icons, /withPlus|corner\(/);
   // The one row, in Sessions; in the other lists New is the title's + (tab-titles.test.ts).
@@ -59,7 +59,7 @@ test("New, a folder and a bots' folder stand in the same two columns: an icon's 
   const column = (pad: number, icon: number, gap: number, pull = 0) => ({ middle: pad - pull + icon / 2, words: pad - pull + icon - pull + gap });
   const at = { middle: 16, words: 32 };
   const row = block(rail, ".lc-new");
-  assert.deepEqual(column(px(row, "padding", 1), 18, px(row, "gap"), -px(block(rail, ".lc-new > svg"), "margin", 1)), at, "New");
+  assert.deepEqual(column(px(row, "padding", 1), 14, px(row, "gap"), -px(block(rail, ".lc-new > svg"), "margin", 1)), at, "New");
   const folder = block(app, ".lc-sb-fd-b");
   assert.deepEqual(column(px(folder, "padding", 1), px(block(app, ".lc-sb-fd-tile"), "width"), px(folder, "gap")), at, "a project's folder");
   const botFolder = block(botCss, ".lc-bl-h");

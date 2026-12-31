@@ -193,6 +193,14 @@ test("The agents a model sent by itself read as the same rows under Agents, and 
   assert.equal(sentTeam([sent[0], { ...sent[0], id: "9" }], true).rows.some((r) => r.kind === "ask"), false, "with two at work nobody knows whose ask it is");
 });
 
+test("Agents briefed in the same first words go by their names in the list, so you can tell which one you stop", () => {
+  const sent = (name: string, task: string): Sent => ({ id: name + task, name, task, state: "running", at: 1, stops: true });
+  const jobs = (...all: Sent[]) => sentTeam(all, false).rows.map((r) => r.job);
+  const brief = (n: number) => `In the working folder /app, read src/p${n}.ts.`;
+  assert.deepEqual(jobs(sent("Scout", brief(1)), sent("Tester", brief(2)), sent("Sleeper", "Run the tests")), ["Scout: In the working folder /app, read src/p1.ts", "Tester: In the working folder /app, read src/p2.ts", "Run the tests"]);
+  assert.deepEqual(jobs(sent("Explore", brief(1)), sent("Explore", brief(2))), ["In the working folder /app, read src/p1.ts", "In the working folder /app, read src/p2.ts"], "one name for all tells nothing");
+});
+
 test("What is ready stands under Changes: a part by its name, several by their number, all of it, and what stands in the way", () => {
   const plan = { goal: { title: "", line: "" }, tasks: { data: "Year data", chart: "Draw the year view" }, threads: [] };
   const ready = (o: Partial<SwarmSnapshot>, committed = false) => readyOf(snap(five(), { plan, ...o }), committed);

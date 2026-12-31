@@ -182,15 +182,23 @@ export function teamOf(swarm: SwarmSnapshot, items: readonly Item[]): Team {
 
 /** An agent a model sent off by itself, as Crew.tsx reads it from its row. */
 export type Sent = { id: string; name: string; task: string; state: "running" | "done" | "failed" | "stopped"; at: number; seconds?: number; model?: string; now?: string; stops: boolean; /** It is a Fusion's sidekick. */ side?: boolean };
+/** About as much of a job as its row has room for beside the chat. */
+const ROW_START = 20;
+const countBy = <T>(all: readonly T[], of: (x: T) => string) => all.reduce((n, x) => n.set(of(x), (n.get(of(x)) ?? 0) + 1), new Map<string, number>());
 /** The agents a session with no mode sent, as the same rows. `asking`: the session waits on an answer, which is the one agent's at work where there is one. */
 export function sentTeam(sent: readonly Sent[], asking: boolean): Team {
   const one = sent.filter((s) => s.state === "running").length === 1;
+  // Many sent at once are often briefed in the same first words ("In the folder /…, read …"), which is all a narrow row shows: those
+  // go by their names first, where each has its own, so you can tell which one you stop.
+  const starts = (s: Sent) => jobOf(s.task).slice(0, ROW_START);
+  const same = countBy(sent, starts), named = countBy(sent, (s) => s.name);
+  const job = (s: Sent) => (jobOf(s.task) && same.get(starts(s))! > 1 && named.get(s.name) === 1 ? `${s.name}: ${jobOf(s.task)}` : jobOf(s.task) || s.name);
   return {
     kind: "agents",
     rows: sent.map((s) => ({
       key: s.id,
       kind: s.state === "running" ? (asking && one ? "ask" : "run") : s.state === "done" ? "tick" : s.state === "failed" ? "fail" : "stop",
-      job: jobOf(s.task) || s.name,
+      job: job(s),
       who: s.name,
       ...(s.state === "running" ? { since: s.at } : { secs: s.seconds }),
       model: s.model,

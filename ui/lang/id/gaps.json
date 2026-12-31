@@ -3739,6 +3739,10 @@
     [],
     ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "Usage limit: {0}~2", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
    ],
+   "@{0} The person stopped {1} from its row, so it won't report. Leave it stopped unless the person asks for it again.": [
+    [],
+    ["*", "{0}#{1}"]
+   ],
    "@{0} [stall] #{1} is addressed to you and everyone is waiting.": [
     [],
     ["#"]
@@ -3839,6 +3843,9 @@
    ],
    "Waiting · hibernates in {0}s": [
     ["#"]
+   ],
+   "Worker @{0} was not found.": [
+    ["*", "{0}#{1}"]
    ],
    "its last turn failed ({0})": [
     ["!", "*", "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.", "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.", "This session stays on {0}, so {1} isn't used here and nothing was sent to it.", "Usage limit: {0}~2", "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.", "{0} ran “{1}”, a tool of a server in its own settings, without asking, which {2} doesn't let through. Liner Code can't refuse a step it isn't asked about, so it stopped the turn.", "{0} said nothing for {1} with nothing running, so Liner Code stopped it. Your next message starts it again where it was.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}"]
@@ -6189,6 +6196,10 @@
   "{0} · {1}~2": [
    ["asks a model you pick", "can put text in the message box", "gives your agents {0}", "its page has no network", "keeps its own storage, up to {0}", "no network", "reaches {0}", "reads the session it's beside", "reads this project's files", "reads this session", "reads your sessions' titles and changes", "runs its own program {0}"],
    ["asks a model you pick", "can put text in the message box", "gives your agents {0}", "its page has no network", "keeps its own storage, up to {0}", "no network", "reaches {0}", "reads the session it's beside", "reads this project's files", "reads this session", "reads your sessions' titles and changes", "runs its own program {0}", "{0} · {1}~2"]
+  ],
+  "{0}#{1}": [
+   ["*", "@"],
+   ["#"]
   ],
   "{0}'s answer": [
    ["*", "The AI pictures model"]

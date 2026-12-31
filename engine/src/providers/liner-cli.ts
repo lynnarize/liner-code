@@ -1,3 +1,5 @@
+import type { AgentStep, ToolKind } from "../../../contracts/src/index.ts";
+
 /*
   A bot's chat on Liner Code Cli (OpenOptions.chat), which the person adds as an ACP agent in Settings: `liner-code acp`.
 
@@ -34,4 +36,45 @@ export function notOnlyBots(answer: unknown, server: string, tools: readonly str
   if (!named.length) return "The bot's own tools didn't start in Liner Code Cli, so nothing was sent. Send your message again.";
   const other = named.find((n) => typeof n !== "string" || !n.startsWith(`${server}_`) || !tools.includes(n.slice(server.length + 1)));
   return other === undefined ? undefined : `Liner Code Cli would give this bot a tool that isn't the bot's (${String(other).slice(0, 60)}), so nothing was sent. Update it, or give the bot another model.`;
+}
+
+/*
+  Its subagents. Each is a call of its own (`agent-3`), in the words Hermes's delegations come in, so an older Liner Code shows it too.
+  Beside them, under `_meta["liner-code"].agent`, it says how that agent stands, with only the steps that are new or changed since it
+  last did: a hundred agents at work would otherwise send their whole lists again each second. Here they are put together again.
+*/
+
+/** Asks it to stop one of its agents, the others and the turn going on: answered `{ stopped }`. */
+export const STOP_AGENT = "_liner-code/stop_agent";
+/** How many of an agent's steps its row keeps (AgentRun.steps). */
+const STEPS_KEPT = 40;
+export type CliAgent = { id: number; state: "running" | "done" | "failed" | "stopped"; now?: string; tools?: number; tokens?: number; report?: string; /** By its number, which counts from 1. */ steps: ReadonlyMap<number, AgentStep> };
+
+const STATES: Record<string, CliAgent["state"]> = { working: "running", done: "done", failed: "failed", stopped: "stopped" };
+const words = (v: unknown, most: number) => (typeof v === "string" && v.trim() ? (v.trim().length > most ? `${v.trim().slice(0, most - 1)}…` : v.trim()) : undefined);
+const count = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : undefined);
+
+/** An agent as its call's `_meta` now says it is, on what was said before; what was known stays as it is where that says nothing of one. */
+export function heardAgent(before: CliAgent | undefined, meta: unknown, kindOf: (kind: string) => ToolKind): CliAgent | undefined {
+  const said = ((meta as Record<string, unknown> | null | undefined)?.[LINER_CLI] as { agent?: Record<string, unknown> } | undefined)?.agent;
+  const id = count(said?.id);
+  if (!said || !id) return before;
+  const steps = new Map(before?.steps);
+  for (const x of Array.isArray(said.steps) ? (said.steps as Record<string, unknown>[]) : []) {
+    const n = count(x?.n);
+    const title = words(x?.title, 200)?.replace(/\s+/g, " ");
+    if (!n || !title) continue;
+    const at = count(x.at);
+    const path = words(x.path, 1000);
+    steps.set(n, { title, toolKind: kindOf(String(x.kind)), status: x.status === "running" || x.status === "failed" ? x.status : "done", ...(path ? { path } : {}), ...(at ? { at } : {}) });
+  }
+  return {
+    id,
+    state: STATES[String(said.state)] ?? "running",
+    now: words(said.now, 200),
+    tools: count(said.tools) ?? before?.tools,
+    tokens: count(said.tokens) ?? before?.tokens,
+    report: typeof said.report === "string" && said.report.trim() ? said.report.trim() : before?.report,
+    steps: new Map([...steps].sort(([a], [b]) => a - b).slice(-STEPS_KEPT)),
+  };
 }

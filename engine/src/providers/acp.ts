@@ -31,7 +31,7 @@ import { goKeys, goUsage, hermesGoKey } from "./opencode-go.ts";
 import { AGY_BOT_CHECK, AGY_OWN_CHECK, AGY_BOTS_FROM, AGY_NOT_BARE, agyBotsHere, agyDir, agyNotes, agyReads, agySettings, AGY_OWN_FROM, begunHere, CHANGED, didNothing, inTurn, keptAs, laidStill, layChat, layOwn, layWork, loosened, neverRan, serverFrom, setAside, notHeld, running, turnedDown, unreadRules, type AgyLaid } from "./agy-chat.ts";
 import { asksToRead, commandStartsPrograms, inAny, inputStartsPrograms, realOf, startsPrograms } from "./agy-places.ts";
 import { agyUnfit, lookAtAgy, lookAtOwn, lookAtWork } from "./agy-check.ts";
-import { LINER_CLI, LINER_CLI_BOTS_FROM, linerCliVersion, notOnlyBots, TOOLS as ASK_TOOLS } from "./liner-cli.ts";
+import { type CliAgent, heardAgent, LINER_CLI, LINER_CLI_BOTS_FROM, linerCliVersion, notOnlyBots, STOP_AGENT, TOOLS as ASK_TOOLS } from "./liner-cli.ts";
 import { chatOnly } from "../bot-words.ts";
 import { commandOf as slashOf, openOpenCodeServer, opencodeCatalogue, opencodeModels, runsByItself, shellLineIn } from "./opencode-server.ts";
 import { askToTrust, heldFor, HERMES_HELD, OPENCODE_HELD, OPENCODE_STILL, ownFiles, projectWordsFor, type OwnTool } from "./project-files.ts";
@@ -2000,6 +2000,8 @@ class AcpSession implements ProviderSession {
   private terms = new Map<string, Term>();
   /** Hermes's delegations this turn, by call: the tasks each started with, read off its first words. A call is only shown in its turn, so they go with it. */
   private delegations = new Map<string, { goal: string; role?: string }[]>();
+  /** Liner Code Cli's agents this turn, by call, each put together from what every update of its call said (liner-cli.ts heardAgent). */
+  private cliAgents = new Map<string, CliAgent>();
   /**
     Agents in the background whose live logs are followed onto their rows (readLiveLog), by row key: past their turn too, till each
     ends. `end` says on its row that it stopped, for a session that closes first: its agents go with its process.
@@ -3297,6 +3299,7 @@ class AcpSession implements ProviderSession {
       this.shown.clear();
       this.terms.clear();
       this.delegations.clear();
+      this.cliAgents.clear();
       this.heard = Date.now();
       if (this.session) sink.session(this.session);
       const finish = () => {
@@ -3307,6 +3310,7 @@ class AcpSession implements ProviderSession {
         this.sink = null;
         this.signal = null;
         this.delegations.clear();
+        this.cliAgents.clear();
         this.endedAt = Date.now();
         done();
       };
@@ -3448,6 +3452,9 @@ class AcpSession implements ProviderSession {
       const own = term ? Object.fromEntries(Object.entries(meta).filter(([k]) => !TERMINAL_KEYS.includes(k))) : undefined;
       const call: ToolCall = { ...prev, ...(u as ToolCall), content: (u.content as Json[] | undefined) ?? prev?.content, ...(own ? { _meta: Object.keys(own).length ? own : prev?._meta } : {}) };
       this.calls.set(call.toolCallId, call);
+      // From every update, before some wait to be shown (below): each says only what is new of an agent.
+      const agent = heardAgent(this.cliAgents.get(call.toolCallId), meta, (k) => KIND[k] ?? "other");
+      if (agent) this.cliAgents.set(call.toolCallId, agent);
       // A subagent, with `task` denied: a command marked subtask gets past that, and it would wait for good at its first step.
       // OpenCode 2 calls it `subagent`, by name beside a title of its own. Liner Code's own `liner_subagent` MCP tool isn't one.
       if ((call.title === "task" || (this.opencode && (call.name === "subagent" || call.title === "subagent"))) && !(this.o.mcp && this.ours(call))) this.cut?.(SUBAGENT);
@@ -3569,6 +3576,8 @@ class AcpSession implements ProviderSession {
     const rawExit = raw ? (raw.exitCode ?? raw.exit_code) : undefined;
     const exit = term?.exit ?? (typeof rawExit === "number" ? rawExit : undefined);
     const status = call.status === "completed" && !exit ? "done" : call.status === "completed" || call.status === "failed" ? "failed" : call.status === "stopped" || call.status === "cancelled" ? "stopped" : "running";
+    const cli = this.cliAgents.get(call.toolCallId);
+    if (cli) return this.cliRow(call, cli, out, status, sink);
     if (isDelegation(call.title)) return this.delegated(call, out, status === "stopped" ? "failed" : status, sink);
     const path = call.locations?.[0]?.path ?? ((call.content ?? []).find((c) => c.type === "diff")?.path as string | undefined);
     // Liner Code's own tools, under the name the agent gives them ("liner_design_show"): named and titled as every tool names them.
@@ -3599,6 +3608,44 @@ class AcpSession implements ProviderSession {
     });
   }
 
+  /** One of Liner Code Cli's agents as its row: the steps it has said so far, what it does now, and how it ended. */
+  private cliRow(call: ToolCall, cli: CliAgent, out: string, status: "running" | "done" | "failed" | "stopped", sink: TurnSink) {
+    const id = call.toolCallId;
+    // Its task is in the call's first words. Later ones say what it does now in the same place, for a Liner Code that reads only those.
+    if (!this.delegations.has(id)) this.delegations.set(id, delegatedTasks(out, call.title).slice(0, 1));
+    const { goal, role } = this.delegations.get(id)![0] ?? { goal: "a task" };
+    const hide = this.o.hide ?? String;
+    // The call's end counts where the agent's own was never said, as when Stop ended them all.
+    const state = cli.state === "running" ? status : cli.state;
+    const steps = [...cli.steps.values()].map((x) => ({ ...x, title: hide(x.title), ...(x.path ? { path: this.rel(x.path) } : {}), ...(state !== "running" && x.status === "running" ? { status: "failed" as const } : {}) }));
+    const report = state === "running" || !cli.report ? undefined : hide(cli.report);
+    const agent: NonNullable<ToolUpdate["agent"]> = {
+      name: roleName(role),
+      task: goal.length > 80 ? `${goal.slice(0, 79)}…` : goal,
+      brief: goal,
+      // The session is in it as well: two of them in one thread count their agents from 1 each.
+      taskId: `${this.session}#${cli.id}`,
+      steps,
+      // None while it works: with one, its row would outlive the turn, as one in the background does, where this ends without its last word.
+      ...(state !== "running" ? { state } : {}),
+      // Said when there is none too: a row keeps what an update leaves out.
+      now: state === "running" && cli.now ? hide(cli.now) : undefined,
+      ...(cli.tools ? { tools: cli.tools } : {}),
+      ...(cli.tokens ? { tokens: cli.tokens } : {}),
+      ...(report ? { report } : {}),
+    };
+    // One you stopped didn't fail: its state says how it ended.
+    sink.tool({ key: `${id}#0`, tool: "delegate_task", toolKind: "task", title: `${agent.name}: ${agent.task}`, input: goal, ...(state === "failed" && report ? { output: report } : {}), status: state === "stopped" ? "done" : state, agent });
+  }
+
+  /** Stops one of Liner Code Cli's agents: the main one hears that you did, and the others go on. No other ACP agent can. */
+  async stopAgent(taskId: string) {
+    const at = taskId.lastIndexOf("#");
+    if (!this.session || taskId.slice(0, at) !== this.session) return false;
+    const said = await this.request(STOP_AGENT, { sessionId: this.session, agent: Number(taskId.slice(at + 1)) }, STOP_ONE_MS).catch(() => undefined);
+    return said?.stopped === true;
+  }
+
   /** A delegation's tasks as agent rows: running while the call runs, then each as Hermes says it went. */
   private delegated(call: ToolCall, out: string, status: "running" | "done" | "failed", sink: TurnSink) {
     const id = call.toolCallId;
@@ -3614,7 +3661,7 @@ class AcpSession implements ProviderSession {
     tasks.forEach((t, i) => {
       const r = results?.find((x) => x.index === i);
       const name = roleName(r?.role ?? t.role);
-      // No taskId: ACP can't stop or steer one task alone.
+      // No taskId: Hermes can't stop or steer one task alone over ACP.
       const agent: NonNullable<ToolUpdate["agent"]> = { name, task: t.goal.length > 80 ? `${t.goal.slice(0, 79)}…` : t.goal, brief: t.goal, steps: [] };
       let rowStatus = status;
       if (r) {
@@ -3825,6 +3872,7 @@ class AcpSession implements ProviderSession {
     this.shown.clear();
     this.terms.clear();
     this.delegations.clear();
+    this.cliAgents.clear();
     this.heard = Date.now();
     // An agent that hasn't finished cancelling 15 seconds after Stop is stopped itself, and the turn
     // ends as stopped; the next turn starts it again on the same session.
@@ -4046,6 +4094,7 @@ class AcpSession implements ProviderSession {
       this.sink = null;
       this.signal = null;
       this.delegations.clear();
+      this.cliAgents.clear();
       this.endedAt = Date.now();
     }
   }
@@ -4394,6 +4443,8 @@ function unanswered<T = undefined>(e: unknown, or?: T): T {
 export let HANDSHAKE_MS = 90_000;
 /** For tests: a shorter wait. */
 export const setHandshakeMs = (ms: number) => void (HANDSHAKE_MS = ms);
+/** How long an agent has to say whether it stopped one of its own (stopAgent). */
+const STOP_ONE_MS = 10_000;
 /** How long /compact waits, once a new process's session is open, for the commands it lists (canCompact). */
 export let COMMANDS_WAIT_MS = 2000;
 /** For tests: a shorter wait. */

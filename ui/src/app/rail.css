@@ -69,7 +69,7 @@
 .lc-app:not([data-sidebar]) > .lc-rail-hole {
   position: absolute;
   top: calc(var(--lc-top-at) + var(--lc-top-row) + 2px);
-  bottom: 10px;
+  bottom: calc(var(--lc-foot-mid) - 18px);
   left: var(--lc-gap);
   display: block;
   width: calc(var(--lc-rail) - var(--lc-gap));
@@ -87,7 +87,7 @@
   position: absolute;
   z-index: 4;
   top: calc(var(--lc-top-at) + var(--lc-top-row) + 2px);
-  bottom: 10px;
+  bottom: calc(var(--lc-foot-mid) - 18px);
   left: var(--lc-gap);
   display: flex;
   flex-direction: column;
@@ -348,7 +348,7 @@ html[data-motion="quick"] .lc-rail {
   right: 10px;
 }
 /* The foot of a list: the notes of a release over one line, which has Update at its start, level with your circle, and in Bots the apps they
-   can use (Sidebar.tsx SideFoot). The list ends over it and scrolls behind none of it. */
+   can use (Sidebar.tsx SideFoot), as high as a bot's message box and level with it (app.css --lc-foot-mid). The list ends over it and scrolls behind none of it. */
 .lc-app .lc-list {
   display: flex;
   flex-direction: column;
@@ -372,8 +372,12 @@ html[data-motion="quick"] .lc-rail {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 36px;
-  margin: 8px 0 10px;
+  height: 44px;
+  margin: 8px 0 calc(var(--lc-foot-mid) - 22px);
+}
+/* A list open as a pop-up has no message box beside its foot. */
+.lc-list[data-as="pop"] .lc-sb-foot-ln {
+  margin-bottom: 10px;
 }
 .lc-sb-notes + .lc-sb-foot-ln {
   margin-top: 10px;

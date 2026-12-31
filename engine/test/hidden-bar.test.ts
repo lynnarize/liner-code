@@ -44,7 +44,7 @@ test("No page's top row takes a press on an icon to move the window, though a bo
   const hole = of(rail, `${HID} > .lc-rail-hole`);
   assert.match(hole, /pointer-events: none;\s*-webkit-app-region: no-drag;/);
   // It covers what the rail does.
-  for (const line of [/top: calc\(var\(--lc-top-at\) \+ var\(--lc-top-row\) \+ 2px\);/, /bottom: 10px;/, /left: var\(--lc-gap\);/, /width: calc\(var\(--lc-rail\) - var\(--lc-gap\)\);/]) for (const box of [hole, of(rail, ".lc-rail")]) assert.match(box, line);
+  for (const line of [/top: calc\(var\(--lc-top-at\) \+ var\(--lc-top-row\) \+ 2px\);/, /bottom: calc\(var\(--lc-foot-mid\) - 18px\);/, /left: var\(--lc-gap\);/, /width: calc\(var\(--lc-rail\) - var\(--lc-gap\)\);/]) for (const box of [hole, of(rail, ".lc-rail")]) assert.match(box, line);
   // After the page in the document, since the last word on a spot decides whether it drags.
   const shell = ui("App.tsx");
   assert.ok(shell.indexOf('className="lc-rail-hole"') > shell.indexOf("          </main>\n"));

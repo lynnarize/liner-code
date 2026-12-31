@@ -24,8 +24,8 @@ import { uid, type Store } from "./store.ts";
 
 /** What a main bot looks after until the person gives it another job. */
 export const MAIN_JOB = "Helps with anything: answers, starts sessions in the projects, says what came of them, and suggests a teammate when a job keeps coming back.";
-/** The main bot's face: black and white, on the first body. */
-export const MAIN_FACE: BotFace = { shape: "ghost", tint: "ink" };
+/** The main bot's face: black and white, a circle. */
+export const MAIN_FACE: BotFace = { shape: "round", tint: "ink" };
 
 /** How many models a bot is told of when it names one that isn't there. */
 const NAMES_MAX = 40;
@@ -369,17 +369,19 @@ export class BotMain {
     return undefined;
   }
 
-  /** The face it asked for where no other bot has it, else the first body and bright colour none has. Black is the main bot's. */
+  /** The colour it asked for where no other bot has it, else the first bright one none has, on the body it asked for, else a circle. Black is the main bot's. */
   private freeFace(drafts: BotDraft[], want: Record<string, unknown>): BotFace {
     const taken = [...this.store.bots.filter((x) => !x.retired).map((x) => x.face), ...drafts.map((d) => d.face)];
-    const pick = <T extends string>(all: readonly T[], asked: unknown, used: T[]): T => {
-      const said = all.find((x) => x === String(asked ?? "").trim().toLowerCase());
-      return said && !used.includes(said) ? said : (all.find((x) => !used.includes(x)) ?? said ?? all[0]);
-    };
+    const asked = <T extends string>(all: readonly T[], want: unknown) => all.find((x) => x === String(want ?? "").trim().toLowerCase());
     // The bodies and colours New bot offers first; the older ones are only taken when asked for.
-    const shapes = ["squircle", "triangle", "dome", "octopus", "hex", "leaf", "round", "pill", "shield", "octagon", "cloud", "ghost", ...BOT_SHAPES] as const;
+    const shapes = ["round", "squircle", "triangle", "dome", "octopus", "hex", "leaf", "pill", "shield", "octagon", "cloud", "ghost", ...BOT_SHAPES] as const;
     const tints = (["navy", "teal", "pink", "amber", "violet", "green", "red", "sky", "lavender", "rust", "plum", ...BOT_TINTS] as const).filter((t) => t !== "ink");
-    return { shape: pick(shapes, want.shape, taken.map((f) => f.shape)), tint: pick(tints, want.colour, taken.map((f) => f.tint)) };
+    const said = asked(tints, want.colour);
+    const free = (t: BotFace["tint"]) => !taken.some((f) => f.tint === t);
+    const tint = said && free(said) ? said : (tints.find(free) ?? said ?? tints[0]);
+    // Its colour tells it from the others; once every colour is taken, a body none has in that one does.
+    const body = asked(shapes, want.shape) ?? "round";
+    return { shape: [body, ...shapes].find((s) => !taken.some((f) => f.shape === s && f.tint === tint)) ?? body, tint };
   }
 
   /** The bot whose own chat this is, where the person pressed on one of its cards. */

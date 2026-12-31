@@ -22,7 +22,7 @@ export const MAIN_TOOLS: ToolDef[] = [
   {
     name: "bot_make",
     description:
-      "Makes one to four new bots, only when the person asks for one. A card asks them which model it thinks with, and their pick makes it. name: one to three words none of their bots has. role: a ready-made role that fits, such as telegram-support: it brings the job, skills and a routine. about: with a role, only what the person said on top of it, or left out; with none, all it is told of its job, as your instructions say. model: only one they named. reads_only: for one that only reads. shape and colour (octopus, navy) are optional. After it, end your turn.",
+      "Makes one to four new bots, only when the person asks for one. A card asks them which model it thinks with, and their pick makes it. name: one to three words none of their bots has. role: a ready-made role that fits, such as telegram-support: it brings the job, skills and a routine. about: with a role, only what the person said on top of it, or left out; with none, all it is told of its job, as your instructions say. model: only one they named. reads_only: for one that only reads. shape and colour (octopus, navy): only what they asked for. After it, end your turn.",
     inputSchema: { type: "object", properties: { bots: { type: "array", items: draft } }, required: ["bots"] },
   },
   { name: "bot_projects", description: "Shows the person their projects as a card, where they tick the ones you may start work in. Use it when you first ask what to look at, or when they want to change it. After it, end your turn.", inputSchema: { type: "object", properties: {} } },

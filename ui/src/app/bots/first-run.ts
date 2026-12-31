@@ -8,8 +8,8 @@ import type { Bot, BotFace, ProviderInfo } from "../../../../contracts/src/index
 import { BOT_RUNS_ON, botRuns, familyOf, isEndpoint, MAIN_NAME, runsBots, splitModel } from "../../../../contracts/src/index.ts";
 import { andList } from "../list-words.ts";
 
-/** Your main bot's face before and after it wakes: black and white, a ghost. */
-export const MAIN_FACE: BotFace = { shape: "ghost", tint: "ink" };
+/** Your main bot's face before and after it wakes: black and white, a circle. */
+export const MAIN_FACE: BotFace = { shape: "round", tint: "ink" };
 
 /** The API key that stands in for a tool's own sign-in, by the tool's maker. */
 const KEY_OF: Record<string, string> = { claude: "anthropic", codex: "openai" };

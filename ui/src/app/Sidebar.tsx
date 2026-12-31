@@ -26,7 +26,7 @@ import { useMcpCards } from "./mcp-cards";
 import { I, MARK_WORD, ModelMark, N } from "./icons";
 import { agentOf, bucketOf, designWhere, levelWord, markOf, modelLabel, money, plural, since, threadModel, type Bucket } from "./model";
 import { ContextMenu, Held, MenuFoot, Num, PanelHead, Pop, PopSay, PopTitle, Row, Sep, StillRow, SubMenu, usePresence } from "./ui";
-import { Empty } from "./system";
+import { EmptyList } from "./system";
 import { groupValue, markUnread, stopShows, unreadRow } from "./row-menu";
 import { ARCHIVE_LIST } from "./same-words";
 import { snoozeTimes, snoozeWhere } from "./snooze.ts";
@@ -1170,8 +1170,8 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
       ),
     });
   };
-  /** A list with nothing in it, in the one empty state (system.tsx Empty, board 2 topic 4) at the sidebar's left: its own small icon, what's missing, one sentence on how to fill it, and at most one small button where there is a next step. */
-  const none = (icon: ReactNode, what: string, how: string, next?: { label: string; onClick: () => void }) => <Empty className="lc-sb-none" align="left" icon={icon} title={what} line={how} action={next} />;
+  /** A list with nothing in it (system.tsx EmptyList): a row as it would be, with the place's icon or a session's dot, what's missing, and one sentence on how to fill it. */
+  const none = (mark: ReactNode, what: string, how: string) => <EmptyList mark={mark} title={what} line={how} />;
   const listed: Record<View, number> = {
     folder: groupBy !== "folder" ? flat.length : (byBucket.pinned.length ? 1 : 0) + byGroup.length + folders.shown.length + (folders.none ? 1 : 0),
     snoozed: byBucket.snoozed.length,
@@ -1188,7 +1188,7 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
           : view === "archive"
             ? none(<I.box size={16} />, "Nothing archived", "Archive a session from its right-click menu. It waits here until you bring it back.")
             : // No session to show in any project, whether you have projects or not (a project with nothing to show has no folder): start one. View's Filter still counts what was put away.
-              none(<I.compose size={16} />, "No sessions yet", "A session you start shows up here.");
+              none(undefined, "No sessions yet", "A session you start shows up here.");
   // Imported is folded until you open it, or while it holds the session on screen, as a folder is.
   const imports = useImports();
   const importsOpen = isOpen(IMPORTED, { live: false, holdsCurrent: Boolean(importedOpen(imports.sessions, current)) });
@@ -1299,7 +1299,7 @@ function SessionList({ current, beside, onOpen, onNew, onPutAway, recentProject,
         <CarryOn projectId={recentProject} now={now} onOpen={onOpen} onCarryOn={onCarryOn} side={() => nav.current} onCount={setCarryCount} opener={carryOpen} />
       </TabTitle>
       <button type="button" className="lc-new l-focus" data-hint="new" aria-current={make.on ? "page" : undefined} title={newTip("code")} onClick={make.onClick}>
-        <N.newSession size={18} />
+        <N.newSession size={14} />
         <span>{NEW_NAME.code}</span>
       </button>
       <div

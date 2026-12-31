@@ -1246,7 +1246,7 @@ export function App() {
     if (!menu) return lastCommands.current;
     const items: SearchItem[] = [
       // "New session", as the card on top of the list says; a project's own row below names the project.
-      { id: "new", label: "New session", group: "Do", icon: <I.compose size={16} />, keywords: ["new chat", "new", "code session"], shortcut: shortcutOf("new"), onSelect: () => newSession() },
+      { id: "new", label: "New session", group: "Do", icon: <I.newSession size={16} />, keywords: ["new chat", "new", "code session"], shortcut: shortcutOf("new"), onSelect: () => newSession() },
       { id: "next-needs", label: "Next session that needs you", group: "Do", icon: <I.bell size={16} />, keywords: ["waiting", "jump"], shortcut: shortcutOf("next-needs"), onSelect: nextNeeds },
       { id: "library", label: "Library", group: "Do", icon: <I.library size={16} />, keywords: ["made", "apps", "pages", "designs", "documents", "pictures", "files"], shortcut: shortcutOf("library"), onSelect: showLibrary },
       { id: "addons", label: "Add-ons", group: "Do", icon: <I.puzzle size={16} />, keywords: ["connections", "panels", "apps", "plugins"], onSelect: showAddons },

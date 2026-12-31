@@ -37,6 +37,7 @@ import { hereIs, rowAgo, type RowSign } from "../side-folders.ts";
 import { limitWords, MARK_OF, markLabelOf, markStateOf, noPlan, prLine, prSaid, reviewHeld, seenAsk, sideStateOf, waitsAnswer, type MarkState, type SideState } from "../session-state";
 import { useGlide } from "../glide";
 import { Late } from "../Late";
+import { EmptyList } from "../system";
 import { PaneField } from "../Pane";
 import { Row } from "../ui";
 import { TitleEnds, TitleMenu, type Away } from "../TabTitle";
@@ -533,7 +534,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
     .map((p) => ({ ...p, items: all.filter((x) => x.projectId === p.id).sort(byPress) }))
     .filter((p) => p.items.length > 0);
   // Nothing at all yet (board D's sidebar), or nothing the filter finds.
-  const empty = sq ? "Nothing matches" : inProblems && checks.length ? "No open problems." : showArchived ? "Nothing archived" : "Nothing yet. Your scans and the fixes you start show up here.";
+  const empty = sq ? "Nothing matches" : inProblems && checks.length ? "No open problems." : showArchived ? "Nothing archived" : undefined;
   /** Folded, the one mark for what waits inside, as Code's folders show it: a question for you first, then work, then a problem. */
   const foldedOf = (items: Item[]): MarkState | undefined => (["needs", "working", "problem"] as const).find((m) => items.some((x) => x.mark === m));
 
@@ -674,7 +675,7 @@ export function SecuritySide({ away = false }: { away?: boolean } = {}) {
               </p>
             </Late>
           )}
-          {data && (!inProblems || problems) && !all.length && <p className="ls-side-none">{empty}</p>}
+          {data && (!inProblems || problems) && !all.length && (empty ? <p className="ls-side-none">{empty}</p> : <EmptyList mark={<N.security size={16} />} title="Nothing yet" line="Your scans and the fixes you start show up here." />)}
           {all.length > 0 && !inProblems && group === "session" && flatList(all, "Scans and fixes")}
           {all.length > 0 && inProblems && group === "session" && flatList(all, "Open problems")}
           {all.length > 0 &&

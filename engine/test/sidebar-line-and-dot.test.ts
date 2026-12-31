@@ -122,14 +122,16 @@ test("A project's tile letters follow one rule wherever they are drawn: two word
 
 // The menu of the three faces went with the rail (2026-12-22).
 
-test("The empty list is the one empty state at the left: its own small icon, what is missing, one sentence, and at most one small button", () => {
-  // The one empty state since board 2 topic 4 (system.tsx Empty): one action at most, its button the part's own.
+test("The empty list is a row drawn as it would be, what is missing and one sentence, with no button and never New session's own icon", () => {
   const none = side.slice(side.indexOf("const none = ("), side.indexOf(";\n", side.indexOf("const none = (")));
-  assert.match(none, /<Empty className="lc-sb-none" align="left" icon=\{icon\} title=\{what\} line=\{how\} action=\{next\} \/>/);
+  assert.match(none, /<EmptyList mark=\{mark\} title=\{what\} line=\{how\} \/>/);
   assert.doesNotMatch(none, /<button|data-kind="ink"/, "the empty list draws a button of its own");
   // No button of its own there: New session stands right over it (the rail, 2026-12-22).
-  assert.match(side, /none\(<I\.compose size=\{16\} \/>, "No sessions yet", "A session you start shows up here\."\);/);
+  assert.match(side, /none\(undefined, "No sessions yet", "A session you start shows up here\."\);/);
   assert.doesNotMatch(side, /none\(<I\.[a-z]+ size=\{20\}/, "an empty list's icon is still the big one");
+  assert.doesNotMatch(side, /none\(<I\.(?:compose|newSession|plus)/, "New session's icon is drawn twice, one under the other");
+  // With no mark of its own the row wears a session's grey dot.
+  assert.match(read("system.tsx"), /<span className="lc-ghost-m">\{mark \?\? <i \/>\}<\/span>/);
 });
 
 // The app's name left the window with the sidebar's foot (the rail, 2026-12-22).

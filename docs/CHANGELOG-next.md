@@ -59,6 +59,8 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - The message box grows by a line smoothly in a long chat.
 - A new bot starts as a circle in a colour of its own, your first bot too. Bots you have, and those made from a role, keep their shape.
 - A bot that sleeps keeps its shape. A ghost no longer looks squeezed, and a circle stays round.
+- New session has a plus, in the sidebar, the search and a split page. An empty list of sessions, designs or scans is a small drawn row
+  in the middle of the sidebar, with what is missing under it.
 
 ### Fixed
 

@@ -28,7 +28,7 @@ export function LookPreview({ look }: { look: Look }) {
               <i />
             </span>
             <span className="lc-lkp-row">
-              <I.compose size={13} />
+              <I.newSession size={13} />
               New session
             </span>
             <span className="lc-lkp-row" data-on>

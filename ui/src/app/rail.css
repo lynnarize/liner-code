@@ -255,7 +255,7 @@ html[data-motion="quick"] .lc-rail {
 }
 /* ---------- New, on top of a list ---------- */
 /*
-  Makes the place's own new thing. A row like those under it, with no edge and no fill of its own at rest: its icon 18 with its
+  Makes the place's own new thing. A row like those under it, with no edge and no fill of its own at rest: its plus 14, as a bare plus fills more of its box than the drawings do, with its
   middle over the folders' icons (16 from the edge), its words over their names (32).
 */
 .lc-new {
@@ -279,7 +279,7 @@ html[data-motion="quick"] .lc-rail {
 }
 .lc-new > svg {
   flex: none;
-  margin: 0 -1px;
+  margin: 0 1px;
   color: var(--l-ink-2);
 }
 .lc-new > span {

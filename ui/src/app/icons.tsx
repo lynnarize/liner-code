@@ -57,7 +57,10 @@ export const SESSION_GLYPHS: Record<SessionIconName, (p: P) => ReactNode> = {
 };
 
 export const I = {
+  /** The model a bot's own sessions run on: a note being written. What starts a session is `newSession`. */
   compose: icon(set.NewSession),
+  /** New session wherever it is offered: a plus, the same as over its list (N.newSession). */
+  newSession: icon(set.Add),
   search: icon(set.Search),
   filter: icon(set.Filter),
   sort: icon(set.Sort),
@@ -389,8 +392,8 @@ export const N = {
   shelf: n(set.Layers),
   shelfOn: n(set.ShelfActive),
   inboxOn: n(set.InboxActive),
-  /** What New makes in each place (Sidebar.tsx): a note to write on, and the place's own glyph with a plus. Security's is `shieldPlus`. */
-  newSession: n(set.NewSession),
+  /** What New makes in each place (Sidebar.tsx): a plus for a session, and the place's own glyph with a plus. Security's is `shieldPlus`. */
+  newSession: n(set.Add),
   newBot: n(set.NewBot),
   newDesign: n(set.NewDesign),
   /** You, where the system gave no name to take an initial from. */

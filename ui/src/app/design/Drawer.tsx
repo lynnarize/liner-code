@@ -50,7 +50,7 @@ import { isDot, listArrows, MakerMark, rowWords, saysWhere, SideMark, SideSign, 
 import { asksYou, bucketOf, markLabelOf, markStateOf, worksNow, needsYou } from "../session-state";
 import { foldedMark, hereIs, liveNow, QUIET_MARKS, rowAgo, rowLine, type RowLine } from "../side-folders.ts";
 import { ConfirmRow, ContextMenu, Row, Sep, SubMenu } from "../ui";
-import { Empty } from "../system";
+import { EmptyList } from "../system";
 import type { Box } from "../menu-place";
 import { useChecks, useChecksOn, toFix } from "./checks";
 import { noScripts } from "./thumb-doc";
@@ -829,8 +829,8 @@ export function DesignDrawer({ shown, away = false }: { shown: boolean; away?: b
   useEffect(() => setListOrder(listOrder ? listOrder.split("\n") : []), [listOrder]);
 
   const projectsHere = codeProjects(projects);
-  // The one empty state at the sidebar's left, as Code's lists draw theirs (Sidebar.tsx `none`).
-  const none = <Empty className="lc-sb-none" align="left" icon={<I.design size={16} />} title="No designs yet" line="Say what to draw in the Library: + above opens it." />;
+  // As Code's lists draw theirs (Sidebar.tsx `none`).
+  const none = <EmptyList mark={<I.design size={16} />} title="No designs yet" line="Say what to draw in the Library: + above opens it." />;
   const row = (e: Entry) => <SideDesign key={e.k} e={e} flat={!byFolder} look={look} current={e.k === at} inView={shown} looking={focused && e.k === at} fix={e.k === at && checksOn && checksFile === e.f.id ? toFixNow : 0} menu={menu} now={now} />;
   const body =
     list === null ? (

@@ -306,6 +306,7 @@ test("Claude Code's agent files come with and without a head, one with only read
     assert.deepEqual(r.bots.map((b) => [b.name, b.job, b.limit]), [["Code reviewer", "You review code.", "reads"], ["Plain", "Just words, no head.", "shows"], ["Fixer", "You fix.", "shows"]]);
     assert.equal(r.bots[0].face.tint, "navy");
     assert.equal(new Set(r.bots.map((b) => b.face.tint)).size, 3);
+    assert.deepEqual(r.bots.map((b) => b.face.shape), ["round", "round", "round"], "one that came without a face is a circle");
     assert.match(r.bots[2].left.join(" "), /connections/);
     await assert.rejects(read(e, "hermes"), /no Hermes folder/);
   } finally {

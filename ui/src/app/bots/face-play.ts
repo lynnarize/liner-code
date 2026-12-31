@@ -24,8 +24,19 @@ import type { FaceState } from "./faces.ts";
 
 /** One pose, its eyes free to turn to the pointer. */
 const rest = createClip({ id: "rest", duration: 1, morph: 0.3, poster: 0, follow: true, pose() {} });
-/** bloub's sleep, held at its poster: a paused bot sleeps for days, and nothing may be drawn all that while. */
-const asleep: Clip = { ...sleep, pose: (_seconds, appearance) => sleep.pose(sleep.posterFor(), appearance) };
+/**
+  bloub's sleep, held at its poster: a paused bot sleeps for days, and nothing may be drawn all that while. It leans half as far as
+  bloub's and isn't flattened, with its eyes lower and nearer the middle: a ghost looked squeezed, its eyes against its side (the
+  owner, 2026-12-31), and a circle was an egg.
+*/
+const LIES = { yaw: -1, pitch: -18, turn: -5, squash: 0 };
+const asleep: Clip = {
+  ...sleep,
+  pose(_seconds, appearance) {
+    const { gaze, stance, ...eyes } = sleep.pose(sleep.posterFor(), appearance);
+    return { ...eyes, gaze: { ...gaze, yaw: LIES.yaw, pitch: LIES.pitch }, stance: { ...stance, turn: LIES.turn, squash: LIES.squash } };
+  },
+};
 /** bloub's idle blink as a gesture of its own: shut in the first third, held a moment, and open again. */
 const blink = createClip({ id: "blink", duration: BLINK_MS / 1000, morph: 0, poster: 0.4, loop: false, pose: (progress, frame) => frame.shut(shutAt(progress)) });
 

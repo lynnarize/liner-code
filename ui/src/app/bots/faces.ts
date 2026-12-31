@@ -83,19 +83,19 @@ export const TINT_NAME: Record<BotTint, string> = { ink: "Black", red: "Red", ru
 export const SHAPE_NAME: Record<BotShape, string> = { round: "Round", block: "Square", arch: "Arch", leaf: "Leaf", hex: "Hexagon", bean: "Bean", drop: "Drop", pill: "Pill", kite: "Diamond", sail: "Sail", gem: "Pentagon", clover: "Clover", bloom: "Flower", shell: "Shell", ghost: "Ghost", squircle: "Soft square", triangle: "Triangle", octopus: "Octopus", dome: "Dome", shield: "Shield", octagon: "Octagon", cloud: "Cloud" };
 
 /** The faces New bot offers, in its pickers' order. The bodies and tints left out are older ones: a bot that has one keeps it. */
-export const NEW_SHAPES: readonly BotShape[] = ["ghost", "squircle", "triangle", "octopus", "round", "hex", "dome", "leaf", "pill", "shield", "octagon", "cloud"];
+export const NEW_SHAPES: readonly BotShape[] = ["round", "ghost", "squircle", "triangle", "octopus", "hex", "dome", "leaf", "pill", "shield", "octagon", "cloud"];
 export const NEW_TINTS: readonly BotTint[] = ["lavender", "navy", "teal", "green", "amber", "rust", "red", "pink", "plum", "violet", "sky", "ink"];
 /** What a picker shows for a bot being changed: its own first when it isn't one of those offered, so what it has is always there to keep. */
 export const withOwn = <T extends string>(offered: readonly T[], own: T | undefined): readonly T[] => (own && !offered.includes(own) ? [own, ...offered] : offered);
 
 /**
-  The face a new bot starts with: the first tint offered that no bot of yours has, never ink, so it is a bright one, on the first
-  body none has. Once every tint is taken, the first pair none has.
+  The face a new bot starts with: a circle in the first tint offered that no bot of yours has, never ink, so it is a bright one.
+  Once every tint is taken, the first pair none has.
 */
 export function freshFace(bots: readonly { face: { shape: BotShape; tint: BotTint }; retired?: unknown }[]): { shape: BotShape; tint: BotTint } {
   const faces = bots.filter((b) => !b.retired).map((b) => b.face);
   const bright = NEW_TINTS.filter((t) => t !== "ink");
-  const shape = NEW_SHAPES.find((s) => !faces.some((f) => f.shape === s)) ?? NEW_SHAPES[0];
+  const shape = NEW_SHAPES[0];
   const tint = bright.find((t) => !faces.some((f) => f.tint === t));
   if (tint) return { shape, tint };
   for (const s of NEW_SHAPES) for (const t of bright) if (!faces.some((f) => f.shape === s && f.tint === t)) return { shape: s, tint: t };

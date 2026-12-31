@@ -377,12 +377,13 @@ export function freeName(taken: { id: string; name: string }[], name: string): s
   }
 }
 
-/** Faces for bots that came with none: a bright tint and a body no other has, in turn. */
+/** Faces for bots that came with none: circles, each in a bright tint no other has. Once every tint is taken, a body none has. */
 function freshFaces(have: BotFace[]) {
   const used = [...have];
   return (): BotFace => {
-    const tint = BOT_TINTS.find((t) => t !== "ink" && t !== "slate" && t !== "olive" && !used.some((f) => f.tint === t)) ?? BOT_TINTS[1 + (used.length % (BOT_TINTS.length - 1))];
-    const shape = [...BOT_SHAPES].reverse().find((s) => !used.some((f) => f.shape === s)) ?? BOT_SHAPES[used.length % BOT_SHAPES.length];
+    const own = BOT_TINTS.find((t) => t !== "ink" && t !== "slate" && t !== "olive" && !used.some((f) => f.tint === t));
+    const tint = own ?? BOT_TINTS[1 + (used.length % (BOT_TINTS.length - 1))];
+    const shape = own ? "round" : [...BOT_SHAPES].reverse().find((s) => !used.some((f) => f.shape === s)) ?? BOT_SHAPES[used.length % BOT_SHAPES.length];
     const face = { shape, tint };
     used.push(face);
     return face;

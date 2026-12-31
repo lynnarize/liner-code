@@ -311,7 +311,7 @@ test("Ticking a project off makes the list yours, so a project added later isn't
 
 test("Before there is a bot the list shows yours asleep and what it waits for, and nothing once there is one", () => {
   const row = (o: Partial<Parameters<typeof firstRunRow>[0]>) => firstRunRow({ bots: [], providers: all, keys: [], ...o });
-  assert.deepEqual(row({}), { name: "Your bot", line: "Pick a model to wake it.", face: { shape: "ghost", tint: "ink" }, state: "asleep" });
+  assert.deepEqual(row({}), { name: "Your bot", line: "Pick a model to wake it.", face: { shape: "round", tint: "ink" }, state: "asleep" });
   assert.equal(row({ providers: [tool({ signedIn: false })] })?.line, "Sign in to wake it.");
   assert.equal(row({ providers: [tool({ signedIn: false })], keys: ["anthropic"] })?.line, "Pick a model to wake it.", "a key stands in for the sign-in");
   assert.equal(row({ providers: [tool({ available: false })] })?.line, "Needs an agent tool first.");

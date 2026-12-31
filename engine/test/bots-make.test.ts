@@ -437,6 +437,7 @@ test("One message makes four bots at most over all its calls, on one card, and e
     assert.deepEqual(card.drafts.map((d) => [d.name, d.job, d.limit]), [["Keel", "Double-checks.", "reads"], ["pilot", "Fixes one bug at a time.", "shows"], ["Gull", "Reads.", "shows"], ["Orbit", "Writes.", "shows"]]);
     assert.equal(new Set(card.drafts.map((d) => d.face.tint)).size, 4, "each has a colour of its own");
     assert.ok(card.drafts.every((d) => d.face.tint !== "ink"), "and none the main bot's black");
+    assert.ok(card.drafts.every((d) => d.face.shape === "round"), "a circle, where no shape was asked for");
     assert.equal(e.store.bot(main.id).makeAsk, "Keel, pilot, Gull, Orbit");
     const made = await pick(e, main, card.id, HAIKU);
     assert.deepEqual(made.map((b) => b.agent), Array(4).fill(HAIKU.agent), "one answer for all of them");

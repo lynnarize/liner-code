@@ -256,16 +256,31 @@ test("New bot offers twelve bodies and twelve tints, and a bot that has an older
   assert.equal(swatchOf("sky"), TINT_GLOW.sky);
 });
 
-test("The face a new bot starts with is a bright one no other bot of yours has, and a deleted bot's is free again", () => {
-  assert.deepEqual(freshFace([]), { shape: "ghost", tint: "lavender" });
-  assert.deepEqual(freshFace([{ face: { shape: "ghost", tint: "navy" } }, { face: { shape: "round", tint: "lavender" } }]), { shape: "squircle", tint: "teal" });
-  assert.deepEqual(freshFace([{ face: { shape: "ghost", tint: "lavender" }, retired: true }]), { shape: "ghost", tint: "lavender" });
+test("The face a new bot starts with is a circle in a bright colour no other bot of yours has, and a deleted bot's is free again", () => {
+  assert.deepEqual(freshFace([]), { shape: "round", tint: "lavender" });
+  assert.deepEqual(freshFace([{ face: { shape: "ghost", tint: "navy" } }, { face: { shape: "round", tint: "lavender" } }]), { shape: "round", tint: "teal" });
+  assert.deepEqual(freshFace([{ face: { shape: "ghost", tint: "lavender" }, retired: true }]), { shape: "round", tint: "lavender" });
   // Bot after bot, none is ink and none repeats, past the last tint too.
   const bots: { face: ReturnType<typeof freshFace> }[] = [];
   for (let i = 0; i < 60; i++) bots.push({ face: freshFace(bots) });
   assert.equal(new Set(bots.map((b) => `${b.face.shape} ${b.face.tint}`)).size, 60);
   assert.ok(bots.every((b) => b.face.tint !== "ink"));
   assert.equal(new Set(bots.slice(0, 11).map((b) => b.face.tint)).size, 11);
+  assert.ok(bots.slice(0, 11).every((b) => b.face.shape === "round"), "one of them isn't a circle while its colour tells it from the others");
+});
+
+test("A bot that sleeps keeps its shape: a circle stays round, and a ghost isn't squeezed, with its eyes clear of its sides and lower than when it is awake", () => {
+  for (const shape of BOT_SHAPES) {
+    const { transform: t } = stillFrame(shape, "asleep", 110);
+    assert.ok(Math.abs(t.scaleX / t.scaleY - 1) < 0.001, `${shape} is flattened: ${(t.scaleX / t.scaleY).toFixed(2)} times as wide`);
+    assert.ok(t.roll < 0 && t.roll > -0.12, `${shape} leans by ${t.roll.toFixed(2)}`);
+  }
+  for (const shape of ["round", "ghost"]) for (const size of SIZES) {
+    const frame = stillFrame(shape, "asleep", size);
+    const middle = (frame.eyes[0].x + frame.eyes[1].x) / 2;
+    assert.ok(Math.abs(middle) < 0.06, `${shape} at ${size}: its eyes are ${middle.toFixed(2)} off the middle`);
+    assert.ok(frame.eyes[0].y > stillFrame(shape, "awake", size).eyes[0].y + 0.1, `${shape} at ${size}: its eyes are too high`);
+  }
 });
 
 test("A look saved before the faces, or with a word this build doesn't know, shows Matrix faces that move, and a choice is kept", () => {

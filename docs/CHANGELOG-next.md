@@ -84,3 +84,5 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   goes on where the session was.
 - A bot's browser you left open to watch isn't drawn while the window is hidden.
 - A model's name too long for its button in Settings ends in “…” again, rather than in the middle of a letter.
+- A Mac that falls asleep while Liner Code is checking on your Instabox computers no longer leaves a bot half way to one of them. It goes on once
+  the Mac wakes.

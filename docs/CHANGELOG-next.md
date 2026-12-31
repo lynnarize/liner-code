@@ -44,7 +44,7 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - Bots on your own Mac get a browser instead, on the Chrome you have, with sign-ins apart from yours.
 - Talk instead of typing. Press the mic beside Send, in any message box, and your words appear as you speak; nothing is sent until you press Send.
   The first press asks which language you speak and downloads it once (about 35 MB), and after that it works offline. Indonesian, English and
-  some sixty more. Your voice is turned into text on your own computer and is never saved or sent. Settings › General › Voice has the rest.
+  over seventy more. Your voice is turned into text on your own computer and is never saved or sent. Settings › General › Voice has the rest.
 - Run a private project's GitHub checks on Instabox, so they stop using your GitHub minutes. With Instabox connected, press Run on Instabox
   beside a pull request's checks in Inbox, pick which ones move, and Liner Code opens the pull request. If your free plan's one computer is
   taken, it says so first, and a check that stays queued there gets See why.

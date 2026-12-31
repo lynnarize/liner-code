@@ -62,7 +62,8 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 
 ### Fixed
 
-- In Bots, your circle and the Apps button stand on one line with the message box, and the button is as high as the box.
+- In Bots, your circle and the Apps button stand on one line with the message box, and the button is as high as the box. Your circle and
+  the sidebar's icons are bigger.
 - Pop-ups of a bot that lives on your server open in the middle of the window, not off to the right.
 - A session on another computer names that computer once, under the message box, and no longer in four places. A line above the box shows only
   while the computer sleeps.

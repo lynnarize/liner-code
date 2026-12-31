@@ -116,11 +116,11 @@ export function OverCard({ label, mark, title, meta, end, className, children }:
 /**
   The checks as rows: how each stands (the app's step mark, its tick green), its name, what it said, and its state at the
   end. The Inbox gives a row more (`end`: how long it took and Fix in a session on a failed one, in place of the state
-  word), a head, and a name that opens the check's page (`onOpen`, for a check with an address).
+  word), a head with something at its end (`headEnd`), and a name that opens the check's page (`onOpen`, for a check with an address).
 */
-export function ChecksCard({ checks, title, end, onOpen, children }: { checks: OverCheck[]; title?: ReactNode; end?: (k: OverCheck) => ReactNode; onOpen?: (k: OverCheck) => void; children?: ReactNode }) {
+export function ChecksCard({ checks, title, headEnd, end, onOpen, children }: { checks: OverCheck[]; title?: ReactNode; headEnd?: ReactNode; end?: (k: OverCheck) => ReactNode; onOpen?: (k: OverCheck) => void; children?: ReactNode }) {
   return (
-    <OverCard label="Checks" title={title} className="lc-pov-checks">
+    <OverCard label="Checks" title={title} end={headEnd} className="lc-pov-checks">
       {checks.map((k) => (
         <div key={k.id} className="lc-pov-check" title={k.detail}>
           <StepMark state={STEP[k.state]} tone={k.state === "passed" ? "ok" : undefined} size={14} />

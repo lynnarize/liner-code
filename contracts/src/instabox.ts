@@ -29,6 +29,7 @@ export const INSTABOX_API = "https://api.instabox.sh";
 /** Where a key is made, where the account and its bills are, and where one machine's screen is watched. */
 export const INSTABOX_KEYS = "https://dashboard.instabox.sh/api-keys";
 export const INSTABOX_HOME = "https://dashboard.instabox.sh";
+export const INSTABOX_PLANS = "https://dashboard.instabox.sh/billing/plans";
 /** What the keychain and runtime.keys know the key by. */
 export const INSTABOX_KEY = "instabox";
 

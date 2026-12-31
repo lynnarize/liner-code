@@ -337,6 +337,14 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   session from it use `thread.create`, Merge uses `pr.merge` after a confirm. The Source control scan asks each tool it
   finds for its version and its sign-in, never a token; a Linear key or a Bitbucket app password sits in the keychain as
   `scm.linear` or `scm.bitbucket` (the Bitbucket one is used for nothing yet).
+- **Run checks on Instabox** (`instabox-checks.ts`, `InstaboxChecks.tsx`). With an Instabox account connected, a pull request's Checks in Inbox
+  offer to move a private project's GitHub Actions jobs to Instabox's machines. `worklists.runners` reads the workflow files on the default
+  branch through `gh api` (kept ten minutes) and lists the jobs whose `runs-on` is one plain name Instabox has the same of: `ubuntu-latest` and
+  `ubuntu-24.04` (`instabox-medium`), `macos-latest` and `macos-26` (`instabox-macos`, paid plans only). An expression, a group or a list of
+  names is left out. `worklists.moveChecks` reads them again, changes that name alone in one commit on `liner/checks-on-instabox`, and opens
+  the pull request; the checkout is never touched. `gh` needs the `workflow` scope for it, which is checked before anything is written.
+  Instabox's API keys can't read its CI, so whether its GitHub app is connected isn't known here: the pop-up always says it is needed. A job
+  GitHub has as queued is asked for its machine's name, and one waiting for Instabox for over two minutes gets See why, which opens Instabox.
 - **Following a pull request** (`pr-follow.ts`, `watch.ts`). A session with `Thread.follow` (`thread.update` `follow: true`)
   has its open pull request read by the minute's watch. `lookAt` decides what is news since the last read, `Runtime.tellPr`
   sends it as a message from Liner Code (Sender `pr`) while the session is at rest, and what was told is kept on the session.

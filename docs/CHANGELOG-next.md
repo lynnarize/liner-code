@@ -42,6 +42,9 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   card in its chat, and goes on once you hand it back. You can sign in with a login from Vault, and the bot never sees the password.
 - Show a task: do it once on the bot's computer, and the bot offers it back as a skill. It learns what you pressed and where you wrote, never what.
 - Bots on your own Mac get a browser instead, on the Chrome you have, with sign-ins apart from yours.
+- Run a private project's GitHub checks on Instabox, so they stop using your GitHub minutes. With Instabox connected, press Run on Instabox
+  beside a pull request's checks in Inbox, pick which ones move, and Liner Code opens the pull request. If your free plan's one computer is
+  taken, it says so first, and a check that stays queued there gets See why.
 
 ### Faster
 

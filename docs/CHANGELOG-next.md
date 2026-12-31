@@ -91,3 +91,5 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - A model's name too long for its button in Settings ends in “…” again, rather than in the middle of a letter.
 - A Mac that falls asleep while Liner Code is checking on your Instabox computers no longer leaves a bot half way to one of them. It goes on once
   the Mac wakes.
+- A command rule set to Always asks or Never now meets the command however it is spaced: `git push*` also holds back `git  push`,
+  `git --no-pager push`, `git -C app push`, and the push in `cd app && git push`. A rule set to Goes ahead lets nothing more by than it did.

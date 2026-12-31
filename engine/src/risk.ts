@@ -123,14 +123,19 @@ export function riskOf(command: string): { risk: Risk; why?: ApprovalWhy } {
 /** What the line of a heredoc may hold for writesDown: names and where the text goes, and nothing that hands it on (a pipe, a quote, a variable, a comment). */
 const PLAIN_LINE = String.raw`[\w./~@+, \t>-]*`;
 const WRITTEN = new RegExp(String.raw`^((?:[\w./~@+,\s;&>-]*[\n;&])?[ \t]*(?:cat|tee)\b${PLAIN_LINE})<<[ \t]*(['"]?)([\w.-]+)\2(?=[\s>])(${PLAIN_LINE})\n(?:([\s\S]*?)\n)??\3(?=\n|$)`);
+/** A command without the texts its heredocs hand to `cat` or `tee`, but for one the shell itself runs something in. */
+function withoutTexts(command: string) {
+  let left = command;
+  for (let m; (m = WRITTEN.exec(left)) && (m[2] || !/`|\$\(/.test(m[5] ?? "")); ) left = m[1] + m[4] + left.slice(m[0].length);
+  return left;
+}
 /**
   Whether a command only writes text into files, by heredocs to `cat` or `tee` (`cat > install.md <<'EOF'`), and looks at what is there: words
   about `sudo` in a file are no `sudo`. Not one that does more, which may run what it wrote (`sh install.sh`), nor a text the shell itself
   runs something in: a `$(…)` where the end word stands without quotes.
 */
 export function writesDown(command: string) {
-  let left = command;
-  for (let m; (m = WRITTEN.exec(left)) && (m[2] || !/`|\$\(/.test(m[5] ?? "")); ) left = m[1] + m[4] + left.slice(m[0].length);
+  const left = withoutTexts(command);
   return left !== command && commandRisk(left) !== "high" && left.split(/[\n;&]+/).every((x) => /^\s*(?:(?:cat|tee|mkdir|touch|cd|ls|wc|head|tail|pwd|echo)\b[^`$(){}|<\\]*)?$/.test(x));
 }
 
@@ -2011,54 +2016,194 @@ function ruleOne(command: string): string | undefined {
   return SUB.test(name) && rest[0] ? `${head} ${rest[0]}` : head;
 }
 
+/** A letter as a pattern's compare: capitals and small ones the same, as a regular expression's `i` has it (no letter outside ASCII passes for one in it). */
+const folded = (ch: string) => {
+  const up = ch.toUpperCase();
+  return up.length === 1 && (ch <= "\x7f" || up > "\x7f") ? up : ch;
+};
+/** One step of a pattern: a letter, one of anything, a star, and for `**` followed by a slash the folders before it, or none (`skip`, then `folders`). */
+type GlobStep = { ch?: string; is: "letter" | "one" | "star" | "deep" | "skip" | "folders" };
 /**
-  Matches a glob pattern (`**` across path separators, `*` single segment for paths or any chars
-  for commands, `?` single char) case-insensitively without ReDoS-prone backtracking.
+  A glob pattern as a check of a text (see globMatch). It keeps every place in the pattern the text so far can have led to, and reads the
+  text once: as a regular expression, a pattern of a few stars tried every way to share out a long command, for minutes, with the engine
+  held. `lines`: a star takes new lines too.
 */
-export function globMatch(pattern: string, value: string, isPath = false): boolean {
+function globOf(pattern: string, isPath = false, lines = false): (value: string) => boolean {
   const p = isPath ? pattern.replace(/\\/g, "/").trim() : pattern.trim();
-  const v = isPath ? value.replace(/\\/g, "/").trim() : value.trim();
-  if (!p) return false;
-  let re = "^";
+  const steps: GlobStep[] = [];
   for (let i = 0; i < p.length; i++) {
-    const ch = p[i];
-    if (ch === "*") {
-      if (isPath && p[i + 1] === "*") {
-        i++;
-        if (p[i + 1] === "/") {
-          i++;
-          re += "(?:.*/)?";
-        } else {
-          re += ".*";
-        }
-      } else {
-        re += isPath ? "[^/]*" : ".*";
-      }
-    } else if (ch === "?") {
-      re += isPath ? "[^/]" : ".";
-    } else {
-      re += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-    }
+    if (isPath && p.startsWith("**/", i)) {
+      steps.push({ is: "skip" }, { is: "folders" });
+      i += 2;
+    } else if (isPath && p.startsWith("**", i)) {
+      steps.push({ is: "deep" });
+      i++;
+    } else steps.push(p[i] === "*" ? { is: "star" } : p[i] === "?" ? { is: "one" } : { is: "letter", ch: folded(p[i]) });
   }
-  re += "$";
-  return new RegExp(re, "i").test(v);
+  // A star may take nothing, so the step after it is reached too. One reached already has had its own steps marked, so a pattern that is all stars costs no more.
+  const reach = (at: Uint8Array, i: number) => {
+    while (!at[i]) {
+      at[i] = 1;
+      const is = steps[i]?.is;
+      if (is === "skip") at[i + 1] = 1;
+      else if (is !== "star" && is !== "deep") return;
+      i += is === "skip" ? 2 : 1;
+    }
+  };
+  return (value) => {
+    if (!p) return false;
+    const v = isPath ? value.replace(/\\/g, "/").trim() : value.trim();
+    let at = new Uint8Array(steps.length + 1);
+    let next = new Uint8Array(steps.length + 1);
+    reach(at, 0);
+    for (const raw of v.split("")) {
+      const ch = folded(raw);
+      const any = lines || !/[\n\r\u2028\u2029]/.test(raw);
+      const inFolder = isPath ? raw !== "/" : any;
+      let alive = false;
+      for (let i = 0; i < steps.length; i++) {
+        if (!at[i]) continue;
+        const { is, ch: letter } = steps[i];
+        if (is === "letter" ? ch === letter : is === "one" && inFolder) reach(next, i + 1);
+        else if (is === "star" ? inFolder : is === "deep" && any) reach(next, i);
+        else if (is === "folders" && any) {
+          next[i] = 1;
+          if (raw === "/") reach(next, i + 1);
+        } else continue;
+        alive = true;
+      }
+      if (!alive) return false;
+      [at, next] = [next, at];
+      next.fill(0);
+    }
+    return at[steps.length] === 1;
+  };
 }
+
+/** Matches a glob pattern (`**` across path separators, `*` single segment for paths or any chars for commands, `?` single char), capitals and small letters alike. */
+export const globMatch = (pattern: string, value: string, isPath = false): boolean => globOf(pattern, isPath)(value);
+
+/** Where the quote that opens at `i` is over, or -1 where nothing closes it. A `\"` stays inside double quotes, and a `\'` inside `$'…'`. */
+function quoteEnd(text: string, i: number) {
+  if (text[i] === "'" && text[i - 1] !== "$") return text.indexOf("'", i + 1) + 1 || -1;
+  for (let k = i + 1; k < text.length; k++) {
+    if (text[k] === "\\") k++;
+    else if (text[k] === text[i]) return k + 1;
+  }
+  return -1;
+}
+
+/**
+  A command, or a rule for one, with each run of spaces and tabs outside quotes as one space, as the shell reads them. From a quote
+  nothing closes on it stands as written, since what is inside it can't be told: this is what an allow rule goes by too.
+*/
+function evened(text: string) {
+  const t = text.trim();
+  let out = "";
+  for (let i = 0; i < t.length; ) {
+    let end = i + 1;
+    if (t[i] === "'" || t[i] === '"') end = quoteEnd(t, i);
+    else if (t[i] === "\\") end = i + 2;
+    else if (t[i] === " " || t[i] === "\t") {
+      while (t[end] === " " || t[end] === "\t") end++;
+      out += " ";
+      i = end;
+      continue;
+    }
+    if (end < 0) return out + t.slice(i);
+    out += t.slice(i, end);
+    i = end;
+  }
+  return out;
+}
+
+/** The options git takes before its command whose value is the next word. */
+const GIT_TAKES = /^(?:-[Cc]|--(?:git-dir|work-tree|namespace|super-prefix|config-env|attr-source))$/;
+/** What may stand before a command and isn't its name: the shell's own words, and variables set for it. */
+const BEFORE = /^(?:\{|!|if|then|else|elif|do|while|until|[A-Za-z_]\w*\+?=[\s\S]*)$/;
+
+/** A part's words as a deny or ask rule names the command: what stands before it left out, and git's own options before its command, `-c alias.x=…` too, which plainGit leaves to be read. */
+function named(words: string[]) {
+  const out: string[] = [];
+  for (let i = Math.max(0, words.findIndex((w) => !BEFORE.test(w))); i < words.length; i++) {
+    out.push(words[i]);
+    if (!/(?:^|[\\/])git(?:\.exe)?$/i.test(words[i])) continue;
+    let k = i + 1;
+    while (words[k]?.startsWith("-")) k += GIT_TAKES.test(words[k]) ? 2 : 1;
+    // Options and no command after them: the rest are that git's, so they stay as they are.
+    if (k >= words.length) return [...out, ...words.slice(i + 1)].join(" ");
+    i = k - 1;
+  }
+  return out.join(" ");
+}
+
+/**
+  The commands a text runs, for the rules that hold one back: split at what ends a command outside quotes (`;`, `&&`, `|`, a new line,
+  brackets, a backtick), each as its words with one space between (`text`) and as named() has it. Unlike parseShell it reads any
+  text: where it can't be sure it splits, which can only make such a rule meet more.
+*/
+function commandsIn(command: string) {
+  const text = withoutTexts(command);
+  const parts: string[][] = [[]];
+  let word = "";
+  const end = () => {
+    if (word) parts[parts.length - 1].push(word);
+    word = "";
+  };
+  for (let i = 0; i < text.length; ) {
+    const ch = text[i];
+    const quoted = ch === "'" || ch === '"' ? quoteEnd(text, i) : -1;
+    const joined = ch === "\\" ? /^\\\r?\n/.exec(text.slice(i, i + 3)) : null;
+    // `2>&1`, `&>` and `>|` are one arrow each.
+    const arrow = (ch === "&" && (/[<>]/.test(text[i - 1] ?? "") || text[i + 1] === ">")) || (ch === "|" && text[i - 1] === ">");
+    let to = i + 1;
+    if (quoted > 0) word += text.slice(i, (to = quoted));
+    else if (joined) to = i + joined[0].length;
+    else if (ch === "\\") word += text.slice(i, (to = i + 2));
+    else if (ch === "#" && !word) to = text.indexOf("\n", i) < 0 ? text.length : text.indexOf("\n", i);
+    else if (ch === " " || ch === "\t") end();
+    else if (/[;&|\r\n()`]/.test(ch) && !arrow) {
+      end();
+      parts.push([]);
+    } else word += ch;
+    i = to;
+  }
+  end();
+  return parts.filter((words) => words.length).map((words) => ({ text: words.join(" "), named: named(words) }));
+}
+
+const STRICT: Record<PermissionRule["action"], number> = { allow: 0, ask: 1, deny: 2 };
 
 /**
   Evaluates a last-match-wins glob permission matrix (`allow` / `ask` / `deny`) against a tool
   request's command and/or file path. Returns the last matching rule, or null if none matched.
+  A command is read whole, and then each command in it on its own (commandsIn), where a deny or ask rule can only make the answer
+  stricter: `git push*` meets the second half of `cd app && git  push`, and an allow rule never lets by what it didn't cover whole.
 */
 export function evaluatePermissionMatrix(
   rules: readonly PermissionRule[],
   target: { command?: string; path?: string },
 ): { action: PermissionRule["action"]; rule: PermissionRule } | null {
-  let matched: PermissionRule | null = null;
-  for (const r of rules) {
-    if (r.kind === "command" && target.command !== undefined && globMatch(r.pattern, target.command, false)) {
-      matched = r;
-    } else if (r.kind === "path" && target.path !== undefined && globMatch(r.pattern, target.path, true)) {
-      matched = r;
+  const { command, path } = target;
+  const even = command !== undefined && rules.some((r) => r.kind === "command") ? evened(command) : undefined;
+  const parts = command !== undefined && even !== undefined ? commandsIn(command) : [];
+  const read = rules.map((rule) => {
+    if (rule.kind === "path") {
+      const whole = path !== undefined && globMatch(rule.pattern, path, true);
+      return { rule, whole, part: () => whole };
     }
+    if (rule.kind !== "command" || command === undefined || even === undefined) return { rule, whole: false, part: () => false };
+    const pattern = evened(rule.pattern);
+    const whole = globMatch(rule.pattern, command) || globMatch(pattern, even);
+    // An allow rule that spells the whole command out is about each part of it, and with one part the whole is that part.
+    const each = whole && (parts.length === 1 || (rule.action === "allow" && !/[*?]/.test(pattern)));
+    const fits = globOf(pattern, false, rule.action !== "allow");
+    return { rule, whole, part: (p: (typeof parts)[number]) => each || fits(p.text) || (rule.action !== "allow" && fits(p.named)) };
+  });
+  let matched = read.findLast((x) => x.whole)?.rule ?? null;
+  for (const p of parts) {
+    const rule = read.findLast((x) => x.part(p))?.rule;
+    if (rule && STRICT[rule.action] > (matched ? STRICT[matched.action] : 0)) matched = rule;
   }
   return matched ? { action: matched.action, rule: matched } : null;
 }

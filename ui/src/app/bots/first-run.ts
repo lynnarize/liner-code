@@ -20,13 +20,13 @@ export type WakeTool = { id: string; label: string; state: "ready" | "signin"; /
 export type MissingTool = { id: string; label: string; install?: string; /** What it needs first, where there is nothing to press for it (Windows without Node). */ why?: string };
 
 /**
-  The tools a bot can run on (Claude Code, Codex, OpenCode and Antigravity CLI, your other accounts of them, and your API endpoints): those that are
+  The tools a bot can run on (Claude Code, Codex, OpenCode and Antigravity CLI, your other accounts of them, Liner Code Cli where you added it, and your API endpoints): those that are
   here, ready or waiting for a sign-in, and the agent tools that aren't. Each wakes on the model your own sessions start with when
   it is that tool's, else on the tool's own default. A tool still being looked for is in neither list, nor is one whose copy here
   can't run a bot (runsBots) or an endpoint whose agent tool isn't here: that tool is the one to add.
 */
 export function wakeTools(providers: readonly ProviderInfo[], keys: readonly string[], lead?: string): { here: WakeTool[]; missing: MissingTool[] } {
-  const mine = providers.filter((p) => botRuns(p.id));
+  const mine = providers.filter((p) => botRuns(p.id) || runsBots(p));
   const own = lead?.replace(/^@/, "");
   const here = mine
     .filter((p) => p.available && p.adapter && runsBots(p))

@@ -358,9 +358,10 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   gets new commits: one at a time, never a draft, at most ten a day, resting one whose scan keeps failing to start
   (`security/watch.json`).
 - **Bots** (`bots.ts`, `bot-tools.ts`, `bot-memory.ts`, `bot-words.ts`, types in `contracts/src/bots.ts`). A bot is a
-  name, a face, one job with a version, a model of Claude Code, Codex, OpenCode, Antigravity CLI or an API endpoint of yours (`botRuns`; a tool whose
+  name, a face, one job with a version, a model of Claude Code, Codex, OpenCode, Antigravity CLI, Liner Code Cli or an API endpoint of yours (`botRuns`; a tool whose
   copy here can't hold a bot's chat has `supports.bots` false: OpenCode without its server, Antigravity CLI before 1.6.4 or anywhere but
-  on a Mac, and one that gave a chat tools of its own when Liner Code looked, `providers/agy-chat.ts` and `agy-check.ts`), a limit and a pause, kept in `state.json` with
+  on a Mac, and one that gave a chat tools of its own when Liner Code looked, `providers/agy-chat.ts` and `agy-check.ts`; an ACP agent you added has it true only where it is Liner Code Cli 0.4.0 or later,
+  whose chat is `liner-code acp --chat`, `providers/liner-cli.ts`), a limit and a pause, kept in `state.json` with
   the work it was asked for (`botTasks`; the snapshot leaves out the brief of what has ended, `bot-shown.ts`). Its chat is a session of its own (`Thread.bot`) in a hidden project
   (`Project.kind "bot"`, an empty folder at `<home>/bots/<id>/home`) that no list, picker, search or clean-up holds; it only
   talks, at Read only, with the bot's own tools (`bot_work`, `bot_status`, `bot_job`, `bot_remember`, `bot_forget`,

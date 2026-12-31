@@ -10,7 +10,7 @@
   list, can't be compared either, and whoever asks is told so (undefined): the engine then asks you, as it would for a stronger one.
 */
 import type { Bot, BotAsks, BotDefaults, BotPick } from "./bots.ts";
-import { BETWEEN_CHOICES, BOT_RUNS_ON, botRuns, runsBots } from "./bots.ts";
+import { BETWEEN_CHOICES, BOT_RUNS_ON, mayRunBots, runsBots } from "./bots.ts";
 import { isGoModel, startOf } from "./cast.ts";
 import type { LimitWindow, ProviderInfo, Settings, ToolLimits } from "./index.ts";
 import { familyOf, isEndpoint, splitModel } from "./index.ts";
@@ -180,7 +180,7 @@ export function checkAsks(x: unknown): BotAsks {
 export function checkPick(x: unknown): BotPick {
   const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
   const m = /^@([\w.-]+):(\S+)$/.exec(typeof o.agent === "string" ? o.agent : "");
-  if (!m || m[2].length > 200 || !botRuns(m[1] as never)) throw new Error(`A bot's sessions run on a model of ${BOT_RUNS_ON}.`);
+  if (!m || m[2].length > 200 || !mayRunBots(m[1] as never)) throw new Error(`A bot's sessions run on a model of ${BOT_RUNS_ON}.`);
   if (o.effort !== undefined && (typeof o.effort !== "string" || !/^[\w-]{0,40}$/.test(o.effort))) throw new Error("That isn't an effort level.");
   return { agent: m[0], ...(o.effort ? { effort: o.effort as string } : {}) };
 }

@@ -35,7 +35,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BotAsk, BotPlan, Access, Bot, BotAsks, BotFace, BotGroup, BotKitFields, BotLimit, BotPick, BotTask, BotTaskState, Effort, Item, Project, ProviderId, ProviderInfo, Question, Sender, Thread, UserShown } from "../../contracts/src/index.ts";
-import { accessOfLimit, stillGoes, teamWaits, BOT_JOB_MAX, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_RUNS_ON, BOT_SHAPES, BOT_TINTS, botNamed, botNameOf, botRuns, checkAsks, checkPick, emptyUsage, endpointRef, GROUP_BETWEEN_MAX, GROUPS_ON, helloSpent, isEndpoint, isOwnProject, limitKey, limitSaid, neverSpoke, outWords, ranOut, roleOf, runsBots, stoppedAt, toolWord } from "../../contracts/src/index.ts";
+import { accessOfLimit, stillGoes, teamWaits, BOT_JOB_MAX, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_RUNS_ON, BOT_SHAPES, BOT_TINTS, botNamed, botNameOf, mayRunBots, checkAsks, checkPick, emptyUsage, endpointRef, familyOf, GROUP_BETWEEN_MAX, GROUPS_ON, helloSpent, isEndpoint, isOwnProject, limitKey, limitSaid, neverSpoke, outWords, ranOut, roleOf, runsBots, stoppedAt, toolWord } from "../../contracts/src/index.ts";
 import { addBotLine, botDir, botHome, botMemory, forgetBotLine, undoBotChange } from "./bot-memory.ts";
 import { groupResultPrompt, helloPrompt, livesWords, mainHelloPrompt, planResultPrompt, resultPrompt } from "./bot-words.ts";
 import { BotMain, MAIN_FACE, type Standing } from "./bot-main.ts";
@@ -60,7 +60,7 @@ import { BotMove } from "./bot-move.ts";
 import { giveFiles } from "./bot-files.ts";
 import { BotKit, REMEMBER_ASKED } from "./bot-kit.ts";
 import type { McpResult } from "./agent-tools.ts";
-import { linerName } from "./runtime.ts";
+import { chatName } from "./runtime.ts";
 import { uid, type Store } from "./store.ts";
 
 type Result = Extract<Item, { kind: "result" }>;
@@ -352,12 +352,12 @@ export class Bots {
     if (!(BOT_SHAPES as readonly string[]).includes(String(f.shape)) || !(BOT_TINTS as readonly string[]).includes(String(f.tint))) throw new Error("That isn't a face a bot can have.");
     return { shape: f.shape!, tint: f.tint! };
   }
-  /** A model a bot runs on: bare ("@claude:claude-opus-5-5"), of a tool bots can run on (botRuns), installed here. */
+  /** A model a bot runs on: bare ("@claude:claude-opus-5-5"), of a tool bots can run on (mayRunBots, runsBots), installed here. */
   private checkAgent(agent: unknown) {
     // An endpoint of yours, as a card from before it moved to OpenCode names it, is that endpoint.
     const ref = endpointRef(String(agent ?? ""));
     const m = /^@([\w.-]+):(.+)$/.exec(ref);
-    if (!m || !botRuns(m[1] as ProviderId)) throw new Error(`A bot runs on a model of ${BOT_RUNS_ON}.`);
+    if (!m || !mayRunBots(m[1] as ProviderId)) throw new Error(`A bot runs on a model of ${BOT_RUNS_ON}.`);
     // On a server, what the person's Mac lets its bots use is taken before it can run there (OpenCode still being fetched): it says hello once it can (owed).
     const lent = this.runtime.lent?.(m[0]);
     if (lent?.no) throw new Error(lent.no);
@@ -365,6 +365,8 @@ export class Bots {
     const infos = this.runtime.providerInfo as ProviderInfo[];
     const info = infos.find((p) => p.id === m[1]);
     if (!info && isEndpoint(m[1]) && infos.length) throw new Error("That API endpoint isn't on this computer. Add it in Settings, or pick another model.");
+    // An agent you added says itself whether it can, so one that isn't here or doesn't say so can't.
+    if (familyOf(m[1] as ProviderId) === "acp" && infos.length && !(info?.available === false) && !(info && runsBots(info))) throw new Error(`A bot runs on a model of ${BOT_RUNS_ON}.`);
     if (info && !info.available) throw new Error(`${toolWord({ agent: m[0] }, infos)} isn't ready on this computer.`);
     if (info && !runsBots(info)) throw new Error(`The ${toolWord({ agent: m[0].replace(/\.[\w-]+:/, ":") })} on this computer can't run a bot. Update it, or pick another model.`);
     return ref;
@@ -498,7 +500,7 @@ export class Bots {
     return null;
   }
 
-  /** Its tools' names as the tool its chat runs on gives them (runtime.ts linerName). */
+  /** Its tools' names as the tool its chat runs on gives them (runtime.ts chatName). */
   namer(threadId: string) {
     let family = "claude";
     try {
@@ -506,7 +508,7 @@ export class Bots {
     } catch {
       // a chat not open yet: Claude Code's names
     }
-    return linerName(family);
+    return chatName(family);
   }
 
   /** bots.update: what you changed on its page. */

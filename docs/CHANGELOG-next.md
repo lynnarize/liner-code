@@ -48,6 +48,8 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - Run a private project's GitHub checks on Instabox, so they stop using your GitHub minutes. With Instabox connected, press Run on Instabox
   beside a pull request's checks in Inbox, pick which ones move, and Liner Code opens the pull request. If your free plan's one computer is
   taken, it says so first, and a check that stays queued there gets See why.
+- Your bots can run on Liner Code Cli, once you add it in Settings with the command `liner-code acp`. It needs version 0.4.0 or later. A
+  bot's chat there only talks, with nothing but the bot's own tools, and its work asks you as any session does. It can't write to customers yet.
 
 ### Faster
 

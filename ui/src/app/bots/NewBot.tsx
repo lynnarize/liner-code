@@ -1,7 +1,7 @@
 /*
   New bot, in a pop-up: its face large, then a name, a face (twelve bodies and twelve colours, each a radio group the
   arrows walk, or Shuffle; a bot being changed that has an older one finds its own first), what it thinks with (a model of a tool
-  bots can run on: Claude Code, Codex, OpenCode, Antigravity CLI or an API endpoint of yours), and under Advanced its job, what it may do and, where you have a server, which of your computers it lives on
+  bots can run on: Claude Code, Codex, OpenCode, Antigravity CLI, Liner Code Cli or an API endpoint of yours), and under Advanced its job, what it may do and, where you have a server, which of your computers it lives on
   (made there, its chat opens here with that computer's name beside it). Start from a role turns the same pop-up into the list of
   roles (contracts/src/bot-roles.ts), as wide and as high as the form was; one picked fills the form in, and Comes with names what it brings, each to read whole: its
   job, its skill or skills, and a routine that arrives switched off. Enter in the name makes the bot, and its chat opens. With no job it asks

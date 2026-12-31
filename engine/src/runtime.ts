@@ -1667,7 +1667,7 @@ export class Runtime {
     // made new by the session each time the tool's process starts (acp.ts AcpSession.server) and told to the model in the
     // conversation then: what's written here once names it liner_<tag>.
     const family = familyOf(r.provider);
-    const n = linerName(family);
+    const n = chat ? chatName(family) : linerName(family);
     const resume = saved.startsWith(`${r.provider}:`) ? saved.slice(r.provider.length + 1) : undefined;
     // Built only when it opens (or is compared): a turn that finds its session live reads none of it.
     const open = (): Omit<OpenOptions, "wake"> => ({
@@ -7067,6 +7067,8 @@ export class Runtime {
   placeholder here too, unless `server` names one.
 */
 export const linerName = (family: string, server = "liner") => (tool: string) => (family === "claude" ? `mcp__liner__${tool}` : family === "opencode" ? `liner_${tool}` : family === "hermes" ? `mcp__editor_liner_<tag>__${tool}` : family === "antigravity" ? `mcp_${server === "liner" ? "liner_<tag>" : server}_${tool}` : tool);
+/** The same in a bot's chat. An agent you added that can hold one is Liner Code Cli (providers/liner-cli.ts), which names them as OpenCode does; how any other names them isn't known. */
+export const chatName = (family: string) => linerName(family === "acp" ? "opencode" : family);
 
 /**
   What every agent is told when Liner Code's tools come with it. Without it, a tool with a

@@ -1,6 +1,6 @@
 /*
   Bots: a name, a face, one job, a memory of its own and one chat that never ends. A bot isn't a model and has no agent loop:
-  each of its turns is an ordinary turn of Claude Code, Codex, OpenCode or Antigravity CLI, or of an API endpoint of yours through OpenCode. Its job and its memory are Liner Code's own records, outside any
+  each of its turns is an ordinary turn of Claude Code, Codex, OpenCode, Antigravity CLI or Liner Code Cli, or of an API endpoint of yours through OpenCode. Its job and its memory are Liner Code's own records, outside any
   folder a bot works in, so it can change model and stay the same bot, and nothing it runs can rewrite them.
 
   A bot's chat is a session of its own kind (Thread.bot) in a hidden home of its own (Project.kind "bot"), and only talks. Work
@@ -340,13 +340,16 @@ export type BotMemoryChange =
   Whether a bot may run on a tool, by its id: Claude Code, Codex, OpenCode or Antigravity CLI, an account of one included, and an API
   endpoint of yours, which runs through OpenCode. Each of them can be held to a bot's chat that only talks
   (OpenOptions.chat): its own tools for files, commands, the web and agents are left out of what the model is given. Antigravity CLI
-  is held from the version engine/src/providers/agy-chat.ts names; no other ACP agent can be, so none is here.
+  is held from the version engine/src/providers/agy-chat.ts names. An ACP agent you added isn't here, as its id doesn't say which
+  program it is: Liner Code Cli can be held too, and says so where it was found (runsBots, mayRunBots).
 */
 export const botRuns = (provider: ProviderId) => /^(?:(?:claude|codex|opencode)(?:\.[\w-]+)?|antigravity(?:\.(?!api-)[\w-]+)?)$/.test(provider);
-/** The same of a tool as it was found on this computer: one whose copy can't hold such a chat (supports.bots) isn't offered. */
-export const runsBots = (p: Pick<ProviderInfo, "id"> & Partial<Pick<ProviderInfo, "supports">>) => botRuns(p.id) && p.supports?.bots !== false;
+/** Whether an id may be one a bot runs on, for a pick as it is kept: also an ACP agent you added, of which only the tool as found (runsBots) says whether it can. */
+export const mayRunBots = (provider: ProviderId) => botRuns(provider) || /^acp\.[\w-]+$/.test(provider);
+/** The same of a tool as it was found on this computer: one whose copy can't hold such a chat (supports.bots) isn't offered, nor an agent you added that doesn't say it can. */
+export const runsBots = (p: Pick<ProviderInfo, "id"> & Partial<Pick<ProviderInfo, "supports">>) => (botRuns(p.id) ? p.supports?.bots !== false : mayRunBots(p.id) && p.supports?.bots === true);
 /** What a bot can run on, for a sentence that says so. */
-export const BOT_RUNS_ON = "Claude Code, Codex, OpenCode, Antigravity CLI or an API endpoint of yours";
+export const BOT_RUNS_ON = "Claude Code, Codex, OpenCode, Antigravity CLI, Liner Code Cli or an API endpoint of yours";
 
 /** A project of the person's own, as the lists, pickers and tools mean it: not a design on its own, not a bot's home, not the Demo's stand-in. */
 export const isOwnProject = (p: Pick<Project, "kind" | "demoFor" | "imported">) => !p.kind && !p.demoFor && !p.imported;

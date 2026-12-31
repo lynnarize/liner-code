@@ -60,6 +60,9 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   what your shell said last time and takes over what it says now a moment later. The first launch after this update still waits once.
 - The app's code is no longer read afresh at every launch, and your sessions are asked for while the window is still loading.
 - Design's and Security's lists are there as you press their icons, where they stayed empty for a moment the first time.
+- A Teamwork or Swarm team on Liner Code Cli runs far more agents at once with Workers at once on Auto: about 60 on a computer with 16 GB,
+  or 100 from version 0.7.0 of it, where it was 12. Their builds and tests take turns, as many at once as the memory holds, so a big team no longer fills it.
+- With Liner Code Cli 0.7.0 no helper process runs beside each of its sessions and agents, which was most of the memory they took.
 
 ### Changed
 

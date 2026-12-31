@@ -6,6 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { tmpdir } from "./temp.ts";
 import type { AddedAgent, ProviderInfo } from "../../contracts/src/index.ts";
@@ -23,7 +24,7 @@ import type { OpenOptions } from "../src/providers/types.ts";
 
 noLeaks();
 
-type Fake = { version?: string; /** What it says of a chat as it starts. */ says?: unknown; /** The tools it says it gives its model: a list for each time it is asked, the last again. */ tools?: unknown[]; /** Updates it sends in a prompt. */ prompt?: object[]; /** What a prompt asks leave for. */ ask?: object; args?: string[] };
+type Fake = { version?: string; /** What it says of a chat as it starts. */ says?: unknown; /** It takes Liner Code's own tools over its pipe, as 0.7.0 does, and calls one of them. */ pipe?: boolean; /** Updates it sends once its ask is answered. */ after?: object[]; /** The tools it says it gives its model: a list for each time it is asked, the last again. */ tools?: unknown[]; /** Updates it sends in a prompt. */ prompt?: object[]; /** What a prompt asks leave for. */ ask?: object; args?: string[] };
 function fakeCli(f: Fake = {}) {
   const root = mkdtempSync(join(tmpdir(), "lc-linercli-"));
   const log = join(root, "log.jsonl");
@@ -42,15 +43,24 @@ process.stdin.on("data", (d) => {
   buf += d;
   for (let i; (i = buf.indexOf("\\n")) >= 0; ) {
     const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); log(m);
-    if (m.method === "initialize") send({ id: m.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} }, ...(chat ? { _meta: { "liner-code": f.says ?? { chat: 1 } } } : {}) } } });
+    if (m.method === "initialize") send({ id: m.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {} }, ...(chat || f.pipe ? { _meta: { "liner-code": { ...(f.pipe ? { pipe: 1 } : {}), ...(chat ? f.says ?? { chat: 1 } : {}) } } } : {}) } } });
     else if (m.method === "session/new") send({ id: m.id, result: { sessionId: "c-1" } });
+    else if (m.method === "_liner-code/mcp") {
+      const next = { 1: { id: 2, method: "tools/list", params: {} }, 2: { id: 3, method: "tools/call", params: { name: "show_page", arguments: { title: "Hi" } } } }[m.params.message.id];
+      if (next) send({ method: "_liner-code/mcp", params: { message: { jsonrpc: "2.0", ...next } } });
+      else { send({ id: prompt, result: { stopReason: "end_turn" } }); }
+    }
     else if (m.method === "_liner-code/tools") { const all = f.tools ?? [["liner_bot_work", "liner_bot_ask"]]; send({ id: m.id, result: { tools: all[Math.min(asked++, all.length - 1)] } }); }
     else if (m.method === "session/prompt") {
       prompt = m.id;
       for (const update of f.prompt ?? []) send({ method: "session/update", params: { sessionId: "c-1", update } });
+      if (f.pipe) { send({ method: "_liner-code/mcp", params: { message: { jsonrpc: "2.0", id: 1, method: "initialize", params: {} } } }); continue; }
       if (f.ask) send({ id: 900, method: "session/request_permission", params: { sessionId: "c-1", options: [{ optionId: "yes", kind: "allow_once" }, { optionId: "no", kind: "reject_once" }], toolCall: { toolCallId: "a1", status: "pending", ...f.ask } } });
       else send({ id: prompt, result: { stopReason: "end_turn" } });
-    } else if (m.id === 900) send({ id: prompt, result: { stopReason: "end_turn" } });
+    } else if (m.id === 900) {
+      for (const update of f.after ?? []) send({ method: "session/update", params: { sessionId: "c-1", update } });
+      send({ id: prompt, result: { stopReason: "end_turn" } });
+    }
     else if (m.id !== undefined && m.method) send({ id: m.id, result: {} });
   }
 });
@@ -95,6 +105,13 @@ test("Liner Code Cli, once added, may run a bot from the version that has a chat
   assert.equal(await can({ args: ["acp", "--allow-commands"] }), false, "its work would run commands that nobody was asked about");
   assert.deepEqual([linerCliVersion("Liner Code Cli 0.4.0"), linerCliVersion("Not Liner Code Cli 0.4.0"), linerCliVersion(undefined)], ["0.4.0", undefined, undefined]);
   assert.deepEqual([chatsWith(["liner-code", "acp"]), chatsWith(["liner-code"]), chatsWith(["acp"])], [true, false, false]);
+});
+
+test("Liner Code Cli says it is light, so that a team of it isn't counted as heavy, unless its commands go by unasked or it is another agent", async () => {
+  const light = async (f: Fake) => (await fakeCli(f).detect()).supports.light;
+  assert.equal(await light({}), true);
+  assert.equal(await light({ version: "goose 9.9.9" }), undefined);
+  assert.equal(await light({ args: ["acp", "--allow-commands"] }), undefined, "a worker that only reads could start a build there");
 });
 
 test("Where Liner Code Cli can run a bot it is among the tools to wake one with and a pick for its work, and another agent you added is neither", async () => {
@@ -182,4 +199,66 @@ test("The API keys Liner Code Cli saves are a place no session reads unasked", (
   assert.equal(keyPlace("/Users/you/.liner-code-cli/auth.json"), true);
   assert.equal(keyPlace("/Users/you/.liner-code-cli/settings.json"), false);
   assert.ok(JSON.stringify(keyPlaces({ cwd: "/tmp", env: { HOME: "/Users/you" } })).includes(".liner-code-cli/auth.json"));
+});
+
+test("Liner Code Cli from 0.7.0 reaches Liner Code's own tools over its pipe, with no process started for them; an older one is handed their command", async () => {
+  const asked: { key: unknown; body: unknown }[] = [];
+  const engine = createServer(async (q, r) => {
+    let body = "";
+    for await (const part of q) body += part;
+    asked.push({ key: q.headers["x-liner-surface"], body: JSON.parse(body) });
+    r.end(JSON.stringify({ ok: true, result: { content: [{ type: "text", text: "Shown." }] } }));
+  });
+  await new Promise<void>((done) => engine.listen(0, "127.0.0.1", done));
+  try {
+    const url = `http://127.0.0.1:${(engine.address() as { port: number }).port}/surface`;
+    const mcp = { command: "liner", args: ["mcp.js"], env: { LINER_SURFACE_URL: url, LINER_SURFACE_KEY: "k-1" } };
+    const f = fakeCli({ version: "Liner Code Cli 0.7.0", pipe: true });
+    assert.deepEqual([(await f.detect()).supports.alone, (await fakeCli().detect()).supports.alone], [true, undefined]);
+    assert.equal((await once(f, { mcp })).failed, "");
+    assert.deepEqual(f.sent("session/new")[0].params!.mcpServers, [{ type: "_liner-code/mcp", name: "liner" }], "neither the key nor where it is goes out");
+    const said = f.sent("_liner-code/mcp").map((m) => m.params!.message);
+    assert.deepEqual(said.map((m) => m.id), [1, 2, 3]);
+    assert.ok(said[1].result.tools.some((t: { name: string }) => t.name === "show_page"));
+    assert.equal(said[2].result.content[0].text, "Shown.");
+    assert.deepEqual(asked, [{ key: "k-1", body: { tool: "show_page", args: { title: "Hi" } } }]);
+    const old = fakeCli();
+    await once(old, { mcp });
+    assert.equal(old.sent("session/new")[0].params!.mcpServers[0].command, "liner");
+  } finally {
+    engine.close();
+  }
+});
+
+test("A command of a team's worker is let go only once its turn to run has come, at every level, and its end is told; one stopped meanwhile never runs", async () => {
+  const worker = { chat: undefined, swarm: true };
+  const row = { sessionUpdate: "tool_call", toolCallId: "a1", title: "npm test", kind: "execute", status: "pending", rawInput: { command: "npm test" } };
+  const ask = { title: "npm test", kind: "execute", rawInput: { command: "npm test" } };
+  const after = [{ sessionUpdate: "tool_call_update", toolCallId: "a1", status: "completed" }];
+  for (const access of ["full", "auto"] as const) {
+    const f = fakeCli({ prompt: [row], ask, after });
+    const told: string[] = [];
+    const answered = () => f.read().filter((m) => m.id === 900).map((m) => m.result.outcome.optionId);
+    const { failed } = await once(f, { ...worker, access, turnFor: async (command) => {
+      told.push(command);
+      await new Promise((r) => setTimeout(r, 150));
+      told.push(`answered ${answered().length}`);
+      return () => void told.push("over");
+    } });
+    assert.equal(failed, "");
+    assert.deepEqual([told, answered()], [["npm test", "answered 0", "over"], ["yes"]], access);
+  }
+  const f = fakeCli({ prompt: [row], ask });
+  const r = recorder(true);
+  const stop = new AbortController();
+  const s = f.provider.open(f.opts({ ...worker, access: "full", turnFor: (_command, signal) => new Promise((done) => {
+    signal.addEventListener("abort", () => done(() => {}));
+    stop.abort();
+  }) }));
+  try {
+    await s.turn("Hello", r.sink, stop.signal, [], { own: "Hello" }).catch(() => {});
+  } finally {
+    await s.close();
+  }
+  assert.ok(!f.read().some((m) => m.id === 900 && m.result?.outcome?.optionId === "yes"), "no yes went out");
 });

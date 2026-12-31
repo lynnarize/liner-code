@@ -19,6 +19,8 @@ import type { AgentStep, ToolKind } from "../../../contracts/src/index.ts";
 
 /** The first version with --chat. */
 export const LINER_CLI_BOTS_FROM = "0.4.0";
+/** The first version that takes Liner Code's own tools over the pipe it is driven by, with no helper process for them (acp.ts, piped). */
+export const LINER_CLI_ALONE_FROM = "0.7.0";
 /** What it says it is under `_meta`, and takes there. */
 export const LINER_CLI = "liner-code";
 /** Asks which tools its model is given, once its servers have listed theirs. */

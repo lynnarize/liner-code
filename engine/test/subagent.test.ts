@@ -386,3 +386,23 @@ test("subagent: Settings.maxActiveSubagents controls parallel read-only concurre
     oc.restore();
   }
 });
+
+test("subagent: a lead on Liner Code Cli is told that its own agents are light, with no number of Settings', and another agent you added as before", async () => {
+  const id = "acp.liner-code-cli" as ProviderInfo["id"];
+  const opened: OpenOptions[] = [];
+  providers[id] = { id, detect: async () => info(id, []), open: (o) => (opened.push(o), { close() {}, turn: async (_text, sink) => sink.text("ok") }) };
+  try {
+    for (const light of [true, undefined]) {
+      const { runtime } = setup(`@${id}:default`);
+      const found = info(id, ["default"]);
+      runtime.providerInfo = [{ ...found, supports: { ...found.supports, light } }];
+      await runtime.send("t", "look it over");
+    }
+    assert.match(opened[0].soul ?? "", /run inside your own process and take almost no memory/);
+    assert.doesNotMatch(opened[0].soul ?? "", /up to \d+ read-only subagents|run one at a time/);
+    assert.equal(opened[0].mcp!.env[SUBAGENT_ENV], "1", "its own takes the place of this one only where it is offered");
+    assert.match(opened[1].soul ?? "", /up to 4 read-only subagents run in parallel/);
+  } finally {
+    delete providers[id];
+  }
+});

@@ -10,13 +10,13 @@ import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import type { EngineEvent, ProviderId, Settings, SwarmMax, SwarmSnapshot, Thread } from "../../contracts/src/index.ts";
-import { SWARM_AUTO_MAX, SWARM_ROSTER_MAX, SWARM_SELF_TURNS_MAX, SWARM_SETTLE_MS, clampSwarmMax, emptyUsage, swarmCost, swarmFits, swarmKeptBack, swarmMaxOf, swarmRoom, swarmRoomNow, swarmSelfTurns, type SwarmTaking } from "../../contracts/src/index.ts";
+import { SWARM_AUTO_MAX, SWARM_ROSTER_MAX, SWARM_SELF_TURNS_MAX, SWARM_SETTLE_MS, clampSwarmMax, emptyUsage, swarmBuilds, swarmCost, swarmFamily, swarmFits, swarmKeptBack, swarmMaxOf, swarmRoom, swarmRoomNow, swarmSelfTurns, type SwarmTaking } from "../../contracts/src/index.ts";
 import { createApi } from "../src/api.ts";
 import { diskLow, shortOf } from "../src/machine.ts";
 import type { OpenOptions, Provider, ProviderSession } from "../src/providers/types.ts";
 import { providers, Runtime } from "../src/runtime.ts";
 import { Store } from "../src/store.ts";
-import { SwarmManager, swarmCoordinatorDirective, swarmCoordinatorRules, swarmWorkerRules, verdictsOf, type SwarmHost } from "../src/swarm.ts";
+import { roomWords, SwarmManager, swarmCoordinatorDirective, swarmCoordinatorRules, swarmWorkerRules, verdictsOf, type SwarmHost } from "../src/swarm.ts";
 import { canPause, takesList, teamOf } from "../../ui/src/app/team-list.ts";
 
 const MB = 1024 ** 2;
@@ -41,7 +41,7 @@ const TOTAL = 16 * GB;
 const roomFor = (n: number) => swarmKeptBack(TOTAL) + n * ONE + 50 * MB;
 
 /** Teams with made-up tools and a made-up computer. A worker's turn runs until `end` lets it go. */
-function made(o: { free?: number; total?: number; disk?: number; git?: boolean; ids?: string[]; max?: SwarmMax; sleepAfter?: number; model?: string; settings?: Partial<Settings>; home?: string; enable?: boolean } = {}) {
+function made(o: { free?: number; total?: number; disk?: number; git?: boolean; ids?: string[]; max?: SwarmMax; sleepAfter?: number; model?: string; light?: boolean; settings?: Partial<Settings>; home?: string; enable?: boolean } = {}) {
   const home = o.home ?? temp("lc-auto-home-");
   const project = temp("lc-auto-proj-");
   if (o.git) {
@@ -64,6 +64,7 @@ function made(o: { free?: number; total?: number; disk?: number; git?: boolean; 
   const wakes: string[] = [];
   /** Whether the lead is in a turn of its own: then nothing comes in by itself, and nothing wakes it. */
   const lead = { busy: false };
+  const turns = new Map<string, NonNullable<OpenOptions["turnFor"]>>();
   let reads = 0;
   let open = 0;
   const host: SwarmHost = {
@@ -76,8 +77,9 @@ function made(o: { free?: number; total?: number; disk?: number; git?: boolean; 
     resolveCoordinator: () => ({ provider: "claude", model: "opus", label: "Opus", ref: "claude:opus" }),
     resolveModel: (ref) => ({ provider: ref.split(":")[0] as ProviderId, model: ref.split(":")[1] ?? "default", label: ref, ref }),
     defaultWorkerModel: () => o.model ?? "claude:opus",
-    openWorkerSession: ({ threadId, member }): ProviderSession => {
+    openWorkerSession: ({ threadId, member, turnFor }): ProviderSession => {
       open++;
+      turns.set(`${threadId}/${member.name}`, turnFor!);
       let closed = false;
       return {
         async turn(_prompt, sink, signal) {
@@ -98,6 +100,7 @@ function made(o: { free?: number; total?: number; disk?: number; git?: boolean; 
     logUsage: () => {},
     approve: async () => ({ allow: true }),
     machine: async () => (reads++, { ...computer }),
+    ...(o.light ? { countedAs: () => "liner-cli" } : {}),
   };
   const swarm = new SwarmManager(host);
   swarm.memoryForMs = 30;
@@ -106,7 +109,7 @@ function made(o: { free?: number; total?: number; disk?: number; git?: boolean; 
   if (o.enable !== false) for (const id of ids) swarm.enable(id, { enabled: true, mode: "swarm", maxActive: o.max ?? "auto" });
   const at = (id = "t") => [...held.keys()].filter((k) => k.startsWith(`${id}/`)).length;
   return {
-    home, project, computer, settings, threads, events, started, cut, wakes, lead, host, swarm, at,
+    home, project, computer, settings, threads, events, started, cut, wakes, lead, host, swarm, at, turnFor: turns,
     reads: () => reads,
     open: () => open,
     end: (key: string) => held.get(key)!(),
@@ -170,6 +173,40 @@ describe("How many workers this computer has room for", () => {
     assert.equal(swarmFits({ totalBytes: TOTAL, freeBytes: free, running: [], next: { family: "claude" }, open: true, now }), 1);
   });
 
+  it("Liner Code Cli is counted at the little it takes, with one place kept for the builds of all that write, and from 0.7.0 as one with no helper process beside it.", () => {
+    const cli = { supports: { approvals: true, resume: true, effort: false, plan: true, light: true } };
+    assert.equal(swarmFamily("acp.liner-code-cli", cli), "liner-cli");
+    assert.equal(swarmFamily("acp.liner-code-cli", { supports: { ...cli.supports, alone: true } }), "liner-cli-alone");
+    assert.equal(swarmFamily("acp.goose", { supports: { ...cli.supports, light: undefined } }), "acp", "another agent you added is none");
+    assert.equal(swarmFamily("claude.work"), "claude");
+    assert.deepEqual([8, 16, 32].map((g) => swarmRoom(g * GB, { family: "liner-cli", reads: true })), [30, 69, SWARM_AUTO_MAX]);
+    assert.deepEqual([8, 16, 32].map((g) => swarmRoom(g * GB, { family: "liner-cli" })), [22, 61, SWARM_AUTO_MAX]);
+    assert.deepEqual([8, 16].map((g) => [true, false].map((reads) => swarmRoom(g * GB, { family: "liner-cli-alone", reads }))), [[51, 37], [SWARM_AUTO_MAX, SWARM_AUTO_MAX]]);
+    assert.equal(swarmRoom(16 * GB, { family: "claude", reads: true }), swarmRoom(16 * GB), "nothing changes for the others");
+    // The first that writes beside those that read keeps the place for a build; the next need none of their own.
+    const readers = running(10, SWARM_SETTLE_MS, "liner-cli").map((w) => ({ ...w, reads: true }));
+    const { tool, work } = swarmCost("liner-cli");
+    const free = swarmKeptBack(TOTAL) + (10 * work + 1700 + 2 * (tool + work)) * MB;
+    assert.equal(swarmFits({ totalBytes: TOTAL, freeBytes: free, running: readers, next: { family: "liner-cli" }, now }), 2);
+    assert.equal(swarmFits({ totalBytes: TOTAL, freeBytes: free - 1, running: readers, next: { family: "liner-cli" }, now }), 1);
+  });
+
+  it("One more build starts while the memory holds it beside those that run, a new one counted at all it may take, and the first always does.", () => {
+    const at = (free: number, building: number[], n = 0) => swarmBuilds({ totalBytes: TOTAL, freeBytes: swarmKeptBack(TOTAL) + free * MB, running: running(n, SWARM_SETTLE_MS, "liner-cli"), building, now });
+    assert.equal(swarmBuilds({ totalBytes: TOTAL, freeBytes: 0, running: running(40, 1000, "liner-cli"), building: [], now }), true);
+    assert.deepEqual([at(3400, [now]), at(3399, [now])], [true, false]);
+    assert.deepEqual([at(2350, [now - SWARM_SETTLE_MS]), at(2349, [now - SWARM_SETTLE_MS])], [true, false], "what one took a minute ago is missing from the free memory by now");
+    assert.deepEqual([at(3400 + 5 * 80, [now], 5), at(3399 + 5 * 80, [now], 5)], [true, false], "beside what the workers take");
+  });
+
+  it("The lead is told both figures where workers that only read take far less, and one where they don't.", () => {
+    assert.equal(roomWords("claude", "claude", TOTAL), "12");
+    assert.equal(roomWords("liner-cli", "liner-cli", TOTAL), "61 that write, or 69 that only read,");
+    assert.equal(roomWords("liner-cli-alone", "liner-cli-alone", TOTAL), "100");
+    assert.equal(roomWords("claude", "liner-cli", TOTAL), "12 that write, or 69 that only read,");
+    assert.match(swarmCoordinatorRules((t) => t, "squad", "auto", "swarm", roomWords("liner-cli", "liner-cli", TOTAL)), /room for up to about 61 that write, or 69 that only read, at once when little else is open/);
+  });
+
   it("Never more than 100 on the whole computer, however much memory it has.", () => {
     assert.equal(swarmFits({ totalBytes: 2048 * GB, freeBytes: 2000 * GB, running: running(97, 1000), next: { family: "claude" }, now }), 3);
     assert.equal(swarmFits({ totalBytes: 2048 * GB, freeBytes: 2000 * GB, running: running(100, 1000), next: { family: "claude" }, now }), 0);
@@ -204,6 +241,87 @@ describe("A team on Auto", () => {
       await until(() => x.at() === 5, "all start once there is room, with nobody ending");
       assert.equal(x.swarm.snapshot("t")!.short, undefined, "and nobody waits for memory any more");
       assert.deepEqual(x.cut, [], "nothing that ran was ended");
+    } finally {
+      await x.swarm.dispose();
+    }
+  });
+
+  it("On Liner Code Cli forty that only read run at once where three of Claude Code's would, and those that write keep room for one build between them.", async () => {
+    const x = made({ free: swarmKeptBack(TOTAL) + 40 * 200 * MB, light: true, model: "acp.liner-code-cli:default", git: true });
+    try {
+      await x.add({ name: "r", n: 40 });
+      await until(() => x.at() === 40, "all forty start");
+      assert.equal(x.member("r-1").rssMb, swarmCost("liner-cli").tool, "and each is said at what it takes");
+      x.endAll();
+      await until(() => x.at() === 0, "they end");
+      x.computer.memFreeBytes = swarmKeptBack(TOTAL) + (1700 + 3 * 200) * MB;
+      await x.add({ name: "w", n: 5, mode: "write", workspace: "share" });
+      await until(() => x.at() === 3, "three that write fit");
+      await sleep(120);
+      assert.equal(x.at(), 3);
+      assert.equal(x.member("w-5").now, "Waiting for free memory");
+    } finally {
+      await x.swarm.dispose();
+    }
+  });
+
+  it("Builds of a team on Liner Code Cli take turns: as many at once as the memory holds, first come first served, while small commands go at once.", async () => {
+    const x = made({ free: swarmKeptBack(TOTAL) + 20_000 * MB, total: 64 * GB, light: true, model: "acp.liner-code-cli:default", git: true });
+    try {
+      x.swarm.buildsMax = 8;
+      await x.add({ name: "w", n: 5, mode: "write", workspace: "share" });
+      await until(() => x.at() === 5, "all five start");
+      x.computer.memFreeBytes = swarmKeptBack(64 * GB) + (2 * 1700 + 5 * 200) * MB;
+      x.swarm["forgetMemory"]();
+      const went: string[] = [];
+      const over = new Map<string, () => void>();
+      const stops = new Map<string, AbortController>();
+      const asks = (name: string, command = "npm test") => {
+        const stop = new AbortController();
+        stops.set(name, stop);
+        void x.turnFor.get(`t/${name}`)!(command, stop.signal).then((done) => (went.push(name), over.set(name, done)));
+      };
+      for (const n of [1, 2, 3, 4, 5]) asks(`w-${n}`);
+      await until(() => went.length === 2, "two builds fit");
+      await sleep(120);
+      assert.deepEqual(went, ["w-1", "w-2"]);
+      assert.deepEqual([x.member("w-2").now === "Waiting for its turn to build", x.member("w-3").now], [false, "Waiting for its turn to build"]);
+      for (const small of ["git status", "mkdir -p out"]) {
+        const at = went.length;
+        asks("w-1", small);
+        await until(() => went.length === at + 1, `${small} goes at once`);
+      }
+      // One stopped while it waits takes no place, and the one after it goes.
+      stops.get("w-3")!.abort();
+      await until(() => went.includes("w-3"), "the stopped one is let go");
+      over.get("w-2")!();
+      await until(() => went.includes("w-4"), "the next goes as one ends");
+      await sleep(60);
+      assert.ok(!went.includes("w-5"));
+      assert.notEqual(x.member("w-4").now, "Waiting for its turn to build");
+      // A turn that ended gives its build's place back, whatever its tool said of it.
+      x.end("t/w-4");
+      await until(() => went.includes("w-5"), "the last goes");
+    } finally {
+      await x.swarm.dispose();
+    }
+  });
+
+  it("The time a worker's build waits for its turn isn't taken from its turn's own limit.", async () => {
+    const x = made({ free: swarmKeptBack(TOTAL) + 5000 * MB, light: true, model: "acp.liner-code-cli:default", git: true });
+    try {
+      x.swarm.buildsMax = 1;
+      x.swarm.turnMs = 1500;
+      await x.add({ name: "w", n: 2, mode: "write", workspace: "share" });
+      await until(() => x.at() === 2, "both start");
+      const signal = new AbortController().signal;
+      const first = await x.turnFor.get("t/w-1")!("npm test", signal);
+      const second = x.turnFor.get("t/w-2")!("npm test", signal);
+      await until(() => x.cut.includes("t/w-1"), "the one that builds runs into its limit");
+      assert.deepEqual(x.cut, ["t/w-1"]);
+      first();
+      await second;
+      await until(() => x.cut.includes("t/w-2"), "the other has the rest of its own from here on");
     } finally {
       await x.swarm.dispose();
     }

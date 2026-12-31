@@ -288,6 +288,11 @@ export type OpenOptions = {
   botId?: string;
   /** Told of each step the tool asks leave for, before it is answered: only the look at an Antigravity CLI program sets it (agy-check.ts). */
   onAsk?: (step: { name?: string }) => void;
+  /**
+    Waits until this command may run beside the others' builds, after it was allowed, and gives what says that it has ended. Set for a team's
+    worker whose tool asks about every command (contracts swarm-room.ts, takesTurns). An abort ends the wait.
+  */
+  turnFor?: (command: string, signal: AbortSignal) => Promise<() => void>;
   /** A pair's sidekick: it works the lead's briefs, and sends no agents of its own. */
   sidekick?: boolean;
   /** Liner-native Swarm / Teamwork session or worker: suppresses the provider's own subagent tools so all delegation flows through Liner's Teamwork tree. */

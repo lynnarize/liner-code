@@ -11,7 +11,7 @@ import { open as openFile, stat, mkdir } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep, win32, type PlatformPath } from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import { ACCESS, ACCESS_NAMES, compactsFrom } from "../../../contracts/src/index.ts";
+import { ACCESS, ACCESS_NAMES, compactsFrom, SWARM_SETTLE_MS } from "../../../contracts/src/index.ts";
 import type { Access, AgentStep, CommandInfo, EffortInfo, ModelInfo, PlanEntry, ProviderId, ProviderInfo, Question, ToolKind, Usage } from "../../../contracts/src/index.ts";
 import { randomBytes } from "node:crypto";
 import { ANSI, below, closesOnExit, endAll, jsonLines, killTree, marked, markedPids, markFile, marking, noEscapes, processes, RUN_ENV, run, spawn, stillGit, tailLines, THREAD_ENV, threadMark, versionOf, which, type Mark, type Proc } from "../exec.ts";
@@ -31,7 +31,8 @@ import { goKeys, goUsage, hermesGoKey } from "./opencode-go.ts";
 import { AGY_BOT_CHECK, AGY_OWN_CHECK, AGY_BOTS_FROM, AGY_NOT_BARE, agyBotsHere, agyDir, agyNotes, agyReads, agySettings, AGY_OWN_FROM, begunHere, CHANGED, didNothing, inTurn, keptAs, laidStill, layChat, layOwn, layWork, loosened, neverRan, serverFrom, setAside, notHeld, running, turnedDown, unreadRules, type AgyLaid } from "./agy-chat.ts";
 import { asksToRead, commandStartsPrograms, inAny, inputStartsPrograms, realOf, startsPrograms } from "./agy-places.ts";
 import { agyUnfit, lookAtAgy, lookAtOwn, lookAtWork } from "./agy-check.ts";
-import { type CliAgent, heardAgent, LINER_CLI, LINER_CLI_BOTS_FROM, linerCliVersion, notOnlyBots, STOP_AGENT, TOOLS as ASK_TOOLS } from "./liner-cli.ts";
+import { linerServer } from "../mcp-server.ts";
+import { type CliAgent, heardAgent, LINER_CLI, LINER_CLI_ALONE_FROM, LINER_CLI_BOTS_FROM, linerCliVersion, notOnlyBots, STOP_AGENT, TOOLS as ASK_TOOLS } from "./liner-cli.ts";
 import { chatOnly } from "../bot-words.ts";
 import { commandOf as slashOf, openOpenCodeServer, opencodeCatalogue, opencodeModels, runsByItself, shellLineIn } from "./opencode-server.ts";
 import { askToTrust, heldFor, HERMES_HELD, OPENCODE_HELD, OPENCODE_STILL, ownFiles, projectWordsFor, type OwnTool } from "./project-files.ts";
@@ -1855,10 +1856,16 @@ class AcpSession implements ProviderSession {
   private images = false;
   /** The agent takes MCP servers by address too (its mcpCapabilities say http), not only commands. */
   private http = false;
+  /** It takes Liner Code's own tools over the pipe it is driven by (Liner Code Cli from 0.7.0), so no process is started beside it for them. */
+  private piped = false;
+  /** Those tools' server in here, for such an agent. */
+  private tools?: ReturnType<typeof linerServer>;
   /** It takes connections at an address though its mcpCapabilities don't say so (AcpSession.takesHttp). */
   private httpUnsaid = false;
   private sink: TurnSink | null = null;
   private signal: AbortSignal | null = null;
+  /** The commands that took a turn of their own to run, by their call, with what says that one has ended (itsTurn). */
+  private building = new Map<string, () => void>();
   private calls = new Map<string, ToolCall>();
   /**
     What each call of this turn has named over all its updates, kept growing where its row takes each update's locations whole:
@@ -2350,6 +2357,8 @@ class AcpSession implements ProviderSession {
       });
     closesOnExit(child);
     child.on("close", (code, signal) => {
+      // Nobody is left to hear what its calls come to.
+      if (this.child === child) this.tools?.close();
       // How it ended goes with the turn it ends (Thread.problem): its exit code and the end of its stderr, its words as before.
       fail(new RunnerExited(this.said() || unstarted || (code !== null ? `${bin} exited with ${code}.` : `${bin} was ended by signal ${signal ?? "unknown"}.`), { exitCode: code, signal, stderr: scrub(this.stderr.trim().split("\n").slice(-12).join("\n"), this.o.env) }));
       if (this.child !== child && this.child) return;
@@ -2430,6 +2439,7 @@ class AcpSession implements ProviderSession {
       this.http = Boolean((caps?.mcpCapabilities as Json | undefined)?.http);
       // The version its gate passed, for one that takes connections at an address without saying so (AcpSpec.httpFrom).
       this.httpUnsaid = !this.http && Boolean(this.known.httpUnsaid?.());
+      this.piped = ((caps?._meta as Json | undefined)?.[LINER_CLI] as Json | undefined)?.pipe === 1;
       const own = ((caps?._meta as Json | undefined)?.antigravity as Json | undefined)?.systemPrompt as Json | undefined;
       this.system = Boolean(this.known.systemPrompt && own?.append);
       if (this.o.chat && this.known.chats) {
@@ -2610,7 +2620,7 @@ class AcpSession implements ProviderSession {
 
   /** Liner Code's own tools and your connections, as ACP takes MCP servers. */
   private mcpServers() {
-    return acpMcp({ ...this.o, mcpName: this.server }, this.handed(), this.takesHttp());
+    return acpMcp({ ...this.o, mcpName: this.server }, this.handed(), this.takesHttp(), this.piped);
   }
 
   /** The thinking option a session's answer lists (category thought_level), as it is now. */
@@ -2730,6 +2740,16 @@ class AcpSession implements ProviderSession {
       }
       return this.onUpdate(u);
     }
+    // A message for Liner Code's own tools (piped). A conversation it opens afresh says hello first, and what the one before still waited for is let go.
+    if (m.method === PIPE && this.piped && this.o.mcp) {
+      const message = params.message as Parameters<NonNullable<typeof this.tools>["hear"]>[0];
+      if (message?.method === "initialize") {
+        this.tools?.close();
+        this.tools = linerServer(this.o.mcp.env, (said) => this.send({ method: PIPE, params: { message: said } }));
+      }
+      this.tools?.hear(message);
+      return;
+    }
     // A request of its own it takes back: its card goes, as an answer would reach nobody.
     if (m.method === "$/cancel_request") {
       const asked = this.open.get(params.requestId as number | string);
@@ -2841,6 +2861,17 @@ class AcpSession implements ProviderSession {
       }
     }
     throw new Unknown(`Liner Code doesn't handle ${method} yet.`);
+  }
+
+  /** Holds a command that was allowed until it may run beside the others' builds (OpenOptions.turnFor). False when it was stopped meanwhile. */
+  private async itsTurn(command: string, call: ToolCall, signal: AbortSignal): Promise<boolean> {
+    if (!this.o.turnFor) return true;
+    const over = await this.o.turnFor(command, signal);
+    if (signal.aborted) return over(), false;
+    // A command of an agent that a worker started itself has no row to say when it ended: its place is given back once it has had time to grow.
+    if (this.calls.has(call.toolCallId)) this.building.set(call.toolCallId, over);
+    else setTimeout(over, SWARM_SETTLE_MS).unref();
+    return true;
   }
 
   /** The agent's own asks: a permission, or a form to fill in. */
@@ -3034,6 +3065,7 @@ class AcpSession implements ProviderSession {
       // A yes the agent keeps would have it ask no more, whatever the level lets by: below Full only you give one, on a card that says so.
       const lasts = offers.once === undefined;
       if (free && (!lasts || this.o.access === "full") && !(this.o.guard && isDestructive(command))) {
+        if (command && this.signal && !(await this.itsTurn(command, call, AbortSignal.any([this.signal, req.gone.signal])))) return { outcome: { outcome: "cancelled" } };
         if (lasts) this.lasting ??= call.title ?? "a step";
         return say(true, true);
       }
@@ -3092,6 +3124,8 @@ class AcpSession implements ProviderSession {
       const answer = again?.answer ?? sink.approve({ key: call.toolCallId, tool: code !== undefined ? "execute" : served ? "tool" : (call.kind ?? "tool"), title: served ? `Use ${served}` : workflow ? "Run a workflow" : this.titled(call.title ?? "Use a tool", ran), description: [description, lasting].filter(Boolean).join(" ") || undefined, risk: loose || code !== undefined ? "high" : kind === "exec" ? commandRisk(command) : "low", fields, rule, unjudged: true, ...(folder !== undefined && folder !== this.o.cwd ? { cwd: folder } : {}), ...(says ? { says } : {}), ...(why ? { why } : {}) }, until).catch(() => ({ allow: false }));
       if (req.call !== undefined && !again) this.answers.set(req.call, { what, led, said, answer });
       const a: { allow: boolean; reason?: string; level?: boolean } = await answer;
+      // Before the looks below, so that what the yes was for is looked at as the command starts, not as it began to wait.
+      if (a.allow && command) await this.itsTurn(command, call, until);
       // Stopped while it asked, or given up on by the agent: a request open when the prompt is cancelled is answered "cancelled", as ACP
       // asks, not as a no.
       if (until.aborted) return { outcome: { outcome: "cancelled" } };
@@ -3455,6 +3489,10 @@ class AcpSession implements ProviderSession {
       // From every update, before some wait to be shown (below): each says only what is new of an agent.
       const agent = heardAgent(this.cliAgents.get(call.toolCallId), meta, (k) => KIND[k] ?? "other");
       if (agent) this.cliAgents.set(call.toolCallId, agent);
+      if (call.status === "completed" || call.status === "failed") {
+        this.building.get(call.toolCallId)?.();
+        this.building.delete(call.toolCallId);
+      }
       // A subagent, with `task` denied: a command marked subtask gets past that, and it would wait for good at its first step.
       // OpenCode 2 calls it `subagent`, by name beside a title of its own. Liner Code's own `liner_subagent` MCP tool isn't one.
       if ((call.title === "task" || (this.opencode && (call.name === "subagent" || call.title === "subagent"))) && !(this.o.mcp && this.ours(call))) this.cut?.(SUBAGENT);
@@ -4360,6 +4398,7 @@ class AcpSession implements ProviderSession {
   */
   close(): Promise<void> {
     this.dropOwn();
+    this.tools?.close();
     for (const f of [...this.follows.values()]) f.end();
     this.follows.clear();
     const child = this.child;
@@ -4398,14 +4437,16 @@ class AcpSession implements ProviderSession {
 
 /**
   `liner` and the connections as ACP's session/new takes them: a command with its environment, or an
-  address with its headers, which only an agent whose mcpCapabilities say http takes.
+  address with its headers, which only an agent whose mcpCapabilities say http takes. One that is `piped` is told only the name of `liner`,
+  whose messages come and go as PIPE notifications.
 */
-type AcpMcp = { name: string; command: string; args: string[]; env: { name: string; value: string }[] } | { type: "http"; name: string; url: string; headers: { name: string; value: string }[] };
-export function acpMcp(o: Pick<OpenOptions, "mcp" | "mcpName">, connections: Connection[] = [], http = false): AcpMcp[] {
+const PIPE = "_liner-code/mcp" as const;
+type AcpMcp = { name: string; command: string; args: string[]; env: { name: string; value: string }[] } | { type: "http"; name: string; url: string; headers: { name: string; value: string }[] } | { type: typeof PIPE; name: string };
+export function acpMcp(o: Pick<OpenOptions, "mcp" | "mcpName">, connections: Connection[] = [], http = false, piped = false): AcpMcp[] {
   const pairs = (r: Record<string, string>) => Object.entries(r).map(([name, value]) => ({ name, value }));
   const m = o.mcp;
   return [
-    ...(m ? [{ name: o.mcpName ?? "liner", command: m.command, args: m.args, env: pairs(m.env) }] : []),
+    ...(m ? [piped ? { type: PIPE, name: o.mcpName ?? "liner" } : { name: o.mcpName ?? "liner", command: m.command, args: m.args, env: pairs(m.env) }] : []),
     ...connections.flatMap((c): AcpMcp[] => {
       // Never in `liner`'s place, whose tools go by themselves (as claude.ts and codex-server.ts keep it), nor where an agent that
       // joins a server's name and a tool's with _ makes one of them: `liner_design`'s `show`. What isn't a letter, digit or - reads as _.
@@ -4882,7 +4923,7 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
       if (!spec.min) {
         const version = runner ? undefined : await versionOf(path, envOf(env));
         // Said only where it can: an agent you added runs no bot unless it says so (contracts runsBots).
-        return { ...base, available: true, version, detail, supports: { ...base.supports, ...(spec.chats && versionAtLeast(linerCliVersion(version), LINER_CLI_BOTS_FROM) ? { bots: true } : {}) } };
+        return { ...base, available: true, version, detail, supports: { ...base.supports, ...(spec.chats && versionAtLeast(linerCliVersion(version), LINER_CLI_BOTS_FROM) ? { bots: true, light: true, ...(versionAtLeast(linerCliVersion(version), LINER_CLI_ALONE_FROM) ? { alone: true } : {}) } : {}) } };
       }
       const gate = await checkGate(path, envOf(env), spec.min, label, cmd[0]);
       if (gate.why) return { ...base, available: false, version: gate.version, detail: gate.why };

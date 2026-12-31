@@ -50,6 +50,9 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   taken, it says so first, and a check that stays queued there gets See why.
 - Your bots can run on Liner Code Cli, once you add it in Settings with the command `liner-code acp`. It needs version 0.4.0 or later. A
   bot's chat there only talks, with nothing but the bot's own tools, and its work asks you as any session does. It can't write to customers yet.
+- Liner Code Cli's subagents show what they do. Each has its steps as a list, the tools and tokens it used, and a Stop of its own that leaves
+  the others at work. It needs a Liner Code Cli that says them; with an older one the rows stay as they were.
+  Agents briefed in the same first words go by their names in the list, so you can tell which one you stop.
 
 ### Faster
 

@@ -23,6 +23,7 @@ import {
   limitPassed,
   planWord,
   sameWeek,
+  swarmFits,
   toolWord,
   windowsOf,
   UNREAD_POSTS_MAX,
@@ -48,6 +49,7 @@ import {
   WAKE_WAITS_AN_HOUR,
   WAKE_WORK_MAX,
   wakeTokens,
+  WAKES_AT_ONCE,
   weekFrom,
 } from "../../contracts/src/index.ts";
 import type { McpResult } from "./agent-tools.ts";
@@ -66,8 +68,8 @@ import { uid, type Store } from "./store.ts";
 export const WAKE_TICK_MS = 30_000;
 /** A time looked at this much too late was missed: with a look every WAKE_TICK_MS, only a computer that slept is that late. */
 export const WAKE_LATE_MS = 5 * 60_000;
-/** The most bots that take a turn of a wake at once: each has its agent program, and many routines are due at the same hour. */
-export const WAKES_AT_ONCE = 4;
+/** How long a reading of the memory is good for, as teams have it (swarm.ts memoryForMs). */
+const MEMORY_FOR_MS = 1500;
 /** When a run goes again whose model's service was busy or out of reach before it did anything. */
 const BUSY_AGAIN_MS = [5 * 60_000, 15 * 60_000, 30 * 60_000];
 /** The ways a turn fails that say nothing of what it was to do. */
@@ -307,7 +309,7 @@ export function checkWhen(raw: unknown, now: number): WakeWhen {
 }
 
 /** A run's tool calls in its turn, as the tools hear them: whether it said quiet or failed, and the work it started. */
-type Live = { runId: string; botId: string; chat: string; before: number; quiet?: boolean; failed?: string; work: number; edges?: Edges; sizeCut?: string; off?: () => void; limit?: number; /** Nothing in its chat was unread as it began, or the person looked at it since. */ read: boolean; /** It goes on with a turn that was cut. */ resumed: boolean };
+type Live = { runId: string; botId: string; chat: string; before: number; quiet?: boolean; failed?: string; work: number; edges?: Edges; sizeCut?: string; off?: () => void; limit?: number; /** The light tool it runs on, as its memory is counted, and since when. */ light?: string; since: number; /** Nothing in its chat was unread as it began, or the person looked at it since. */ read: boolean; /** It goes on with a turn that was cut. */ resumed: boolean };
 /** What a plan stands at for a run: full (at or past the line, or out of usage) with its window and when it resets. */
 type Full = { label: string; percent?: number; resetsAt?: number };
 /** A run's words at a limit: of the plan, or, for a model with no plan (an API endpoint's, one OpenCode runs on a key), of its service's limit. */
@@ -345,6 +347,9 @@ export class BotWakes {
   /** Each run's turn while it goes, by run; and the run a bot chat's running turn is, by chat. */
   private live = new Map<string, Live>();
   private liveChat = new Map<string, string>();
+  /** The computer's memory as last read, for bots on a light tool, and whether it is being read. */
+  private memory?: { at: number; free: number; total: number };
+  private looking = false;
   /** Routines with a check or a plan read going now: one at a time each. */
   private busy = new Set<string>();
   /** The skipped row of a check's news its bot couldn't be woken for, by routine: found again at the next look, it goes on that row. */
@@ -1063,7 +1068,7 @@ export class BotWakes {
     False when there is none or the chat can't take a turn now (the runtime says: the person's turn, a question, a queue).
     A routine's run may have waited long for the bot, so what held when it came due is looked at again as its turn would begin:
     its routine still on and not stopped (unless the person asked for this run), its caps, and the plan's line (from a reading as
-    fresh as the pacing allows). WAKES_AT_ONCE bots at a time: the rest stay due, and go as those end (ended).
+    fresh as the pacing allows). WAKES_AT_ONCE bots at a time, more on a light tool (hasPlace): the rest stay due, and go as those end (ended).
   */
   give(b: Bot): boolean {
     const runs = this.store.wakeRuns.filter((x) => x.botId === b.id && x.state === "due").sort((x, y) => x.dueAt - y.dueAt);
@@ -1126,7 +1131,7 @@ export class BotWakes {
         }
         return false;
       }
-      if (this.live.size >= WAKES_AT_ONCE) return false;
+      if (!this.hasPlace(chat.id)) return false;
       const resumed = run.turn !== undefined;
       const prompt = r ? routinePrompt(r, { said: r.when.kind === "check" ? r.lastSaid : undefined, joined: run.joined, resumed }) : waitPrompt(w!, { resumed });
       const why = r ? ("routine" as const) : ("wait" as const);
@@ -1145,12 +1150,51 @@ export class BotWakes {
     return false;
   }
 
+  /**
+    Whether one more bot may take a turn of a wake: WAKES_AT_ONCE of them on any tool, as ever. Past that only one on a light tool, by what
+    the free memory holds beside those and the workers of teams, and those on light tools take no place of the others'. Where the memory
+    isn't known, or is too old to go by, it is read and the due runs are looked at again.
+  */
+  private hasPlace(chatId: string): boolean {
+    if (this.live.size < WAKES_AT_ONCE) return true;
+    const family = this.runtime.lightOf?.(chatId);
+    const light = [...this.live.values()].flatMap((l) => (l.light ? [{ family: l.light, reads: true, since: l.since }] : []));
+    if (!family) return this.live.size - light.length < WAKES_AT_ONCE;
+    const now = performance.now();
+    if (!this.memory || now - this.memory.at > MEMORY_FOR_MS) return (this.lookAtMemory(), false);
+    // A bot's chat has no commands, so it is counted as a worker that only reads.
+    return swarmFits({ totalBytes: this.memory.total, freeBytes: this.memory.free, running: [...light, ...(this.runtime.workersTaking?.() ?? [])], next: { family, reads: true }, now }) > 0;
+  }
+
+  /** Reads the memory, once however many ask. One that can't be read has no room: the bots then go WAKES_AT_ONCE at a time, and it is asked again. */
+  private lookAtMemory() {
+    if (this.looking || !this.runtime.memoryNow) return;
+    this.looking = true;
+    void this.runtime
+      .memoryNow()
+      .catch(() => ({ free: 0, total: 0 }))
+      .then((m) => {
+        this.looking = false;
+        this.memory = { at: performance.now(), ...m };
+        this.giveDue();
+      });
+  }
+
+  /** Gives the bots whose runs are due a turn, the oldest first, as far as there is a place. */
+  private giveDue(not?: string) {
+    if (this.bots.pause.on) return;
+    for (const x of this.store.wakeRuns.filter((x) => x.state === "due" && x.botId !== not).sort((x, y) => x.dueAt - y.dueAt)) {
+      const chat = this.store.bots.find((b) => b.id === x.botId)?.threadId;
+      if (chat && this.hasPlace(chat)) this.bots.deliver(x.botId);
+    }
+  }
+
   /** As a run's turn begins: running, watched for its edges and its size. */
   private began(b: Bot, runId: string) {
     const chat = this.store.thread(b.threadId);
     const run = this.store.wakeRuns.find((x) => x.id === runId)!;
     const r = run.routineId ? this.store.botRoutines.find((x) => x.id === run.routineId) : undefined;
-    const live: Live = { runId, botId: b.id, chat: chat.id, before: wakeTokens(chat.usage), work: 0, limit: r ? this.sizeLimit(r) : undefined, read: !chat.unread, resumed: run.turn !== undefined };
+    const live: Live = { runId, botId: b.id, chat: chat.id, before: wakeTokens(chat.usage), work: 0, limit: r ? this.sizeLimit(r) : undefined, light: this.runtime.lightOf?.(chat.id), since: performance.now(), read: !chat.unread, resumed: run.turn !== undefined };
     this.live.set(runId, live);
     if (r) this.bots.asks.runBegins(b.id);
     this.liveChat.set(chat.id, runId);
@@ -1202,7 +1246,7 @@ export class BotWakes {
     if (b && end?.status === "limited" && chat && this.store.threads.find((t) => t.id === chat.id)?.status !== "limited") this.goNow(b.id);
     if (b) this.bots.deliver(b.id);
     // Its place is free: the next bots whose wakes waited for one, the oldest first.
-    for (const x of this.store.wakeRuns.filter((x) => x.state === "due" && x.botId !== run.botId).sort((x, y) => x.dueAt - y.dueAt)) if (this.live.size < WAKES_AT_ONCE) this.bots.deliver(x.botId);
+    this.giveDue(run.botId);
   }
 
   /**

@@ -63,6 +63,8 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - A Teamwork or Swarm team on Liner Code Cli runs far more agents at once with Workers at once on Auto: about 60 on a computer with 16 GB,
   or 100 from version 0.7.0 of it, where it was 12. Their builds and tests take turns, as many at once as the memory holds, so a big team no longer fills it.
 - With Liner Code Cli 0.7.0 no helper process runs beside each of its sessions and agents, which was most of the memory they took.
+- Many more bots on Liner Code Cli run their routines at once, as many as the memory holds. Bots on other tools still go four at a time,
+  and Settings › Bots says so.
 
 ### Changed
 

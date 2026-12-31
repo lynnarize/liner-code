@@ -570,7 +570,8 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   12 hours late) or skipped; a run cut by a restart is marked from its chat's carry-on. A run whose model's service was busy or
   out of reach before it did anything goes again after 5, 15 and 30 minutes (`WakeRun.goAt`). What a check found is noted as told
   only once a run told it (`BotRoutine.untold`), so one that failed or was skipped leaves it for the next look. Four bots take a
-  wake's turn at once; the rest stay due. A wake in a chat of 60,000 tokens or more, 55 minutes after its last turn, opens it
+  wake's turn at once; the rest stay due. Those on Liner Code Cli go past the four and take none of the others' places, as many as
+  the free memory holds beside the workers of teams (`hasPlace` in `bot-wakes.ts`, `swarmFits`). A wake in a chat of 60,000 tokens or more, 55 minutes after its last turn, opens it
   afresh with the conversation so far (`Runtime.botFresh`), but not while the person wrote or answered there in the last 4 hours. `bot_wait` makes a wait with a key and a script in
   `<home>/wakes` (port read from `<home>/wakes/port`, written by `main.ts`); `POST /wake/<id>` ends it, and a script that finds
   no engine there leaves its words as `<id>.said`, which wakes the wait as the engine starts. `bots.away` gathers

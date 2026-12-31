@@ -171,6 +171,8 @@ export const WAKE_SIZE_FLOOR = 100_000;
 export const WAKE_PLAN_KEEP = 90;
 /** The latest a missed run is still run once (Mac off); later ones are skipped. */
 export const WAKE_CATCH_UP_MS = 12 * 3_600_000;
+/** The most bots that take a turn of a wake at once: each has its agent program, and many routines are due at the same hour. Those on a light one (Liner Code Cli) go past it, as the memory holds. */
+export const WAKES_AT_ONCE = 4;
 /** Three identical failures stop a routine. */
 export const WAKE_FAILS_MAX = 3;
 /** A wait for a plan reset gives up after this many waits, or this long. */

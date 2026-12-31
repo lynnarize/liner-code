@@ -34,7 +34,7 @@ import { Desks } from "./desk/service.ts";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { BotAsk, BotPlan, Access, Bot, BotAsks, BotFace, BotGroup, BotKitFields, BotLimit, BotPick, BotTask, BotTaskState, Effort, Item, Project, ProviderId, ProviderInfo, Question, Sender, Thread, UserShown } from "../../contracts/src/index.ts";
+import type { BotAsk, BotPlan, Access, Bot, BotAsks, BotFace, BotGroup, BotKitFields, BotLimit, BotPick, BotTask, BotTaskState, Effort, Item, Project, ProviderId, ProviderInfo, Question, Sender, SwarmTaking, Thread, UserShown } from "../../contracts/src/index.ts";
 import { accessOfLimit, stillGoes, teamWaits, BOT_JOB_MAX, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_RUNS_ON, BOT_SHAPES, BOT_TINTS, botNamed, botNameOf, mayRunBots, checkAsks, checkPick, emptyUsage, endpointRef, familyOf, GROUP_BETWEEN_MAX, GROUPS_ON, helloSpent, isEndpoint, isOwnProject, limitKey, limitSaid, neverSpoke, outWords, ranOut, roleOf, runsBots, stoppedAt, toolWord } from "../../contracts/src/index.ts";
 import { addBotLine, botDir, botHome, botMemory, forgetBotLine, undoBotChange } from "./bot-memory.ts";
 import { groupResultPrompt, helloPrompt, livesWords, mainHelloPrompt, planResultPrompt, resultPrompt } from "./bot-words.ts";
@@ -94,6 +94,12 @@ export type BotsRuntime = {
   waitsForLine?(threadId: string): boolean;
   personSpoke(threadId: string): boolean;
   toolOf(threadId: string): { label: string; family: string };
+  /** What a thread's tool is counted as for its memory where it takes little (contracts swarm-room.ts), else undefined. */
+  lightOf?(threadId: string): string | undefined;
+  /** The computer's free memory and all of it, in bytes, read now. */
+  memoryNow?(): Promise<{ free: number; total: number }>;
+  /** What the workers of teams in a turn take of it (swarm.ts). */
+  workersTaking?(): SwarmTaking[];
   providerInfo: { id: string; available: boolean }[];
   onIdle?: (threadId: string) => void;
   /** A turn began on the person's own words (personSpoke). */

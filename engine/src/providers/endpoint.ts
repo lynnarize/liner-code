@@ -48,6 +48,8 @@ export function baseOf(url: string, protocol: EndpointProtocol): string {
 export type EndpointRelay = { at(id: string): string | undefined; waits(id: string): string | undefined };
 let through: EndpointRelay | undefined;
 export const relayEndpoints = (r?: EndpointRelay) => void (through = r);
+/** Why an endpoint can't be called from here now, or undefined. */
+export const endpointWaits = (id: string) => through?.waits(id);
 export function callsAt(e: Endpoint): string {
   const waits = through?.waits(e.id);
   if (waits) throw new Error(waits);
@@ -179,7 +181,7 @@ export function detectOnce(p: Provider, env: NodeJS.ProcessEnv): Promise<Provide
 }
 
 /** What an endpoint's refused key reads as: whose key, and where it is put right. Never the service's own words, which may quote part of the key, nor OpenCode's. */
-const refusedWords = (e: Endpoint, keyed: boolean) => (keyed ? `${e.label} refused its key. Check it in Settings, Agent tools.` : `Liner Code has no key for ${e.label} here. Add it again in Settings, Agent tools.`);
+export const refusedWords = (e: Endpoint, keyed: boolean) => (keyed ? `${e.label} refused its key. Check it in Settings, Agent tools.` : `Liner Code has no key for ${e.label} here. Add it again in Settings, Agent tools.`);
 /**
   OpenCode's word that it hasn't a model, said so that it can be put right; undefined for any other error. The endpoint's own: the
   settings handed to it always name that, so it is the person's OpenCode settings that leave the provider out, with a list of the
@@ -199,7 +201,7 @@ function leftOut(e: Endpoint, message: string): string | undefined {
   that says it so.
 */
 const saying = (sink: TurnSink, words: () => string, e: Endpoint): TurnSink => ({ ...sink, error: (message, o) => (keyRefused(message, o?.status) ? sink.error(words(), { status: o?.status }) : sink.error(leftOut(e, message) ?? message, o)) });
-function keySaid(s: ProviderSession, words: () => string, e: Endpoint) {
+export function keySaid(s: ProviderSession, words: () => string, e: Endpoint) {
   const turn = s.turn.bind(s);
   s.turn = async (text, sink, ...rest) => {
     try {

@@ -240,7 +240,8 @@
    "1c4246a view!.why 1"
   ],
   "ui/src/app/bots/settings/kit-words.ts": [
-   "42c6e52 t.detail 2"
+   "42c6e52 t.detail 2",
+   "dd8a5c1 t.detail 2"
   ],
   "ui/src/app/bots/telegram/CustomerCard.tsx": [
    "946c1af it.trouble 1",
@@ -418,7 +419,8 @@
    "9b2a144 d.value.kept 1"
   ],
   "ui/src/app/settings/Computers.tsx": [
-   "ac1f23f m.box.why 1"
+   "ac1f23f m.box.why 1",
+   "d4f9d95 failed.detail 1"
   ],
   "ui/src/app/settings/Instabox.tsx": [
    "23dc760 s.instabox?.account?.error 1",

@@ -275,9 +275,20 @@ Automatic. The tools are yours, so they start on Ask me.
 | Hermes | ACP over stdio | yes | yes | depends on Hermes's own provider being up |
 | Cursor, Grok Build | ACP (`cursor-agent acp`, `grok agent stdio`) | yes | when the agent can | Beta: the drivers haven't been run against the real tools yet |
 | Antigravity | ACP (`agy acp`) | yes | when the agent can | Beta; models from `agy models` |
-| Liner Code Cli | ACP (`liner-code acp`), added in Settings | yes | yes | each of its subagents is a row with its steps and a Stop of its own, from the version that says them (`engine/src/providers/liner-cli.ts`) |
+| Liner Code Cli | ACP (`liner-code acp`), installed with a press in Settings › Agent tools, or added there as an agent of yours | yes | yes | each of its subagents is a row with its steps and a Stop of its own, from the version that says them (`engine/src/providers/liner-cli.ts`) |
 | Demo | scripted | yes | – | edits only its sample project |
 | API endpoints | through OpenCode, whatever their protocol | as OpenCode | as OpenCode | Settings › Agent tools › Add more › A model from an API key |
+
+### Liner Code Cli
+
+Press Install beside Liner Code Cli in Settings › Agent tools. It is about 4 MB and needs no terminal. It runs the models of your API endpoints, so
+add one first (next section) and its models show under Liner Code Cli in the model picker. An update of Liner Code brings its newer version by itself.
+
+On a server or another computer, open its page in Settings › Computers and devices and press Install under Tools on it. That computer fetches it
+itself and runs it on the endpoints you let it use. Sessions there can use it, and so can the bots that live there.
+
+It runs on a Mac with Apple Silicon and macOS 15 or later, and on Linux with an Intel or AMD processor (Ubuntu 22.04, Debian 12 or later). It isn't
+there for Intel Macs, Windows or ARM servers yet. The one you use in your own terminal is separate: it keeps its own settings and keys.
 
 ### API endpoints
 

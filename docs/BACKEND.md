@@ -1111,6 +1111,12 @@ and which models it has, `open(options)` returns a session whose `turn(text, sin
 into the `TurnSink`. Any agent that speaks the Agent Client Protocol is one line in `acp.ts`
 (Gemini CLI, Goose, claude-code-acp, Cursor's ACP mode).
 
+Liner Code Cli is one Liner Code can install itself (`own-cli.ts`): `linerCli.install` and `linerCli.remove` fetch and delete the version pinned in
+`headless/runners.ts` (`LINER_CLI_VERSION`, with a SHA-256 for each system in `LINER_CLI_SYSTEMS`), and both answer with the tools as they are then.
+Its provider is `acp.liner-cli` (`providers/liner-cli-own.ts`), its models are the endpoints' (`<endpoint>/<model>`), and an agent the person added
+under that id comes before it. On a paired computer or a server it is the `linerCli` switch of `computers.update` and `servers.mayUse`.
+When the CLI has a new release, raise the version and every SHA-256 together.
+
 A tool that runs things from a project by itself (servers, plugins, hooks) is started without them below Full access until the
 person trusts the folder: `project-files.ts` for Codex, OpenCode and Hermes, `claude-trust.ts` for Claude Code, which keeps the
 trust for all of them. That goes for every start in the folder, a list of commands included. Hold always and look only to ask.

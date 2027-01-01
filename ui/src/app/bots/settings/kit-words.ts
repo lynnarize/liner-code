@@ -3,7 +3,7 @@
   plain Node can test it (engine/test/bots-kit-ui.test.ts).
 */
 import type { Bot, BotFile, BotKnowledge, BotMemory, BotMemoryChange, BotSkill, ComputerTool, CustomerTry, Endpoint, ImportBot, ImportedBot, ImportPart, KitWhen, KnownFile, ServerMayUse, ServerTool, SkillDraft, VaultEntry, VaultLogin } from "../../../../../contracts/src/index.ts";
-import { GO_KEY, isEndpoint } from "../../../../../contracts/src/index.ts";
+import { ENDPOINT_TOOL, GO_KEY, isEndpoint, LINER_CLI_PROVIDER } from "../../../../../contracts/src/index.ts";
 import { siteOf } from "../../../../../contracts/src/vault.ts";
 import { isGo } from "../../cloud-models.ts";
 import { givesWords } from "../server-words.ts";
@@ -124,6 +124,18 @@ export function modelThere(ref: string | undefined, name: string, tools: readonl
   if (!ref) return undefined;
   const provider = ref.split(":")[0];
   const [family] = provider.split(".");
+  if (provider === LINER_CLI_PROVIDER) {
+    // It runs on an endpoint, whose key goes there as for any bot on it, and is installed there itself.
+    const its = ref.slice(provider.length + 1);
+    const on = modelThere(`${ENDPOINT_TOOL.chat}.${its.slice(0, Math.max(0, its.indexOf("/")))}:${its.slice(its.indexOf("/") + 1)}`, name, tools, o);
+    if (on?.stops) return on;
+    const t = o.models?.find((x) => x.id === LINER_CLI_PROVIDER);
+    if (t?.why === "failed") return { words: `${name} can’t run Liner Code Cli, so no bot is made on it there.`, stops: true, ...(t.detail ? { detail: t.detail } : {}) };
+    if (on) return on;
+    if (o.may && !o.may.linerCli) return { words: `Liner Code Cli is installed on ${name} with the bot.`, stops: false };
+    if (t?.why === "fetching") return { words: `${name} is still installing Liner Code Cli. The bot is made, and starts once that is there.`, stops: false };
+    return undefined;
+  }
   const go = provider === "opencode" && isGo(ref);
   if (go || isEndpoint(provider)) {
     // An older Liner Code there answers with what it has, and no word of these.

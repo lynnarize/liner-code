@@ -597,6 +597,14 @@ export class Doctor {
     for (const [check, x] of this.results.get(id) ?? []) if (x.tier !== 2) this.results.get(id)!.delete(check);
   }
 
+  /** A tool was installed or removed by Liner Code itself: checked afresh, since what was found a moment ago, or is being found now, is of before. */
+  changed(id: ProviderId) {
+    this.keyed.set(id, (this.keyed.get(id) ?? 0) + 1);
+    this.sharing.delete("look");
+    this.sharing.delete(`tier1:${id}`);
+    return this.check(1, id);
+  }
+
   /** Every tool Liner Code knows, as the checks see it. */
   tools(): Ctx[] {
     const s = this.deps.store.settings;

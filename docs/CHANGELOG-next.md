@@ -5,6 +5,10 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 
 ### Added
 
+- Install Liner Code Cli from Settings › Agent tools with one press and no terminal. It runs the models of the API endpoints you already added, and
+  newer versions come with Liner Code's own updates. For Macs with Apple Silicon on macOS 15 or later.
+- Put Liner Code Cli on your server or another computer the same way: open its page in Settings › Computers and devices and press Install. Your sessions
+  and bots there can then use it. Linux on an Intel or AMD processor, once Liner Code there is updated.
 - This Mac backs up the bots that live on your server. About once a day it copies each one that changed, with its chat, memory,
   routines, skills, files and what customers wrote on Telegram, while the bot goes on working there. After your Mac was asleep it
   catches up as soon as the server answers. Where bots live shows when each was last backed up, why one wasn't, and Back up now. The last

@@ -7,9 +7,10 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { GO_KEY, type ComputerTool } from "../../../contracts/src/computers.ts";
-import { ENDPOINT_TOOL, endpointKey, hostedNames, type Endpoint } from "../../../contracts/src/index.ts";
+import { ENDPOINT_TOOL, endpointKey, hostedNames, LINER_CLI_PROVIDER, type Endpoint } from "../../../contracts/src/index.ts";
 import { run } from "../exec.ts";
 import { onThisComputer } from "../offline.ts";
+import { cliModel, cliReaches, LINER_CLI_LABEL } from "../providers/liner-cli-own.ts";
 import { GO_USAGE, heldKey } from "../providers/opencode-go.ts";
 import { readJson, writeJson } from "./home.ts";
 import { GO_API, GO_PATH, refuses, type KeyRelay } from "./relay.ts";
@@ -120,14 +121,20 @@ export const endpointModelsOf = (e: Endpoint): ComputerTool["models"] => {
   return e.models.map((m, i) => ({ ref: `${ENDPOINT_TOOL[e.protocol]}.${e.id}:${m}`, label: names[i] }));
 };
 
+/** The same models as Liner Code Cli names them: of each endpoint but the Mac's own ("localhost"), which nothing says is on another computer. */
+export const cliModelsOf = (endpoints: readonly Endpoint[]): ComputerTool["models"] =>
+  endpoints.flatMap((e) => (onThisComputer(e.url) || !cliReaches(e) ? [] : ((names) => e.models.map((m, i) => ({ ref: `${LINER_CLI_PROVIDER}:${cliModel(e, m)}`, label: names[i] })))(hostedNames(e.models))));
+
 /**
-  What this computer can run through OpenCode (ComputerTool): Go when it is on, then each endpoint in its order, each with why it runs
-  nothing now. `states` are the runners' (Runners.states). A refusal says no more than that: a service's own words may quote the key.
+  What this computer can run on the person's keys (ComputerTool): Go when it is on, then each endpoint in its order, both through OpenCode,
+  then Liner Code Cli when that is on, on the same endpoints. Each with why it runs nothing now. `states` are the runners' (Runners.states). A refusal says no more than that: a service's own words may quote the key.
 */
 export function apiTools(o: {
   endpoints: Endpoint[];
   relay: Pick<KeyRelay, "refused" | "doubted">;
   states: ReadonlyMap<string, RunnerState>;
+  /** Liner Code Cli is to be here. */
+  cli?: boolean;
   /** Go, when it is on: whether there is a key, what `goInto().models` said (unset: not asked yet), OpenCode's own list of models for their order and names, and the one to put first. */
   go?: { key: boolean; said?: { models: string[]; error?: string }; listed?: { id: string; label: string }[]; first?: string };
 }): ComputerTool[] {
@@ -160,6 +167,13 @@ export function apiTools(o: {
   for (const e of o.endpoints) {
     const s = stands(runnerFor(e.protocol));
     out.push({ id: e.id, kind: "endpoint", label: e.label, models: endpointModelsOf(e), ...(s.why ? s : o.relay.refused(e.id) ? { why: "refused" as const } : o.relay.doubted(e.id) ? { doubt: true as const } : {}) });
+  }
+  if (o.cli) {
+    // `endpoints` are the ones it was given, by their own address: an endpoint whose key was turned away is left out while another works.
+    const taken = o.endpoints.filter((e) => !o.relay.refused(e.id));
+    const models = cliModelsOf(taken);
+    const s = stands("liner-cli");
+    out.push({ id: LINER_CLI_PROVIDER, kind: "cli", label: LINER_CLI_LABEL, models: models.length ? models : cliModelsOf(o.endpoints), ...(s.why === "failed" ? s : models.length ? s : { why: cliModelsOf(o.endpoints).length ? ("refused" as const) : ("no-key" as const) }) });
   }
   return out;
 }

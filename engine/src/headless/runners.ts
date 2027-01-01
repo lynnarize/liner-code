@@ -12,18 +12,22 @@
   for the whole daemon, so the engine's own reads of OpenCode's files look in the same place), and it's started once on its
   own (`opencode models`) before the first session, so two processes never set up its database at the same moment.
   Claude Code's binary comes from npm, pinned to the SDK's version.
+
+  Liner Code Cli is fetched the same way from its own releases, only where the person asked for it: on a computer of theirs, and on
+  the Mac (liner-cli-own.ts). None on PATH stands in for it, as nothing says which version that is or whose settings it has.
 */
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { accessSync, chmodSync, constants, createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { accessSync, chmodSync, constants, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebStream } from "node:stream/web";
-import { ENDPOINT_TOOL, type EndpointProtocol } from "../../../contracts/src/index.ts";
+import { ENDPOINT_TOOL, linerCliFits, type EndpointProtocol } from "../../../contracts/src/index.ts";
 import { binVar, run, which } from "../exec.ts";
+import { linerCliVersion } from "../providers/liner-cli.ts";
 
-export type RunnerId = "opencode" | "claude";
+export type RunnerId = "opencode" | "claude" | "liner-cli";
 /** The OpenCode fetched when none of 2 or later is there. */
 export const OPENCODE_VERSION = "2.4.3";
 /** Where OpenCode's releases are (its installer's own source). LINER_OPENCODE_RELEASES may name a mirror holding the same files. */
@@ -40,6 +44,21 @@ export const OPENCODE_SHA256: Record<string, string> = {
   "opencode-darwin-x64.zip": "59b31589021b96f6817e04c6e4d0ca5ee929233a39e11aec35f1fb89b8277aac",
   "opencode-darwin-x64-baseline.zip": "ca22a1deb848ed90fd2bed5536f9ad0257c7273313132f7e3a40bb4461fec098",
 };
+/** The Liner Code Cli this Liner Code runs, from its own releases. LINER_CLI_RELEASES may name a mirror holding the same files. */
+export const LINER_CLI_VERSION = "0.6.0";
+export const LINER_CLI_RELEASES = "https://github.com/lynnarize/Liner-Code-CLI/releases/download";
+/** The SHA-256 of its archive for each system it has a build for (contracts LINER_CLI_SYSTEMS), by the release's own name for that system. */
+export const LINER_CLI_SHA256: Record<string, string> = {
+  "linux-x64": "91a5d35fd4472b6d4a5dd751480f6dc36d72d7a3bee82d311baf981aed47aa9b",
+  "macos-arm64": "5778abe2fdf46a518402fe95983b77ce2b57c446744db1510d694ad93cc64383",
+};
+/** What Liner Code Cli calls this system in its releases; undefined for one it has no build for. Alpine's C library runs none of them. */
+export function linerCliSystem(platform: string = process.platform, arch: string = process.arch, onMusl = musl()): string | undefined {
+  const system = `${platform === "darwin" ? "macos" : platform === "win32" ? "windows" : platform}-${arch}`;
+  return linerCliFits(platform, arch) && !(platform === "linux" && onMusl) ? system : undefined;
+}
+/** What it needs, for a system that has no build or can't run the one it has. */
+export const LINER_CLI_NEEDS = "It needs a Mac with Apple Silicon and macOS 15, or Linux on an Intel or AMD processor from about 2022 on (Ubuntu 22.04, Debian 12)";
 /**
   The Agent SDK the engine is built with: its platform binary must be the same version. A test (headless-runners) holds it
   to engine/package.json's pin, so a bump that forgets it fails there.
@@ -77,6 +96,7 @@ export const claudePackage = (platform: string = process.platform, arch: string 
 /** Where a runner's program is once fetched into `dir` (<home>/runners). */
 export function binIn(dir: string, id: RunnerId, platform: string = process.platform, arch: string = process.arch, onMusl = musl()) {
   if (id === "opencode") return join(dir, `opencode-${OPENCODE_VERSION}`, "opencode");
+  if (id === "liner-cli") return join(dir, `liner-cli-${LINER_CLI_VERSION}`, platform === "win32" ? "liner-code.exe" : "liner-code");
   return join(dir, "node_modules", "@anthropic-ai", `claude-agent-sdk-${platform}-${arch}${onMusl ? "-musl" : ""}`, platform === "win32" ? "claude.exe" : "claude");
 }
 
@@ -99,7 +119,9 @@ const runs = (p: string) => {
   What to do for a runner: use one that's there (set by LINER_BIN_<TOOL>, fetched before into `dir`, or on PATH), refuse one
   set by hand that's too old, or get it: OpenCode from its release (`fetch`), Claude Code's binary with npm (`install`).
 */
-export type Decision = { use: string; from: "env" | "runners" | "path" } | { install: string[] } | { fetch: { asset: string; url: string; sha256: string } } | { refuse: string };
+export type Decision = { use: string; from: "env" | "runners" | "path" } | { install: string[] } | { fetch: Fetched } | { refuse: string };
+/** A release's archive: where it is, what it has to be, and where in it the program is. */
+export type Fetched = { asset: string; url: string; sha256: string; inside?: string };
 /** A program's major version from its --version, or undefined. */
 export type MajorOf = (path: string, env: NodeJS.ProcessEnv) => Promise<number | undefined>;
 const majorOf: MajorOf = async (path, env) => {
@@ -110,12 +132,19 @@ const majorOf: MajorOf = async (path, env) => {
 export async function decide(id: RunnerId, dir: string, env: NodeJS.ProcessEnv, major: MajorOf = majorOf): Promise<Decision> {
   const set = env[binVar(id)];
   // One this daemon set itself (a fetched runner, last time round) is looked at again below, as fetched.
-  if (set && runs(set) && set !== binIn(dir, id)) {
+  // So is the Liner Code Cli of an earlier Liner Code, in use until this one's is here (own-cli.ts).
+  if (set && runs(set) && set !== binIn(dir, id) && !(id === "liner-cli" && set.startsWith(join(dir, "liner-cli-")))) {
     if (id === "opencode" && ((await major(set, env)) ?? 0) < 2) return { refuse: `${set}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode ${OPENCODE_VERSION} fetched.` };
     return { use: set, from: "env" };
   }
   const mine = binIn(dir, id);
   if (runs(mine)) return { use: mine, from: "runners" };
+  if (id === "liner-cli") {
+    const system = linerCliSystem();
+    if (!system) return { refuse: `Liner Code Cli has no build for ${process.platform} ${process.arch}. ${LINER_CLI_NEEDS}.` };
+    const name = `liner-code-cli-${LINER_CLI_VERSION}-${system}`;
+    return { fetch: { asset: `${name}.tar.gz`, url: `${(env.LINER_CLI_RELEASES || LINER_CLI_RELEASES).replace(/\/+$/, "")}/v${LINER_CLI_VERSION}/${name}.tar.gz`, sha256: env.LINER_CLI_SHA256 || LINER_CLI_SHA256[system], inside: `${name}/liner-code` } };
+  }
   // Only the name on PATH: LINER_BIN_<TOOL> was looked at above. An OpenCode below 2 there is passed over, and one fetched.
   const onPath = which(id, { ...env, [binVar(id)]: undefined });
   if (onPath && (id !== "opencode" || ((await major(onPath, env)) ?? 0) >= 2)) return { use: onPath, from: "path" };
@@ -151,9 +180,12 @@ const unpack = (archive: string, into: string) =>
     execFile(archive.endsWith(".zip") ? "unzip" : "tar", archive.endsWith(".zip") ? ["-q", "-o", archive, "-d", into] : ["-xzf", archive, "-C", into], { timeout: 5 * 60_000 }, (err, _out, stderr) => (err ? reject(new Error(String(stderr || err.message).trim().slice(0, 300))) : resolve())),
   );
 
-/** Gets OpenCode's release archive, checks its SHA-256, and puts its program where binIn says. Throws a sentence. */
-export async function fetchOpenCode(dir: string, f: { asset: string; url: string; sha256: string }) {
-  const target = binIn(dir, "opencode");
+/** What each fetched program is called to the person. */
+const NAMES: Record<RunnerId, string> = { opencode: "OpenCode", claude: "Claude Code", "liner-cli": "Liner Code Cli" };
+/** Gets a program's release archive, checks its SHA-256, and puts the program where binIn says. Throws a sentence. */
+export async function fetchProgram(id: RunnerId, dir: string, f: Fetched) {
+  const target = binIn(dir, id);
+  const inside = f.inside ?? id;
   const work = join(dir, `.fetch-${process.pid}`);
   rmSync(work, { recursive: true, force: true });
   mkdirSync(work, { recursive: true, mode: 0o700 });
@@ -162,14 +194,14 @@ export async function fetchOpenCode(dir: string, f: { asset: string; url: string
     await download(f.url, archive);
     const got = await sha256Of(archive);
     if (!f.sha256) throw new Error(`there's no SHA-256 to check ${f.asset} against, so it wasn't used`);
-    if (got !== f.sha256) throw new Error(`${f.asset} isn't the file OpenCode published (its SHA-256 is ${got}, not ${f.sha256}), so it wasn't used`);
+    if (got !== f.sha256) throw new Error(`${f.asset} isn't the file ${NAMES[id]} published (its SHA-256 is ${got}, not ${f.sha256}), so it wasn't used`);
     const out = join(work, "out");
     mkdirSync(out, { mode: 0o700 });
     await unpack(archive, out);
-    if (!existsSync(join(out, "opencode"))) throw new Error(`${f.asset} has no opencode program at its top`);
+    if (!existsSync(join(out, inside))) throw new Error(`${f.asset} has no ${inside} program in it`);
     mkdirSync(join(target, ".."), { recursive: true, mode: 0o700 });
-    chmodSync(join(out, "opencode"), 0o755);
-    renameSync(join(out, "opencode"), target);
+    chmodSync(join(out, inside), 0o755);
+    renameSync(join(out, inside), target);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -220,9 +252,9 @@ export class Runners {
       const path = binIn(this.dir, id);
       if ("fetch" in d) {
         try {
-          await fetchOpenCode(this.dir, d.fetch);
+          await fetchProgram(id, this.dir, d.fetch);
         } catch (e) {
-          return void this.states.set(id, { state: "failed", error: `OpenCode ${OPENCODE_VERSION} couldn't be fetched: ${e instanceof Error ? e.message : String(e)}` });
+          return void this.states.set(id, { state: "failed", error: `${NAMES[id]} ${id === "opencode" ? OPENCODE_VERSION : LINER_CLI_VERSION} couldn't be fetched: ${e instanceof Error ? e.message : String(e)}` });
         }
         return runs(path) ? this.found(id, path, "runners") : void this.states.set(id, { state: "failed", error: `${path} isn't there after the fetch` });
       }
@@ -242,6 +274,13 @@ export class Runners {
       const w = await this.warm(path, this.env).catch((e: unknown) => ({ code: 1, stderr: e instanceof Error ? e.message : String(e) }));
       if (w.code !== 0) console.error(`[runners] OpenCode's first start ended with ${w.code}: ${w.stderr.trim().split("\n").at(-1)?.slice(0, 200) ?? ""}`);
     }
+    if (id === "liner-cli") {
+      // It is there and still may not run: an older system's C library, or a Mac before macOS 15.
+      const r = await run(path, ["--version"], { env: this.env, timeout: 15_000 }).catch(() => undefined);
+      if (!linerCliVersion(r?.stdout)) return void this.states.set(id, { state: "failed", error: `Liner Code Cli doesn't run on this computer. ${LINER_CLI_NEEDS}.` });
+    }
+    // The one of an earlier Liner Code has nothing left to do.
+    if (id === "liner-cli" && from === "runners") for (const n of readdirSync(this.dir)) if (n.startsWith("liner-cli-") && join(this.dir, n) !== dirname(path)) rmSync(join(this.dir, n), { recursive: true, force: true });
     // The engine's environment object is the one its tools are found with (exec.ts which reads LINER_BIN_<TOOL> first).
     this.env[binVar(id)] = path;
     this.states.set(id, { state: "ready", path, from });

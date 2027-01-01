@@ -201,6 +201,13 @@ export const ACCOUNT_HOME: Partial<Record<BuiltinProvider, string>> = { claude: 
 export type ToolAccount = { id: string; provider: BuiltinProvider; label: string; home?: string; env?: Record<string, string>; binary?: string };
 /** An ACP agent you added. `command` runs it; it speaks ACP on stdio. */
 export type AddedAgent = { id: string; label: string; command: string[]; env?: Record<string, string>; from: "registry" | "local"; registryId?: string; version?: string; description?: string };
+/** Liner Code Cli as Liner Code installs and runs it itself, on your API endpoints (engine/src/providers/liner-cli-own.ts). Its models are "<endpoint's id>/<model>". One you added by its command is an AddedAgent like any other, under another id. */
+export const LINER_CLI_ID = "liner-cli";
+export const LINER_CLI_PROVIDER = `acp.${LINER_CLI_ID}` as const;
+/** The systems it has a build for, by Node's names for them: one more is added here, with its archive's SHA-256 in engine/src/headless/runners.ts. */
+export const LINER_CLI_SYSTEMS: readonly string[] = ["darwin-arm64", "linux-x64"];
+/** Whether a computer's processor and system are ones it has a build for. Which release of that system it takes is only known once it was tried there. */
+export const linerCliFits = (platform: string, arch: string) => LINER_CLI_SYSTEMS.includes(`${platform}-${arch}`);
 /** A model id a tool takes but doesn't list. */
 export type CustomModel = { provider: ProviderId; id: string; label?: string };
 /** How an API endpoint is spoken to: Anthropic's Messages, OpenAI's Responses, or OpenAI's Chat Completions. */
@@ -2490,6 +2497,9 @@ export type Rpc = {
   /** Adds an agent from the registry (a binary one is downloaded and checked first), or a command of your own. */
   "acp.add": [{ registryId: string } | { label: string; command: string }, AddedAgent];
   "acp.remove": [{ id: string }, Settings];
+  /** Liner Code's own Liner Code Cli (LINER_CLI_PROVIDER), fetched or taken off this computer: the tools as they are then. Throws where it couldn't be fetched, or doesn't run here. */
+  "linerCli.install": [Record<string, never>, ProviderInfo[]];
+  "linerCli.remove": [Record<string, never>, ProviderInfo[]];
   /** The app's answer to an agent.browser event. */
   "agent.browser.reply": [{ id: string; ok: boolean; value?: unknown; error?: string }, null];
   "project.add": [{ path: string; agent?: string }, Project];
@@ -2567,7 +2577,7 @@ export type Rpc = {
   */
   "computers.list": [Record<string, never>, Computer[]];
   "computers.pair": [{ name?: string }, ComputerPairing];
-  "computers.update": [{ id: string; name?: string; endpoints?: string[]; botAnswers?: boolean; keepKeys?: boolean; access?: Access; opencodeGo?: boolean }, Computer];
+  "computers.update": [{ id: string; name?: string; endpoints?: string[]; botAnswers?: boolean; keepKeys?: boolean; access?: Access; opencodeGo?: boolean; linerCli?: boolean }, Computer];
   /** Where the OpenCode Go key a computer would get comes from now (computers.ts goKey): asked as the page opens and after keys or settings change. */
   "computers.goSource": [Record<string, never>, GoKeySource];
   "computers.forget": [{ id: string }, null];

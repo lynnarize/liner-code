@@ -13,7 +13,7 @@
 */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Access, Bot, BotServer, Computer, ComputerTool, Endpoint, EndpointProtocol, GoKeySource, InstaboxBox, McpReach, ServerMayUse } from "@contracts";
-import { ENDPOINT_TOOL, endpointKey, GO_KEY, tripsAsk } from "@contracts";
+import { ENDPOINT_TOOL, endpointKey, GO_KEY, LINER_CLI_PROVIDER, linerCliFits, tripsAsk } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
 import { BotFace } from "../bots/Face";
@@ -30,7 +30,7 @@ import { readInstabox, rpc, rpcMac, takeAlwaysOn, useEngine } from "../engine";
 import { useEnvTools } from "../EnvModel";
 import { AWAKE_MS, clockAt, useEvery } from "../mirror";
 import { I } from "../icons";
-import { accessOf, agoSaid } from "../model";
+import { accessOf, agoSaid, plural } from "../model";
 import { andList as listed } from "../list-words";
 import * as os from "../os";
 import { Tag } from "../ui";
@@ -504,6 +504,7 @@ function MachinePage({ m, stands, lives, hasBots, now, onAdd, onOwn, onFinish }:
         </Section>
       )}
       {(c || bots) && <MayUse c={mayUse(c, bots)} update={c ? update : (patch) => void rpcMac("servers.mayUse", { id: bots!.id, ...patch }).catch(fail)} who={bots?.facts && !bots.facts.models ? (c ? "For your sessions there. Its bots can use them once Liner Code there is updated." : "Its bots can use them once Liner Code there is updated, in Where bots live.") : forWhom(Boolean(c), Boolean(bots))} there={[...(tools?.tools ?? []), ...(bots?.facts?.models ?? [])]} sessions={Boolean(c)} bots={Boolean(bots)} codex={(c?.facts?.platform ?? "linux") === "linux" && (Boolean(bots?.facts?.tools.some((t) => t.id === "codex" && t.installed)) || signed.some((t) => t.id === "codex"))} />}
+      {(c || bots) && <CliThere name={m.name} on={mayUse(c, bots).linerCli === true} there={[...(tools?.tools ?? []), ...(bots?.facts?.models ?? [])]} fits={c?.facts ? linerCliFits(c.facts.platform, c.facts.arch) : bots?.facts ? linerCliFits("linux", bots.facts.arch) : true} update={c ? update : (patch) => void rpcMac("servers.mayUse", { id: bots!.id, ...patch }).catch(fail)} />}
 
       {c ? (
         <Section title="Its sessions">
@@ -537,7 +538,7 @@ function MachinePage({ m, stands, lives, hasBots, now, onAdd, onOwn, onFinish }:
   );
 }
 
-type Update = (patch: { name?: string; endpoints?: string[]; botAnswers?: boolean; keepKeys?: boolean; access?: Access; opencodeGo?: boolean }) => void;
+type Update = (patch: { name?: string; endpoints?: string[]; botAnswers?: boolean; keepKeys?: boolean; access?: Access; opencodeGo?: boolean; linerCli?: boolean }) => void;
 
 /** Its name, changed in place: kept as you leave the field or press Enter, dropped by Escape. */
 function NameRow({ name, onName }: { name: string; onName: (name: string) => void }) {
@@ -552,6 +553,27 @@ function NameRow({ name, onName }: { name: string; onName: (name: string) => voi
     <Row title="Name" note="In lists and menus." words="rename">
       <input className="lc-input lc-cmp-name" key={name} defaultValue={name} maxLength={60} aria-label={`A name for ${name}`} onBlur={(e) => keep(e.currentTarget)} onKeyDown={(e) => (e.key === "Enter" ? e.currentTarget.blur() : e.key === "Escape" ? (e.preventDefault(), (dropped.current = true), e.currentTarget.blur()) : undefined)} />
     </Row>
+  );
+}
+
+/**
+  Liner Code Cli there: put on that computer by its own Liner Code at a press, with no terminal, and taken off again. It runs the models of the endpoints
+  above. `there`: what its sessions and its bots each say of it. `fits`: there is a build for that computer, as far as it is known.
+*/
+function CliThere({ name, on, there, fits, update }: { name: string; on: boolean; there: readonly ComputerTool[]; fits: boolean; update: (patch: { linerCli: boolean }) => void }) {
+  const said = there.filter((t) => t.id === LINER_CLI_PROVIDER);
+  const failed = said.find((t) => t.why === "failed");
+  const ready = said.find((t) => !t.why);
+  // Said to be there once it runs, or once it only wants for a key: its program is there then.
+  const stands = failed ? <Trouble tone="warn">{failed.detail ?? "It couldn’t be installed there."}</Trouble> : ready ? `Installed. ${plural(ready.models.length, "model")}.` : said.some((t) => t.why === "no-key") ? "Let it use an API endpoint above, and it runs its models." : said.some((t) => t.why === "refused") ? "Its key was refused." : "Being installed.";
+  return (
+    <Section title="Tools on it" anchor="there-tools">
+      {!on && !fits ? (
+        <FactRow title="Liner Code Cli" note={`It can’t run on ${name}’s processor yet.`} />
+      ) : (
+        <ActionRow title="Liner Code Cli" note={on ? stands : "Runs on the API endpoints above."} words="cli terminal agent install vps server" action={on ? "Remove" : "Install"} onAct={() => update({ linerCli: !on })} />
+      )}
+    </Section>
   );
 }
 

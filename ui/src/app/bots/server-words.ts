@@ -4,7 +4,7 @@
   six steps of adding a server and what stops them, the Move pop-up's lines and steps, and a pushed piece of work. No React
   and no alias imports, so plain Node can test it (engine/test/servers-ui-words.test.ts).
 */
-import { ENDPOINT_TOOL } from "../../../../contracts/src/index.ts";
+import { ENDPOINT_TOOL, LINER_CLI_PROVIDER } from "../../../../contracts/src/index.ts";
 import type { Bot, BotLives, BotServer, ComputerTool, MovePlan, MoveState, MoveStep, ServerBotNow, ServerFacts, ServerLink, ServerProblem, ServerStepKey, ServerTool } from "../../../../contracts/src/index.ts";
 import { isBehind, problemWords, type ProblemWords, type StepAt } from "../settings/environments.ts";
 import { isGo } from "../cloud-models.ts";
@@ -261,9 +261,11 @@ export function moveStepWords(key: ShownStep, dir: "to" | "from", bot: string, s
 export function moveWaits(m: Pick<MoveState, "dir" | "step" | "botIds">, bots: readonly Pick<Bot, "id" | "agent">[], models: readonly ComputerTool[] | undefined): string | undefined {
   if (m.dir !== "to" || m.step !== "prepare") return undefined;
   const refs = bots.filter((b) => m.botIds.includes(b.id)).map((b) => b.agent.replace(/^@/, ""));
-  return models?.find((t) => t.why === "fetching" && refs.some((r) => (t.kind === "go" ? isGo(r) : r.startsWith(`${ENDPOINT_TOOL.chat}.${t.id}:`))))?.label;
+  const t = models?.find((t) => t.why === "fetching" && refs.some((r) => (t.kind === "go" ? isGo(r) : t.kind === "cli" ? r.startsWith(`${t.id}:`) : r.startsWith(`${ENDPOINT_TOOL.chat}.${t.id}:`))));
+  return t?.kind === "cli" ? t.id : t?.label;
 }
-export const moveWaitsWords = (label: string): string => `Fetching OpenCode for ${label}. It can take minutes.`;
+/** `by` is what moveWaits says: a service's name, or Liner Code Cli by its id, which fetches itself. */
+export const moveWaitsWords = (by: string): string => by === LINER_CLI_PROVIDER ? "Installing Liner Code Cli." : `Fetching OpenCode for ${by}. It can take minutes.`;
 /** "Step 3 of 4": the one going, or that stopped. */
 export function moveStepAt(steps: readonly { state: StepAt }[]): string {
   const at = steps.findIndex((s) => s.state === "working" || s.state === "failed");

@@ -84,12 +84,12 @@ export type BotServer = {
   told?: number;
 };
 /** See BotServer.mayUse. Nothing of the person's goes to a server until they switch it on. */
-export type ServerMayUse = { endpoints: string[]; opencodeGo: boolean; keepKeys: boolean };
+export type ServerMayUse = { endpoints: string[]; opencodeGo: boolean; keepKeys: boolean; /** Liner Code Cli is installed there (Computer.linerCli). */ linerCli?: boolean };
 /**
   What this Mac gives a server for its bots (server.setModels): the endpoints it may use and only their keys, named as runtime.keys names them,
   and the Go key as GO_KEY names it. Sent whole as the tunnel comes up and as anything of it changes: what isn't in it is taken away there.
 */
-export type ServerModels = { endpoints: Endpoint[]; keys: Record<string, string>; opencodeGo: boolean; keepKeys: boolean };
+export type ServerModels = { endpoints: Endpoint[]; keys: Record<string, string>; opencodeGo: boolean; keepKeys: boolean; /** See ServerMayUse.linerCli. */ linerCli?: boolean };
 /**
   A bot awake on both computers. `old`: the server's copy has an ownership number no higher than this Mac's, as when that computer was
   put back from a backup; it is told to freeze it (move.freeze) and is asked again until it has. `newer`: the server's is higher, so

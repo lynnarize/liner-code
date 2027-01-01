@@ -3130,6 +3130,13 @@ export class SwarmManager {
     return Math.max(1, Math.min(SWARM_AUTO_MAX, this.memory ? at + this.fits(r, undefined) : Math.max(at, roomHere())));
   }
 
+  /** The memory now, and what the workers in a turn take of it, for the bots that wake beside them (bot-wakes.ts). */
+  memoryNow = async () => {
+    const l = await this.machine();
+    return { free: Math.max(0, l.memFreeBytes), total: Math.max(0, l.memTotalBytes) };
+  };
+  workersTaking = (): SwarmTaking[] => [...this.taking.values()];
+
   /** Reads the memory, once however many ask, and looks at every waiting queue again. One that can't be read, or not in time, has no room: a team then goes on one by one, and it is asked again. */
   private readMemory() {
     if (this.reading || this.disposed) return;

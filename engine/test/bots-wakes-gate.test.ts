@@ -11,8 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Item, Thread, WakeRun } from "../../contracts/src/index.ts";
-import { WAKE_FAILS_MAX, WAKE_WORK_MAX, weekFrom } from "../../contracts/src/index.ts";
-import { WAKES_AT_ONCE } from "../src/bot-wakes.ts";
+import { WAKE_FAILS_MAX, WAKE_WORK_MAX, WAKES_AT_ONCE, weekFrom } from "../../contracts/src/index.ts";
 import { addProject, bootWithGroups as boot, fake, Gates, makeBot, makeGroup, repo, tick, until } from "./bots-stand-in.ts";
 import { addRoutine, DAY, dueNow, ended, HOUR, MIN, rig, ROUTINE, routineOf, runsOf, wakesSent, type Rig, said } from "./bots-wakes-rig.ts";
 
@@ -608,6 +607,43 @@ test("Routines due together take their turns a few bots at a time, and each of t
   } finally {
     r.f.restore();
   }
+});
+
+/** Twelve bots whose routines come due together, `light` of them on a tool that takes little memory: the most of each that ran at once, once all have posted. */
+async function twelve(light: number, freeGb: number) {
+  const going = { light: 0, other: 0 };
+  const most = { light: 0, other: 0 };
+  const r = await rig(async (text, sink) => {
+    const kind = text.includes("Light note") ? "light" : "other";
+    most[kind] = Math.max(most[kind], ++going[kind]);
+    await tick(150);
+    going[kind]--;
+    sink.text("Morning.");
+  });
+  try {
+    const bots = [r.bot];
+    for (const name of ["Cove", "Gull", "Pilot", "Quill", "Fern", "Moss", "Reef", "Dune", "Lark", "Wren", "Tarn"]) bots.push(await makeBot(r.e, { name }));
+    const lights = new Set(bots.slice(0, light).map((b) => b.threadId));
+    r.e.runtime.lightOf = (id) => (lights.has(id) ? "liner-cli" : undefined);
+    r.e.runtime.memoryNow = async () => ({ free: freeGb * 1024 ** 3, total: 16 * 1024 ** 3 });
+    const all: { id: string }[] = [];
+    for (const b of bots) all.push(await addRoutine(r.e, b.id, { title: lights.has(b.threadId) ? "Light note" : "Note", when: { kind: "daily", at: "10:30" } }));
+    r.clock.now += 31 * MIN;
+    await r.e.bots.wakes.tick(r.clock.now);
+    await until(() => all.every((x) => runsOf(r.e, x.id).at(-1)?.state === "posted"), "all twelve posted");
+    return most;
+  } finally {
+    r.f.restore();
+  }
+}
+
+test("Bots on Liner Code Cli run their routines all at once where the memory holds them, and a few at a time where it is short", async () => {
+  assert.deepEqual(await twelve(12, 10), { light: 12, other: 0 });
+  assert.deepEqual(await twelve(12, 1), { light: WAKES_AT_ONCE, other: 0 });
+});
+
+test("Bots on other tools keep to a few at a time however much memory is free, and those on Liner Code Cli take none of their places", async () => {
+  assert.deepEqual(await twelve(6, 10), { light: 6, other: WAKES_AT_ONCE });
 });
 
 test("A bot told to go on this week, or running on its backup, takes another bot's message from a routine as it runs its own", async () => {

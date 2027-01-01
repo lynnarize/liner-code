@@ -1,11 +1,12 @@
 /*
   Settings › Bots, Sessions they start: what the sessions every bot starts run on, what a bot asks for when a job is tricky,
-  and when it asks you before it starts one (Settings.botDefaults). A bot's own pick, in its profile, comes first. Then Between
+  and when it asks you before it starts one (Settings.botDefaults). A bot's own pick, in its profile, comes first. Then how many
+  run their routines at once, which only the tool they run on changes (engine/src/bot-wakes.ts hasPlace). Then Between
   bots: which may write to which, and after how many messages they stop and ask you; there is always a stop. They are
   all yours alone: no agent has a tool that reaches them.
 */
 import type { BotAsks, BotDefaults as Defaults, BotPick, Settings } from "@contracts";
-import { BETWEEN_CHOICES, betweenMax, mainBot, yourPick } from "@contracts";
+import { BETWEEN_CHOICES, betweenMax, mainBot, WAKES_AT_ONCE, yourPick } from "@contracts";
 import { useEngine } from "../engine";
 import { I } from "../icons";
 import { useSetting } from "../settings/defaults";
@@ -35,6 +36,9 @@ export function BotDefaults() {
         {/* Never, it goes to its stronger model unasked: said, as it is what the choice opens up. */}
         <SettingChoice<BotAsks> title="Ask me first" note={now.asks === "never" ? "It uses its stronger model without asking." : "Before a bot starts one."} words="a bot asks before a session" keys="botDefaults" read={(s) => s.botDefaults?.asks ?? "stronger"} write={(asks) => put({ asks })} options={ASKS.map((a) => ({ value: a.id, label: a.label }))} />
         <SettingSwitch title="New bots ask which model" note="Once, before their first." words="a new bot asks once" keys="botDefaults" read={(s) => s.botDefaults?.askOnce !== false} write={(askOnce) => put({ askOnce })} />
+      </Section>
+      <Section title="Routines" anchor="at-once">
+        <Row title="Bots at once" note={`On Liner Code Cli, as many as memory allows. On other tools, ${WAKES_AT_ONCE}.`} words="routines at the same time parallel limit memory liner code cli" />
       </Section>
       <Section title="Between bots" anchor="between">
         <SettingChoice<"any" | "main" | "none">

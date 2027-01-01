@@ -2275,6 +2275,15 @@ export class Runtime {
     return { label: this.providerInfo.find((p) => p.id === provider)?.label ?? provider, family: familyOf(provider) };
   }
 
+  /** What that tool is counted as for its memory where it takes little, as Liner Code Cli does: many bots on it may work at once (bot-wakes.ts hasPlace). */
+  lightOf(threadId: string): string | undefined {
+    const t = this.store.thread(threadId);
+    const family = this.countedAs(this.resolve(t, this.turns.get(threadId)?.agentId ?? t.agent).provider);
+    return takesTurns(family) ? family : undefined;
+  }
+  memoryNow = () => this.swarm.memoryNow();
+  workersTaking = () => this.swarm.workersTaking();
+
   /**
     How long, in ms, the tool a thread's turn runs on waits on one of Liner Code's calls before it gives up (Provider.toolWait),
     and its name; `ms` null when it waits Liner's own LINER_WAIT_SEC (Claude Code, Codex, OpenCode, which Liner sets).

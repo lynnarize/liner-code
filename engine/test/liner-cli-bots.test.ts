@@ -135,7 +135,11 @@ test("A bot is given a model of Liner Code Cli, as its own or its backup, and ne
     for (const agent of ["@acp.goose:m", "@acp.gone:m"]) await assert.rejects(to(agent), /A bot runs on a model of .*Liner Code Cli or an API endpoint of yours/, agent);
     assert.throws(() => e.bots.backup.check("@acp.goose:m"), /A backup is a model of/);
     assert.equal(e.bots.backup.check("@acp.liner-code-cli:fireworks/deep"), "@acp.liner-code-cli:fireworks/deep");
+    assert.equal(e.runtime.lightOf(bot.threadId), undefined, "Claude Code takes much");
     assert.equal((await to("@acp.liner-code-cli:fireworks/deep")).agent, "@acp.liner-code-cli:fireworks/deep");
+    // So its routines may run beside many others' (bot-wakes.ts hasPlace), by what it takes with a helper process or without.
+    const counts = (supports: Partial<ProviderInfo["supports"]>) => ((e.runtime.providerInfo = [{ ...cli, supports: { ...cli.supports, bots: true, ...supports } }]), e.runtime.lightOf(bot.threadId));
+    assert.deepEqual([counts({ light: true }), counts({ light: true, alone: true }), counts({})], ["liner-cli", "liner-cli-alone", undefined]);
   } finally {
     f.restore();
   }

@@ -369,18 +369,18 @@ export class BotMain {
     return undefined;
   }
 
-  /** The colour it asked for where no other bot has it, else the first bright one none has, on the body it asked for, else a circle. Black is the main bot's. */
+  /** The colour it asked for where no other bot has it, else the first bright one none has, on the body it asked for, else one no other bot has. Black is the main bot's, and so is the circle. */
   private freeFace(drafts: BotDraft[], want: Record<string, unknown>): BotFace {
     const taken = [...this.store.bots.filter((x) => !x.retired).map((x) => x.face), ...drafts.map((d) => d.face)];
     const asked = <T extends string>(all: readonly T[], want: unknown) => all.find((x) => x === String(want ?? "").trim().toLowerCase());
     // The bodies and colours New bot offers first; the older ones are only taken when asked for.
-    const shapes = ["round", "squircle", "triangle", "dome", "octopus", "hex", "leaf", "pill", "shield", "octagon", "cloud", "ghost", ...BOT_SHAPES] as const;
+    const shapes = ["squircle", "triangle", "dome", "octopus", "hex", "leaf", "pill", "shield", "octagon", "cloud", "ghost", ...BOT_SHAPES] as const;
     const tints = (["navy", "teal", "pink", "amber", "violet", "green", "red", "sky", "lavender", "rust", "plum", ...BOT_TINTS] as const).filter((t) => t !== "ink");
     const said = asked(tints, want.colour);
     const free = (t: BotFace["tint"]) => !taken.some((f) => f.tint === t);
     const tint = said && free(said) ? said : (tints.find(free) ?? said ?? tints[0]);
-    // Its colour tells it from the others; once every colour is taken, a body none has in that one does.
-    const body = asked(shapes, want.shape) ?? "round";
+    // One it asked for may be another bot's too, in another colour.
+    const body = asked(shapes, want.shape) ?? shapes.find((s) => !taken.some((f) => f.shape === s)) ?? shapes[0];
     return { shape: [body, ...shapes].find((s) => !taken.some((f) => f.shape === s && f.tint === tint)) ?? body, tint };
   }
 

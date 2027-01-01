@@ -256,17 +256,19 @@ test("New bot offers twelve bodies and twelve tints, and a bot that has an older
   assert.equal(swatchOf("sky"), TINT_GLOW.sky);
 });
 
-test("The face a new bot starts with is a circle in a bright colour no other bot of yours has, and a deleted bot's is free again", () => {
-  assert.deepEqual(freshFace([]), { shape: "round", tint: "lavender" });
-  assert.deepEqual(freshFace([{ face: { shape: "ghost", tint: "navy" } }, { face: { shape: "round", tint: "lavender" } }]), { shape: "round", tint: "teal" });
-  assert.deepEqual(freshFace([{ face: { shape: "ghost", tint: "lavender" }, retired: true }]), { shape: "round", tint: "lavender" });
+test("The face a new bot starts with is a shape and a bright colour no other bot of yours has, and a deleted bot's is free again", () => {
+  assert.deepEqual(freshFace([]), { shape: "ghost", tint: "lavender" });
+  assert.deepEqual(freshFace([{ face: { shape: "round", tint: "ink" } }]), { shape: "ghost", tint: "lavender" }, "beside the main bot, which is the circle");
+  assert.deepEqual(freshFace([{ face: { shape: "ghost", tint: "navy" } }, { face: { shape: "round", tint: "lavender" } }]), { shape: "squircle", tint: "teal" });
+  assert.deepEqual(freshFace([{ face: { shape: "ghost", tint: "lavender" }, retired: true }]), { shape: "ghost", tint: "lavender" });
   // Bot after bot, none is ink and none repeats, past the last tint too.
   const bots: { face: ReturnType<typeof freshFace> }[] = [];
   for (let i = 0; i < 60; i++) bots.push({ face: freshFace(bots) });
   assert.equal(new Set(bots.map((b) => `${b.face.shape} ${b.face.tint}`)).size, 60);
   assert.ok(bots.every((b) => b.face.tint !== "ink"));
   assert.equal(new Set(bots.slice(0, 11).map((b) => b.face.tint)).size, 11);
-  assert.ok(bots.slice(0, 11).every((b) => b.face.shape === "round"), "one of them isn't a circle while its colour tells it from the others");
+  assert.equal(new Set(bots.slice(0, 11).map((b) => b.face.shape)).size, 11, "two of them have one shape");
+  assert.ok(bots.slice(0, 11).every((b) => b.face.shape !== "round"), "one of them is the main bot's circle");
 });
 
 test("A bot that sleeps keeps its shape: a circle stays round, and a ghost isn't squeezed, with its eyes clear of its sides and lower than when it is awake", () => {

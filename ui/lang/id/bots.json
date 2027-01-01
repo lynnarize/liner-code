@@ -2323,5 +2323,9 @@
  "“{0}” has a plan for you to read": "“{0}” punya rencana untuk kamu baca",
  "“{0}” is too big: one file is {1} at most.": "“{0}” terlalu besar: satu file paling besar {1}.",
  "“{0}” wants to run a command. Is that OK?": "“{0}” ingin menjalankan perintah. Boleh?",
- "“{0}” works in the folder itself, and there are no commits to make a copy from. {1} goes next, by itself.": "“{0}” bekerja langsung di foldernya, dan belum ada commit untuk membuat salinan. {1} mendapat giliran berikutnya secara otomatis."
+ "“{0}” works in the folder itself, and there are no commits to make a copy from. {1} goes next, by itself.": "“{0}” bekerja langsung di foldernya, dan belum ada commit untuk membuat salinan. {1} mendapat giliran berikutnya secara otomatis.",
+ "{0} can’t run Liner Code Cli, so no bot is made on it there.": "{0} tidak bisa menjalankan Liner Code Cli, jadi bot yang memakainya tidak dibuat di sana.",
+ "Liner Code Cli is installed on {0} with the bot.": "Liner Code Cli dipasang di {0} bersama bot ini.",
+ "{0} is still installing Liner Code Cli. The bot is made, and starts once that is there.": "{0} masih memasang Liner Code Cli. Bot tetap dibuat, dan mulai begitu alatnya siap.",
+ "Installing Liner Code Cli.": "Memasang Liner Code Cli."
 }

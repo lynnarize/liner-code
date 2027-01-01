@@ -1,5 +1,8 @@
 /*
-  An API endpoint as a tool. Its models run through OpenCode, whatever the protocol the service speaks: Anthropic's Messages
+  An API endpoint as a tool. Its models run on Liner Code Cli where Liner Code installed that on the person's computer
+  (liner-cli-own.ts), and through OpenCode everywhere else. What follows is OpenCode's half; which of the two it is, endpointProvider says.
+
+  They run through OpenCode whatever the protocol the service speaks: Anthropic's Messages
   (DeepSeek, Kimi, GLM and MiniMax have Anthropic-compatible URLs), OpenAI's Responses, or Chat Completions (anything else
   OpenAI-compatible). OpenCode is told the address, the key's variable and the models as a provider of its own, so an API model
   gets what OpenCode brings (files, commands, approvals, resume) and Liner Code's own tools (the Browser, designs), with no agent
@@ -11,7 +14,7 @@
   only, under a name of its own.
 */
 import type { Endpoint, EndpointProtocol, ModelInfo, ModelLimit, ProviderId, ProviderInfo } from "../../../contracts/src/index.ts";
-import { ENDPOINT_TOOL, endpointLimit, hostedNames, listedLimit, SMALL_WINDOW, takesPictures, VOUCHER } from "../../../contracts/src/index.ts";
+import { compactsFrom, ENDPOINT_TOOL, endpointLimit, hostedNames, listedLimit, opencodeAt, SMALL_WINDOW, takesPictures, VOUCHER } from "../../../contracts/src/index.ts";
 import { KEY_VAR, type OpenOptions, type Provider, type ProviderSession, type TurnSink, type WakeTurn } from "./types.ts";
 import { goUsage, isGo } from "./opencode-go.ts";
 import { levelsSaid, levelWords } from "./endpoint-levels.ts";
@@ -48,6 +51,8 @@ export function baseOf(url: string, protocol: EndpointProtocol): string {
 export type EndpointRelay = { at(id: string): string | undefined; waits(id: string): string | undefined };
 let through: EndpointRelay | undefined;
 export const relayEndpoints = (r?: EndpointRelay) => void (through = r);
+/** Why an endpoint can't be called from here now, or undefined. */
+export const endpointWaits = (id: string) => through?.waits(id);
 export function callsAt(e: Endpoint): string {
   const waits = through?.waits(e.id);
   if (waits) throw new Error(waits);
@@ -179,7 +184,7 @@ export function detectOnce(p: Provider, env: NodeJS.ProcessEnv): Promise<Provide
 }
 
 /** What an endpoint's refused key reads as: whose key, and where it is put right. Never the service's own words, which may quote part of the key, nor OpenCode's. */
-const refusedWords = (e: Endpoint, keyed: boolean) => (keyed ? `${e.label} refused its key. Check it in Settings, Agent tools.` : `Liner Code has no key for ${e.label} here. Add it again in Settings, Agent tools.`);
+export const refusedWords = (e: Endpoint, keyed: boolean) => (keyed ? `${e.label} refused its key. Check it in Settings, Agent tools.` : `Liner Code has no key for ${e.label} here. Add it again in Settings, Agent tools.`);
 /**
   OpenCode's word that it hasn't a model, said so that it can be put right; undefined for any other error. The endpoint's own: the
   settings handed to it always name that, so it is the person's OpenCode settings that leave the provider out, with a list of the
@@ -199,7 +204,7 @@ function leftOut(e: Endpoint, message: string): string | undefined {
   that says it so.
 */
 const saying = (sink: TurnSink, words: () => string, e: Endpoint): TurnSink => ({ ...sink, error: (message, o) => (keyRefused(message, o?.status) ? sink.error(words(), { status: o?.status }) : sink.error(leftOut(e, message) ?? message, o)) });
-function keySaid(s: ProviderSession, words: () => string, e: Endpoint) {
+export function keySaid(s: ProviderSession, words: () => string, e: Endpoint) {
   const turn = s.turn.bind(s);
   s.turn = async (text, sink, ...rest) => {
     try {
@@ -210,24 +215,38 @@ function keySaid(s: ProviderSession, words: () => string, e: Endpoint) {
   };
 }
 
+/** The Liner Code Cli an endpoint's models run on. `here`: whether it is installed now. `reaches`: whether it can call this endpoint at all. `model`: a model of the endpoint's as it calls it. `openCode`: whether OpenCode is on this computer too. */
+export type EndpointCli = { provider: Provider; here: () => boolean; reaches: (e: Endpoint) => boolean; model: (e: Endpoint, m: string) => string; openCode: () => boolean };
+/** A conversation OpenCode kept, by the name it gives each. Liner Code Cli's are plain UUIDs. */
+const openCodes = (resume: string | undefined) => Boolean(resume?.startsWith("ses_"));
+
 /**
-  The endpoint `e`, through `base` (OpenCode). `key` is read when a session opens, so a key saved later counts.
+  The endpoint `e`, through `base` (OpenCode), or on `cli` where that is installed and can reach it: it starts in milliseconds where an
+  OpenCode server takes hundreds of megabytes. With OpenCode here too, three kinds of session stay on it: a conversation it began, which
+  only it has whole; a Liner Security scan, which only it keeps off the web and from agents of its own; and one with a connection at an
+  address, which Liner Code Cli doesn't take. Without OpenCode they run on Liner Code Cli, and what is missing there is said (acp.ts). `key` is read when a session opens, so a key saved later counts.
   `via`, the voucher's: the engine's relay (promo.ts), which the tool is pointed at with the relay's key in place of `key`,
   so nothing the tool's agent can read holds the voucher. With no relay yet, no session opens rather than one with the voucher.
   `stuck`: whether a key is kept for it that couldn't be opened (desktop/src/keys.ts), so it has none until it is pasted again.
   `now`: the endpoint as Settings has it now, none once it was removed, for a session that was opened before it changed.
 */
-export function endpointProvider(base: Provider, e: Endpoint, key: () => string | undefined, o: { via?: () => { url: string; key: string } | undefined; stuck?: () => boolean; now?: () => Endpoint | undefined } = {}): Provider {
+export function endpointProvider(base: Provider, e: Endpoint, key: () => string | undefined, o: { via?: () => { url: string; key: string } | undefined; stuck?: () => boolean; now?: () => Endpoint | undefined; cli?: EndpointCli } = {}): Provider {
   const { via, stuck = () => false, now = () => e } = o;
+  // The voucher's goes to the engine's relay, which only OpenCode is pointed at.
+  const cli = o.cli && !via && o.cli.reaches(e) ? o.cli : undefined;
+  const onCli = (x: Parameters<NonNullable<Provider["under"]>>[0] = {}) => (cli?.here() && !((openCodes(x.resume) || x.scan || x.connections?.some((c) => !c.stdio)) && cli.openCode()) ? cli : undefined);
   const id = `${ENDPOINT_TOOL[e.protocol]}.${e.id}` as ProviderId;
   // The voucher's model is Liner Code's promo, on the house within its limits: said so, not as an endpoint of yours.
   // A hosted model's long id ("accounts/fireworks/models/glm-5p3") is named as people know it; the id is what is sent.
   const names = hostedNames(e.models);
-  const models = (): ModelInfo[] => e.models.map((m, i) => ({ id: m, label: isVoucher(e) ? "DeepSeek V4.1 Flash" : names[i], description: `${e.label}, through OpenCode`, ...(e.levels?.[m] ? { efforts: e.levels[m].map((id) => effortOf(id)) } : {}), ...(isVoucher(e) ? PROMO_MODEL : {}), ...(i === 0 ? { isDefault: true } : {}) }));
+  const models = (): ModelInfo[] => e.models.map((m, i) => ({ id: m, label: isVoucher(e) ? "DeepSeek V4.1 Flash" : names[i], description: onCli() ? `${e.label}, on Liner Code Cli` : `${e.label}, through OpenCode`, ...(e.levels?.[m] ? { efforts: e.levels[m].map((id) => effortOf(id)) } : {}), ...(isVoucher(e) ? PROMO_MODEL : {}), ...(i === 0 ? { isDefault: true } : {}) }));
   return {
     id,
     async detect(env) {
-      const d = await detectOnce(base, env);
+      const on = onCli();
+      // Neither is here: the one Liner Code installs by itself, with no terminal, is the one to get.
+      const d = await detectOnce(on?.provider ?? base, env).then((said) => (on || said.available || !cli ? said : detectOnce(cli.provider, env)));
+      const runs = on || (cli && !d.available) ? "liner-cli" : "opencode";
       const waits = through?.waits(e.id);
       const lost = !key() && (stuck() || Boolean(waits));
       // A key, or one on this Mac: ready. A hosted one with no key may need none (some are free); its first answer says.
@@ -238,6 +257,7 @@ export function endpointProvider(base: Provider, e: Endpoint, key: () => string 
         label: e.label,
         account: undefined,
         endpoint: hostOf(e.url),
+        through: runs,
         login: "",
         signedIn: keyed ? true : lost ? false : undefined,
         models: models(),
@@ -245,11 +265,12 @@ export function endpointProvider(base: Provider, e: Endpoint, key: () => string 
         modelsFrom: "builtin",
         modelsAt: undefined,
         // Its install is OpenCode's own, from the detect above, so its page offers it.
-        detail: !d.available ? `Needs OpenCode, which runs API models${d.install || !d.detail ? "" : `: ${d.detail}`}` : waits ? waits : lost ? "Its key couldn't be opened after an update. Paste it again." : `${hostOf(e.url)}, through OpenCode${keyed ? "" : ", with no key"}`,
+        detail: !d.available ? (runs === "liner-cli" ? "Needs Liner Code Cli, which runs API models" : `Needs OpenCode, which runs API models${d.install || !d.detail ? "" : `: ${d.detail}`}`) : waits ? waits : lost ? "Its key couldn't be opened after an update. Paste it again." : runs === "liner-cli" ? `${hostOf(e.url)}, on Liner Code Cli${keyed ? "" : ", with no key"}` : `${hostOf(e.url)}, through OpenCode${keyed ? "" : ", with no key"}`,
       };
     },
-    commands: base.commands,
-    toolWait: base.toolWait,
+    under: (x) => onCli(x)?.provider.id ?? base.id,
+    commands: async (env, cwd) => (await (onCli()?.provider ?? base).commands?.(env, cwd)) ?? { commands: [], skills: [] },
+    toolWait: (env) => (onCli()?.provider ?? base).toolWait?.(env) ?? null,
     // OpenCode Go added as an endpoint shows its plan's windows, read with the endpoint's key; the
     // voucher's, its five hours and its week, come from Liner Code's site with the voucher.
     ...((isGo(e.url) || isVoucher(e)) && {
@@ -261,9 +282,21 @@ export function endpointProvider(base: Provider, e: Endpoint, key: () => string 
       },
     }),
     // As the tool it runs through: the endpoint's model and key change neither what that tool starts nor where it's found.
-    warms: base.warms && ((env: NodeJS.ProcessEnv) => base.warms!(env)),
+    warms: (env) => (onCli()?.provider ?? base).warms?.(env) ?? false,
     open: (o: OpenOptions) => {
       const model = o.model && o.model !== "default" ? o.model : (e.models[0] ?? "");
+      const on = onCli(o);
+      if (on) {
+        // A conversation of OpenCode's that isn't here any more begins again on it, with what was said told as text: an id it
+        // hasn't is one it can't load (ResumeFailed).
+        const holds = endpointLimit(e, model).context;
+        // Where a conversation is made room in is where OpenCode would, so the sizes Settings offers and shows hold on either.
+        const at = (said?: number) => compactsFrom("opencode", said ?? opencodeAt(holds), holds);
+        const s = on.provider.open({ ...o, provider: id, model: on.model(e, model), subagents: undefined, compactAt: at(o.compactAt) });
+        const update = s.update?.bind(s);
+        s.update = async (u) => (u.model === o.model && update ? update({ ...u, model: on.model(e, model), compactAt: at(u.compactAt) }) : false);
+        return s;
+      }
       const relay = via?.();
       if (via && !relay) throw new Error("Liner Code's engine isn't ready to run the promo yet. Try again in a moment.");
       const had = relay?.key ?? key();

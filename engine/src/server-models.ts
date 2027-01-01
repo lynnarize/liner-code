@@ -18,12 +18,14 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { GO_KEY, type ComputerTool } from "../../contracts/src/computers.ts";
-import { ENDPOINT_TOOL, endpointKey, isEndpoint, splitModel, type Endpoint, type ModelInfo, type ProviderId } from "../../contracts/src/index.ts";
+import { ENDPOINT_TOOL, endpointKey, isEndpoint, LINER_CLI_PROVIDER, splitModel, type Endpoint, type ModelInfo, type ProviderId } from "../../contracts/src/index.ts";
 import { binVar, which } from "./exec.ts";
 import { apiTools, goInto, keepRefusals, ownFolders, relayed } from "./headless/go.ts";
 import { GO_PATH, KeyRelay } from "./headless/relay.ts";
 import { runnerFor, Runners, type MajorOf, type Npm, type Warm } from "./headless/runners.ts";
+import { OwnCli } from "./own-cli.ts";
 import { relayEndpoints } from "./providers/endpoint.ts";
+import { LINER_CLI_LABEL, ofCliModel } from "./providers/liner-cli-own.ts";
 import { goUsage } from "./providers/opencode-go.ts";
 import type { Provider } from "./providers/types.ts";
 
@@ -36,7 +38,7 @@ const GO_AGAIN_MS = { first: 30_000, most: 15 * 60_000 };
 const isGoModel = (model: string | undefined) => Boolean(model?.startsWith(`${GO_KEY}/`));
 
 /** What was given last, as it is kept: `keyed` names what came with a key, whether the keys are kept or not. */
-type Given = { endpoints: Endpoint[]; opencodeGo: boolean; keepKeys: boolean; keys: Record<string, string>; keyed: string[] };
+type Given = { endpoints: Endpoint[]; opencodeGo: boolean; linerCli?: true; keepKeys: boolean; keys: Record<string, string>; keyed: string[] };
 const NOTHING: Given = { endpoints: [], opencodeGo: false, keepKeys: false, keys: {}, keyed: [] };
 
 /** What the Mac gave, or what was kept of it, taken field by field: endpoints that are ones, and only the keys that go with them. */
@@ -47,7 +49,7 @@ function givenOf(raw: unknown): Given {
   const opencodeGo = x.opencodeGo === true;
   const may = new Set([...endpoints.map((e) => endpointKey(e.id)), ...(opencodeGo ? [GO_KEY] : [])]);
   const keys = Object.fromEntries(Object.entries(x.keys && typeof x.keys === "object" ? x.keys : {}).flatMap(([k, v]) => (may.has(k) && typeof v === "string" && v.trim() ? [[k, v.trim()]] : [])));
-  return { endpoints, opencodeGo, keepKeys: x.keepKeys === true, keys, keyed: [...new Set([...words(x.keyed), ...Object.keys(keys)])].filter((k) => may.has(k)) };
+  return { endpoints, opencodeGo, ...((x.linerCli as unknown) === true ? { linerCli: true } : {}), keepKeys: x.keepKeys === true, keys, keyed: [...new Set([...words(x.keyed), ...Object.keys(keys)])].filter((k) => may.has(k)) };
 }
 
 export class ServerApis {
@@ -79,6 +81,7 @@ export class ServerApis {
   /** What OpenCode is given in place of the Go key. */
   private goToken?: string;
   private go: ReturnType<typeof goInto>;
+  private cli: OwnCli;
   private dir: string;
   private keys: Map<string, string>;
   /** The engine's own environment, as the person's own OpenCode here is found with. */
@@ -94,7 +97,11 @@ export class ServerApis {
     this.env = env;
     this.runners = new Runners(o.home, this.env, o.npm, { warm: o.warm, major: o.major });
     this.go = goInto({ env: this.env, dir: this.runners.dir, relay: this.relay, api: o.goApi });
+    this.cli = new OwnCli(o.home, this.env, this.runners);
     this.runners.onReady = () => {
+      // Switched off while it was being fetched.
+      if (!this.given.linerCli) this.cli.remove();
+      this.cliHere();
       this.look(false);
       void this.askGo();
     };
@@ -140,7 +147,17 @@ export class ServerApis {
   }
 
   private get on() {
-    return this.given.opencodeGo || this.given.endpoints.length > 0;
+    return this.given.opencodeGo || this.given.endpoints.length > 0 || this.hasCli;
+  }
+  /** Whether Liner Code Cli is to be here, which the engine then has among its tools (runtime.ts runsOwnCli). */
+  get hasCli() {
+    return this.given.linerCli === true;
+  }
+  /** The engine runs its tools with an environment of its own, so it is told there where the program is. */
+  private cliHere() {
+    const k = binVar("liner-cli");
+    if (this.env[k]) this.engine[k] = this.env[k];
+    else delete this.engine[k];
   }
 
   /** server.setModels: all of what the bots here may use from now on; given the same again, what failed is tried again at once (OpenCode's fetch, Go's list). The endpoints for the engine's settings, whether Go changed, and why it couldn't be kept for the next start. */
@@ -162,6 +179,10 @@ export class ServerApis {
     for (const e of endpoints) this.names.set(e.id, e.label);
     if (opencodeGo) this.names.set(GO_KEY, "OpenCode Go");
     this.hide(Object.entries(keys).map(([k, value]) => ({ name: `${this.names.get(k.replace(/^endpoint\./, "")) ?? "API"} key`, value })));
+    if (!this.hasCli) {
+      this.cli.remove();
+      this.cliHere();
+    }
     if (this.on) ownFolders(this.env, this.runners.dir);
     const token = this.goToken = this.go.set(opencodeGo ? keys[GO_KEY] : undefined);
     if (token) this.hide([{ name: "OpenCode Go key", value: token }]);
@@ -174,7 +195,7 @@ export class ServerApis {
   private fetch() {
     if (!this.on) return;
     this.triedAt = Date.now();
-    void this.runners.ensure([...new Set([...this.given.endpoints.map((e) => runnerFor(e.protocol)), ...(this.given.opencodeGo ? (["opencode"] as const) : [])])]).catch((e) => console.error("[server models]", e instanceof Error ? e.message : e));
+    void this.runners.ensure([...new Set([...this.given.endpoints.map((e) => runnerFor(e.protocol)), ...(this.given.opencodeGo ? (["opencode"] as const) : []), ...(this.hasCli ? (["liner-cli"] as const) : [])])]).catch((e) => console.error("[server models]", e instanceof Error ? e.message : e));
   }
 
   private async askGo(first = true) {
@@ -211,6 +232,7 @@ export class ServerApis {
   }
   /** Why a tool that isn't here isn't (Runtime.missing): an endpoint that is switched off for this computer, or never was on. */
   missing(provider: ProviderId): string | undefined {
+    if (provider === LINER_CLI_PROVIDER) return this.off(LINER_CLI_LABEL);
     return isEndpoint(provider) ? this.off(this.names.get(provider.slice(provider.indexOf(".") + 1)) ?? "that API endpoint") : undefined;
   }
 
@@ -221,6 +243,14 @@ export class ServerApis {
   */
   lent(agent: string): { no?: string } | undefined {
     const { provider, model } = splitModel(agent.replace(/^@/, ""));
+    if (provider === LINER_CLI_PROVIDER) {
+      const e = this.given.endpoints.find((x) => x.id === ofCliModel(model)?.endpoint);
+      const t = this.hasCli ? this.tools().find((x) => x.id === LINER_CLI_PROVIDER) : undefined;
+      if (!t || !e) return { no: this.off(t ? (this.names.get(ofCliModel(model)?.endpoint ?? "") ?? "that API endpoint") : LINER_CLI_LABEL) };
+      if (t.why !== "failed") return {};
+      this.fetch();
+      return { no: `${LINER_CLI_LABEL} can't run on this computer${t.detail ? `: ${t.detail.replace(/\.$/, "")}.` : "."}` };
+    }
     const id = isEndpoint(provider) ? provider.slice(provider.indexOf(".") + 1) : provider === "opencode" && isGoModel(model) ? GO_KEY : undefined;
     if (id === undefined || (id === GO_KEY && !this.given.opencodeGo && this.runsTheirs(this.engine, model))) return undefined;
     const label = this.names.get(id) ?? "that API endpoint";
@@ -236,8 +266,8 @@ export class ServerApis {
   tools(): ComputerTool[] {
     const { endpoints, opencodeGo, keys } = this.given;
     // Asked every minute while the Mac is connected: a fetch that failed (no way out to the internet) is tried again by that.
-    if (this.runners.states.get("opencode")?.state === "failed" && Date.now() - this.triedAt > FETCH_AGAIN_MS) this.fetch();
-    const list = apiTools({ endpoints, relay: this.relay, states: this.runners.states, ...(opencodeGo ? { go: { key: Boolean(keys[GO_KEY]), said: this.said, listed: this.listed() } } : {}) });
+    if ((["opencode", "liner-cli"] as const).some((id) => this.runners.states.get(id)?.state === "failed") && Date.now() - this.triedAt > FETCH_AGAIN_MS) this.fetch();
+    const list = apiTools({ endpoints, relay: this.relay, states: this.runners.states, cli: this.hasCli, ...(opencodeGo ? { go: { key: Boolean(keys[GO_KEY]), said: this.said, listed: this.listed() } } : {}) });
     return list.map((t) => (this.waits(t.id) ? { id: t.id, kind: t.kind, label: t.label, models: t.models, why: "no-key" as const } : t));
   }
 

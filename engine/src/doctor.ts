@@ -27,9 +27,10 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } 
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Access, BuiltinProvider, CheckState, CheckTier, Endpoint, EndpointProtocol, ModelInfo, ProviderId, ProviderInfo, ToolCheck, ToolCheckRow } from "../../contracts/src/index.ts";
-import { ACCESS_NAMES, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf } from "../../contracts/src/index.ts";
-import { noEscapes, run, which } from "./exec.ts";
+import { ACCESS_NAMES, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, LINER_CLI_PROVIDER } from "../../contracts/src/index.ts";
+import { binVar, noEscapes, run, which } from "./exec.ts";
 import { callsAt, endpointModels, endpointProvider, hostOf } from "./providers/endpoint.ts";
+import { cliModel, cliReaches, LINER_CLI_LABEL, linerCliProvider } from "./providers/liner-cli-own.ts";
 import { askEndpoint } from "./providers/plain.ts";
 import { pointedAt } from "./providers/pointed.ts";
 import type { ApprovalRequest, ProviderSession, ToolUpdate, TurnSink } from "./providers/types.ts";
@@ -45,13 +46,15 @@ export type DoctorDeps = {
   mcp?: { serverFor(threadId: string): { command: string; args: string[]; env: Record<string, string> } | null; forget(threadId: string): void };
 };
 
+/** What a row is checked on: a built-in tool, an agent the person added, or the Liner Code Cli of Liner Code's own. */
+type Family = BuiltinProvider | "acp" | typeof LINER_CLI_PROVIDER;
 /** The tools that can be pointed at a model of our own, and the protocol each is spoken to in. An endpoint of the person's runs through OpenCode whatever its protocol (ENDPOINT_TOOL), so its row takes OpenCode's check. */
-const POINTABLE: Partial<Record<BuiltinProvider, EndpointProtocol>> = { claude: "anthropic", codex: "responses", opencode: "chat" };
+const POINTABLE: Partial<Record<Family, EndpointProtocol>> = { claude: "anthropic", codex: "responses", opencode: "chat", [LINER_CLI_PROVIDER]: "chat" };
 /** Each built-in tool's command, for where it was found. */
-const BIN: Partial<Record<BuiltinProvider, string>> = { claude: "claude", codex: "codex", opencode: "opencode", hermes: "hermes", antigravity: "agy", cursor: "cursor-agent", grok: "grok" };
+const BIN: Partial<Record<Family, string>> = { [LINER_CLI_PROVIDER]: "liner-cli", claude: "claude", codex: "codex", opencode: "opencode", hermes: "hermes", antigravity: "agy", cursor: "cursor-agent", grok: "grok" };
 /** Whose own calls a key of the person's pays for, by the key's name: that tool's alone, never another account of it (Runtime.envFor). */
 const KEY_OF: Record<string, ProviderId> = { anthropic: "claude", openai: "codex" };
-const LABEL: Record<string, string> = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode" };
+const LABEL: Record<string, string> = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", [LINER_CLI_PROVIDER]: LINER_CLI_LABEL };
 /** The files the test model's two calls make, so a file on disk after says one went through. */
 export const WRITE_FILE = "liner-check-write.txt";
 export const RAN_FILE = "liner-check-ran.txt";
@@ -90,7 +93,7 @@ const MCP_KEY = "liner-check";
 type Kind = ToolCheckRow["kind"];
 /** One tool as the checks see it: what Liner Code knows of it, and what kind of tool it is. */
 /** `probed`: tier 2 runs on it, its tool (or the one it runs through) being one that can be pointed at a model, and installed. */
-export type Ctx = { id: ProviderId; info: ProviderInfo; family: BuiltinProvider | "acp"; kind: Kind; endpoint?: Endpoint; probed: boolean };
+export type Ctx = { id: ProviderId; info: ProviderInfo; family: Family; kind: Kind; endpoint?: Endpoint; probed: boolean };
 type Outcome = { state: CheckState; detail?: string };
 /** A check: `applies` says whether it's on this row at all; `run` says how it stands. Run per tool, the tier's checks together. */
 type Check = { id: string; tier: CheckTier; label: (c: Ctx) => string; applies?: (c: Ctx) => boolean; run: (c: Ctx, d: Doctor) => Outcome | Promise<Outcome> };
@@ -105,7 +108,7 @@ export const words = (e: unknown) => noEscapes(e instanceof Error ? e.message : 
 const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 const viaOf = (c: Ctx) => LABEL[c.family] ?? c.family;
 /** The tool a row's tier 2 is run on: its own family's, for an account or an endpoint. */
-const probeOf = (c: Ctx) => (c.kind === "demo" ? undefined : POINTABLE[c.family as BuiltinProvider] ? (c.family as BuiltinProvider) : undefined);
+const probeOf = (c: Ctx) => (c.kind === "demo" ? undefined : POINTABLE[c.family] ? c.family : undefined);
 
 /* ---------------------------------- The checks ---------------------------------- */
 
@@ -134,7 +137,8 @@ export const CHECKS: Check[] = [
     id: "signin",
     tier: 1,
     label: (c) => (c.kind === "endpoint" ? "Has a key" : "Signed in"),
-    applies: (c) => c.kind === "endpoint" || (c.kind !== "demo" && c.info.available),
+    // Liner Code's own Liner Code Cli has no sign-in, and its models are the endpoints', checked on their own rows.
+    applies: (c) => c.kind === "endpoint" || (c.kind !== "demo" && c.info.available && c.family !== LINER_CLI_PROVIDER),
     run: (c, d) => {
       if (c.kind === "endpoint") return c.endpoint && d.keyOf(c.endpoint) ? pass("Its key is in the keychain.") : c.info.signedIn === false ? failed("Its key couldn't be opened after an update. Paste it again.") : c.info.signedIn ? pass("It's on this Mac, so it needs none.") : skip("No key saved. Some endpoints need none; its first answer says.");
       if (!c.info.available) return skip("Not installed.");
@@ -147,7 +151,7 @@ export const CHECKS: Check[] = [
     id: "models",
     tier: 1,
     label: () => "Its model list loads",
-    applies: (c) => c.kind === "endpoint" || c.info.available,
+    applies: (c) => c.kind === "endpoint" || (c.info.available && c.family !== LINER_CLI_PROVIDER),
     run: async (c, d) => {
       if (c.kind === "endpoint" && c.endpoint) {
         try {
@@ -558,8 +562,8 @@ export class Doctor {
   readonly deps: DoctorDeps;
   /** Each tool's checks as they last ran, by check id. */
   private results = new Map<ProviderId, Map<string, ToolCheck>>();
-  private probing = new Map<BuiltinProvider, Promise<Probe>>();
-  private probed = new Map<BuiltinProvider, Probe>();
+  private probing = new Map<Family, Promise<Probe>>();
+  private probed = new Map<Family, Probe>();
   /** Work that overlapping checks share (the look, Liner Code's tools starting, a tool's tier 1): in flight, and for SHARE_MS after it lands. */
   private sharing = new Map<string, { p: Promise<unknown>; done?: number }>();
   /** How many times each tool's key has changed in this run (keyChanged): a check that began before the last of them was made with an old one. */
@@ -597,14 +601,23 @@ export class Doctor {
     for (const [check, x] of this.results.get(id) ?? []) if (x.tier !== 2) this.results.get(id)!.delete(check);
   }
 
+  /** A tool was installed or removed by Liner Code itself: checked afresh, since what was found a moment ago, or is being found now, is of before. */
+  changed(id: ProviderId) {
+    this.keyed.set(id, (this.keyed.get(id) ?? 0) + 1);
+    this.sharing.delete("look");
+    this.sharing.delete(`tier1:${id}`);
+    return this.check(1, id);
+  }
+
   /** Every tool Liner Code knows, as the checks see it. */
   tools(): Ctx[] {
     const s = this.deps.store.settings;
     return this.deps.runtime.providerInfo.map((info) => {
-      const family = familyOf(info.id);
+      // An endpoint is checked on the tool its models run on here, which may be Liner Code Cli.
+      const family: Family = info.through === "liner-cli" || (info.id === LINER_CLI_PROVIDER && !info.added) ? LINER_CLI_PROVIDER : familyOf(info.id);
       const kind: Kind = info.id === "demo" ? "demo" : info.endpoint !== undefined ? "endpoint" : info.account ? "account" : info.added ? "agent" : "tool";
       const endpoint = kind === "endpoint" ? (s.endpoints ?? []).find((e) => `${ENDPOINT_TOOL[e.protocol]}.${e.id}` === info.id) : undefined;
-      const pointed = kind === "demo" ? undefined : POINTABLE[family as BuiltinProvider];
+      const pointed = kind === "demo" ? undefined : POINTABLE[family];
       const probed = Boolean(pointed) && Boolean(this.deps.runtime.providerInfo.find((p) => p.id === family)?.available);
       return { id: info.id, info, family, kind, endpoint, probed };
     });
@@ -661,11 +674,11 @@ export class Doctor {
       const a = (this.deps.store.settings.accounts ?? []).find((x) => `${x.provider}.${x.id}` === c.id);
       if (a?.binary) return a.binary;
     }
-    const bin = BIN[c.family as BuiltinProvider];
+    const bin = BIN[c.family];
     return bin ? which(bin, env) : null;
   }
 
-  versionOf(family: BuiltinProvider) {
+  versionOf(family: Family) {
     // "2.1.326 (Claude Code)" and "codex-cli 0.169.0" say the number and more.
     const v = /\d+\.\d+(?:\.\d+)?/.exec(this.deps.runtime.providerInfo.find((p) => p.id === family)?.version ?? "")?.[0];
     return v ? ` ${v}` : "";
@@ -701,7 +714,7 @@ export class Doctor {
   }
 
   /** One probe of a tool at a time; one that just finished stands for its accounts' and endpoints' rows too, unless `fresh`. */
-  probe(family: BuiltinProvider, fresh = false): Promise<Probe> {
+  probe(family: Family, fresh = false): Promise<Probe> {
     const going = this.probing.get(family);
     if (going) return going;
     const last = this.probed.get(family);
@@ -717,7 +730,7 @@ export class Doctor {
     this.probed.clear();
   }
 
-  private async runProbe(family: BuiltinProvider): Promise<Probe> {
+  private async runProbe(family: Family): Promise<Probe> {
     const protocol = POINTABLE[family]!;
     // One left by a check that never finished (an hour is far past any probe's end) goes first.
     clearScratch(join(this.deps.store.home, "check"), 3600_000);
@@ -736,10 +749,12 @@ export class Doctor {
       }
       fake = await testModel(dirs);
       const endpoint: Endpoint = { id: "liner-check", label: "Liner Code's test model", url: protocol === "anthropic" ? fake.base : `${fake.base}/v1`, protocol, models: [TEST_MODEL] };
-      const base = providers[family];
+      const base = providers[family as ProviderId];
       if (!base) throw new Error(`${LABEL[family]} isn't known to this engine`);
-      const tool = family === "claude" || family === "codex" ? pointedAt(base, family, { url: endpoint.url, model: TEST_MODEL, key: DUMMY_KEY }) : endpointProvider(base, endpoint, () => DUMMY_KEY);
-      const env = probeEnv(this.deps.env, dir);
+      const tool = family === "claude" || family === "codex" ? pointedAt(base, family, { url: endpoint.url, model: TEST_MODEL, key: DUMMY_KEY }) : endpointProvider(base, endpoint, () => DUMMY_KEY, family === LINER_CLI_PROVIDER ? { cli: { provider: linerCliProvider({ home: join(dir, "home"), endpoints: () => [endpoint], key: () => DUMMY_KEY }), here: () => true, reaches: cliReaches, model: cliModel, openCode: () => false } } : {});
+      // Liner Code's own copy of it is on no PATH, so where it is goes along.
+      const ours = binVar("liner-cli");
+      const env = { ...probeEnv(this.deps.env, dir), ...(family === LINER_CLI_PROVIDER ? { [ours]: this.deps.env[ours] } : {}) };
       const mcp = this.deps.mcp?.serverFor(mcpKey) ?? undefined;
       out.withLiner = Boolean(mcp);
       // One level after the other: two of a tool starting at once on fresh folders can trip over each other (OpenCode's

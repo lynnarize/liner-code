@@ -20,14 +20,14 @@ import { chmodSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { freemem, homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import type { ComputerConfig, ComputerFacts, ComputerTool, SentFile, ThereOf, ToolModel } from "../../../contracts/src/computers.ts";
-import { ACCESS, ACCESS_NAMES, CodedError, ENDPOINT_TOOL, onlyOpened, rpcErrorCode, splitModel, type Access, type Endpoint, type Item, type ModelInfo, type ProblemKind, type Question, type Thread } from "../../../contracts/src/index.ts";
+import { ACCESS, ACCESS_NAMES, CodedError, ENDPOINT_TOOL, LINER_CLI_PROVIDER, onlyOpened, rpcErrorCode, splitModel, type Access, type Endpoint, type Item, type ModelInfo, type ProblemKind, type Question, type Thread } from "../../../contracts/src/index.ts";
 import { problemOf } from "../problems.ts";
 import { took, WRAP_TEXT } from "./watch.ts";
 import { createApi } from "../api.ts";
 import { PATCH } from "../checkpoints.ts";
 import { binVar, run, which } from "../exec.ts";
 import { sessionJson } from "../export.ts";
-import { providers, Runtime } from "../runtime.ts";
+import { providers, runsOwnCli, Runtime } from "../runtime.ts";
 import type { Provider } from "../providers/types.ts";
 import { startServer } from "../server.ts";
 import { onThisComputer } from "../offline.ts";
@@ -38,10 +38,11 @@ import { Door, DoorError } from "./door.ts";
 import { factsOf, maxAgentsFor } from "./facts.ts";
 import { answerAsk } from "./asks.ts";
 import { prepareRepo } from "./repo.ts";
-import { apiTools, awayFrom, comesYet, firstTool, goInto, keepRefusals, ownFolders, relayed as throughRelay, unasked } from "./go.ts";
+import { apiTools, awayFrom, cliModelsOf, comesYet, firstTool, goInto, keepRefusals, ownFolders, relayed as throughRelay, unasked } from "./go.ts";
 import { filesOf, forgetPairing, homeOf, privateHome, readJson, readPairing, writeJson, type Pairing } from "./home.ts";
 import { nearest } from "./nearest.ts";
 import { backoff, NotRun, Reporter, threadOf } from "./reporter.ts";
+import { OwnCli } from "../own-cli.ts";
 import { opencodeAuth, runnerFor, Runners, type MajorOf, type Npm, type RunnerId, type Warm } from "./runners.ts";
 import { GO_KEY } from "../../../contracts/src/computers.ts";
 import { Jobs, type JobStart } from "./jobs.ts";
@@ -121,6 +122,7 @@ export function keptConfig(c: unknown): Kept | undefined {
     keepKeys: x.keepKeys !== false,
     access: ACCESS.includes(x.access as Access) ? (x.access as Access) : "ask",
     opencodeGo: x.opencodeGo === true,
+    ...(x.linerCli === true ? { linerCli: true } : {}),
     version: typeof x.version === "string" ? x.version : "",
     ...(typeof x.packageSha256 === "string" && /^[0-9a-f]{64}$/.test(x.packageSha256) ? { packageSha256: x.packageSha256 } : {}),
     at: typeof x.at === "number" ? x.at : 0,
@@ -251,10 +253,13 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const api = createApi(store, runtime, env, { routines: { routines: [], recent: [] }, terms: {}, logs: {}, proxies: {}, library: false } as never);
   const call = (method: string, params: unknown) => api.call(method, params);
   const runners = new Runners(home, env, o.npm, { warm: o.warm, major: o.major });
+  const cli = new OwnCli(home, env, runners);
   let reporterNow: Reporter | undefined;
   runners.onReady = () => {
     // One that was still starting as this Liner quit: its tools and settings are let go of already.
     if (quitting) return;
+    // Switched off while it was being fetched.
+    if (!config?.linerCli) cli.remove();
     // Its tool joins the engine's now, with the endpoints that run through it, and is looked at with LINER_BIN_<TOOL> set.
     onlyTools([...readyTools(), ...signedIn()]);
     void askGo();
@@ -267,7 +272,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const usable = (c = config) => c?.endpoints ?? [];
   /** The endpoints as the engine is given them: each with a key pointed at the relay, its token in runtime.keys in place of the key (go.ts). */
   const relayed = () => throughRelay({ endpoints: usable(), keys: realKeys, relay, held: runtime.keys, go: Boolean(config?.opencodeGo && goKey), secret: (t) => redactor.add(t) });
-  const wanted = (): RunnerId[] => [...new Set([...runnersFor(config), ...(config?.opencodeGo ? (["opencode"] as const) : [])])];
+  const wanted = (): RunnerId[] => [...new Set([...runnersFor(config), ...(config?.opencodeGo ? (["opencode"] as const) : []), ...(config?.linerCli ? (["liner-cli"] as const) : [])])];
   /** OpenCode Go runs on the OpenCode fetched here, which takes the Go key from Liner; one on PATH may not. */
   const ensureRunners = () => ((triedAt = Date.now()), runners.ensure(wanted()));
   /** Asks the OpenCode in use which Go models it has with the key: none means it can't use Go (status says so). An ask that failed leaves what an earlier one said. */
@@ -353,7 +358,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
   const tools = (): ComputerTool[] =>
     redactor.value(withLevels([
       // An address of the Mac's own ("localhost") is this computer's here, where most often nothing answers: it can be picked, and nothing turns to it by itself.
-      ...awayFrom(usable(), apiTools({ endpoints: usable(), relay, states: runners.states, ...(config?.opencodeGo ? { go: { key: Boolean(goKey), said: goSaid, listed: runtime.providerInfo.find((p) => p.id === "opencode")?.models, first: goFirst } } : {}) })),
+      ...awayFrom(usable(), apiTools({ endpoints: usable(), relay, states: runners.states, cli: config?.linerCli === true, ...(config?.opencodeGo ? { go: { key: Boolean(goKey), said: goSaid, listed: runtime.providerInfo.find((p) => p.id === "opencode")?.models, first: goFirst } } : {}) })),
       ...signInTools(),
     ]));
   /** What of that was last said to the Mac: it hears at once when it changed, not at the next minute. */
@@ -388,6 +393,9 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     if (!config) return;
     store.setSettings({ defaultAccess: config.access });
     onlyTools([...readyTools(), ...signedIn()]);
+    // Among the tools before it is here, and not available until then (settings.save makes the tools from this).
+    runsOwnCli(config.linerCli ? home : undefined);
+    if (!config.linerCli) cli.remove();
     await call("settings.save", { endpoints: relayed() });
     void ensureRunners().then(() => retell());
     void askGo().catch(() => {});
@@ -523,6 +531,18 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
       listed(model, ids, t.label);
       return { agent: `@${asked}:${model}`, endpoint: asked, model };
     }
+    if (asked === LINER_CLI_PROVIDER) {
+      const t = tools().find((x) => x.id === asked);
+      if (!t) throw new CodedError("UNAVAILABLE", "Liner Code Cli isn't on for this computer. The person installs it in Liner Code on their Mac (Settings › Computers and devices).");
+      if (t.why === "failed") throw new CodedError("UNAVAILABLE", `Liner Code Cli can't run on this computer${t.detail ? `: ${t.detail}` : "."}`);
+      if (t.why === "fetching") throw new CodedError("UNAVAILABLE", "Liner Code Cli is still being installed. Try again in a minute (liner status shows it).");
+      if (t.why === "no-key") throw new CodedError("UNAVAILABLE", "Liner Code Cli runs on your API endpoints, and your Mac lets this computer use none it can reach.");
+      // One whose key was turned away is still a model of its own, whose session says so.
+      const ids = cliModelsOf(usable()).map((m) => m.ref.slice(asked.length + 1));
+      const model = named || t.models[0].ref.slice(asked.length + 1);
+      listed(model, ids, t.label);
+      return { agent: `@${asked}:${model}`, endpoint: asked, model };
+    }
     const e = asked === GO_KEY || (asked === "opencode" && named?.startsWith(`${GO_KEY}/`)) ? undefined : endpointOf(asked);
     if (!e && !goSaid?.models.length) await askGo();
     const model = e ? named || e.models[0] : goModelOf(named);
@@ -576,7 +596,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     const tool = i < 0 ? r : r.slice(0, i);
     const model = i < 0 ? undefined : r.slice(i + 1);
     if (tool === "opencode" && model?.startsWith(`${GO_KEY}/`)) return { provider: GO_KEY, model: model.slice(GO_KEY.length + 1) };
-    if (tool === GO_KEY || tool === "claude" || tool === "codex") return { provider: tool, model };
+    if (tool === GO_KEY || tool === "claude" || tool === "codex" || tool === LINER_CLI_PROVIDER) return { provider: tool, model };
     // An endpoint by "<tool>.<id>" or its id alone.
     const named = /^(opencode|claude|codex)\.(.+)$/.exec(tool)?.[2];
     if (config?.endpoints.some((e) => e.id === (named ?? tool))) return { provider: named ?? tool, model };
@@ -600,12 +620,12 @@ export async function startDaemon(o: DaemonOptions): Promise<Daemon> {
     const from = Date.now();
     try {
       for (; t; t = what()) {
-        const runs = t.kind === "signin" ? undefined : `OpenCode, which ${t.label} runs through,`;
+        const runs = t.kind === "signin" || t.kind === "cli" ? undefined : `OpenCode, which ${t.label} runs through,`;
         if (stop.aborted) return `You stopped it while it waited for ${runs ? "OpenCode" : t.label}.`;
-        const s = runs ? runners.states.get("opencode") : undefined;
+        const s = runs ? runners.states.get("opencode") : t.kind === "cli" ? runners.states.get("liner-cli") : undefined;
         if (!said && s?.state === "installing" && s.download) {
           said = true;
-          await says(`OpenCode, which ${t.label} runs through, is being downloaded on this computer.`);
+          await says(`${runs ?? t.label} is being downloaded on this computer.`);
         }
         const now = store.threads.find((x) => x.id === id);
         // One at work already goes on as it is; a new one may not be there yet.

@@ -62,6 +62,7 @@ import { clearOwn } from "./providers/agy-chat.ts";
 import { dropMarks, firstLine, killLeft, linkHelpers, marksKept, secretsFrom, startedHere, sweepMarks, type Proc, takeSecrets, takeShell, withPath } from "./exec.ts";
 import { devWaits } from "./providers/acp.ts";
 import { goTaken } from "./headless/go.ts";
+import { OwnCli } from "./own-cli.ts";
 import { UsagePing, usageTarget } from "./usage-ping.ts";
 import { BUNDLED } from "./paths.ts";
 import { VERSION } from "./version.ts";
@@ -253,7 +254,7 @@ if (serverMode) {
   tools.noBrowser = NO_BROWSER;
   if (Number(process.env.LINER_DRAIN_MS) > 0) serverMode.drainMs = Number(process.env.LINER_DRAIN_MS);
 }
-const extras: Parameters<typeof createApi>[3] = { routines, terms, logs, proxies, tools, designs, design, launch, dsh, security, bots, vault, ...(shellKnown ? { shellKnown } : {}), windowFirst: handedOver, outside: { apply: () => outside.now?.apply() }, ...(serverMode ? { server: serverMode } : {}) };
+const extras: Parameters<typeof createApi>[3] = { ...(serving ? {} : { ownCli: new OwnCli(store.home, env) }), routines, terms, logs, proxies, tools, designs, design, launch, dsh, security, bots, vault, ...(shellKnown ? { shellKnown } : {}), windowFirst: handedOver, outside: { apply: () => outside.now?.apply() }, ...(serverMode ? { server: serverMode } : {}) };
 const api = createApi(store, runtime, env, extras);
 // "Make it an app": the card's Create starts a session of its own, through the same door the app uses.
 const offers = new Offers({

@@ -462,6 +462,8 @@ export interface Provider {
   */
   warms?(env: NodeJS.ProcessEnv): boolean;
   open(o: OpenOptions): ProviderSession;
+  /** What really runs such a session, by its id, where that isn't this tool's own (endpoint.ts): an API endpoint's id is one of OpenCode's, and its models run on Liner Code Cli where that is installed. Unset: the tool itself. */
+  under?(o: Pick<OpenOptions, "resume" | "scan" | "connections">): ProviderInfo["id"];
   /** What an API endpoint's models run through in this tool's place, where that is another copy of it with folders of its own (server-models.ts). */
   endpoints?: Provider;
 }

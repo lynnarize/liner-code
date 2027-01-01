@@ -21,7 +21,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
-import { ACCESS_NAMES, agentState, GROUPS_ON, handsEdits, isRemote, keptAnswers, membersOf, sameSender, stillGoes, castOf, clampSubagentMax, opencodeFree, swarmFamily, swarmMaxOf, takesTurns, doingOf, type DoingCall, nearestEffort, neverFast, pairLevel, rank, runsFast, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, hostedName, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, endpointLimit, compactChoices, compactsAuto, compactsFrom, windowSaid, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, speedOf, speedOver, WAKE_FRESH_AFTER_MS, WAKE_FRESH_CONTEXT, WAKE_FRESH_TALK_MS, wakeTokens } from "../../contracts/src/index.ts";
+import { ACCESS_NAMES, agentState, GROUPS_ON, handsEdits, isRemote, keptAnswers, membersOf, sameSender, stillGoes, castOf, clampSubagentMax, opencodeFree, swarmFamily, swarmMaxOf, takesTurns, doingOf, type DoingCall, nearestEffort, neverFast, pairLevel, rank, runsFast, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, LINER_CLI_PROVIDER, hostedName, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, endpointLimit, compactChoices, compactsAuto, compactsFrom, windowSaid, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, speedOf, speedOver, WAKE_FRESH_AFTER_MS, WAKE_FRESH_CONTEXT, WAKE_FRESH_TALK_MS, wakeTokens } from "../../contracts/src/index.ts";
 import { capture, changedPaths, changes, isRepo, PATCH, SNAP_MOST } from "./checkpoints.ts";
 import { closesOnExit, holders, killTree, markFile, run, shellOf, spawn, THREAD_ENV } from "./exec.ts";
 import { writingPace } from "./pace.ts";
@@ -31,6 +31,8 @@ import { AGY_COMPACT_FROM, antigravity, commandParts, commandWords, cursor, foll
 import { shutdownOpenCodeDaemons } from "./providers/opencode-server.ts";
 import { effortOf, opencodeApiIn, ULTRACODE, ULTRATHINK } from "./providers/models.ts";
 import { accountEnv, accountProvider, addedProvider } from "./providers/added.ts";
+import type { OwnCli } from "./own-cli.ts";
+import { cliModel, cliReaches, linerCliProvider } from "./providers/liner-cli-own.ts";
 import { claude } from "./providers/claude.ts";
 import { codex } from "./providers/codex.ts";
 import { demo } from "./providers/demo.ts";
@@ -75,6 +77,12 @@ import { internetAddress, onNetworkCards } from "./net-address.ts";
 
 export const providers: Record<ProviderId, Provider> = { claude, codex, hermes, opencode, cursor, grok, antigravity, demo };
 
+/** Liner Code's home, once this engine may run its own Liner Code Cli (api.ts): where that keeps its settings and conversations. Unset: it isn't among the tools. */
+let cliHome: string | undefined;
+/** On the person's own computer, whether it is installed now: their API endpoints run on it there (endpoint.ts). A server's and another computer's stay on OpenCode, and offer its models by themselves. */
+type CliHere = { now: () => boolean; openCode: () => boolean; lend?: OwnCli["lend"] };
+let cliHere: CliHere | undefined;
+export const runsOwnCli = (home: string | undefined, here?: CliHere) => void ((cliHome = home), (cliHere = here));
 /** The endpoints the tools were last made from (syncProviders): a session opened before that has its own to compare with them. */
 let made: Endpoint[] = [];
 /**
@@ -87,11 +95,14 @@ export function syncProviders(s: Settings, keys?: Map<string, string>, promo?: P
   made = s.endpoints ?? [];
   for (const id of Object.keys(providers) as ProviderId[]) if (id.includes(".")) delete providers[id];
   for (const a of s.accounts ?? []) if (a.provider !== "demo" && providers[a.provider]) providers[`${a.provider}.${a.id}`] = accountProvider(providers[a.provider], a);
+  if (cliHome) providers[LINER_CLI_PROVIDER] = linerCliProvider({ home: cliHome, endpoints: () => made, key: (id) => keys?.get(endpointKey(id)), unlisted: Boolean(cliHere), lend: cliHere?.lend });
+  const own = cliHere && providers[LINER_CLI_PROVIDER];
+  const cli = cliHere && own ? { provider: own, here: cliHere.now, openCode: cliHere.openCode, reaches: cliReaches, model: cliModel } : undefined;
   for (const a of s.addedAgents ?? []) providers[`acp.${a.id}`] = addedProvider(a);
   for (const e of s.endpoints ?? []) {
     const tool = ENDPOINT_TOOL[e.protocol];
     const base = providers[tool]?.endpoints ?? providers[tool];
-    if (base) providers[`${tool}.${e.id}`] = endpointProvider(base, e, () => keys?.get(endpointKey(e.id)), { stuck: () => Boolean(stuck?.has(endpointKey(e.id))), now: () => made.find((x) => x.id === e.id) });
+    if (base) providers[`${tool}.${e.id}`] = endpointProvider(base, e, () => keys?.get(endpointKey(e.id)), { stuck: () => Boolean(stuck?.has(endpointKey(e.id))), now: () => made.find((x) => x.id === e.id), cli });
   }
   // A redeemed voucher's model: an endpoint of its own that Settings doesn't list, its tool pointed at the relay.
   const tool = ENDPOINT_TOOL[VOUCHER.protocol];
@@ -632,7 +643,7 @@ export class Runtime {
       // OpenCode runs one server for all on the same provider, and another where the person picked where it compacts (opencode-server.ts wants).
       serverOf: (modelRef) => {
         const { provider, model } = splitModel(modelRef.replace(/^@/, ""));
-        const { compactAt, holds } = familyOf(provider) === "opencode" ? this.compactFor(provider, model || "default") : {};
+        const { compactAt, holds } = familyOf(this.runsOn(provider)) === "opencode" ? this.compactFor(provider, model || "default") : {};
         return compactAt && holds?.works ? `${provider} ${opencodeFree(compactAt, holds.works)}` : provider;
       },
       countedAs: (provider) => this.countedAs(provider),
@@ -1264,6 +1275,8 @@ export class Runtime {
   /** How a tool compacts by itself, for one that can be told where (contracts compactChoices). An API endpoint's model runs on OpenCode, which can only over its server: not an OpenCode 1, nor one kept to ACP. An Antigravity before 1.5.32 read the word for it in a terminal alone. */
   private compactTool(provider: ProviderId): CompactTool | undefined {
     const family = isEndpoint(provider) ? "opencode" : familyOf(provider);
+    // Liner Code Cli is told a size as it starts, in OpenCode's steps (endpoint.ts).
+    if (family === "opencode" && this.runsOn(provider) === LINER_CLI_PROVIDER) return family;
     const version = this.providerInfo.find((p) => p.id === provider)?.version;
     if (family === "antigravity") return versionAtLeast(version, AGY_COMPACT_FROM) ? family : undefined;
     if (family === "opencode") return this.env.LINER_OPENCODE_ACP === "1" || (version !== undefined && !opencodeApiIn(version)) ? undefined : family;
@@ -3534,7 +3547,7 @@ export class Runtime {
             limited: (until) => void this.limitedUntil.set(limitKey(`${r.provider}:${r.model}`), until ?? Date.now() + LIMIT_UNKNOWN_MS),
             retries: () => void (going.before !== undefined && going.abort.abort()),
           },
-          ["claude", "codex", "opencode"].includes(familyOf(r.provider)),
+          ["claude", "codex", "opencode"].includes(familyOf(this.runsOn(r.provider, t, savedSession(t, agentId)))),
           by,
         );
         await this.untilStopped(threadId, t.turns, session, session.turn("/compact", ear.sink, signal, undefined, {}), signal, false);
@@ -4417,6 +4430,12 @@ export class Runtime {
     return pickSwarmWorkerModel(leadRef, this.store.settings.swarmWorkerModel, ready, reader ? this.store.settings.swarmReaderModel : undefined);
   }
 
+  /** What really runs a session on `provider`: an API endpoint's may be Liner Code Cli or OpenCode (Provider.under). `saved`: its conversation as it is kept. */
+  runsOn(provider: ProviderId, t?: Thread, saved?: string): ProviderId {
+    const resume = saved?.startsWith(`${provider}:`) ? saved.slice(provider.length + 1) : undefined;
+    return providers[provider]?.under?.({ resume, ...(t ? { scan: readsOnlyTag(t), connections: this.connectionsOf(t) } : {}) }) ?? provider;
+  }
+
   /** What a tool is counted as for its memory (contracts swarmFamily). */
   private countedAs(provider: ProviderId) {
     return swarmFamily(provider, this.providerInfo.find((p) => p.id === provider));
@@ -4424,7 +4443,7 @@ export class Runtime {
 
   /** Whether this thread's provider gets Liner Code's `subagent` MCP tool: only where the provider lacks working native subagents. */
   subagentOn(t: Thread, provider: ProviderId, sidekick = false) {
-    return !sidekick && !t.sideOf && !t.security?.sealed && t.security?.kind !== "scan" && Boolean(this.tools) && needsSubagentTool(familyOf(provider), this.envFor(provider));
+    return !sidekick && !t.sideOf && !t.security?.sealed && t.security?.kind !== "scan" && Boolean(this.tools) && needsSubagentTool(familyOf(this.runsOn(provider, t, t.providerSession)), this.envFor(provider));
   }
 
   /** How many read-only subagents may run side by side per session: test override, else patch.json, else Settings.maxActiveSubagents (default 4). */
@@ -5592,7 +5611,8 @@ export class Runtime {
             const t = this.store.thread(threadId);
             // The tool by its own name (OpenCode), not an API endpoint's or an account's it runs ("DeepSeek", "Claude Code · Work"):
             // the tool is what hung. An agent you added has only its own name.
-            const provider = this.resolve(t, this.turns.get(threadId)?.agentId ?? t.agent).provider;
+            const agentId = this.turns.get(threadId)?.agentId ?? t.agent;
+            const provider = this.runsOn(this.resolve(t, agentId).provider, t, savedSession(t, agentId));
             const family = familyOf(provider);
             const named: Record<string, string> = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", hermes: "Hermes", cursor: "Cursor", grok: "Grok Build", antigravity: "Antigravity CLI" };
             const tool = named[family] ?? this.providerInfo.find((p) => p.id === provider)?.label ?? "Its tool";
@@ -6999,7 +7019,7 @@ export class Runtime {
       },
       error: (message, o) => {
         // An API endpoint out of credit is out of usage, in whatever words its tool passes that on: a bot's backup takes over there too.
-        if (!o?.why && isEndpoint(this.resolve(store.thread(threadId), agentId).provider) && outOfCredit(message, o?.status)) return void api.limited(message);
+        if (!o?.why && ((p) => isEndpoint(p) || p === LINER_CLI_PROVIDER)(this.resolve(store.thread(threadId), agentId).provider) && outOfCredit(message, o?.status)) return void api.limited(message);
         settle();
         errored = true;
         // A problem isn't a step at work: what it was doing goes now, not when the turn has wound down.

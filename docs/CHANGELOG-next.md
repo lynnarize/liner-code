@@ -5,6 +5,13 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 
 ### Added
 
+- Install Liner Code Cli from Settings › Agent tools with one press and no terminal. It runs the models of the API endpoints you already added, and
+  newer versions come with Liner Code's own updates. For Macs with Apple Silicon on macOS 15 or later.
+- Fireworks and every other API endpoint run on Liner Code Cli once it is installed, so they no longer need OpenCode. Your sessions, bots and
+  picks stay as they are. With OpenCode here too, it still runs the sessions it began, Liner Security scans and sessions with a
+  connection at a web address.
+- Put Liner Code Cli on your server or another computer the same way: open its page in Settings › Computers and devices and press Install. Your sessions
+  and bots there can then use it. Linux on an Intel or AMD processor, once Liner Code there is updated.
 - This Mac backs up the bots that live on your server. About once a day it copies each one that changed, with its chat, memory,
   routines, skills, files and what customers wrote on Telegram, while the bot goes on working there. After your Mac was asleep it
   catches up as soon as the server answers. Where bots live shows when each was last backed up, why one wasn't, and Back up now. The last
@@ -55,7 +62,7 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   Agents briefed in the same first words go by their names in the list, so you can tell which one you stop.
 - Steer a session on Liner Code Cli while it works: your message reaches it at its next step, where it used to wait for the turn to end.
 - A session on Liner Code Cli says what it costs, its subagents included, so Usage counts it and your session limit stops it. That holds for
-  models whose price it knows. Both need the Liner Code Cli after 0.8.0.
+  models whose price it knows. Both need Liner Code Cli 0.9.0.
 
 ### Faster
 
@@ -77,7 +84,7 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   and no longer jump about on the way.
 - Dragging the edge of the session list, or the one between two sessions, keeps up with the pointer beside a long chat.
 - The message box grows by a line smoothly in a long chat.
-- A new bot starts as a circle in a colour of its own, your first bot too. Bots you have, and those made from a role, keep their shape.
+- Your first bot starts as a circle. Every other new bot, and one you bring in from another app, gets a shape and a colour none of your bots has. Bots you have keep theirs.
 - A bot that sleeps keeps its shape. A ghost no longer looks squeezed, and a circle stays round.
 - New session has a plus, in the sidebar, the search and a split page. An empty list of sessions, designs or scans is a small drawn row
   in the middle of the sidebar, with what is missing under it.

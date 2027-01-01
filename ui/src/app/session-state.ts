@@ -4,7 +4,7 @@
   they can't disagree. No React and no alias imports here, so plain Node can test it (engine/test/session-state.test.ts).
 */
 import type { Thread } from "../../../contracts/src/index.ts";
-import { blockedOn, familyOf, isEndpoint, planWord, problemWords, splitModel, stillGoes, teamWaits } from "../../../contracts/src/index.ts";
+import { blockedOn, familyOf, isEndpoint, LINER_CLI_PROVIDER, planWord, problemWords, splitModel, stillGoes, teamWaits } from "../../../contracts/src/index.ts";
 import { refusedKey } from "./cloud-models.ts";
 import { tr } from "./lang.ts";
 
@@ -154,7 +154,7 @@ export const askWords = (t: Thread) => (teamWaits(t) && (t.status !== "waiting" 
 export const noPlan = (t: Pick<Thread, "agent">) => {
   if (!t.agent.startsWith("@")) return false;
   const { provider } = splitModel(t.agent.slice(1));
-  return (isEndpoint(provider) || familyOf(provider) === "opencode") && planWord(t.agent) === undefined;
+  return (isEndpoint(provider) || provider === LINER_CLI_PROVIDER || familyOf(provider) === "opencode") && planWord(t.agent) === undefined;
 };
 /** "Hit its plan's limit", or its model's where there is no plan; what a face adds after it is its own. */
 export const limitWords = (t: Pick<Thread, "agent">) => (noPlan(t) ? "Hit its model's limit" : "Hit its plan's limit");

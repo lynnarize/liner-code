@@ -126,11 +126,12 @@ export type ToolModel = { ref: string; label: string; efforts?: EffortInfo[]; de
   are installed there. Those two run on the person's own sign-in on that computer, never on one of this Mac's.
 */
 export type ComputerTool = {
-  /** GO_KEY, an endpoint's id, "claude" or "codex". */
+  /** GO_KEY, an endpoint's id, LINER_CLI_PROVIDER, "claude" or "codex". */
   id: string;
-  kind: "go" | "endpoint" | "signin";
+  /** "cli": Liner Code Cli, which runs the models of the endpoints that computer may use. */
+  kind: "go" | "endpoint" | "cli" | "signin";
   label: string;
-  /** Its models, each by the name a session's agent has without the "@": "opencode:opencode-go/glm-5.4", "opencode.api-fireworks:accounts/fireworks/models/glm-5p4", "claude:claude-opus-5-6". */
+  /** Its models, each by the name a session's agent has without the "@": "opencode:opencode-go/glm-5.4", "opencode.api-fireworks:accounts/fireworks/models/glm-5p4", "claude:claude-opus-5-6", "acp.liner-cli:fireworks/accounts/fireworks/models/glm-5p4". */
   models: ToolModel[];
   /** Why it runs nothing now, absent when it can. "refused": its service turned the key away, and nothing it took since says otherwise. */
   why?: "fetching" | "failed" | "no-key" | "refused" | "signed-out";
@@ -162,6 +163,8 @@ export type Computer = {
   access: Access;
   /** Whether it may use your OpenCode Go plan. Its key goes with the config, and that computer's OpenCode signs in with it. Off by default. */
   opencodeGo: boolean;
+  /** Whether Liner Code Cli is installed there, by that computer's own Liner Code, for sessions on the endpoints it may use. Unset: no. */
+  linerCli?: boolean;
   /**
     When this Mac last saw its key used from two places at once (a second inbox poll, or pushes from another epoch, while the
     first is still live): a copy of the key may be somewhere else. Shown with Forget and a word to revoke its keys at the providers.
@@ -243,7 +246,7 @@ export type PairResponse = { computerId: string; key: string };
 
 /** GET {COMPUTERS_PATH}/config: what the computer may use. Keys are named as runtime.keys names them ("endpoint.<id>"). */
 /** GET {COMPUTERS_PATH}/config. With `opencodeGo` on, `keys` also holds the Go key as GO_KEY names it. */
-export type ComputerConfig = { name: string; endpoints: Endpoint[]; keys: Record<string, string>; botAnswers: boolean; keepKeys: boolean; access: Access; opencodeGo: boolean; /** Liner Code's version here, and the SHA-256 of the package it hands out, so the computer can tell it is behind. */ version: string; packageSha256?: string };
+export type ComputerConfig = { name: string; endpoints: Endpoint[]; keys: Record<string, string>; botAnswers: boolean; keepKeys: boolean; access: Access; opencodeGo: boolean; /** Liner Code Cli is to be there (Computer.linerCli); a computer on an older Liner Code passes it over. */ linerCli?: boolean; /** Liner Code's version here, and the SHA-256 of the package it hands out, so the computer can tell it is behind. */ version: string; packageSha256?: string };
 
 /** Where Liner keeps your OpenCode Go key (runtime.keys and the app's keychain): one you pasted into Liner Code. */
 export const GO_KEY = "opencode-go";

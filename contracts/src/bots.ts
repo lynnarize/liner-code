@@ -338,7 +338,7 @@ export type BotMemoryChange =
 
 /**
   Whether a bot may run on a tool, by its id: Claude Code, Codex, OpenCode or Antigravity CLI, an account of one included, and an API
-  endpoint of yours, which runs through OpenCode. Each of them can be held to a bot's chat that only talks
+  endpoint of yours, which runs on Liner Code Cli or through OpenCode. Each of them can be held to a bot's chat that only talks
   (OpenOptions.chat): its own tools for files, commands, the web and agents are left out of what the model is given. Antigravity CLI
   is held from the version engine/src/providers/agy-chat.ts names. An ACP agent you added isn't here, as its id doesn't say which
   program it is: Liner Code Cli can be held too, and says so where it was found (runsBots, mayRunBots).

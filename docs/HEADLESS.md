@@ -18,6 +18,10 @@ SHA256SUMS), and unpacked into `runners/opencode-2.4.3/`: no install script runs
 and caches under `runners/opencode-home` (the daemon sets XDG_DATA_HOME, XDG_STATE_HOME and XDG_CACHE_HOME there for
 everything it starts but Claude Code and Codex; XDG_CONFIG_HOME stays the computer's own, since git and gh keep their settings there).
 
+Liner Code Cli is fetched only once it is switched on for that computer (Install, under Tools on it), from its own GitHub releases, checked
+the same way and unpacked into `runners/liner-cli-<version>/`. It runs the endpoints that computer may use, through the same relay, and keeps its
+conversations under the daemon's own folder. It has a build for x86-64 Linux with glibc 2.34 or later; on another system the page says that it can't run there.
+
 OpenCode Go works too, through OpenCode's own sign-in rather than as an endpoint: once you turn it on for that computer,
 its key is written as OpenCode's sign-in (`runners/opencode-home/data/opencode/auth.json`, 0600), deleted again when you
 turn Go off or Forget the computer, and kept in `keys.json` like the endpoints' keys. The bot runs

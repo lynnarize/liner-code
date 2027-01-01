@@ -196,6 +196,12 @@ Everything Liner Code sends out, and every file it keeps. How it looks for its o
   answers, takes the API keys you let it use off it and ends the part that runs your sessions. The part your bots lived in goes on running there,
   with nobody to reach it, as on every server you forget, and so stay the account, its files and the line of Liner Code's key: delete the
   account there to be rid of all of it. A server that doesn't answer as you forget it keeps the keys it was given, so take those back where you got them.
+- **Liner Code Cli is fetched when you press Install**, in Settings › Agent tools or on the page of a server or another computer, and at no other
+  time but one: after an update of Liner Code that brings a newer one, where you had installed it. It comes from its releases on GitHub
+  (github.com/lynnarize/Liner-Code-CLI), on the computer it is for, and is used only when its SHA-256 is the one Liner Code pins. Nothing of yours
+  goes with the request. Once it is there, your API endpoints run on it: your messages and what it reads for them go to the endpoint you picked.
+  On this Mac its calls pass through Liner Code on 127.0.0.1, which adds the key, so the program never holds it, unless
+  `HTTPS_PROXY` or `ALL_PROXY` is set: then it calls out itself and has the key of the endpoint it runs on. Its own web search is off. Remove deletes it.
 - **OpenCode runs as a local server.** Liner Code starts `opencode serve` on 127.0.0.1 and talks
   to it over HTTP; the sessions in Liner Code share that one process, which stops a minute after the
   last one closes. Its model traffic goes to its providers as before.
@@ -282,7 +288,8 @@ Everything Liner Code sends out, and every file it keeps. How it looks for its o
   your plan's key on that computer, and what it runs there counts on your plan. Unless you switch Keep keys on that computer off, it keeps
   those keys on its own disk (readable only by its user, not encrypted), so it works while this Mac
   is off. Where it lacks OpenCode, which runs your endpoints, it fetches that by itself from
-  OpenCode's releases on GitHub, checked against a SHA-256 Liner Code pins. Claude Code and Codex
+  OpenCode's releases on GitHub, checked against a SHA-256 Liner Code pins. Press Install beside Liner Code Cli on that
+  computer's page and it fetches that one the same way, from its own releases on GitHub. Claude Code and Codex
   run sessions there only on a sign-in you made on that computer, only once you pick them or
   nothing else works there; Liner Code sees that the sign-in's file is there and never reads it. Forget takes its key back at once and removes what it sent. Apps you let in through Liner
   MCP don't see that computer's sessions, except one you let them start there: with Settings ›
@@ -538,6 +545,7 @@ Everything Liner Code sends out, and every file it keeps. How it looks for its o
 | With `LINER_TRIPS=1`: sessions on their way back from a server of yours, until they are in, and under `kept/` what couldn't go into a project's folder, until you delete it; which are away is in `state.json`, with a print of this Mac's hardware id | `~/.liner-code/trips/`, readable only by you |
 | With it, on a server of yours: sessions that go on there, their copies and what goes back, for seven days after, and longer what is nowhere else | `~/.liner-server/trips/`, readable only by your account there; the code in `~/Liner Projects` |
 | On a server of yours: what its engine keeps as here, with its token, the socket it is reached by, and the keys you gave it or a bot brought along (tools, a Telegram bot, Composio) | `~/.liner-server/token`, `~/.liner-server/run/`, `~/.liner-server/server-keys.json`, `~/.liner-server/telegram-keys.json`, `~/.liner-server/composio-keys.json`, readable only by your account there |
+| Liner Code Cli, where you installed it from Settings, and its conversations and settings (no key is in them) | `~/.liner-code/runners/`, `~/.liner-code/liner-cli/`, readable only by you |
 | On a server whose bots may use your API endpoints or OpenCode Go: which ones, and their keys where you had them kept there; OpenCode, with what it keeps of their chats, for them | `~/.liner-server/server-models/`, `~/.liner-server/runners/`, readable only by your account there |
 | A Linear key, a Bitbucket app password, Ping an app's secret | with the API keys, in `keys.json` |
 | What it can make again: the tools, models and agents it last found, this week's failures, the last clean-up, servers it put to sleep, the port of Liner MCP | `~/.liner-code/tools.json`, `~/.liner-code/models.json`, `~/.liner-code/acp-registry.json`, `~/.liner-code/failures.json`, `~/.liner-code/maintenance.json`, `~/.liner-code/servers-asleep.json`, `~/.liner-code/mcp-port.json` |

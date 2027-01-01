@@ -210,6 +210,9 @@
    "Couldn't read that session's changes: {0}": [
     ["!", "*", "[hidden: Vault couldn't check this text]", "git stopped.", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0}{1}~7"]
    ],
+   "Liner Code Cli can't be installed here. {0}.": [
+    ["It needs a Mac with Apple Silicon and macOS 15, or Linux on an Intel or AMD processor from about 2022 on (Ubuntu 22.04, Debian 12)"]
+   ],
    "Liner Code's site answered {0}. Try again in a minute.": [
     ["#"]
    ],
@@ -382,7 +385,7 @@
     ["Claude Code, Codex, OpenCode, Antigravity CLI, Liner Code Cli or an API endpoint of yours"]
    ],
    "Runs out together with {0}": [
-    ["*", "V{0}", "{0} {1}~3"]
+    ["*", "V{0}", "{0} {1}"]
    ],
    "{0} · not signed in": [
     ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
@@ -1272,17 +1275,17 @@
     ["#"]
    ],
    "There's no key for {0} to give {1}. Put one in, or pick another model.": [
-    ["*", "Liner Code's test model", "Promo"],
+    ["*", "Liner Code Cli", "Liner Code's test model", "Promo"],
     []
    ],
    "{0} can't run on {1}{2}": [
-    ["*", "Liner Code's test model", "Promo"],
+    ["*", "Liner Code Cli", "Liner Code's test model", "Promo"],
     [],
     [".", ": {0}~12"]
    ],
    "{0} doesn't say how hard {1} can think, so it can't be changed from here. Updating Liner Code there may help.": [
     [],
-    ["*", "Configured model", "V{0}", "that model", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})"]
+    ["*", "Configured model", "V{0}", "that model", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2"]
    ],
    "{0} files": [
     ["#"]
@@ -1297,18 +1300,22 @@
    ],
    "{0} is still getting {1} ready. Try again in a minute, or pick another model.": [
     [],
-    ["*", "Liner Code's test model", "Promo"]
+    ["*", "Liner Code Cli", "Liner Code's test model", "Promo"]
    ],
    "{0} isn't signed in on {1}. Sign in to it on that computer's page first, or pick another model.": [
-    ["*", "Liner Code's test model", "Promo"],
+    ["*", "Liner Code Cli", "Liner Code's test model", "Promo"],
     []
    ],
    "{0} on {1} has no such effort. Pick another.": [
-    ["*", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})"],
+    ["*", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2"],
+    []
+   ],
+   "{0} runs on your API endpoints, and {1} may use none it can reach. Switch one on for it first, or pick another model.": [
+    ["*", "Liner Code Cli", "Liner Code's test model", "Promo"],
     []
    ],
    "{0} turned the key {1} has away. Put a new one in, or pick another model.": [
-    ["*", "Liner Code's test model", "Promo"],
+    ["*", "Liner Code Cli", "Liner Code's test model", "Promo"],
     []
    ]
   },
@@ -1361,11 +1368,17 @@
    ]
   },
   "engine/src/doctor.ts": {
+   "Checked on {0}, which runs it.": [
+    ["*", "Liner Code Cli"]
+   ],
+   "Install {0} in Agent tools: this endpoint's models run through it.": [
+    ["*", "Liner Code Cli"]
+   ],
    "It couldn't list its models: {0}": [
     ["!", "*"]
    ],
    "It didn't ask, so you'd never get to say yes. Update Liner Code, or tell us which version of {0} you have.": [
-    ["{0}{1}~5"]
+    ["{0}{1}~34"]
    ],
    "It didn't finish within {0} seconds": [
     ["#"]
@@ -1376,7 +1389,7 @@
    ],
    "It never reached the test model{0}. Press Check again; if it stays, tell us which version of {1} you have.": [
     ["!", "*"],
-    []
+    ["*", "Liner Code Cli"]
    ],
    "It offered its model no tool for {0}, so there was nothing to stop.": [
     ["a command", "a file write"]
@@ -1384,17 +1397,26 @@
    "It {0} after Liner Code said no. Don't rely on {1} with {2} until Liner Code is updated for it.": [
     ["ran a command", "wrote a file"],
     ["Manual"],
-    ["{0}{1}~5"]
+    ["{0}{1}~34"]
    ],
    "It {0} at Read only. Don't rely on Read only with {1} until Liner Code is updated for it.": [
     ["ran a command", "wrote a file"],
-    ["{0}{1}~5"]
+    ["{0}{1}~34"]
    ],
    "It {0} at {1} without asking. Don't rely on {2} with {3} until Liner Code is updated for it.": [
     ["ran a command", "wrote a file"],
     ["Manual"],
     ["Manual"],
-    ["{0}{1}~5"]
+    ["{0}{1}~34"]
+   ],
+   "Its model got none of Liner Code's tools (the Browser, designs). Restart Liner Code; if it stays, tell us which version of {0} you have.": [
+    ["*", "Liner Code Cli"]
+   ],
+   "Makes a tool call through {0}": [
+    ["*", "Liner Code Cli"]
+   ],
+   "Not checked: {0} isn't installed.": [
+    ["*", "Liner Code Cli"]
    ],
    "Not installed. Install it with {0}, then press Check again.": [
     ["*", "{0}{1}~33"]
@@ -1419,7 +1441,7 @@
     ["!", "*"]
    ],
    "{0} Install it, then press Check again.": [
-    ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~3", "Not found", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "OpenCode {0} couldn't be fetched: {1}", "OpenCode, which {0} runs through, couldn't be fetched on this computer: {1}", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "it is still being fetched on this computer", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} isn't there after the fetch", "{0} waits for your Mac: its key isn't kept on this computer. Open Liner Code on your Mac, then try again.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched.", "{0}, through OpenCode{1}", "{0}.~2", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
+    ["!", "*", "From the ACP registry{0}", "Liner Code Cli doesn't run on this computer. {0}.", "Liner Code Cli has no build for {0} {1}. {2}.", "Needs Liner Code Cli, which runs API models", "Needs OpenCode, which runs API models{0}~3", "Not found", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "On your API endpoints", "OpenCode, which {0} runs through, couldn't be fetched on this computer: {1}", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "it is still being fetched on this computer", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} isn't there after the fetch", "{0} waits for your Mac: its key isn't kept on this computer. Open Liner Code on your Mac, then try again.", "{0} {1} couldn't be fetched: {2}", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, on Liner Code Cli{1}", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched.", "{0}, through OpenCode{1}", "{0}.~2", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
    ],
    "{0} Open a session with it to see more.": [
     ["!", "*"]
@@ -1427,6 +1449,12 @@
    "{0} asks before {1}": [
     ["Manual"],
     ["a command", "a file write"]
+   ],
+   "{0} isn't installed, and its models run through it.": [
+    ["*", "Liner Code Cli"]
+   ],
+   "{0} isn't known to this engine": [
+    ["*", "Liner Code Cli"]
    ],
    "{0} lists {1} model{2}": [
     [],
@@ -1439,6 +1467,9 @@
    ],
    "{0} tools ready for its sessions (the Browser, designs, pages)": [
     ["#"]
+   ],
+   "{0}, which runs it, is on this Mac": [
+    ["*", "Liner Code Cli"]
    ],
    "{0}It answered a test model, with a dummy key, in a scratch folder.": [
     ["", "Checked on {0}, which runs it."]
@@ -1541,7 +1572,7 @@
     ["*", "web fetch", "web search"]
    ],
    "Getting {0} ready": [
-    ["*", "Liner Code's test model", "Promo"]
+    ["*", "Liner Code Cli", "Liner Code's test model", "Promo"]
    ],
    "Liner couldn't tell the agent to wrap up: {0}": [
     ["!", "*"]
@@ -1585,10 +1616,10 @@
     []
    ],
    "{0} This session starts once it is here.": [
-    ["OpenCode, which {0} runs through, is being downloaded on this computer."]
+    ["{0} is being downloaded on this computer."]
    ],
    "{0} Your message goes once it is here.": [
-    ["OpenCode, which {0} runs through, is being downloaded on this computer."]
+    ["{0} is being downloaded on this computer."]
    ]
   },
   "engine/src/headless/reporter.ts": {
@@ -1600,8 +1631,17 @@
    ]
   },
   "engine/src/headless/runners.ts": {
-   "OpenCode {0} couldn't be fetched: {1}": [
-    ["2.4.3"],
+   "Liner Code Cli doesn't run on this computer. {0}.": [
+    ["It needs a Mac with Apple Silicon and macOS 15, or Linux on an Intel or AMD processor from about 2022 on (Ubuntu 22.04, Debian 12)"]
+   ],
+   "Liner Code Cli has no build for {0} {1}. {2}.": [
+    [],
+    [],
+    ["It needs a Mac with Apple Silicon and macOS 15, or Linux on an Intel or AMD processor from about 2022 on (Ubuntu 22.04, Debian 12)"]
+   ],
+   "{0} {1} couldn't be fetched: {2}": [
+    ["*", "Liner Code Cli"],
+    ["0.8.0", "2.4.3"],
     ["!", "*"]
    ],
    "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched.": [
@@ -1892,7 +1932,7 @@
     []
    ],
    "{0} asks {1} for {2}, {3}.{4}": [
-    ["*", "@", "Configured model", "The agent", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"],
+    ["*", "@", "Configured model", "The agent", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"],
     ["*", "ChatGPT, via Codex"],
     ["an AI picture", "{0} AI pictures"],
     ["which counts against your ChatGPT plan", "which your AI pictures model's account is charged for"],
@@ -1931,7 +1971,7 @@
     ["{0} sessions"]
    ],
    "Use {0}": [
-    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"]
+    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"]
    ]
   },
   "engine/src/prflow.ts": {
@@ -1958,7 +1998,7 @@
   },
   "engine/src/providers/acp.ts": {
    "A bot needs {0} {1} or later. Update it, or give the bot another model.": [
-    ["*", "Agent"],
+    ["*", "Agent", "Liner Code Cli"],
     ["0.4.0"]
    ],
    "Fetch {0}": [
@@ -1990,12 +2030,12 @@
     ["*", "files"]
    ],
    "The model {0} is set up with": [
-    ["*", "Agent"]
+    ["*", "Agent", "Liner Code Cli"]
    ],
    "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.": [
     [],
-    ["*", "Agent"],
-    ["*", "Agent"]
+    ["*", "Agent", "Liner Code Cli"],
+    ["*", "Agent", "Liner Code Cli"]
    ],
    "This session only reads, so {0} wasn't let {1}{2}.": [
     [],
@@ -2021,10 +2061,10 @@
     ["*", "{0}/{1}~2"]
    ],
    "{0} can't be kept from tools of its own here, so no bot can run on it.": [
-    ["*", "Agent"]
+    ["*", "Agent", "Liner Code Cli"]
    ],
    "{0} can't write to customers yet. Pick another model.": [
-    ["*", "Agent"]
+    ["*", "Agent", "Liner Code Cli"]
    ],
    "{0} changed {1} without asking Liner Code, so {2} can't hold it: it decides by itself which steps to ask about.": [
     [],
@@ -2036,7 +2076,7 @@
     ["*", "@"]
    ],
    "{0} default": [
-    ["*", "Agent"]
+    ["*", "Agent", "Liner Code Cli"]
    ],
    "{0} didn't answer a switch of its mode in time, so this turn goes on without it{1}. Liner Code asks again next turn.": [
     [],
@@ -2065,7 +2105,7 @@
     ["a minute", "a second", "{0} minutes", "{0} seconds"]
    ],
    "{0} isn't installed.": [
-    ["*", "Agent"]
+    ["*", "Agent", "Liner Code Cli"]
    ],
    "{0} kept trying steps that were refused, {1} in this turn, so Liner Code stopped it.": [
     [],
@@ -2124,7 +2164,7 @@
     []
    ],
    "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.": [
-    ["*", "Agent"],
+    ["*", "Agent", "Liner Code Cli"],
     [],
     []
    ],
@@ -2136,7 +2176,7 @@
     ["", ", and never to a side chat"]
    ],
    "{0}; it didn't say whether it's signed in": [
-    ["*", "From the ACP registry{0}", "Runs {0}", "Talks over the Agent Client Protocol"]
+    ["*", "From the ACP registry{0}", "On your API endpoints", "Runs {0}", "Talks over the Agent Client Protocol"]
    ],
    "{0}Liner Code ended it with the turn{1}. Your next message starts {2} again where it was.": [
     ["", "{0} left {1} going after its answer."],
@@ -2261,7 +2301,7 @@
    ],
    "{0}. stderr: {1}": [
     ["!", "*"],
-    ["*", "{0}{1}~34", "{0}~{1}~9"]
+    ["*", "{0}{1}~35", "{0}~{1}~9"]
    ],
    "{0}: {1}.{2} Below Full access Liner Code leaves them out until you trust this project.{3}": [
     ["This project brings programs of its own", "This project has Claude files of its own, which may run things or let them by", "This project's git reaches outside its folder"],
@@ -2285,7 +2325,7 @@
     ["If Codex was just updated, the update may not have finished: install it again, then send your message again."]
    ],
    "Codex couldn't start: {0}": [
-    ["*", "{0}\n{1}~15", "{0}{1}~34"]
+    ["*", "{0}\n{1}~15", "{0}{1}~35"]
    ],
    "Codex couldn't start: {0}{1}": [
     [],
@@ -2347,7 +2387,7 @@
    ],
    "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.": [
     [],
-    ["*", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})"]
+    ["*", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2"]
    ]
   },
   "engine/src/providers/endpoint.ts": {
@@ -2373,6 +2413,13 @@
    "{0} refused its key. Check it in Settings, Agent tools.": [
     ["*", "Liner Code's test model", "Promo"]
    ],
+   "{0}, on Liner Code Cli": [
+    ["*", "Liner Code's test model", "Promo"]
+   ],
+   "{0}, on Liner Code Cli{1}": [
+    [],
+    ["", ", with no key"]
+   ],
    "{0}, through OpenCode": [
     ["*", "Liner Code's test model", "Promo"]
    ],
@@ -2383,22 +2430,31 @@
   },
   "engine/src/providers/install.ts": {
    "{0} isn't installed.": [
-    ["*", "Agent"]
+    ["*", "Agent", "Liner Code Cli"]
    ],
    "{0} isn't installed. It needs Node.js first, from nodejs.org.": [
-    ["*", "Agent"]
+    ["*", "Agent", "Liner Code Cli"]
+   ]
+  },
+  "engine/src/providers/liner-cli-own.ts": {
+   "{0} can't reach {1}: its address isn't https.": [
+    ["Liner Code Cli"],
+    ["*", "Liner Code's test model", "Promo"]
+   ],
+   "{0} runs on your API endpoints. Add one in Settings, Agent tools, first.": [
+    ["Liner Code Cli"]
    ]
   },
   "engine/src/providers/models.ts": {
    "The model {0} is set up with": [
-    ["*", "Agent"]
+    ["*", "Agent", "Liner Code Cli"]
    ],
    "What {0} is set to: {1}": [
-    ["*", "Agent"],
-    ["*", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})"]
+    ["*", "Agent", "Liner Code Cli"],
+    ["*", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2"]
    ],
    "{0} default": [
-    ["*", "Agent"]
+    ["*", "Agent", "Liner Code Cli"]
    ],
    "{0}/{1} for prompts over {2}": [
     [],
@@ -2638,10 +2694,10 @@
     ["Auto"]
    ],
    "{0} can't answer an app: it runs through a tool that brings tools of its own. Pick a Claude Code model or one of your API endpoints'.": [
-    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"]
+    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"]
    ],
    "{0} can't write to customers: it can't be kept from tools of its own. Pick another model for this bot.": [
-    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"]
+    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"]
    ],
    "{0} carries on by itself{1}.": [
     [],
@@ -2651,33 +2707,33 @@
     ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}", "{0}.{1}:{2}"]
    ],
    "{0} found {1} to fix.": [
-    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"],
+    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"],
     ["problems", "{0} {1}~10"]
    ],
    "{0} gave no answer.": [
-    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"]
+    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"]
    ],
    "{0} hadn't stopped {1} after Stop, so Liner Code ended it. It picks up again on your next message.": [
     ["*", "Its tool", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"],
     ["{0} minute{1:|s}", "{0} second{1:|s}"]
    ],
    "{0} has no {1} effort, so this turn runs at the effort its tool picks.": [
-    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"],
+    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"],
     ["*", "Extra high", "High", "Low", "Max", "Medium", "Minimal", "Ultra", "Ultracode", "Ultrathink"]
    ],
    "{0} has no {1} effort, so this turn runs at {2}, the nearest it has.": [
-    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"],
+    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"],
     ["*", "Extra high", "High", "Low", "Max", "Medium", "Minimal", "Ultra", "Ultracode", "Ultrathink"],
     ["*", "Extra high", "High", "Low", "Max", "Medium", "Minimal", "Ultra", "Ultracode", "Ultrathink"]
    ],
    "{0} is busy right now, so nothing was written. Write it again in a moment.": [
-    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"]
+    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"]
    ],
    "{0} isn't ready on this Mac right now. Pick another model.": [
-    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"]
+    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"]
    ],
    "{0} isn't ready on this computer right now.": [
-    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"]
+    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"]
    ],
    "{0} leaves a command that names {1} to you": [
     ["Auto"],
@@ -2687,14 +2743,14 @@
     ["Auto"]
    ],
    "{0} needs you": [
-    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"]
+    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"]
    ],
    "{0} reached for a tool ({1}) while it wrote to a customer, so what it wrote wasn't used.": [
-    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"],
+    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"],
     ["*", "edit", "read", "subagent", "tool"]
    ],
    "{0} runs on a tool that isn't here any more (an account or an API endpoint that was removed). {1}": [
-    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"],
+    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"],
     ["Pick another Reviewer in Settings, or another model for this session.", "Pick another model for this session.", "Pick another sidekick for this session."]
    ],
    "{0} still blocking after {1}": [
@@ -2713,9 +2769,9 @@
     ["Its API endpoint's key or address changed, so Liner Code stopped it there. Send a message to go on.", "This project's own files changed since you trusted them, so Liner Code stopped it there. Send a message to go on, and you're asked about them first."]
    ],
    "{0} {1}, so {2} carries on with the conversation so far.": [
-    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"],
+    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"],
     ["couldn't sign in", "is out of usage", "is overloaded right now"],
-    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"]
+    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"]
    ],
    "{0}'s sign-in changed, and Fast is billed extra on it, so this runs at standard speed. Turn Fast on again in the model card if you want it.": [
     ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}", "{0}.{1}:{2}"]
@@ -2727,7 +2783,7 @@
     ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "The tool", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}", "{0}.{1}:{2}"]
    ],
    "{0}, reviewing: {1}": [
-    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"],
+    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"],
     []
    ],
    "{0}, so Liner Code stopped this turn and ended {1} and what it started.": [
@@ -2970,7 +3026,7 @@
     ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
    ],
    "{0} runs only in a sealed scan, and {1} can't seal a session yet.": [
-    ["*", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})"],
+    ["*", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2"],
     ["*", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}"]
    ],
    "{0} · its default model": [
@@ -2995,7 +3051,7 @@
   "engine/src/server-models.ts": {
    "OpenCode, which {0} runs through, couldn't be fetched on this computer: {1}": [
     ["*", "it"],
-    ["!", "*", "OpenCode {0} couldn't be fetched: {1}", "{0} isn't there after the fetch", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched."]
+    ["!", "*", "Liner Code Cli doesn't run on this computer. {0}.", "Liner Code Cli has no build for {0} {1}. {2}.", "{0} isn't there after the fetch", "{0} {1} couldn't be fetched: {2}", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched."]
    ],
    "OpenCode, which {0} runs through, is still being fetched on this computer. Try again in a minute.": [
     ["*", "it"]
@@ -3004,7 +3060,11 @@
     ["*", "it couldn't be written"]
    ],
    "Your Mac doesn't let the bots on this computer use {0}. Switch it on for this computer in Liner Code on your Mac (Settings › Computers and devices), or pick another model.": [
-    ["*", "that API endpoint"]
+    ["*", "Liner Code Cli", "that API endpoint"]
+   ],
+   "{0} can't run on this computer{1}": [
+    ["Liner Code Cli"],
+    [".", ": {0}."]
    ],
    "{0} can't run on this computer{1} It is being tried again now.": [
     ["*", "that API endpoint"],
@@ -3106,11 +3166,19 @@
    ],
    "The Liner Code on {0} is too old for a bot on {1}.": [
     [],
-    ["*", "Liner Code's test model", "Promo", "that API endpoint"]
+    ["*", "Liner Code Cli", "Liner Code's test model", "Promo", "that API endpoint"]
    ],
    "The Liner Code on {0} is too old for a bot on {1}. Update it in Where bots live first.": [
     [],
-    ["*", "Liner Code's test model", "Promo", "that API endpoint"]
+    ["*", "Liner Code Cli", "Liner Code's test model", "Promo", "that API endpoint"]
+   ],
+   "The Liner Code on {0} is too old to install {1}.": [
+    [],
+    ["Liner Code Cli"]
+   ],
+   "The Liner Code on {0} is too old to install {1}. Update it in Where bots live first.": [
+    [],
+    ["Liner Code Cli"]
    ],
    "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.": [
     ["*", "Server", "That computer"]
@@ -3194,7 +3262,7 @@
    ],
    "{0} doesn't have {1} any more, so nothing moved.": [
     [],
-    ["*", "Liner Code's test model", "Promo", "that API endpoint"]
+    ["*", "Liner Code Cli", "Liner Code's test model", "Promo", "that API endpoint"]
    ],
    "{0} doesn't have {1} any more, so {2} awake on {3} again.": [
     [],
@@ -3253,11 +3321,11 @@
    ],
    "{0} is still getting {1} ready, so nothing moved.": [
     [],
-    ["*", "Liner Code's test model", "Promo", "that API endpoint"]
+    ["*", "Liner Code Cli", "Liner Code's test model", "Promo", "that API endpoint"]
    ],
    "{0} is still getting {1} ready, so nothing moved. Try again in a few minutes.": [
     [],
-    ["*", "Liner Code's test model", "Promo", "that API endpoint"]
+    ["*", "Liner Code Cli", "Liner Code's test model", "Promo", "that API endpoint"]
    ],
    "{0} lives on {1} already.": [
     [],
@@ -3271,7 +3339,7 @@
     ["*", "The server"]
    ],
    "{0} runs on this Mac itself, where {1} can't reach it.": [
-    ["*", "Liner Code's test model", "Promo", "that API endpoint"],
+    ["*", "Liner Code Cli", "Liner Code's test model", "Promo", "that API endpoint"],
     []
    ],
    "{0} still has to hear that its bots were taken back to {1}.": [
@@ -3305,16 +3373,16 @@
    ],
    "{0} thinks with {1}, which runs on this Mac itself, where a server can't reach it. Give it another model first, then move it.": [
     [],
-    ["*", "Liner Code's test model", "Promo", "that API endpoint"]
+    ["*", "Liner Code Cli", "Liner Code's test model", "Promo", "that API endpoint"]
    ],
    "{0} thinks with {1}, which the Liner Code on {2} is too old for.": [
     [],
-    ["*", "Liner Code's test model", "Promo", "that API endpoint"],
+    ["*", "Liner Code Cli", "Liner Code's test model", "Promo", "that API endpoint"],
     []
    ],
    "{0} thinks with {1}, which the Liner Code on {2} is too old for. Update it in Where bots live first, then move {3}.": [
     [],
-    ["*", "Liner Code's test model", "Promo", "that API endpoint"],
+    ["*", "Liner Code Cli", "Liner Code's test model", "Promo", "that API endpoint"],
     [],
     []
    ],
@@ -3325,7 +3393,7 @@
     ["*", "The server"]
    ],
    "{0} was switched off for {1}, so nothing moved.": [
-    ["*", "Liner Code's test model", "Promo", "that API endpoint"],
+    ["*", "Liner Code Cli", "Liner Code's test model", "Promo", "that API endpoint"],
     []
    ],
    "{0} wouldn't switch over: {1}": [
@@ -3969,7 +4037,7 @@
   },
   "engine/src/titles.ts": {
    "{0} didn't give a title. {1}": [
-    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"],
+    ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"],
     ["*", "[hidden: Vault couldn't check this text]", "{0}{1}~5"]
    ]
   },
@@ -4442,20 +4510,20 @@
    ["", "{0} {1}~22"]
   ],
   ": {0}.": [
-   ["!", "*", "It needs a newer Liner Code on {0}", "On a Mac, Liner Code can't tell whether {0} is signed in, so sessions here aren't offered it", "OpenCode has no build for {0} {1}", "OpenCode {0} couldn't be fetched: {1}", "This OpenCode lists none of Go's models{0}", "{0} isn't there after the fetch", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched"]
+   ["!", "*", "It needs a newer Liner Code on {0}", "Liner Code Cli doesn't run on this computer. {0}", "Liner Code Cli has no build for {0} {1}. {2}", "On a Mac, Liner Code can't tell whether {0} is signed in, so sessions here aren't offered it", "OpenCode has no build for {0} {1}", "This OpenCode lists none of Go's models{0}", "{0} isn't there after the fetch", "{0} {1} couldn't be fetched: {2}", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched"]
   ],
   ": {0}{1}": [
    [],
    ["*", "[hidden: Vault couldn't check this text]", "it took longer than {0}", "it was stopped", "{0}{1}~20", "{0}~{1}~8"]
   ],
   ": {0}~10": [
-   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~2", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "OpenCode {0} couldn't be fetched: {1}", "OpenCode, which {0} runs through, couldn't be fetched on this computer: {1}", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "it is still being fetched on this computer", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} isn't there after the fetch", "{0} waits for your Mac: its key isn't kept on this computer. Open Liner Code on your Mac, then try again.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
+   ["!", "*", "From the ACP registry{0}", "Liner Code Cli doesn't run on this computer. {0}.", "Liner Code Cli has no build for {0} {1}. {2}.", "Needs Liner Code Cli, which runs API models", "Needs OpenCode, which runs API models{0}~2", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "On your API endpoints", "OpenCode, which {0} runs through, couldn't be fetched on this computer: {1}", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "it is still being fetched on this computer", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} isn't there after the fetch", "{0} waits for your Mac: its key isn't kept on this computer. Open Liner Code on your Mac, then try again.", "{0} {1} couldn't be fetched: {2}", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, on Liner Code Cli{1}", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
   ],
   ": {0}~11": [
    ["", "the files that go through {0}, are too large to keep as they stand", "this repository has {0}, and you haven't trusted this folder", "what changed is too large to keep, {0} most of all. List it in .gitignore if git doesn't need it"]
   ],
   ": {0}~12": [
-   ["!", "*", "OpenCode {0} couldn't be fetched: {1}", "This OpenCode lists none of Go's models{0}.", "{0} isn't there after the fetch", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched."]
+   ["!", "*", "Liner Code Cli doesn't run on this computer. {0}.", "Liner Code Cli has no build for {0} {1}. {2}.", "This OpenCode lists none of Go's models{0}.", "{0} isn't there after the fetch", "{0} {1} couldn't be fetched: {2}", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched."]
   ],
   ": {0}~13": [
    ["!", "*", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0}{1}~7"]
@@ -4482,7 +4550,7 @@
    ["!", "*", "A session works on {0} now, and an update would end its turn. Wait until it is done, or stop it.", "Another computer uses {0} for sessions.", "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.", "Liner Code can't tell whether a session works on {0} now, so it wasn't stopped. Try again in a moment.", "Liner Code headless didn't install on {0}{1}", "Liner Code headless on {0} couldn't reach this Mac through the SSH tunnel{1}~3", "Liner Code headless on {0} didn't start{1}", "Liner Code headless on {0} paired, but hasn't called in through the SSH tunnel{1}~3", "Liner Code headless runs on Linux and macOS, on x64 or arm64. {0} is {1}.", "Liner Code's folder on {0}, ~/.liner-headless, isn't yours alone and couldn't be made so. Check who owns it there, then try again.", "Node didn't unpack on {0}{1}", "The Liner Code on {0} didn't stop for the update{1}", "The Liner Code on {0} isn't linked to this Mac any more, so nothing was changed there. Add that computer again.", "The Node {0} downloaded isn't the one Liner Code expects, so it wasn't used.", "The check on {0} didn't finish{1}", "The package didn't reach {0}{1}", "The package that reached {0} isn't the one this Mac sent, so it wasn't installed.", "The tunnel's end on this Mac couldn't be made: {0}", "This Mac hasn't checked {0}'s fingerprint yet. Run this once in Terminal, answer yes if the fingerprint is right, then try again.", "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.", "{0} couldn't download Node from nodejs.org. Install Node {1} on the server, then try again.", "{0} didn't answer{1}", "{0} didn't let Liner Code in over SSH. Try again in a moment.", "{0} didn't take your SSH keys. Copy your key there once, then try again.", "{0} doesn't take Liner Code's key any more. Forget it here, then add it again.", "{0} has neither curl nor wget to fetch Node with. Install Node {1} on the server, then try again.", "{0} has {1}. Liner Code headless needs Node {2} or newer, with npm.", "{0} is being linked to a computer now.", "{0} said it paired, but this Mac has no such computer.", "{0} sessions work on {1} now, and an update would end their turns. Wait until they are done, or stop them.", "{0} stopped answering.", "{0}'s fingerprint has changed since this Mac last connected. If nobody changed that server, don't go on. Run this in Terminal to see the details.", "{0}'s fingerprint isn't the one you said yes to, so Liner Code doesn't connect to it. If nobody set that server up afresh, don't go on. If you did, forget it here and add it again."]
   ],
   ": {0}~9": [
-   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "OpenCode {0} couldn't be fetched: {1}", "OpenCode, which {0} runs through, couldn't be fetched on this computer: {1}", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "it is still being fetched on this computer", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} isn't there after the fetch", "{0} waits for your Mac: its key isn't kept on this computer. Open Liner Code on your Mac, then try again.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
+   ["!", "*", "From the ACP registry{0}", "Liner Code Cli doesn't run on this computer. {0}.", "Liner Code Cli has no build for {0} {1}. {2}.", "Needs Liner Code Cli, which runs API models", "Needs OpenCode, which runs API models{0}", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "On your API endpoints", "OpenCode, which {0} runs through, couldn't be fetched on this computer: {1}", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "it is still being fetched on this computer", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} isn't there after the fetch", "{0} waits for your Mac: its key isn't kept on this computer. Open Liner Code on your Mac, then try again.", "{0} {1} couldn't be fetched: {2}", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, on Liner Code Cli{1}", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
   ],
   ": {0}~{1}": [
    ["*", "[hidden: Vault couldn't check this text]", "it took longer than {0}", "it was stopped", "{0}{1}~20", "{0}~{1}~7"],
@@ -4603,7 +4671,7 @@
    ["*", "That computer"]
   ],
   "Checked on {0}, which runs it.": [
-   []
+   ["*", "Liner Code Cli"]
   ],
   "Claude Code couldn't sign in. Sign in to Claude Code again: run claude auth login{0} in a terminal, then send your message again.": [
    ["", "with CLAUDE_CONFIG_DIR={0}"]
@@ -4623,7 +4691,7 @@
    ["If Codex was just updated, the update may not have finished: install it again, then send your message again."]
   ],
   "Codex couldn't start: {0}": [
-   ["*", "{0}\n{1}~15", "{0}{1}~34"]
+   ["*", "{0}\n{1}~15", "{0}{1}~35"]
   ],
   "Codex couldn't start: {0}{1}": [
    [],
@@ -4748,6 +4816,22 @@
   "Let Codex reach {0}": [
    ["*", "the network"]
   ],
+  "Liner Code Cli doesn't run on this computer. {0}": [
+   ["It needs a Mac with Apple Silicon and macOS 15, or Linux on an Intel or AMD processor from about 2022 on (Ubuntu 22.04, Debian 12)"]
+  ],
+  "Liner Code Cli doesn't run on this computer. {0}.": [
+   ["It needs a Mac with Apple Silicon and macOS 15, or Linux on an Intel or AMD processor from about 2022 on (Ubuntu 22.04, Debian 12)"]
+  ],
+  "Liner Code Cli has no build for {0} {1}. {2}": [
+   [],
+   [],
+   ["It needs a Mac with Apple Silicon and macOS 15, or Linux on an Intel or AMD processor from about 2022 on (Ubuntu 22.04, Debian 12)"]
+  ],
+  "Liner Code Cli has no build for {0} {1}. {2}.": [
+   [],
+   [],
+   ["It needs a Mac with Apple Silicon and macOS 15, or Linux on an Intel or AMD processor from about 2022 on (Ubuntu 22.04, Debian 12)"]
+  ],
   "Liner Code can't put its tunnel's end in your home folder on {0} ({1}): it needs a plain path shorter than about 80 characters.": [
    ["*", "That computer"],
    ["*", "none"]
@@ -4854,19 +4938,12 @@
   "OpenCode kept trying steps that were refused, {0} in this turn, so Liner Code stopped it.": [
    ["#"]
   ],
-  "OpenCode {0} couldn't be fetched: {1}": [
-   ["2.4.3"],
-   ["!", "*"]
-  ],
   "OpenCode, which {0} runs through,": [
-   ["*", "Liner Code's test model", "Promo"]
+   ["*", "Liner Code Cli", "Liner Code's test model", "Promo"]
   ],
   "OpenCode, which {0} runs through, couldn't be fetched on this computer: {1}": [
    [],
-   ["!", "*", "OpenCode {0} couldn't be fetched: {1}", "{0} isn't there after the fetch", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched."]
-  ],
-  "OpenCode, which {0} runs through, is being downloaded on this computer.": [
-   ["*", "Liner Code's test model", "Promo"]
+   ["!", "*", "Liner Code Cli doesn't run on this computer. {0}.", "Liner Code Cli has no build for {0} {1}. {2}.", "{0} isn't there after the fetch", "{0} {1} couldn't be fetched: {2}", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched."]
   ],
   "Put back: {0}.": [
    ["*", "{0} and {1} more"]
@@ -5051,8 +5128,8 @@
   ],
   "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.": [
    [],
-   ["*", "Agent"],
-   ["*", "Agent"]
+   ["*", "Agent", "Liner Code Cli"],
+   ["*", "Agent", "Liner Code Cli"]
   ],
   "There's no {0} beside the manifest: that's the page it opens on (entry).": [
    []
@@ -5141,14 +5218,14 @@
    ["*", "this Mac"]
   ],
   "You stopped it while it waited for {0}.": [
-   ["*", "Liner Code's test model", "Promo"]
+   ["*", "Liner Code Cli", "Liner Code's test model", "Promo"]
   ],
   "Your Claude plan's {0} is used up.": [
    ["5-hour limit", "extra usage", "usage limit", "weekly Opus limit", "weekly Sonnet limit", "weekly limit"]
   ],
   "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.": [
    [],
-   ["*", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})"]
+   ["*", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2"]
   ],
   "Your home folder on {0} can be written by other accounts there, so Liner Code won't put anything of its own in it. Run chmod go-w ~ there, then try again.": [
    ["*", "That computer"]
@@ -5487,8 +5564,8 @@
    ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~13", "{0}\n{1}~8", "{0}{1}~13", "{0}{1}~16", "{0}{1}~17", "{0}{1}~5"]
   ],
   "{0}\n{1}~15": [
-   ["*", "{0}{1}~34"],
-   ["*", "{0}\n{1}~15", "{0}{1}~34"]
+   ["*", "{0}{1}~35"],
+   ["*", "{0}\n{1}~15", "{0}{1}~35"]
   ],
   "{0}\n{1}~16": [
    ["!", "*", "[hidden: Vault couldn't check this text]", "it printed too much and was stopped", "it ran past its limit and was stopped", "{0}{1}~7"],
@@ -5620,7 +5697,7 @@
    ["#"]
   ],
   "{0} can't run on {1}{2}": [
-   ["*", "Liner Code's test model", "Promo", "that API endpoint"],
+   ["*", "Liner Code Cli", "Liner Code's test model", "Promo", "that API endpoint"],
    [],
    [".", ": {0}."]
   ],
@@ -5651,7 +5728,7 @@
    ["!", "*"]
   ],
   "{0} default": [
-   ["*", "Agent"]
+   ["*", "Agent", "Liner Code Cli"]
   ],
   "{0} deleted {1:session|sessions}": [
    ["#"],
@@ -5679,7 +5756,7 @@
   ],
   "{0} doesn't have {1} any more, so nothing moved.": [
    [],
-   ["*", "Liner Code's test model", "Promo", "that API endpoint"]
+   ["*", "Liner Code Cli", "Liner Code's test model", "Promo", "that API endpoint"]
   ],
   "{0} doesn't take Liner Code's key any more. Forget it here, then add it again.": [
    []
@@ -5726,6 +5803,9 @@
    ["it goes", "they go"],
    ["this repository's own {0:filter|filters} ({1}), which Liner Code doesn't run until you trust this folder"]
   ],
+  "{0} is being downloaded on this computer.": [
+   ["*", "Liner Code Cli", "Liner Code's test model", "OpenCode, which {0} runs through,", "Promo"]
+  ],
   "{0} is being linked to a computer now.": [
    ["*", "That computer"]
   ],
@@ -5737,11 +5817,11 @@
    ["#"]
   ],
   "{0} is still being got ready on this computer. Send it again in a minute.": [
-   ["*", "Liner Code's test model", "OpenCode, which {0} runs through,", "Promo"]
+   ["*", "Liner Code Cli", "Liner Code's test model", "OpenCode, which {0} runs through,", "Promo"]
   ],
   "{0} is still getting {1} ready, so nothing moved. Try again in a few minutes.": [
    [],
-   ["*", "Liner Code's test model", "Promo", "that API endpoint"]
+   ["*", "Liner Code Cli", "Liner Code's test model", "Promo", "that API endpoint"]
   ],
   "{0} is too long": [
    ["a file of {0}", "a memory of {0}", "a note of {0}", "a quick ask of {0}", "a skill of {0}", "the job of {0}", "the name of a routine of {0}", "the name of a skill of {0}", "the name of bot {0}", "what “{0}” does", "when a skill of {0} is for", "where it is from"]
@@ -5760,10 +5840,10 @@
    ["server.stdio.env.{0}"]
   ],
   "{0} isn't installed.": [
-   ["*", "Agent"]
+   ["*", "Agent", "Liner Code Cli"]
   ],
   "{0} isn't installed. It needs Node.js first, from nodejs.org.": [
-   ["*", "Agent"]
+   ["*", "Agent", "Liner Code Cli"]
   ],
   "{0} isn't text": [
    ["a file of {0}", "a memory of {0}", "a note of {0}", "a quick ask of {0}", "a skill of {0}", "the job of {0}", "the name of a routine of {0}", "the name of a skill of {0}", "the name of bot {0}", "what “{0}” does", "when a skill of {0} is for", "where it is from"]
@@ -5969,7 +6049,7 @@
    ["*", "It"]
   ],
   "{0} was switched off for {1}, so nothing moved.": [
-   ["*", "Liner Code's test model", "Promo", "that API endpoint"],
+   ["*", "Liner Code Cli", "Liner Code's test model", "Promo", "that API endpoint"],
    []
   ],
   "{0} with {1}?": [
@@ -5987,21 +6067,26 @@
   ],
   "{0} {1}": [
    ["*", "V{0}"],
-   ["*", "V{0}", "{0} {1}~2"]
+   ["*", "V{0}", "{0} {1}"]
   ],
   "{0} {1} ({2} {3})": [
    ["*", "V{0}"],
-   ["*", "V{0}", "{0} {1}~3"],
+   ["*", "V{0}", "{0} {1}"],
    [],
    []
   ],
   "{0} {1} ({2})": [
    ["*", "V{0}"],
-   ["*", "V{0}", "{0} {1}~3"],
+   ["*", "V{0}", "{0} {1}"],
    []
   ],
+  "{0} {1} couldn't be fetched: {2}": [
+   ["*", "Liner Code Cli"],
+   ["0.8.0", "2.4.3"],
+   ["!", "*"]
+  ],
   "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.": [
-   ["*", "Agent"],
+   ["*", "Agent", "Liner Code Cli"],
    [],
    []
   ],
@@ -6119,7 +6204,7 @@
   ],
   "{0} {1}~3": [
    ["*", "V{0}"],
-   ["*", "V{0}", "{0} {1}~3"]
+   ["*", "V{0}", "{0} {1}"]
   ],
   "{0} {1}~30": [
    ["#"],
@@ -6234,6 +6319,10 @@
    ["a setting (core.worktree) that puts its files in {0}, outside this folder", "{0:a link|links} in its .git ({1}) that {2:leads|lead} out of it, to where git would write", "{0}, which may start a program"],
    ["a setting (core.worktree) that puts its files in {0}, outside this folder", "{0:a link|links} in its .git ({1}) that {2:leads|lead} out of it, to where git would write", "{0}, and {1}", "{0}, which may start a program"]
   ],
+  "{0}, on Liner Code Cli{1}": [
+   [],
+   ["", ", with no key"]
+  ],
   "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched": [
    [],
    ["2.4.3"]
@@ -6328,7 +6417,7 @@
   ],
   "{0}, {1}~9": [
    ["*", "@", "Liner Code's test model", "Liner Code's test model · {0}", "Liner Code's test model · {0} · {1}", "Promo", "liner-check · {0}", "liner-check · {0} · {1}", "voucher · {0}", "voucher · {0} · {1}", "{0}.{1}:{2}"],
-   ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1}", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0}.{1}:{2}"]
+   ["*", "@", "Configured model", "V{0}", "{0} default", "{0} {1} ({2} {3})", "{0} {1} ({2})", "{0} {1}~2", "{0}.{1}:{2}"]
   ],
   "{0}-{1}": [
    ["darwin", "linux"],
@@ -6363,7 +6452,7 @@
    []
   ],
   "{0}.~2": [
-   ["!", "*", "From the ACP registry{0}", "Needs OpenCode, which runs API models{0}~3", "Not found", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "OpenCode {0} couldn't be fetched: {1}", "OpenCode, which {0} runs through, couldn't be fetched on this computer: {1}", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "it is still being fetched on this computer", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} isn't there after the fetch", "{0} waits for your Mac: its key isn't kept on this computer. Open Liner Code on your Mac, then try again.", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
+   ["!", "*", "From the ACP registry{0}", "Liner Code Cli doesn't run on this computer. {0}.", "Liner Code Cli has no build for {0} {1}. {2}.", "Needs Liner Code Cli, which runs API models", "Needs OpenCode, which runs API models{0}~3", "Not found", "Not signed in: run claude auth login, or add an Anthropic key", "Not signed in: run codex login, or add an OpenAI key", "On your API endpoints", "OpenCode, which {0} runs through, couldn't be fetched on this computer: {1}", "Runs {0}", "Talks over the Agent Client Protocol", "The {0} here is an editor's launcher, not {1}. Install {2} to use it here.", "Uses your Claude Code sign-in", "Your config.toml picks {0}, which this sign-in can't use. Liner Code uses {1} instead.", "it is still being fetched on this computer", "{0} isn't installed.", "{0} isn't installed. It needs Node.js first, from nodejs.org.", "{0} isn't there after the fetch", "{0} waits for your Mac: its key isn't kept on this computer. Open Liner Code on your Mac, then try again.", "{0} {1} couldn't be fetched: {2}", "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.", "{0}, on Liner Code Cli{1}", "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched.", "{0}, through OpenCode{1}", "{0}; it didn't say whether it's signed in", "{0}{1}~32"]
   ],
   "{0}.~3": [
    ["!", "*", "A newer copy of {0} runs on {1}. Open {2}'s chat to pick which one stays.", "An old copy of {0} still runs on {1}. Update Liner Code there, then move it.", "Kept on {0}.", "Kept on {0}: {1}", "Kept on {0}: {1} never took the bots.", "What {0} uses changed since the move was planned, so nothing moved.", "You have a bot called {0} on {1} already. Rename one of them first, then move.", "You have a bot called {0} on {1} already. Rename one of them first, then move.~2", "{0} Nothing moved.", "{0} Nothing moved.~2", "{0} couldn't get the projects ready: {1}", "{0} doesn't have {1:it|them} any more, so {2:it is|they are} awake on {3} again.", "{0} doesn't have {1} any more, so nothing moved.", "{0} gave other bots than the move named, so nothing was taken.", "{0} is still getting {1} ready, so nothing moved. Try again in a few minutes.", "{0} lives on {1} already.", "{0} was switched off for {1}, so nothing moved."]
@@ -6503,7 +6592,7 @@
    ["!", "*", "@{0} (branch {1}): {2}~2", "Coordinator", "Explorer", "Joining what met in one place", "Lead", "Project Orchestrator", "Skipped (not needed)", "Two or more workers changed the same places, and you join them. Your folder holds everyone's work already put together, but for these files:", "What each was asked to do:", "Writer", "a task", "{0}\n{1}~5", "{0}: git can't join it (a deleted or a binary file). {1}"]
   ],
   "{0}; it didn't say whether it's signed in": [
-   ["*", "From the ACP registry{0}", "Runs {0}", "Talks over the Agent Client Protocol"]
+   ["*", "From the ACP registry{0}", "On your API endpoints", "Runs {0}", "Talks over the Agent Client Protocol"]
   ],
   "{0}; {1}": [
    ["@{0}'s is on branch {1}, in {2}"],
@@ -6677,18 +6766,22 @@
    ["", "&& PATH=\"$PATH:$HOME/{0}\" {1}"]
   ],
   "{0}{1}~34": [
-   ["*", "{0}{1}~5"],
+   ["*", "Liner Code Cli"],
    []
   ],
   "{0}{1}~35": [
+   ["*", "{0}{1}~5"],
+   []
+  ],
+  "{0}{1}~36": [
    ["!", "*"],
    ["", "Made before that: {0}."]
   ],
-  "{0}{1}~36": [
+  "{0}{1}~37": [
    ["A desktop can be put on Ubuntu and Debian only for now, and this server runs something else.", "Chrome couldn't be put on this server.", "It stopped before it was done.", "Liner Code's own account wasn't found there.", "The account there may not change the system.", "The accounts for the bots' computers couldn't be made.", "The server can't fence the bots' computers off from its own network, so nothing was switched on.", "The server didn't take the rule that lets Liner Code start them.", "The server has an account called liner-desk that Liner Code didn't make.", "The server has less than 2 GB of disk left, and a desktop with Chrome needs about 1 GB of it.", "The server's package program couldn't put the desktop in."],
    ["", "It said: {0}"]
   ],
-  "{0}{1}~37": [
+  "{0}{1}~38": [
    ["!", "(attached on the Mac: {0})", "*", "[hidden: Vault couldn't check this text]", "{0}\n{1}~11", "{0}\n{1}~8", "{0}\n{1}~9", "{0}{1}~13", "{0}{1}~14", "{0}{1}~5"],
    ["*", "[hidden: Vault couldn't check this text]"]
   ],
@@ -6745,24 +6838,24 @@
    ["*", "{0}~{1}~2"]
   ],
   "{0}~{1}~10": [
-   ["*", "{0}{1}~34", "{0}~{1}~11"],
-   ["*", "{0}{1}~34", "{0}~{1}~11"]
+   ["*", "{0}{1}~35", "{0}~{1}~11"],
+   ["*", "{0}{1}~35", "{0}~{1}~11"]
   ],
   "{0}~{1}~11": [
-   ["*", "{0}{1}~34"],
-   ["*", "{0}{1}~34", "{0}~{1}~11"]
+   ["*", "{0}{1}~35"],
+   ["*", "{0}{1}~35", "{0}~{1}~11"]
   ],
   "{0}~{1}~12": [
-   ["*", "{0}\n{1}~15", "{0}{1}~34", "{0}~{1}~13"],
-   ["*", "{0}\n{1}~15", "{0}{1}~34", "{0}~{1}~13"]
+   ["*", "{0}\n{1}~15", "{0}{1}~35", "{0}~{1}~13"],
+   ["*", "{0}\n{1}~15", "{0}{1}~35", "{0}~{1}~13"]
   ],
   "{0}~{1}~13": [
-   ["*", "{0}\n{1}~15", "{0}{1}~34", "{0}~{1}~14"],
-   ["*", "{0}\n{1}~15", "{0}{1}~34", "{0}~{1}~14"]
+   ["*", "{0}\n{1}~15", "{0}{1}~35", "{0}~{1}~14"],
+   ["*", "{0}\n{1}~15", "{0}{1}~35", "{0}~{1}~14"]
   ],
   "{0}~{1}~14": [
-   ["*", "{0}\n{1}~15", "{0}{1}~34"],
-   ["*", "{0}\n{1}~15", "{0}{1}~34", "{0}~{1}~14"]
+   ["*", "{0}\n{1}~15", "{0}{1}~35"],
+   ["*", "{0}\n{1}~15", "{0}{1}~35", "{0}~{1}~14"]
   ],
   "{0}~{1}~15": [
    ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}~{1}~16"],
@@ -6777,20 +6870,20 @@
    ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}~{1}~17"]
   ],
   "{0}~{1}~18": [
-   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}\n{1}~15", "{0}{1}~34", "{0}~{1}~19"],
-   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}\n{1}~15", "{0}{1}~34", "{0}~{1}~19"]
+   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}\n{1}~15", "{0}{1}~35", "{0}~{1}~19"],
+   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}\n{1}~15", "{0}{1}~35", "{0}~{1}~19"]
   ],
   "{0}~{1}~19": [
-   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}\n{1}~15", "{0}{1}~34", "{0}~{1}~14"],
-   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}\n{1}~15", "{0}{1}~34", "{0}~{1}~14"]
+   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}\n{1}~15", "{0}{1}~35", "{0}~{1}~14"],
+   ["!", "*", "Codex can't start: its install is missing {0}a part it needs, as happens when an update doesn't finish. Install it again{1}.", "Codex couldn't start: it runs on {0}, which isn't on the PATH Liner Code starts it with. {1}", "Codex couldn't start: its program isn't allowed to run. {0}", "Codex couldn't start: its program isn't where it was. {0}", "Codex couldn't start: {0}", "Codex couldn't start: {0}{1}", "Codex stopped as it started (exit code {0}) without saying why. {1}", "{0}\n{1}~15", "{0}{1}~35", "{0}~{1}~14"]
   ],
   "{0}~{1}~2": [
    ["*", "{0}~{1}~3"],
    ["*", "{0}~{1}~3"]
   ],
   "{0}~{1}~20": [
-   ["*", "{0}\n{1}~15", "{0}{1}~34", "{0}~{1}~13"],
-   ["*", "{0}\n{1}~15", "{0}{1}~34", "{0}~{1}~13"]
+   ["*", "{0}\n{1}~15", "{0}{1}~35", "{0}~{1}~13"],
+   ["*", "{0}\n{1}~15", "{0}{1}~35", "{0}~{1}~13"]
   ],
   "{0}~{1}~3": [
    [],
@@ -6817,8 +6910,8 @@
    ["*", "[hidden: Vault couldn't check this text]", "it took longer than {0}", "it was stopped", "{0}{1}~19", "{0}~{1}~2"]
   ],
   "{0}~{1}~9": [
-   ["*", "{0}{1}~34", "{0}~{1}~10"],
-   ["*", "{0}{1}~34", "{0}~{1}~10"]
+   ["*", "{0}{1}~35", "{0}~{1}~10"],
+   ["*", "{0}{1}~35", "{0}~{1}~10"]
   ],
   "{0}…{1}": [
    ["!", "*", "{0} didn't answer at {1}.", "{0} took too long to answer."],
@@ -6862,7 +6955,7 @@
   ]
  },
  "near": {
-  "*": ["({0}) @engine/src/swarm.ts", "- {0} @engine/src/addons.ts", "- {0}~2 @engine/src/addons.ts", "- {0}~3 @engine/src/addons.ts", "@{0} {1} @engine/src/swarm.ts", "{0} ({1})~2 @engine/src/providers/opencode-server.ts", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1} @contracts/src/model-names.ts", "{0} {1}? @contracts/src/doing.ts", "{0} {1}{2} @engine/src/apps-composio/words.ts", "{0} {1}~14 @engine/src/security-scan.ts", "{0} {1}~16 @contracts/src/doing.ts", "{0} {1}~19 @contracts/src/doing.ts", "{0} {1}~20 @engine/src/bot-asks.ts", "{0} {1}~20 @engine/src/bot-groups.ts", "{0} {1}~21 @engine/src/bot-kit-words.ts", "{0} {1}~24 @engine/src/api.ts", "{0} {1}~29 @engine/src/bot-watch.ts", "{0} {1}~3 @contracts/src/model-names.ts", "{0} {1}~31 @engine/src/bot-asks.ts", "{0} {1}~32 @engine/src/bot-asks.ts", "{0} {1}~33 @engine/src/providers/acp.ts", "{0} {1}~35 @engine/src/imports/shared.ts", "{0} {1}~35 @engine/src/offers.ts", "{0} {1}~36 @engine/src/trip-copy.ts", "{0} {1}~38 @engine/src/providers/acp.ts", "{0} {1}~39 @engine/src/canvas.ts", "{0} {1}~4 @engine/src/providers/acp.ts", "{0} {1}~5 @engine/src/imports/claude.ts", "{0} {1}~5 @engine/src/imports/tool-steps.ts", "{0} {1}~6 @engine/src/bot-wakes.ts", "{0} · {1} @engine/src/security-targets.ts", "{0} · {1}~2 @engine/src/addons.ts", "{0}, {1}{2} @engine/src/agent-tools.ts", "{0}.{1}:{2} @engine/src/headless/go.ts", "{0}.~3 @engine/src/always-on.ts", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1}. @engine/src/runtime.ts", "{0}: {1}~10 @engine/src/swarm.ts", "{0}: {1}~11 @engine/src/swarm.ts", "{0}: {1}~12 @engine/src/providers/opencode-server.ts", "{0}: {1}~13 @engine/src/providers/codex-server.ts", "{0}: {1}~14 @engine/src/swarm.ts", "{0}: {1}~15 @engine/src/imports/claude.ts", "{0}: {1}~16 @engine/src/providers/opencode-server.ts", "{0}: {1}~17 @engine/src/providers/opencode-server.ts", "{0}: {1}~18 @engine/src/bot-wakes.ts", "{0}: {1}~19 @engine/src/bot-wakes.ts", "{0}: {1}~2 @engine/src/providers/acp.ts", "{0}: {1}~2 @engine/src/providers/codex-server.ts", "{0}: {1}~2 @engine/src/providers/opencode-server.ts", "{0}: {1}~20 @engine/src/bot-wakes.ts", "{0}: {1}~21 @engine/src/trips.ts", "{0}: {1}~22 @engine/src/buildlinks.ts", "{0}: {1}~23 @engine/src/providers/plain.ts", "{0}: {1}~3 @engine/src/providers/opencode-server.ts", "{0}: {1}~4 @engine/src/providers/codex-server.ts", "{0}: {1}~6 @engine/src/providers/opencode-server.ts", "{0}: {1}~7 @engine/src/providers/codex-server.ts", "{0}: {1}~8 @engine/src/providers/opencode-server.ts", "{0}: {1}~9 @engine/src/providers/codex-server.ts", "{0}{1} @engine/src/security-targets.ts", "{0}{1} · {2} @engine/src/security-targets.ts", "{0}{1}.{2} @engine/src/trips.ts", "{0}{1}~11 @engine/src/store.ts", "{0}{1}~12 @engine/src/store.ts", "{0}{1}~13 @engine/src/swarm.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~16 @engine/src/store.ts", "{0}{1}~17 @engine/src/store.ts", "{0}{1}~18 @engine/src/store.ts", "{0}{1}~32 @engine/src/providers/added.ts", "{0}{1}~34 @engine/src/providers/codex-server.ts", "{0}{1}~34 @engine/src/providers/codex.ts", "{0}{1}~35 @engine/src/bot-kit.ts", "{0}{1}~36 @engine/src/desk/setup.ts", "{0}{1}~37 @engine/src/store.ts", "{0}{1}~5 @engine/src/vault-hide.ts", "{0}{1}~6 @engine/src/vault-hide.ts", "{0}{1}~7 @engine/src/vault-hide.ts", "{0}{1}~9 @engine/src/store.ts", "{0}~9 @engine/src/doctor.ts", "{0}~{1} @engine/src/providers/types.ts", "{0}~{1}~12 @engine/src/providers/types.ts", "{0}~{1}~15 @engine/src/providers/types.ts", "{0}~{1}~18 @engine/src/providers/types.ts", "{0}~{1}~20 @engine/src/providers/types.ts", "{0}~{1}~4 @engine/src/providers/types.ts", "{0}…{1} @engine/src/pictures.ts"],
+  "*": ["({0}) @engine/src/swarm.ts", "- {0} @engine/src/addons.ts", "- {0}~2 @engine/src/addons.ts", "- {0}~3 @engine/src/addons.ts", "@{0} {1} @engine/src/swarm.ts", "{0} ({1})~2 @engine/src/providers/opencode-server.ts", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1} @contracts/src/model-names.ts", "{0} {1}? @contracts/src/doing.ts", "{0} {1}{2} @engine/src/apps-composio/words.ts", "{0} {1}~14 @engine/src/security-scan.ts", "{0} {1}~16 @contracts/src/doing.ts", "{0} {1}~19 @contracts/src/doing.ts", "{0} {1}~2 @contracts/src/model-names.ts", "{0} {1}~20 @engine/src/bot-asks.ts", "{0} {1}~20 @engine/src/bot-groups.ts", "{0} {1}~21 @engine/src/bot-kit-words.ts", "{0} {1}~24 @engine/src/api.ts", "{0} {1}~29 @engine/src/bot-watch.ts", "{0} {1}~31 @engine/src/bot-asks.ts", "{0} {1}~32 @engine/src/bot-asks.ts", "{0} {1}~33 @engine/src/providers/acp.ts", "{0} {1}~35 @engine/src/imports/shared.ts", "{0} {1}~35 @engine/src/offers.ts", "{0} {1}~36 @engine/src/trip-copy.ts", "{0} {1}~38 @engine/src/providers/acp.ts", "{0} {1}~39 @engine/src/canvas.ts", "{0} {1}~4 @engine/src/providers/acp.ts", "{0} {1}~5 @engine/src/imports/claude.ts", "{0} {1}~5 @engine/src/imports/tool-steps.ts", "{0} {1}~6 @engine/src/bot-wakes.ts", "{0} · {1} @engine/src/security-targets.ts", "{0} · {1}~2 @engine/src/addons.ts", "{0}, {1}{2} @engine/src/agent-tools.ts", "{0}.{1}:{2} @engine/src/headless/go.ts", "{0}.~3 @engine/src/always-on.ts", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1}. @engine/src/runtime.ts", "{0}: {1}~10 @engine/src/swarm.ts", "{0}: {1}~11 @engine/src/swarm.ts", "{0}: {1}~12 @engine/src/providers/opencode-server.ts", "{0}: {1}~13 @engine/src/providers/codex-server.ts", "{0}: {1}~14 @engine/src/swarm.ts", "{0}: {1}~15 @engine/src/imports/claude.ts", "{0}: {1}~16 @engine/src/providers/opencode-server.ts", "{0}: {1}~17 @engine/src/providers/opencode-server.ts", "{0}: {1}~18 @engine/src/bot-wakes.ts", "{0}: {1}~19 @engine/src/bot-wakes.ts", "{0}: {1}~2 @engine/src/providers/acp.ts", "{0}: {1}~2 @engine/src/providers/codex-server.ts", "{0}: {1}~2 @engine/src/providers/opencode-server.ts", "{0}: {1}~20 @engine/src/bot-wakes.ts", "{0}: {1}~21 @engine/src/trips.ts", "{0}: {1}~22 @engine/src/buildlinks.ts", "{0}: {1}~23 @engine/src/providers/plain.ts", "{0}: {1}~3 @engine/src/providers/opencode-server.ts", "{0}: {1}~4 @engine/src/providers/codex-server.ts", "{0}: {1}~6 @engine/src/providers/opencode-server.ts", "{0}: {1}~7 @engine/src/providers/codex-server.ts", "{0}: {1}~8 @engine/src/providers/opencode-server.ts", "{0}: {1}~9 @engine/src/providers/codex-server.ts", "{0}{1} @engine/src/security-targets.ts", "{0}{1} · {2} @engine/src/security-targets.ts", "{0}{1}.{2} @engine/src/trips.ts", "{0}{1}~11 @engine/src/store.ts", "{0}{1}~12 @engine/src/store.ts", "{0}{1}~13 @engine/src/swarm.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~16 @engine/src/store.ts", "{0}{1}~17 @engine/src/store.ts", "{0}{1}~18 @engine/src/store.ts", "{0}{1}~32 @engine/src/providers/added.ts", "{0}{1}~35 @engine/src/providers/codex-server.ts", "{0}{1}~35 @engine/src/providers/codex.ts", "{0}{1}~36 @engine/src/bot-kit.ts", "{0}{1}~37 @engine/src/desk/setup.ts", "{0}{1}~38 @engine/src/store.ts", "{0}{1}~5 @engine/src/vault-hide.ts", "{0}{1}~6 @engine/src/vault-hide.ts", "{0}{1}~7 @engine/src/vault-hide.ts", "{0}{1}~9 @engine/src/store.ts", "{0}~9 @engine/src/doctor.ts", "{0}~{1} @engine/src/providers/types.ts", "{0}~{1}~12 @engine/src/providers/types.ts", "{0}~{1}~15 @engine/src/providers/types.ts", "{0}~{1}~18 @engine/src/providers/types.ts", "{0}~{1}~20 @engine/src/providers/types.ts", "{0}~{1}~4 @engine/src/providers/types.ts", "{0}…{1} @engine/src/pictures.ts"],
   "AddonInfo.reaches": ["reaches {0}", "{0} · {1}~2 @engine/src/addons.ts"],
   "AgentRun.now": ["?", "Add to the plan: {0}", "Asked: {0} (nobody could answer)", "Coordinating", "Coordinating {0} active", "Could not start: {0}", "Edit {0}", "Edit {0}{1}", "Fetch {0}", "Find {0}", "Finish step {0}", "Message {0}{1}", "Read {0}", "Retrying (attempt {0})…", "Retrying…", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Start step {0}", "Starting", "Stopped", "Stopped: it tried to spawn another agent ({0})", "Subagent: {0}", "Update step {0}", "Waiting · hibernates in {0}s", "Working", "Write {0}", "subagent", "tool", "{0} {1}~4 @engine/src/providers/acp.ts", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1}~2 @engine/src/providers/acp.ts", "{0}: {1}~2 @engine/src/providers/codex-server.ts", "{0}: {1}~2 @engine/src/providers/opencode-server.ts", "{0}: {1}~3 @engine/src/providers/opencode-server.ts", "{0}: {1}~4 @engine/src/providers/codex-server.ts", "{0}: {1}~6 @engine/src/providers/opencode-server.ts", "{0}: {1}~7 @engine/src/providers/codex-server.ts"],
   "AppAskItem.why<\"appask\">": ["?", "{0} found {1} to fix."],
@@ -6870,7 +6963,7 @@
   "AppUseItem.title<\"appuse\">": ["?", "{0} {1}{2} @engine/src/apps-composio/words.ts"],
   "AwayView.rows.detail": ["(attached on the Mac: {0})", "?", "Added", "Answered", "Approved", "Asking", "Changed", "Closed", "Connect {0}?", "Connecting", "Declined", "Denied", "Done", "Expired", "Failed", "Gone", "Its turn failed: {0}", "Let it use {0}?", "Missed {0} run{1} {2}.", "Missed {0}.", "Remember this about you? “{0}”", "Running", "Skipped", "Skipped: {0} was at {1}%.", "Skipped: {0} was out.", "Skipped: {0} was reached.", "Stopped", "Unknown", "Waits for {0} to {1}.", "You didn't open its last {0} posts.", "{0} was at {1}%.", "{0} was out.", "{0} was reached.", "{0} with {1}?", "{0} {1}~35 @engine/src/imports/shared.ts", "{0} {1}~35 @engine/src/offers.ts", "{0} {1}~36 @engine/src/trip-copy.ts", "{0}{1}~13 @engine/src/swarm.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~16 @engine/src/store.ts", "{0}{1}~5 @engine/src/vault-hide.ts"],
   "AwayView.rows.title": ["{0} failed", "{0} paused", "{0} {1}~6 @engine/src/bot-wakes.ts"],
-  "BackupChoice.label": ["V{0}", "{0} default", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1} @contracts/src/model-names.ts"],
+  "BackupChoice.label": ["V{0}", "{0} default", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1}~2 @contracts/src/model-names.ts"],
   "BackupChoice.note": ["voucher · {0}", "voucher · {0} · {1}", "{0} · {1}, {2}% used"],
   "BotAsk.why": ["{0} {1}~20 @engine/src/bot-asks.ts", "{0} {1}~20 @engine/src/bot-groups.ts", "{0} {1}~31 @engine/src/bot-asks.ts", "{0} {1}~32 @engine/src/bot-asks.ts"],
   "BotRoutine.stopped.why": ["{0}{1}~5 @engine/src/vault-hide.ts"],
@@ -6880,7 +6973,7 @@
   "DshFrame.notice": ["?", "It can't save to {0}: {1}.{2}"],
   "EngineEvent.body": ["?", "Add to the plan: {0}", "Add {0}?", "All {0} pieces of its work have ended.", "Connect {0}?", "Edit {0}", "Edit {0}?", "Fetch {0}", "Fetch {0}?", "Find {0}", "Finish step {0}", "Let Codex reach {0}", "Let it use {0}?", "Message {0}{1}", "Needs {0}", "No progress for {0}{1}", "Reach {0}, outside the project", "Read {0}", "Remember this about you? “{0}”", "Run {0}", "Search for {0}", "Search the web for {0}", "Search the web for {0}?", "Search {0}", "Sign in to {0}?", "Start step {0}", "Start {0}?", "The wait for {0}", "This session didn't start here: {0}", "This turn couldn't be saved: {0}", "Type {0} in the open terminal", "Update step {0}", "Update {0}", "Use {0}", "Use {0}?", "Write {0}", "Write {0}?", "{0} customers wait for you", "{0} stays: {1}. Its branch {2} stays too.", "{0} stopped on an error: {1}", "{0} stopped the run: {1}", "{0} waits for you", "{0} with {1}?", "{0} {1} files?", "{0} {1}, with {2}.", "{0} {1}? @contracts/src/doing.ts", "{0}. It resets {1}.", "{0}: ${1} spent", "{0}: Claude Code blocked “{1}”{2}", "{0}: nothing for {1} minutes.", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1} still blocking after {2}", "{0}: {1} still blocking: the fix changed nothing", "{0}: {1}~16 @engine/src/providers/opencode-server.ts", "{0}: {1}~17 @engine/src/providers/opencode-server.ts", "{0}: {1}~18 @engine/src/bot-wakes.ts", "{0}: {1}~19 @engine/src/bot-wakes.ts", "{0}: {1}~20 @engine/src/bot-wakes.ts", "{0}: {1}~21 @engine/src/trips.ts", "{0}{1}~6 @engine/src/vault-hide.ts", "{0}~{1}~4 @engine/src/providers/types.ts", "“{0}” waits for your answer about its model.", "“{0}”{1} waits for your answer about its model."],
   "EngineEvent.title": ["#{0} merged"],
-  "Error": ["- {0} @engine/src/addons.ts", "- {0}~2 @engine/src/addons.ts", "- {0}~3 @engine/src/addons.ts", "?", "Exited", "Linear: {0}", "OpenBot: {0}", "OpenClaw: {0}", "Restarted", "Stopped", "Stopped.", "account", "card", "git {0}: {1}", "limit", "other", "package", "stopped", "taken", "{0} ({1})~2 @engine/src/providers/opencode-server.ts", "{0} answered {1}.", "{0} answered {1}{2}.", "{0} ended", "{0} for {1}", "{0} from {1}", "{0} {1} on {2}. {3}", "{0} {1}~38 @engine/src/providers/acp.ts", "{0} {1}~39 @engine/src/canvas.ts", "{0}.~3 @engine/src/always-on.ts", "{0}: {1}~23 @engine/src/providers/plain.ts", "{0}{1}~34 @engine/src/providers/codex-server.ts", "{0}{1}~34 @engine/src/providers/codex.ts", "{0}{1}~35 @engine/src/bot-kit.ts", "{0}{1}~36 @engine/src/desk/setup.ts", "{0}{1}~7 @engine/src/vault-hide.ts", "{0}~{1} @engine/src/providers/types.ts", "{0}~{1}~12 @engine/src/providers/types.ts", "{0}~{1}~15 @engine/src/providers/types.ts", "{0}~{1}~18 @engine/src/providers/types.ts", "{0}~{1}~20 @engine/src/providers/types.ts", "{0}…{1} @engine/src/pictures.ts"],
+  "Error": ["- {0} @engine/src/addons.ts", "- {0}~2 @engine/src/addons.ts", "- {0}~3 @engine/src/addons.ts", "?", "Exited", "Linear: {0}", "OpenBot: {0}", "OpenClaw: {0}", "Restarted", "Stopped", "Stopped.", "account", "card", "git {0}: {1}", "limit", "other", "package", "stopped", "taken", "{0} ({1})~2 @engine/src/providers/opencode-server.ts", "{0} answered {1}.", "{0} answered {1}{2}.", "{0} ended", "{0} for {1}", "{0} from {1}", "{0} {1} on {2}. {3}", "{0} {1}~38 @engine/src/providers/acp.ts", "{0} {1}~39 @engine/src/canvas.ts", "{0}.~3 @engine/src/always-on.ts", "{0}: {1}~23 @engine/src/providers/plain.ts", "{0}{1}~35 @engine/src/providers/codex-server.ts", "{0}{1}~35 @engine/src/providers/codex.ts", "{0}{1}~36 @engine/src/bot-kit.ts", "{0}{1}~37 @engine/src/desk/setup.ts", "{0}{1}~7 @engine/src/vault-hide.ts", "{0}~{1} @engine/src/providers/types.ts", "{0}~{1}~12 @engine/src/providers/types.ts", "{0}~{1}~15 @engine/src/providers/types.ts", "{0}~{1}~18 @engine/src/providers/types.ts", "{0}~{1}~20 @engine/src/providers/types.ts", "{0}…{1} @engine/src/pictures.ts"],
   "FindingEvent.text": ["?", "Fixed: its pull request #{0} was merged", "Not a problem ({0})", "Not a problem: {0}", "Raised again by {0}"],
   "FindingExplain.lead": ["?", "The package {0}{1} has a known problem: {2}", "The package {0}{1} has {2}: {3}."],
   "FindingExplain.wrong": ["?", "Advisories: {0}.", "Fixed in {0}.", "Reported by {0} ({1}).", "npm audit reports {0} as {1}{2}. {3}{4}"],
@@ -6895,8 +6988,8 @@
   "Item.text<\"notice\">": ["{0} warns: {1}", "{0} {1}~21 @engine/src/bot-kit-words.ts", "{0} {1}~24 @engine/src/api.ts", "{0}: {1}. @engine/src/runtime.ts", "{0}{1}.{2} @engine/src/trips.ts", "{0}{1}~11 @engine/src/store.ts", "{0}{1}~12 @engine/src/store.ts", "{0}{1}~13 @engine/src/swarm.ts", "{0}{1}~16 @engine/src/store.ts", "{0}{1}~17 @engine/src/store.ts", "{0}{1}~18 @engine/src/store.ts", "{0}{1}~5 @engine/src/vault-hide.ts", "{0}{1}~9 @engine/src/store.ts"],
   "Item.title<\"approval\">": ["?", "Add to the plan: {0}", "Edit {0}", "Fetch {0}", "Find {0}", "Finish step {0}", "Let Codex reach {0}", "Message {0}{1}", "Reach {0}, outside the project", "Read {0}", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Start step {0}", "Type {0} in the open terminal", "Update step {0}", "Update {0}", "Use {0}", "Write {0}", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1}~16 @engine/src/providers/opencode-server.ts", "{0}: {1}~17 @engine/src/providers/opencode-server.ts"],
   "Item.title<\"tool\">": ["?", "Add to the plan: {0}", "Edit {0}", "Edit {0}{1}", "Fetch {0}", "Find {0}", "Finish step {0}", "Message {0}{1}", "Read {0}", "Run {0}", "Search for {0}", "Search the web for {0}", "Search {0}", "Sidekick", "Sidekick: {0}", "Start step {0}", "Subagent", "Subagent: {0}", "Update step {0}", "Write {0}", "subagent", "tool", "{0} {1}~5 @engine/src/imports/claude.ts", "{0} {1}~5 @engine/src/imports/tool-steps.ts", "{0}: {1} @engine/src/providers/claude.ts", "{0}: {1}~10 @engine/src/swarm.ts", "{0}: {1}~11 @engine/src/swarm.ts", "{0}: {1}~12 @engine/src/providers/opencode-server.ts", "{0}: {1}~13 @engine/src/providers/codex-server.ts", "{0}: {1}~14 @engine/src/swarm.ts", "{0}: {1}~15 @engine/src/imports/claude.ts", "{0}: {1}~2 @engine/src/providers/acp.ts", "{0}: {1}~2 @engine/src/providers/codex-server.ts", "{0}: {1}~2 @engine/src/providers/opencode-server.ts"],
-  "ModelInfo.description": ["?", "The model {0} is set up with", "What {0} is set to: {1}", "{0}, through OpenCode"],
-  "ModelInfo.label": ["V{0}", "{0} default", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1}~3 @contracts/src/model-names.ts"],
+  "ModelInfo.description": ["?", "Promo", "The model {0} is set up with", "What {0} is set to: {1}", "{0}, on Liner Code Cli", "{0}, through OpenCode"],
+  "ModelInfo.label": ["V{0}", "{0} default", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1} @contracts/src/model-names.ts"],
   "PanelAsk.checked<\"panel\">": ["{0}, {1}{2} @engine/src/agent-tools.ts"],
   "PrTestResult.summary": ["{0} failed{1}", "{0} passed", "{0} {1} failed", "{0} {1} passed"],
   "Precheck.action": ["Use {0}"],
@@ -6905,7 +6998,7 @@
   "Question.options.label": ["?", "No"],
   "Question.question": ["?", "Remember this about you? “{0}”"],
   "RunningProcess.label": ["{0} sessions"],
-  "ScanReaderChoice.label": ["V{0}", "{0} default", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1} @contracts/src/model-names.ts", "{0} · {1} @engine/src/security-targets.ts", "{0}{1} @engine/src/security-targets.ts", "{0}{1} · {2} @engine/src/security-targets.ts"],
+  "ScanReaderChoice.label": ["V{0}", "{0} default", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1}~2 @contracts/src/model-names.ts", "{0} · {1} @engine/src/security-targets.ts", "{0}{1} @engine/src/security-targets.ts", "{0}{1} · {2} @engine/src/security-targets.ts"],
   "ScanReaderChoice.note": ["through {0}", "voucher · {0}", "voucher · {0} · {1}"],
   "ScanRecord.title": ["Issue {0}"],
   "SecurityFinding.title": ["?", "The Terraform state {0} is tracked in git", "The credentials file {0} is tracked in git", "The environment file {0} is tracked in git", "The key store {0} is tracked in git", "The package {0} has {1}", "The password file {0} is tracked in git", "The private key {0} is tracked in git", "{0} is written in {1}"],

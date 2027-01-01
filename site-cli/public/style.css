@@ -1,0 +1,142 @@
+@font-face { font-family: 'Instrument Sans'; src: url('fonts/instrument-sans.woff2') format('woff2'); font-weight: 400 700; font-stretch: 75% 100%; font-display: swap; }
+@font-face { font-family: 'Geist Mono'; src: url('fonts/geist-mono-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Geist Mono'; src: url('fonts/geist-mono-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+
+/* One look, dark, as the terminal it is about. The reds are the CLI's own (liner/src/welcome.blood). */
+:root {
+  color-scheme: dark;
+  --bg: #0b0b0d; --raised: #141417; --ink: #f2efee; --muted: #a5a0a1; --faint: #858083; --line: #2a282b;
+  --red: #ff4d4a; --red-light: #ff8a80; --red-deep: #a81424; --grey: #5d595c; --green: #7fd18b;
+  --pad: clamp(18px, 4vw, 40px);
+  --sans: 'Instrument Sans', system-ui, sans-serif; --mono: 'Geist Mono', ui-monospace, Menlo, monospace;
+}
+*, *::before, *::after { box-sizing: border-box; min-width: 0; }
+html { background: var(--bg); -webkit-text-size-adjust: 100%; }
+body { margin: 0; color: var(--ink); font: 17px/1.55 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: clip; }
+h1, h2, h3, p, ul, dl, dd, figure { margin: 0; padding: 0; }
+ul { list-style: none; }
+h1, h2 { font-weight: 500; font-stretch: 94%; text-wrap: balance; }
+h1 { font-size: clamp(50px, 11.4vw, 152px); line-height: .96; letter-spacing: -.045em; }
+h2 { font-size: clamp(30px, 3.6vw, 48px); line-height: 1.06; letter-spacing: -.032em; }
+h3 { font-size: 17px; font-weight: 600; }
+a { color: inherit; text-underline-offset: 3px; text-decoration-color: var(--grey); text-decoration-thickness: 1px; }
+a:hover { text-decoration-color: currentColor; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+img, canvas { display: block; max-width: 100%; }
+code { font-family: var(--mono); font-size: .92em; }
+:focus-visible { outline: 2px solid var(--red-light); outline-offset: 3px; border-radius: 4px; }
+.skip { position: absolute; top: -80px; left: 16px; z-index: 2; padding: 10px 16px; background: var(--ink); color: var(--bg); border-radius: 8px; }
+.skip:focus { top: 12px; }
+.wrap { max-width: calc(1180px + 2 * var(--pad)); margin-inline: auto; padding-inline: var(--pad); }
+.lead { max-width: 38em; color: var(--muted); text-wrap: pretty; }
+section { padding-top: clamp(84px, 11vw, 150px); }
+h2 + .lead { margin-top: 16px; }
+
+/* Head */
+header { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 76px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; text-decoration: none; }
+header nav { display: flex; gap: clamp(16px, 2.4vw, 28px); font-size: 15px; color: var(--muted); }
+header nav a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+header nav a:hover { color: var(--ink); }
+
+/* Hero */
+.hero { padding-top: clamp(28px, 3vw, 40px); }
+.hero .lead { margin-top: 24px; font-size: clamp(18px, 1.7vw, 21px); line-height: 1.5; }
+.install { margin-top: 28px; max-width: 640px; }
+.os { display: flex; gap: 20px; font-size: 15px; color: var(--muted); }
+.os button { min-height: 36px; border-bottom: 2px solid transparent; }
+.os button[aria-pressed=true] { color: var(--ink); border-color: var(--red); }
+.cmd { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 6px 6px 6px 18px; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; }
+.cmd code { flex: 1; overflow-x: auto; white-space: nowrap; font-size: clamp(13px, 1.5vw, 16px); line-height: 44px; scrollbar-width: none; }
+.cmd code::before { content: '$ '; content: '$ ' / ''; color: var(--faint); user-select: none; }
+.cmd code[data-os=win]::before { content: '> '; content: '> ' / ''; }
+.copy { position: relative; flex: none; }
+.copy button { min-width: 74px; min-height: 44px; padding: 0 16px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 15px; font-weight: 600; }
+.copy button:hover { background: #fff; }
+.tip { position: absolute; right: 0; bottom: calc(100% + 12px); padding: 5px 11px; border-radius: 7px; background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 500; white-space: nowrap; transition: opacity .15s; }
+.tip:empty { opacity: 0; }
+.note { max-width: 46em; margin-top: 12px; font-size: 15px; color: var(--faint); text-wrap: pretty; }
+
+/* A square for each agent over a square for each megabyte, in the colours of the CLI's own map. */
+.scale { display: grid; gap: clamp(26px, 3vw, 38px); margin-top: clamp(52px, 5vw, 68px); }
+.scale dt { margin-bottom: 12px; font-size: clamp(20px, 2vw, 26px); font-weight: 500; letter-spacing: -.02em; }
+.cells { --n: 50; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: clamp(3px, .4vw, 5px); }
+.cells i { aspect-ratio: 1; background: var(--ink); }
+.agents i { background: var(--red); }
+.agents .r1 { background: #b9343a; }
+.agents .r2 { background: #7d222b; }
+.agents .g { background: var(--green); animation: done .5s var(--t) backwards; }
+@keyframes done { from { background: var(--red); } }
+.scale + .note { margin-top: 22px; }
+
+/* The four side by side: one square is one megabyte, the same size in every row. */
+.field { margin-top: 48px; border-top: 1px solid var(--line); }
+.tool { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 10px 32px; padding-block: 22px; border-bottom: 1px solid var(--line); }
+.tool dt { font-weight: 600; }
+.tool dt span { display: block; font-weight: 400; font-size: 14px; color: var(--faint); }
+.tool .mb { font-size: clamp(28px, 3vw, 40px); font-weight: 500; letter-spacing: -.03em; line-height: 1.1; color: var(--muted); }
+.tool .mb small { margin-left: 6px; font-size: 15px; font-weight: 400; letter-spacing: 0; color: var(--faint); }
+.tool.us .mb { color: var(--red); }
+.tool canvas { margin-top: 14px; }
+
+.sub { margin-top: clamp(56px, 6vw, 84px); font-size: clamp(22px, 2.2vw, 28px); font-weight: 500; letter-spacing: -.02em; }
+.hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+table { width: 100%; margin-top: 18px; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+th, td { padding: 14px 0 14px 24px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-weight: 400; font-size: 16px; line-height: 1.4; color: var(--muted); }
+th:first-child { width: 26%; padding-left: 0; color: var(--ink); }
+th small { display: block; font-size: 14px; color: var(--faint); }
+thead th, thead th:first-child { font-size: 15px; color: var(--faint); }
+thead th.us { color: var(--red); font-weight: 600; }
+td.us { color: var(--ink); font-weight: 600; }
+.nums th:not(:first-child), .nums td { text-align: right; }
+
+/* Pictures */
+.shot { margin-top: 40px; }
+.shot img { width: 100%; height: auto; border-radius: 10px; }
+figcaption { margin-top: 14px; font-size: 15px; color: var(--faint); max-width: 44em; }
+
+.does { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: clamp(32px, 5vw, 64px); align-items: start; margin-top: 44px; }
+.does .shot { margin: 0; position: sticky; top: 24px; }
+.does li { padding-block: 17px; border-top: 1px solid var(--line); }
+.does li:last-child { border-bottom: 1px solid var(--line); }
+.does li p { margin-top: 3px; color: var(--muted); font-size: 16px; }
+
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(40px, 6vw, 88px); }
+.two ul, .two dl { margin-top: 26px; }
+.two li, .two dl > div { padding-block: 15px; border-top: 1px solid var(--line); color: var(--muted); font-size: 16px; }
+.two dt { color: var(--ink); font-weight: 600; }
+
+/* The last band, in the red, with the letters of the CLI's own welcome screen. */
+.end { margin-top: clamp(96px, 12vw, 170px); padding-block: clamp(48px, 7vw, 92px) 34px; background: var(--red-deep); color: #fff; }
+.end svg { display: block; width: 100%; height: auto; }
+.end p { font-size: clamp(18px, 1.9vw, 22px); }
+.end-row { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 24px 48px; margin-top: clamp(28px, 4vw, 48px); }
+.end .links { display: flex; flex-wrap: wrap; gap: 4px 26px; }
+.end .links a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration-color: rgb(255 255 255 / .5); }
+.small { margin-top: clamp(40px, 6vw, 72px); padding-top: 18px; border-top: 1px solid rgb(255 255 255 / .28); font-size: 14px; color: #ffe1de; }
+.end .small p { font-size: 14px; }
+
+@media (max-width: 820px) {
+  .does, .two { grid-template-columns: minmax(0, 1fr); }
+  .does .shot { position: static; order: -1; }
+  .tool { grid-template-columns: minmax(0, 1fr); }
+  table, tbody, tr, th, td { display: block; }
+  thead { display: none; }
+  tr { padding-block: 14px; border-bottom: 1px solid var(--line); }
+  tbody tr:first-child { border-top: 1px solid var(--line); }
+  th, td, th:first-child { width: auto; padding: 3px 0; border: 0; }
+  tbody th { margin-bottom: 4px; font-weight: 600; }
+  tbody th small { font-weight: 400; }
+  td, .nums td { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 12px; text-align: left; }
+  td::before { content: attr(data-l); font-weight: 400; color: var(--faint); }
+  td.us::before { color: var(--red); }
+  body { font-size: 16px; }
+}
+@media (max-width: 560px) {
+  .cmd { display: block; padding: 12px; }
+  .cmd code { display: block; margin: 2px 4px 12px; white-space: normal; overflow-wrap: anywhere; line-height: 1.6; font-size: 14px; }
+  .copy, .copy button { display: block; width: 100%; }
+  .top-app { display: none !important; }
+  .cells { --n: 20; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

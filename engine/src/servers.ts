@@ -36,9 +36,11 @@ import { join } from "node:path";
 import type { Endpoint, EngineEvent } from "../../contracts/src/index.ts";
 import type { BotBackups } from "./bot-backups.ts";
 import { BOT_LIMITS, BOT_NAME_MAX, BOT_SHAPES, BOT_TINTS, type BotFace } from "../../contracts/src/bots.ts";
-import { isEndpoint, splitModel, tripsSwitch } from "../../contracts/src/index.ts";
+import { isEndpoint, LINER_CLI_PROVIDER, splitModel, tripsSwitch } from "../../contracts/src/index.ts";
 import type { SshHost } from "../../contracts/src/computers.ts";
 import { GO_KEY } from "../../contracts/src/computers.ts";
+import { older } from "./computers.ts";
+import { LINER_CLI_LABEL, ofCliModel } from "./providers/liner-cli-own.ts";
 import { SERVER_SOCKET, SERVER_STEPS, type BotBackup, type BotLives, type BotServer, type BotTwice, type MoveBundle, type MoveParts, type MovePlan, type MoveProject, type MoveState, type MoveStep, type MoveTakes, type MoveTook, type MoveCarry, type ServerBot, type ServerFacts, type ServerLink, type ServerMayUse, type ServerModels, type ServerProblem, type ServerProblemKind, type ServerRun, type ServerStepKey } from "../../contracts/src/servers.ts";
 import { writeAtomic } from "./atomic.ts";
 import { checkWhen } from "./bot-wakes.ts";
@@ -128,14 +130,17 @@ export type MayUse = {
   Whether what a model runs on failed on a server, as it says of it; for one that isn't on there yet, whether OpenCode did, by what the
   server says of the others it runs there: a key given then would be given for nothing. Go alone may also fail for its list, which says nothing of the endpoints.
 */
-export const failedThere = (facts: ServerFacts | undefined, id: string, on: boolean) => facts?.models?.find((t) => t.why === "failed" && (on ? t.id === id : t.kind === "endpoint" || !/^This OpenCode lists none/.test(t.detail ?? "")));
+export const failedThere = (facts: ServerFacts | undefined, id: string, on: boolean) => facts?.models?.find((t) => t.why === "failed" && (on || id === LINER_CLI_PROVIDER ? t.id === id : t.kind === "endpoint" || !/^This OpenCode lists none/.test(t.detail ?? "")));
 const cantRun = (label: string, name: string, detail: string | undefined) => `${label} can't run on ${name}${detail ? `: ${detail.replace(/\.$/, "")}.` : "."}`;
 const NO_GO = "There's no OpenCode Go key to give it. Paste your Go key in Settings › Agent tools, or let Liner Code read the one OpenCode signed in with.";
 /** What of this Mac's a model runs on: an API endpoint, by its id, or OpenCode Go (GO_KEY); undefined for a tool's own sign-in. */
 export function needOf(agent: string): string | undefined {
   const { provider, model } = splitModel(agent.replace(/^@/, ""));
+  if (provider === LINER_CLI_PROVIDER) return ofCliModel(model)?.endpoint;
   return isEndpoint(provider) ? provider.slice(provider.indexOf(".") + 1) : provider === "opencode" && model.startsWith(`${GO_KEY}/`) ? GO_KEY : undefined;
 }
+/** All of it: with one of Liner Code Cli's models that is itself too, which has to be there (LINER_CLI_PROVIDER). */
+const needsOf = (agent: string): string[] => ((need) => [...(need ? [need] : []), ...(splitModel(agent.replace(/^@/, "")).provider === LINER_CLI_PROVIDER ? [LINER_CLI_PROVIDER] : [])])(needOf(agent));
 
 export type ServerPackage = { file: string; version: string; sha256: string };
 
@@ -1931,7 +1936,7 @@ export class Servers {
   /** The switches that rule for a server's bots: the computer's for sessions on the same machine, else its own. Undefined where nobody ever switched anything. */
   private mayOf(s: Pick<BotServer, "target" | "mayUse">): ServerMayUse | undefined {
     const c = this.o.may?.of(s.target);
-    return c ? { endpoints: c.endpoints, opencodeGo: c.opencodeGo, keepKeys: c.keepKeys } : s.mayUse;
+    return c ? { endpoints: c.endpoints, opencodeGo: c.opencodeGo, keepKeys: c.keepKeys, ...(c.linerCli ? { linerCli: true } : {}) } : s.mayUse;
   }
   private factsFrom(s: (Pick<BotServer, "target" | "mayUse"> & { id?: string }) | undefined, raw: unknown) {
     const may = s && this.mayOf(s);
@@ -1939,7 +1944,7 @@ export class Servers {
     if (s?.id) {
       const has = (raw as { models?: unknown } | null)?.models;
       const ours = this.gaveTo.get(s.id);
-      this.shared.set(s.id, (Array.isArray(has) ? (has as { id?: unknown; kind?: unknown }[]) : []).some((x) => x && x.kind !== "signin" && !ours?.has(String(x.id)) && (x.id === GO_KEY ? !may?.opencodeGo : !may?.endpoints.includes(String(x.id)))));
+      this.shared.set(s.id, (Array.isArray(has) ? (has as { id?: unknown; kind?: unknown }[]) : []).some((x) => x && x.kind !== "signin" && !ours?.has(String(x.id)) && (x.id === GO_KEY ? !may?.opencodeGo : x.id === LINER_CLI_PROVIDER ? !may?.linerCli : !may?.endpoints.includes(String(x.id)))));
     }
     return cleanFacts(raw, s ? may?.endpoints : []);
   }
@@ -1949,13 +1954,13 @@ export class Servers {
   private gaveTo = new Map<string, Set<string>>();
 
   /** servers.mayUse: what the bots on a server may use, switched on its page: its own switches, or those of the computer for sessions on the same machine. */
-  mayUse(p: { id?: unknown; endpoints?: unknown; opencodeGo?: unknown; keepKeys?: unknown; bot?: unknown }): null | Promise<null> {
+  mayUse(p: { id?: unknown; endpoints?: unknown; opencodeGo?: unknown; keepKeys?: unknown; linerCli?: unknown; bot?: unknown }): null | Promise<null> {
     const s = this.get(p?.id);
     if (p.bot !== undefined) return this.forBot(s, String(p.bot));
-    const { endpoints, opencodeGo, keepKeys } = p;
+    const { endpoints, opencodeGo, keepKeys, linerCli } = p;
     if (endpoints !== undefined && (!Array.isArray(endpoints) || endpoints.some((e) => typeof e !== "string"))) throw new Error("endpoints is a list of endpoint ids.");
-    if ([opencodeGo, keepKeys].some((v) => v !== undefined && typeof v !== "boolean")) throw new Error("OpenCode Go and keeping the keys are on or off.");
-    this.allow(s, { ...(endpoints !== undefined ? { endpoints: [...new Set(endpoints as string[])] } : {}), ...(opencodeGo !== undefined ? { opencodeGo: opencodeGo as boolean } : {}), ...(keepKeys !== undefined ? { keepKeys: keepKeys as boolean } : {}) });
+    if ([opencodeGo, keepKeys, linerCli].some((v) => v !== undefined && typeof v !== "boolean")) throw new Error("OpenCode Go, Liner Code Cli and keeping the keys are on or off.");
+    this.allow(s, { ...(endpoints !== undefined ? { endpoints: [...new Set(endpoints as string[])] } : {}), ...(opencodeGo !== undefined ? { opencodeGo: opencodeGo as boolean } : {}), ...(keepKeys !== undefined ? { keepKeys: keepKeys as boolean } : {}), ...(linerCli !== undefined ? { linerCli: linerCli as boolean } : {}) });
     if (keepKeys !== undefined && !s.keepChosen) {
       s.keepChosen = true;
       this.save();
@@ -1968,19 +1973,22 @@ export class Servers {
     models, nothing is switched on: said why, and tried there once more meanwhile, for the next press.
   */
   private async forBot(s: BotServer, agent: string): Promise<null> {
-    const need = needOf(agent);
-    if (!need) return null;
+    const needs = needsOf(agent);
+    if (!needs.length) return null;
     if (!this.connected(s.id)) throw new Error(`${s.name} can't be reached right now.`);
-    const label = this.called(need);
     const { facts } = await this.facts({ id: s.id });
-    if (!facts?.models) throw new Error(`The Liner Code on ${s.name} is too old for a bot on ${label}. Update it in Where bots live first.`);
-    if (this.runsHere(need)) throw new Error(`${label} runs on this Mac itself, where ${s.name} can't reach it.`);
-    const cant = failedThere(facts, need, this.isOn(this.mayOf(s), need));
-    if (cant) {
-      void this.give(s.id, true);
-      throw new Error(`${cantRun(label, s.name, cant.detail)} It is being tried there again now.`);
+    for (const need of needs) {
+      const label = this.called(need);
+      if (!facts || this.tooOld(facts, need)) throw new Error(`The Liner Code on ${s.name} is too old for a bot on ${label}. Update it in Where bots live first.`);
+      if (this.runsHere(need)) throw new Error(`${label} runs on this Mac itself, where ${s.name} can't reach it.`);
+      const cant = failedThere(facts, need, this.isOn(this.mayOf(s), need));
+      if (cant) {
+        void this.give(s.id, true);
+        throw new Error(`${cantRun(label, s.name, cant.detail)} It is being tried there again now.`);
+      }
     }
-    if (!this.isOn(this.mayOf(s), need)) this.switchOn(s, [need]);
+    const off = needs.filter((need) => !this.isOn(this.mayOf(s), need));
+    if (off.length) this.switchOn(s, off);
     let late: NodeJS.Timeout | undefined;
     await Promise.race([this.give(s.id), new Promise<void>((r) => (late = setTimeout(r, GIVE_MS)))]).finally(() => clearTimeout(late));
     return null;
@@ -1995,8 +2003,8 @@ export class Servers {
   }
   /** These switched on for a server beside what is on already, and with `keep` kept there. */
   private switchOn(s: BotServer, ids: string[], keep = false) {
-    const more = ids.filter((id) => id !== GO_KEY);
-    this.allow(s, { ...(keep ? { keepKeys: true } : {}), ...(more.length ? { endpoints: [...(this.mayOf(s)?.endpoints ?? []), ...more] } : {}), ...(ids.includes(GO_KEY) ? { opencodeGo: true } : {}) });
+    const more = ids.filter((id) => id !== GO_KEY && id !== LINER_CLI_PROVIDER);
+    this.allow(s, { ...(keep ? { keepKeys: true } : {}), ...(more.length ? { endpoints: [...(this.mayOf(s)?.endpoints ?? []), ...more] } : {}), ...(ids.includes(GO_KEY) ? { opencodeGo: true } : {}), ...(ids.includes(LINER_CLI_PROVIDER) ? { linerCli: true } : {}) });
   }
   private allow(s: BotServer, p: Partial<ServerMayUse>) {
     const may = this.o.may;
@@ -2008,6 +2016,7 @@ export class Servers {
     const gone = p.endpoints?.find((e) => !have.has(e) && !was?.endpoints.includes(e));
     if (gone !== undefined) throw new Error(`There's no endpoint ${gone.slice(0, 60)} in Settings.`);
     if (p.endpoints) p = { ...p, endpoints: p.endpoints.filter((e) => have.has(e)) };
+    if (!c && p.linerCli && !was?.linerCli && s.facts && this.tooOld(s.facts, LINER_CLI_PROVIDER)) throw new Error(`The Liner Code on ${s.name} is too old to install ${LINER_CLI_LABEL}. Update it in Where bots live first.`);
     const here = p.endpoints?.find((e) => !was?.endpoints.includes(e) && this.runsHere(e));
     if (!c && here !== undefined) throw new Error(`${this.called(here)} runs on this Mac itself, where ${s.name} can't reach it.`);
     if (c) {
@@ -2074,7 +2083,8 @@ export class Servers {
         const more = own.endpoints.filter((e) => !c.endpoints.includes(e) && !this.runsHere(e) && may.endpoints().some((x) => x.id === e));
         const go = own.opencodeGo && !c.opencodeGo && may.go();
         try {
-          if (more.length || go) may.set(c.id, { ...(more.length ? { endpoints: [...c.endpoints, ...more] } : {}), ...(go ? { opencodeGo: true } : {}), ...(own.keepKeys ? {} : { keepKeys: false }) });
+          const cli = own.linerCli === true && !c.linerCli;
+          if (more.length || go || cli) may.set(c.id, { ...(cli ? { linerCli: true } : {}), ...(more.length ? { endpoints: [...c.endpoints, ...more] } : {}), ...(go ? { opencodeGo: true } : {}), ...(own.keepKeys ? {} : { keepKeys: false }) });
         } catch (e) {
           this.log(`${s.name}: what its bots may use couldn't be joined with what its sessions may: ${words(e)}`);
         }
@@ -2108,9 +2118,9 @@ export class Servers {
     const models = this.givesTo(may);
     const print = createHash("sha256").update(JSON.stringify(models)).digest("hex");
     const there = s.facts.models;
-    const lacks = models.endpoints.some((e) => !there.some((t) => t.id === e.id)) || (models.opencodeGo && !there.some((t) => t.id === GO_KEY)) || there.some((t) => t.why === "no-key" && models.keys[t.id === GO_KEY ? GO_KEY : `endpoint.${t.id}`]);
+    const lacks = models.endpoints.some((e) => !there.some((t) => t.id === e.id)) || (models.opencodeGo && !there.some((t) => t.id === GO_KEY)) || (models.linerCli && !there.some((t) => t.id === LINER_CLI_PROVIDER) && !older(s.facts.version, VERSION)) || there.some((t) => t.why === "no-key" && models.keys[t.id === GO_KEY ? GO_KEY : `endpoint.${t.id}`]);
     if (l.gave === print && !lacks && !again) return;
-    const ids = [...models.endpoints.map((e) => e.id), ...(models.opencodeGo ? [GO_KEY] : [])];
+    const ids = [...models.endpoints.map((e) => e.id), ...(models.opencodeGo ? [GO_KEY] : []), ...(models.linerCli ? [LINER_CLI_PROVIDER] : [])];
     this.gaveTo.set(id, new Set([...(this.gaveTo.get(id) ?? []), ...ids]));
     let took = true;
     try {
@@ -2530,9 +2540,13 @@ export class Servers {
     // A server whose engine is older than skills and files would drop them: they stay here, and the person is told before the move.
     return of(plan.kit && !s.facts?.kit ? { ...plan, kitStays: true } : plan, on, needs);
   }
-  /** An endpoint, or Go, as Settings calls it. */
+  /** Whether the Liner Code on a server is from before it could be given this: any key of the person's, or Liner Code Cli. */
+  private tooOld(facts: ServerFacts, id: string) {
+    return !facts.models || (id === LINER_CLI_PROVIDER && older(facts.version, VERSION));
+  }
+  /** An endpoint, Go or Liner Code Cli, as Settings calls it. */
   private called(id: string) {
-    return id === GO_KEY ? "OpenCode Go" : (this.o.may?.endpoints().find((e) => e.id === id)?.label ?? "that API endpoint");
+    return id === GO_KEY ? "OpenCode Go" : id === LINER_CLI_PROVIDER ? LINER_CLI_LABEL : (this.o.may?.endpoints().find((e) => e.id === id)?.label ?? "that API endpoint");
   }
 
   /**
@@ -2549,10 +2563,10 @@ export class Servers {
     const no = (why: string) => ({ why, signIn, on: [], needs: [] });
     const may = this.mayOf(s);
     const uses = this.o.move.uses?.({ ids: plan.botIds }) ?? parts.map((x) => ({ id: x.id, agent: x.agent, also: [] }));
-    const have = (id: string) => (id === GO_KEY ? Boolean(this.o.may?.go()) : Boolean(this.o.may?.endpoints().some((e) => e.id === id)) && !this.runsHere(id));
+    const have = (id: string) => (id === LINER_CLI_PROVIDER ? true : id === GO_KEY ? Boolean(this.o.may?.go()) : Boolean(this.o.may?.endpoints().some((e) => e.id === id)) && !this.runsHere(id));
     const isOn = (id: string) => this.isOn(may, id);
     // What couldn't be fetched or listed there may have had no way out at the time: tried once more, now that a bot needs it.
-    if (uses.some((u) => ((id) => id && failedThere(facts, id, isOn(id)))(needOf(u.agent)))) {
+    if (uses.some((u) => needsOf(u.agent).some((id) => failedThere(facts, id, isOn(id))))) {
       await this.give(s.id, true);
       ({ facts, stale } = await this.facts({ id: s.id }));
     }
@@ -2561,10 +2575,10 @@ export class Servers {
     if (how === "glance" && facts) stale = false;
     for (const b of plan.bots) {
       const u = uses.find((x) => x.id === b.id);
-      const need = u && needOf(u.agent);
-      if (need) {
+      const all = u ? needsOf(u.agent) : [];
+      for (const need of all) {
         const label = this.called(need);
-        if (!facts?.models) return no(`${b.name} thinks with ${label}, which the Liner Code on ${s.name} is too old for. Update it in Where bots live first, then move ${b.name}.`);
+        if (!facts || this.tooOld(facts, need)) return no(`${b.name} thinks with ${label}, which the Liner Code on ${s.name} is too old for. Update it in Where bots live first, then move ${b.name}.`);
         if (this.runsHere(need)) return no(`${b.name} thinks with ${label}, which runs on this Mac itself, where a server can't reach it. Give it another model first, then move it.`);
         if (!have(need)) return no(need === GO_KEY ? `${b.name} thinks with OpenCode Go, and there's no Go key here to give ${s.name}. Paste yours in Settings › Agent tools first, then move it.` : `${b.name} thinks with an API endpoint that isn't in Settings any more. Give it another model first, then move it.`);
         const cant = failedThere(facts, need, isOn(need));
@@ -2572,8 +2586,8 @@ export class Servers {
         if (!isOn(need)) on.add(need);
         needs.add(need);
       }
-      if (facts?.models) for (const x of u?.also ?? []) ((id) => id && have(id) && !isOn(id) && on.add(id))(needOf(x));
-      if (stale || need) continue;
+      if (facts?.models) for (const x of u?.also ?? []) for (const id of needsOf(x)) if (have(id) && !isOn(id) && !this.tooOld(facts, id)) on.add(id);
+      if (stale || all.length) continue;
       const provider = u?.agent.replace(/^@/, "").split(":")[0];
       const t = facts?.tools.find((x) => x.id === provider);
       if (t && !t.installed) return no(`${t.label} isn't on ${s.name} yet. Install it in Where bots live first, then move ${b.name}.`);
@@ -2583,7 +2597,7 @@ export class Servers {
   }
 
   private isOn(may: ServerMayUse | undefined, id: string) {
-    return id === GO_KEY ? may?.opencodeGo === true : may?.endpoints.includes(id) === true;
+    return id === GO_KEY ? may?.opencodeGo === true : id === LINER_CLI_PROVIDER ? may?.linerCli === true : may?.endpoints.includes(id) === true;
   }
 
   /** Why a move can't go on for want of what its bots think with: switched off since, or its server isn't in the list. */

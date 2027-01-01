@@ -1086,9 +1086,10 @@ holds more than the tool works to. All of this was seen on the installed version
 | --- | --- | --- | --- | --- |
 | Claude Code 2.1.358, extra accounts too | `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in the flag settings' `env`, 100,000 or more; it stands over `autoCompactWindow` | A model of 1M is kept to 400,000 and compacts at 367,000 (33,000 short of its window). It may raise that for a conversation that starts out large. One of 200,000 says 167,000, but went on past it until its service refuses. 1M picked: 967,000 | At once, mid-turn too. Its setting is read only as it starts, so it isn't used | Its own switch (`precomputeCompactionEnabled`), on unless the person or an Enterprise plan has it off, and left alone. Whether it writes one is decided at its service: against the fake one it never did, and the turn waited |
 | Codex 0.180 | `model_auto_compact_token_limit` with the thread, and `-c` for `codex exec`. Past nine tenths of its own window also `model_context_window`, at most the catalogue's `max_context_window` | Nine tenths of the window it keeps to: 244,800 of 272,000, on models that take 872,000. Never past nine tenths, whatever it is told | Opens again for its next turn, resuming; not while something of it runs in the background | `features.async_compaction`, which it calls under development (its warning is silenced), started at 94.5 % of the limit instead of 65 % of the window. Only with OpenAI's own service. Not where config.toml says anything of it, nor before 0.164, nor through `codex exec` |
-| OpenCode 2.6.7, and every API endpoint | `compaction.buffer` (and `auto`) in the settings its server starts with. They are the server's, so sessions with a pick share one server for each amount kept free (below) | The window less 15 %, or less 16,000 where that is more: 850,000 of 1M. Endpoints with a window under 64,000: 15 % | Goes to such a server as its next turn begins, with its conversation; not while a command or a subagent of it runs in the background, and the pop-up says so | `compaction.background`, on by itself and left alone. It starts up to 60,000 tokens early |
+| OpenCode 2.6.7, and API endpoints through it | `compaction.buffer` (and `auto`) in the settings its server starts with. They are the server's, so sessions with a pick share one server for each amount kept free (below) | The window less 15 %, or less 16,000 where that is more: 850,000 of 1M. Endpoints with a window under 64,000: 15 % | Goes to such a server as its next turn begins, with its conversation; not while a command or a subagent of it runs in the background, and the pop-up says so | `compaction.background`, on by itself and left alone. It starts up to 60,000 tokens early |
 | Antigravity 1.6.4 | `AGY_CLI_AUTO_COMPACT_OVERRIDE`, which its ACP hears from 1.5.32. Seen with an API key; not with a Google account | Its service's say, and it doesn't say it over ACP: at about 256,000 of 1M with an API key. At most 65,536 short of the window | Opens again for its next turn, resuming | No: the turn waits. It doesn't say over ACP that it compacted |
 | Hermes | Not offered. `compression` in its config.yaml, which Liner Code never writes, and nothing for one run alone | Half the window, three quarters under 512,000 | | |
+| API endpoints on Liner Code Cli 0.8.0 | The size it compacts at, `--compact-at` as it starts (`compactFor`, `liner-cli-own.ts`), in OpenCode's steps, so a pick means the same on either | As OpenCode's | Opens again for its next turn, resuming | No: the turn waits |
 | Cursor, Grok Build, added ACP agents, OpenCode 1 | Not offered: none was here to look at, and ACP has no word for it | Theirs to know | | |
 
 **OpenCode's servers.** What to keep free is one setting for all a server runs, with no way to say it for a session or a model, so each different amount is a server of its own beside the one
@@ -1110,6 +1111,15 @@ Implement `Provider` in `engine/src/providers/types.ts`: `detect(env)` says whet
 and which models it has, `open(options)` returns a session whose `turn(text, sink, signal)` streams
 into the `TurnSink`. Any agent that speaks the Agent Client Protocol is one line in `acp.ts`
 (Gemini CLI, Goose, claude-code-acp, Cursor's ACP mode).
+
+Liner Code Cli is one Liner Code can install itself (`own-cli.ts`): `linerCli.install` and `linerCli.remove` fetch and delete the version pinned in
+`headless/runners.ts` (`LINER_CLI_VERSION`, with a SHA-256 for each system in `LINER_CLI_SYSTEMS`), and both answer with the tools as they are then.
+On the person's own computer every endpoint it can reach runs on it: the endpoint's provider keeps its id (`opencode.api-x`, which sessions, bots and
+picks are saved under) and `Provider.under` says which of the two runs a session (`endpoint.ts`, `Runtime.runsOn`; `ProviderInfo.through` for the app). Ask that,
+not `familyOf`, where it matters what the tool itself can do. Its own provider is `acp.liner-cli` (`providers/liner-cli-own.ts`), which lists no models there; on a server or a
+paired computer its models are the endpoints' (`<endpoint>/<model>`), and an agent the person added
+under that id comes before it. On a paired computer or a server it is the `linerCli` switch of `computers.update` and `servers.mayUse`.
+When the CLI has a new release, raise the version and every SHA-256 together.
 
 A tool that runs things from a project by itself (servers, plugins, hooks) is started without them below Full access until the
 person trusts the folder: `project-files.ts` for Codex, OpenCode and Hermes, `claude-trust.ts` for Claude Code, which keeps the
@@ -1137,8 +1147,8 @@ Say `git: "pressed"` only where the person pressed commit, push, pull or land, a
   then exits with code 3, which the shell doesn't restart; a lock whose engine has gone is taken over.
 - **Keys** are sealed with Electron's safeStorage (its key sits in the login keychain). The shell
   hands them to the engine once, over its standard input (never its environment, which other processes can read), and the engine passes them only to the tool that uses them (Anthropic → Claude Code
-  when billing is set to the key; OpenAI → Codex; an API endpoint's → OpenCode, which runs every endpoint whatever its
-  protocol, `endpoint.ts`). With them come the names of keys that are kept and didn't open (`stuck`), which an endpoint's
+  when billing is set to the key; OpenAI → Codex; an API endpoint's → OpenCode, whatever its
+  protocol, `endpoint.ts`; Liner Code Cli gets a token for the engine's own relay in its place, `OwnCli.lend`, and the key only behind a proxy set in the environment). With them come the names of keys that are kept and didn't open (`stuck`), which an endpoint's
   `detect` says until the key is set again (`Runtime.stuckKeys`). An API endpoint's key also goes from the engine to that endpoint
   itself, never on a redirect, for Find its models, a tool's checks (Is it working?) and an add-on app's asks (`endpoint.ts`, `plain.ts`).
   They are never written to this Mac's disk unsealed, or sent to the app; a server of yours keeps its own in a 0600 file (Your server).

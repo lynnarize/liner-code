@@ -3,7 +3,7 @@
   pop-up over it asks, the line while a bot moves and the messages written meanwhile, the one quiet card, and what Where bots live says
   of a computer. No React and no alias imports, so plain Node can test it (engine/test/always-on-ui.test.ts).
 */
-import { ENDPOINT_TOOL } from "../../../../contracts/src/index.ts";
+import { ENDPOINT_TOOL, LINER_CLI_PROVIDER } from "../../../../contracts/src/index.ts";
 import type { AlwaysOn, AlwaysOnPlan, Bot, BotServer, Computer, ComputerTool, InstaboxBox, InstaboxState, Item, MoveState, ServerFacts, ServerLink } from "../../../../contracts/src/index.ts";
 import { botsSuit } from "../../../../contracts/src/instabox.ts";
 import { isGo } from "../cloud-models.ts";
@@ -256,6 +256,7 @@ export function needOf(agent: string): { tool: "claude" | "codex" } | { model: s
   const by = ref.split(":")[0];
   if (by === "claude" || by === "codex") return { tool: by };
   if (isGo(ref)) return { model: "go" };
+  if (by === LINER_CLI_PROVIDER) return { model: by };
   return by.startsWith(`${ENDPOINT_TOOL.chat}.`) ? { model: by.slice(ENDPOINT_TOOL.chat.length + 1) } : undefined;
 }
 /**

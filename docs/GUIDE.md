@@ -275,17 +275,37 @@ Automatic. The tools are yours, so they start on Ask me.
 | Hermes | ACP over stdio | yes | yes | depends on Hermes's own provider being up |
 | Cursor, Grok Build | ACP (`cursor-agent acp`, `grok agent stdio`) | yes | when the agent can | Beta: the drivers haven't been run against the real tools yet |
 | Antigravity | ACP (`agy acp`) | yes | when the agent can | Beta; models from `agy models` |
-| Liner Code Cli | ACP (`liner-code acp`), added in Settings | yes | yes | each of its subagents is a row with its steps and a Stop of its own, from the version that says them (`engine/src/providers/liner-cli.ts`) |
+| Liner Code Cli | ACP (`liner-code acp`), installed with a press in Settings › Agent tools, or added there as an agent of yours | yes | yes | each of its subagents is a row with its steps and a Stop of its own, from the version that says them (`engine/src/providers/liner-cli.ts`) |
 | Demo | scripted | yes | – | edits only its sample project |
-| API endpoints | through OpenCode, whatever their protocol | as OpenCode | as OpenCode | Settings › Agent tools › Add more › A model from an API key |
+| API endpoints | on Liner Code Cli where it is installed, else through OpenCode, whatever their protocol | as the tool that runs them | as the tool that runs them | Settings › Agent tools › Add more › A model from an API key |
+
+### Liner Code Cli
+
+Press Install beside Liner Code Cli in Settings › Agent tools. It is about 4 MB and needs no terminal. It runs the models of your API endpoints
+(next section), which stay in the model picker under their own names. An update of Liner Code brings its newer version by itself.
+
+On a server or another computer, open its page in Settings › Computers and devices and press Install under Tools on it. That computer fetches it
+itself and runs it on the endpoints you let it use. Sessions there can use it, and so can the bots that live there.
+
+It runs on a Mac with Apple Silicon and macOS 15 or later, and on Linux with an Intel or AMD processor (Ubuntu 22.04, Debian 12 or later). It isn't
+there for Intel Macs, Windows or ARM servers yet. The one you use in your own terminal is separate: it keeps its own settings and keys.
 
 ### API endpoints
 
-Models from an API (DeepSeek, Kimi, GLM, OpenRouter, a model in LM Studio or Ollama) run through
-OpenCode, pointed at the endpoint, so they get everything it does (files, commands, approvals,
-resume) and Liner Code's own tools (the Browser, designs), with no agent loop of Liner Code's own
-(`engine/src/providers/endpoint.ts`). So an API model needs OpenCode installed, and never touches
-your Claude Code or Codex sign-in. A session on an endpoint stays on it: other providers you set up in OpenCode, and
+Models from an API (DeepSeek, Kimi, GLM, OpenRouter, a model in LM Studio or Ollama) run on Liner Code Cli
+once you installed it, and through OpenCode otherwise, pointed at the endpoint, so they get everything that tool does (files,
+commands, approvals, resume) and Liner Code's own tools (the Browser, designs), with no agent loop of Liner Code's own
+(`engine/src/providers/endpoint.ts`). So an API model needs one of the two installed, and never touches
+your Claude Code or Codex sign-in. On a server or another computer they run through OpenCode, and on Liner Code Cli when you pick
+its models there.
+
+With both on this Mac, OpenCode still runs a few sessions: one it began, a Liner Security scan (it alone keeps a scan off the web and
+from sending agents), one with a connection at a web address (Liner Code Cli takes only those that run as a command), an endpoint at a
+plain `http` address on another machine, and the promo's model. Without OpenCode, the first three run on Liner Code Cli: a
+session OpenCode began starts anew there with the conversation so far, and what is left out is said in the session. Liner Code Cli's own
+web search is off, as it sends your words to a search service you didn't pick. Remove Liner Code Cli and they go on through OpenCode.
+
+What follows is how OpenCode is set up. A session there on an endpoint stays on it: other providers you set up in OpenCode, and
 OpenCode's own picture and video tools, aren't there, and an agent of yours that names another provider's
 model runs on the session's. The endpoint is a provider of its own in
 `OPENCODE_CONFIG_CONTENT`, by the protocol it speaks:
@@ -312,7 +332,7 @@ Cloud; LM Studio, Ollama, LiteLLM or vLLM on this Mac. Or give any other
 service's address and protocol. Then its key and its models (**Scan** asks its
 `/models`, and leaves out what the service says can't chat). It shows in the model picker as a tool
 of its own. Fireworks' long ids read as the models people know ("accounts/fireworks/models/glm-5p3" is GLM 5.3). A PDF isn't sent to an endpoint's model: OpenCode tells it that it can't read one. An endpoint's key is sealed in the keychain with the others and goes to OpenCode's process,
-under a variable of its own that the commands an agent runs don't get (local MCP servers in your own OpenCode settings do), and from the engine to the endpoint itself (never on a redirect) for
+under a variable of its own that the commands an agent runs don't get (local MCP servers in your own OpenCode settings do); Liner Code Cli is given a token in its place that works only on this Mac while Liner Code runs (behind a proxy set by `HTTPS_PROXY` or `ALL_PROXY` it gets the key itself); and it goes from the engine to the endpoint itself (never on a redirect) for
 a scan, a tool's checks (Is it working?) and an add-on app's asks of its model, and nowhere else; your own Anthropic and OpenAI keys never go to another maker's endpoint,
 and neither does Claude Code's or Codex's sign-in. A key a service refuses is said as that service's, with the way to its page in Settings. One on this Mac needs no key.
 OpenCode sends the service an id it made for each chat (`x-opencode-session`), which OpenCode Go asks for and which says nothing of you.

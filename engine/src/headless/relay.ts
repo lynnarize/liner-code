@@ -105,6 +105,12 @@ export class KeyRelay {
     return this;
   }
 
+  /** It alone keeps no engine running that is otherwise done. */
+  unref() {
+    this.server?.unref();
+    return this;
+  }
+
   close() {
     this.server?.closeAllConnections();
     this.server?.close();
@@ -183,6 +189,11 @@ export class KeyRelay {
     // The tool can't tell whose service is behind this address, so what Anthropic itself takes (bearerToo) is seen to here.
     if (by.bearer && (!by.apiKey || bearerToo(t.url))) headers.authorization = `Bearer ${t.key}`;
     if (by.apiKey) headers["x-api-key"] = t.key;
+    // Liner Code Cli sends one header, and picks it by the address it calls, which is this one: Anthropic's own Messages take the other.
+    if (by.bearer && !by.apiKey && !bearerToo(t.url) && /\/messages(?:\/|$)/.test(rest)) {
+      delete headers.authorization;
+      headers["x-api-key"] = t.key;
+    }
     const gone = new AbortController();
     res.on("close", () => res.writableEnded || gone.abort());
     const hasBody = req.method !== "GET" && req.method !== "HEAD";

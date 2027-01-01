@@ -8,7 +8,7 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readF
 import { readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
-import { ASKS, canFollow, isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, hostedName, IMPORT_NAMES, isPair, isRemote, NO_PROJECT, READS_GO_KEY, RESTORED, ROUTINES_ON, sealable, sessionIconOf, splitModel, startIn, startOf, runsFast, throughPair, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
+import { ASKS, canFollow, isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, hostedName, IMPORT_NAMES, isPair, isRemote, LINER_CLI_ID, LINER_CLI_PROVIDER, NO_PROJECT, READS_GO_KEY, RESTORED, ROUTINES_ON, sealable, sessionIconOf, splitModel, startIn, startOf, runsFast, throughPair, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
 import type { Vault } from "./vault.ts";
 import type { AddedAgent, AskMethod, CommandInfo, DayModelUse, Effort, Endpoint, FileChange, Item, FoundRepo, GitCommit, ListedModel, ModelInfo, ModelUser, OnceRun, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, RestoredSettings, RpcResult, ServerBot, ServerFacts, SessionInfo, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, classWaysIn, pairShare, TUNING } from "./sidekick.ts";
@@ -23,6 +23,8 @@ import { folderAt, inside } from "./main-folder.ts";
 import { outside, run, shellOf, which } from "./exec.ts";
 import { editors, openWith } from "./apps.ts";
 import type { DeskHelp } from "./desk/setup.ts";
+import type { OwnCli } from "./own-cli.ts";
+import { LINER_CLI_NEEDS } from "./headless/runners.ts";
 import { Backgrounds } from "./backgrounds.ts";
 import { Voice } from "./voice.ts";
 import { findFiles, gitStatus, readInside, tree } from "./files.ts";
@@ -35,7 +37,7 @@ import { skillsIn, toolLevels } from "./providers/models.ts";
 import { onAcpCommands, onAcpEfforts } from "./providers/acp.ts";
 import { onOpenCodeModels } from "./providers/opencode-server.ts";
 import type { Routines } from "./routines.ts";
-import { MIRROR, providers, readsOnlyTag, shownOf, syncProviders, titleFrom, type Runtime } from "./runtime.ts";
+import { MIRROR, providers, readsOnlyTag, runsOwnCli, shownOf, syncProviders, titleFrom, type Runtime } from "./runtime.ts";
 import { accountEnv, fromRegistry, listRegistry, readRegistry, slugFor, splitCommand } from "./providers/added.ts";
 import { turnWindows, undoMemory } from "./memory-rewind.ts";
 import { nameIn } from "./person-name.ts";
@@ -373,11 +375,16 @@ export type ServersApi = { [M in RpcMethod as M extends `servers.${infer N}` ? (
 /** How long server.facts waits for a look at the server's tools before it answers with what is known: under any caller's own wait. */
 const LOOK_WAIT_MS = 5_000;
 /** A server's own engine (server-mode.ts), by what the api asks of it. */
-export type ServerModeApi = { name: string; zone: string; facts(): ServerFacts; /** A tool was installed or signed in there since this was last asked. */ changed(): boolean; botsNow(): ServerBot[]; restartWhenIdle(): { busy: number }; setKey(p: RpcParams<"server.setKey">): null; /** The API endpoints and Go its bots may use (server-models.ts). */ apis?: Pick<ServerApis, "set" | "look" | "listed"> };
+export type ServerModeApi = { name: string; zone: string; facts(): ServerFacts; /** A tool was installed or signed in there since this was last asked. */ changed(): boolean; botsNow(): ServerBot[]; restartWhenIdle(): { busy: number }; setKey(p: RpcParams<"server.setKey">): null; /** The API endpoints and Go its bots may use (server-models.ts). */ apis?: Pick<ServerApis, "set" | "look" | "listed" | "hasCli"> };
 
-type Extras = { /** The app is opening its window on this engine: its sessions go to it before the tools are looked for (WINDOW_FIRST_MS). */ windowFirst?: boolean; /** Your shell's environment, while it is still on its way: nothing is looked for on the PATH of the last launch (main.ts). */ shellKnown?: Promise<void>; /** What this computer does for its bots' computers, here and on its servers (desk/setup.ts). */ deskHelp?: DeskHelp; /** A server added with its address and password (vps/): only the Mac's own engine adds one. */ vps?: Vps; alwaysOn?: AlwaysOnKeeper; phones?: Phones; phoneDoor?: PhoneListener; routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** The backups of a bot made on a server that is nowhere any more, deleted (servers.ts); false where there are none. */ removeBackup?(botId: string): Promise<boolean>; /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi; /** Sessions that go on on a server: the Mac's half (trips.ts), and a server's (trip-guest.ts). */ trips?: Trips; guests?: TripGuests; /** The person's computers at Instabox (instabox/): only the Mac's own engine has them. */ instabox?: Instabox };
+type Extras = { /** The Liner Code Cli of Liner Code's own (own-cli.ts): only on the person's computer, where its build runs. */ ownCli?: OwnCli; /** The app is opening its window on this engine: its sessions go to it before the tools are looked for (WINDOW_FIRST_MS). */ windowFirst?: boolean; /** Your shell's environment, while it is still on its way: nothing is looked for on the PATH of the last launch (main.ts). */ shellKnown?: Promise<void>; /** What this computer does for its bots' computers, here and on its servers (desk/setup.ts). */ deskHelp?: DeskHelp; /** A server added with its address and password (vps/): only the Mac's own engine adds one. */ vps?: Vps; alwaysOn?: AlwaysOnKeeper; phones?: Phones; phoneDoor?: PhoneListener; routines: Routines; terms: Terminals; logs: DeviceLogs; proxies: Proxies; tools?: AgentTools; designs?: Designs; design?: canvas.DesignCtx; outside?: { apply(): void }; mcp?: LinerMcp; offers?: Offers; sources?: Sources; launch?: Launcher; dsh?: DshHosts; security?: security.Security; /** Bots (bots.ts): none headless, where the bots.* calls say so. */ bots?: Bots; /** Vault (vault.ts): none headless. */ vault?: Vault; computers?: Computers; environments?: SshEnv; /** false: no Library (headless, where nothing can reach it). */ library?: false; /** The Mac's servers (servers.ts): none on a server's engine or headless. */ servers?: ServersApi & { /** The backups of a bot made on a server that is nowhere any more, deleted (servers.ts); false where there are none. */ removeBackup?(botId: string): Promise<boolean>; /** A call to a server's own engine through its tunnel (servers.ts). */ rpcVia?(serverId: string, method: string, params?: unknown, ms?: number): Promise<unknown>; /** Whether a server is in the list. */ has?(id: string): boolean }; /** Set on a server's engine (LINER_SERVER, server-mode.ts). */ server?: ServerModeApi; /** Sessions that go on on a server: the Mac's half (trips.ts), and a server's (trip-guest.ts). */ trips?: Trips; guests?: TripGuests; /** The person's computers at Instabox (instabox/): only the Mac's own engine has them. */ instabox?: Instabox };
 
 export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv, x: Extras) {
+  if (x.ownCli?.possible) {
+    x.ownCli.start();
+    const own = x.ownCli;
+    runsOwnCli(store.home, { now: () => own.here, openCode: () => which("opencode", env) !== null, lend: (id, url, key) => own.lend(id, url, key) });
+  } else runsOwnCli(x.server?.apis?.hasCli ? store.home : undefined);
   syncProviders(store.settings, runtime.keys, runtime.promo, runtime.stuckKeys);
   // Liner Design's ChatGPT pictures go through Codex as the runtime found it: installed, signed in, and in its own environment.
   pictures.useCodex(store, { info: () => runtime.providerInfo.find((p) => p.id === "codex"), env: () => runtime.envFor("codex") });
@@ -432,7 +439,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const saved: unknown = JSON.parse(readFileSync(toolsFile, "utf8"));
       if (!Array.isArray(saved) || !saved.length || !saved.every(isInfo)) return false;
       const kept = saved.filter((d) => Object.hasOwn(providers, d.id));
-      if (Object.keys(providers).some((id) => id.includes(".") && !kept.some((d) => d.id === id))) return false;
+      // Liner Code Cli is in no list from before Liner Code had it: it joins at the look, which the window need not wait for.
+      if (Object.keys(providers).some((id) => id.includes(".") && id !== LINER_CLI_PROVIDER && !kept.some((d) => d.id === id))) return false;
       // A tool's own list is named as models.json's is (a price out of Claude Code's descriptions, no levels copied onto an older
       // model); an endpoint's models are ids you typed, and a list from before the tool answered is no list of its own.
       detected = kept.map((d) => (d.modelsFrom === "cli" && !d.endpoint ? { ...d, models: savedModelsNamed(d.id, d.models) } : d));
@@ -1013,6 +1021,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   const voice = new Voice(store.home, env.LINER_VOICE_FROM ? { from: env.LINER_VOICE_FROM } : {});
   // Check my tools (Settings › Agent tools): its results stay in memory, with the time each ran (doctor.ts).
   const doctor = new Doctor({ store, runtime, env, look: () => detect(), mcp: x.tools });
+  /** Liner Code Cli came or went: its last check, and those of the endpoints that run on it, said otherwise, which Settings would go on showing. */
+  const cliChanged = () => Promise.all([LINER_CLI_PROVIDER, ...runtime.providerInfo.flatMap((p) => (p.endpoint !== undefined ? [p.id] : []))].map((id) => doctor.changed(id).catch(() => {})));
 
   /** A design on its own's design file, for a session made there without one named: the one named like its folder, else the first. */
   const designOf = (p: { kind?: Project["kind"]; path: string }) => {
@@ -1338,7 +1348,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     },
     "acp.add": async (p) => {
       const have = store.settings.addedAgents ?? [];
-      const taken = [...have.map((a) => a.id), ...Object.keys(providers)];
+      // An id is held for Liner Code's own Liner Code Cli, which would take the place of an agent with it.
+      const taken = [...have.map((a) => a.id), ...Object.keys(providers), LINER_CLI_ID];
       let agent: AddedAgent;
       if ("registryId" in p) {
         const entry = (await readRegistry(store.home, false)).entries.find((e) => e.id === p.registryId);
@@ -1360,6 +1371,19 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       syncProviders(settings, runtime.keys, runtime.promo, runtime.stuckKeys);
       await detect();
       return settings;
+    },
+    "linerCli.install": async () => {
+      if (!x.ownCli?.possible) throw new Error(`Liner Code Cli can't be installed here. ${LINER_CLI_NEEDS}.`);
+      await x.ownCli.install();
+      await detect(true);
+      await cliChanged();
+      return shown();
+    },
+    "linerCli.remove": async () => {
+      x.ownCli?.remove();
+      await detect(true);
+      await cliChanged();
+      return shown();
     },
     "agent.commands": async ({ projectId, agent, threadId, team: hint }) => {
       const cwd = threadId ? cwdOf(threadId) : store.project(projectId).path;
@@ -1884,7 +1908,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const last = u?.contextTokens && u.contextWindow ? { used: u.contextTokens, max: u.contextWindow, parts: [], measured: false, ...(u.compactAt ? { compactAt: u.compactAt } : {}) } : undefined;
       const context: SessionInfo["context"] = s.context ? { ...s.context, measured: true } : last;
       // A tool that says only how much is in it: what fills it is worked out from what the session holds.
-      const files = () => (t.bot !== undefined || t.security || isRemote(t) ? [] : instructionFiles(s.provider, path, runtime.envFor(s.provider)));
+      const files = () => (t.bot !== undefined || t.security || isRemote(t) ? [] : instructionFiles(runtime.runsOn(s.provider, t, t.providerSession), path, runtime.envFor(s.provider)));
       const worked = context && !context.sources?.length ? forMeter(() => contextPartsOf(store.timeline(id), context.used, { at: s.context ? undefined : u.contextAt, sees: runtime.seesPictures(id), cut: u.contextCut, wrote: u.contextWrote, keepsYours: familyOf(s.provider) === "codex", files })) : undefined;
       return {
         machine: env.LINER_MACHINE || hostname().replace(/\.local$/, ""),
@@ -1900,7 +1924,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         context: context && worked?.length ? { ...context, sources: worked, worked: true as const } : context,
         // Any Claude Code account compacts on request (a second one is "claude.work"), and OpenCode (its server or its ACP); another
         // tool where its look says it does, and Codex before that look.
-        compact: familyOf(s.provider) === "claude" || familyOf(s.provider) === "opencode" || (detected.find((p) => p.id === s.provider)?.supports.compact ?? s.provider === "codex"),
+        compact: ((f) => f === "claude" || f === "opencode")(familyOf(runtime.runsOn(s.provider, t, t.providerSession))) || (detected.find((p) => p.id === s.provider)?.supports.compact ?? s.provider === "codex"),
         compactPick: runtime.compactPick(id, s.context),
       };
     },
@@ -1940,7 +1964,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "mcp.expectSignIn": ({ kind }) => (mcpOf().oauth.expect(kind === "claude" || kind === "chatgpt" ? kind : "other"), null),
     "computers.list": () => computersOf().list(),
     "computers.pair": ({ name }) => computersOf().pair(typeof name === "string" ? name : undefined),
-    "computers.update": ({ id, name, endpoints, botAnswers, keepKeys, access, opencodeGo }) => computersOf().update(String(id ?? ""), { name, endpoints, botAnswers, keepKeys, access, opencodeGo }),
+    "computers.update": ({ id, name, endpoints, botAnswers, keepKeys, access, opencodeGo, linerCli }) => computersOf().update(String(id ?? ""), { name, endpoints, botAnswers, keepKeys, access, opencodeGo, linerCli }),
     "computers.goSource": () => computersOf().goSource(),
     // One added over SSH keeps its tunnel a moment after, so it hears it was forgotten (ssh-env.ts forgotten).
     // How an SSH environment was reached is read before it is forgotten: what Liner Code started there is removed over that ssh.
@@ -3488,6 +3512,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const apis = serverOf().apis;
       if (!apis) throw new Error("This engine runs bots on Claude Code and Codex alone.");
       const { endpoints, go, why } = apis.set(p);
+      runsOwnCli(apis.hasCli ? store.home : undefined);
       // Saved here and not through settings.save, which leaves them as they are on a server: they are the Mac's to change.
       syncProviders(store.setSettings({ endpoints }), runtime.keys, runtime.promo, runtime.stuckKeys);
       store.emit({ type: "keys", keys: keyList() });

@@ -28,10 +28,11 @@
   Whether a bot stays on this Mac (Bot.staysHere) is this Mac's own word: no bundle has it, and no bundle takes it away.
 */
 import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { ofCliModel } from "./providers/liner-cli-own.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AddonInfo, AppsStatus, Bot, BotAsk, BotCopy, BotCopyMore, BotGroup, BotPlan, BotRoutine, BotTask, Item, MoveAlong, MoveBundle, MoveCarry, MoveParts, MovePlan, MoveProject, MoveTakes, MoveTook, Project, ProviderInfo, Thread, WakeRun } from "../../contracts/src/index.ts";
-import { addonFor, emptyUsage, ENDPOINT_TOOL, GROUP_BOTS_MAX, isEndpoint, isOwnProject, membersOf, MOVE_BUNDLE_MAX, MOVE_RUNS_DAYS, planWord, rowKey, SERVER_PROJECTS, splitModel, toolWord } from "../../contracts/src/index.ts";
+import { addonFor, emptyUsage, ENDPOINT_TOOL, GROUP_BOTS_MAX, isEndpoint, isOwnProject, LINER_CLI_ID, LINER_CLI_PROVIDER, membersOf, MOVE_BUNDLE_MAX, MOVE_RUNS_DAYS, planWord, rowKey, SERVER_PROJECTS, splitModel, toolWord } from "../../contracts/src/index.ts";
 import { GO_KEY } from "../../contracts/src/computers.ts";
 import { AddonUse, USED_MS } from "./addon-use.ts";
 import { comesBack, COPY_ID, copyMark, copyShaped, endedItem, endedThread } from "./bot-copy.ts";
@@ -256,12 +257,14 @@ export class BotMove {
   */
   private noTool(bots: Bot[]): string | undefined {
     const on = (x: Bot) => splitModel(x.agent.replace(/^@/, "")).provider;
-    const second = bots.find((x) => x.agent.startsWith("@") && on(x).includes(".") && !isEndpoint(on(x)) && !/^@opencode\b/.test(x.agent));
+    // Liner Code Cli of Liner Code's own, which that server's Liner Code installs there: its model is one of an endpoint's.
+    const cli = (x: Bot) => (on(x) === LINER_CLI_PROVIDER && !this.store.settings.addedAgents?.some((a) => a.id === LINER_CLI_ID) ? ofCliModel(splitModel(x.agent.replace(/^@/, "")).model)?.endpoint : undefined);
+    const second = bots.find((x) => x.agent.startsWith("@") && on(x).includes(".") && !isEndpoint(on(x)) && !cli(x) && !/^@opencode\b/.test(x.agent));
     if (second) {
       const account = this.store.settings.accounts?.find((a) => `${a.provider}.${a.id}` === on(second))?.label;
       return `${second.name} thinks with ${account ? `your ${account} account` : "a second account of yours"}, which is only on this Mac. Give it a model of Claude Code or Codex without an account's name first, then move it.`;
     }
-    const endpoint = (x: Bot) => this.store.settings.endpoints?.find((e) => `${ENDPOINT_TOOL[e.protocol]}.${e.id}` === on(x));
+    const endpoint = (x: Bot) => this.store.settings.endpoints?.find((e) => `${ENDPOINT_TOOL[e.protocol]}.${e.id}` === on(x) || e.id === cli(x));
     const mine = (x: Bot) => endpoint(x) !== undefined;
     // A model of this computer's own (LM Studio, Ollama): there, its address is that computer's, where nothing answers, or something else does.
     const here = bots.find((x) => onThisComputer(endpoint(x)?.url));

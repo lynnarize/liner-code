@@ -2992,5 +2992,7 @@
  "Instabox’s GitHub app": "Aplikasi GitHub Instabox",
  "Once, on its CI page. Needs admin access.": "Sekali, di halaman CI-nya. Perlu akses admin.",
  "Free plan: one check at a time, 100 a day.": "Paket gratis: pemeriksaan berjalan satu per satu, 100 per hari.",
- "Instabox’s CI page says why it waits": "Halaman CI Instabox menjelaskan kenapa ini menunggu"
+ "Instabox’s CI page says why it waits": "Halaman CI Instabox menjelaskan kenapa ini menunggu",
+ "No endpoint": "Tanpa endpoint",
+ "{0} may use no API endpoint yet": "{0} belum boleh memakai endpoint API apa pun"
 }

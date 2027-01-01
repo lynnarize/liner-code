@@ -61,7 +61,7 @@ export function familyOf(id: ProviderId): BuiltinProvider | "acp" {
 }
 /**
   A provider or a model's ref as it is now. An API endpoint's models once ran through Claude Code or Codex, by its protocol
-  ("claude.api-deepseek", "@codex.api-openrouter:gpt-6"); every one runs through OpenCode now, so an id from then is the same
+  ("claude.api-deepseek", "@codex.api-openrouter:gpt-6"); every one has an id of OpenCode's now (and runs on Liner Code Cli where that is installed), so one from then is the same
   endpoint under OpenCode. What is saved is moved once (engine store.ts); this reads what that can't reach, such as a draft the
   page kept or another computer's session. Any other id is left as it is: no account's id begins with "api-" (accountId).
 */
@@ -190,6 +190,8 @@ export type ProviderInfo = {
   added?: "registry" | "local";
   /** An API endpoint you added, run through this tool: its address. */
   endpoint?: string;
+  /** What an API endpoint's models run on here, or would once it is installed: Liner Code Cli, or OpenCode. */
+  through?: "liner-cli" | "opencode";
 };
 
 /**
@@ -201,14 +203,21 @@ export const ACCOUNT_HOME: Partial<Record<BuiltinProvider, string>> = { claude: 
 export type ToolAccount = { id: string; provider: BuiltinProvider; label: string; home?: string; env?: Record<string, string>; binary?: string };
 /** An ACP agent you added. `command` runs it; it speaks ACP on stdio. */
 export type AddedAgent = { id: string; label: string; command: string[]; env?: Record<string, string>; from: "registry" | "local"; registryId?: string; version?: string; description?: string };
+/** Liner Code Cli as Liner Code installs and runs it itself, on your API endpoints (engine/src/providers/liner-cli-own.ts). Its models are "<endpoint's id>/<model>". One you added by its command is an AddedAgent like any other, under another id. */
+export const LINER_CLI_ID = "liner-cli";
+export const LINER_CLI_PROVIDER = `acp.${LINER_CLI_ID}` as const;
+/** The systems it has a build for, by Node's names for them: one more is added here, with its archive's SHA-256 in engine/src/headless/runners.ts. */
+export const LINER_CLI_SYSTEMS: readonly string[] = ["darwin-arm64", "linux-x64"];
+/** Whether a computer's processor and system are ones it has a build for. Which release of that system it takes is only known once it was tried there. */
+export const linerCliFits = (platform: string, arch: string) => LINER_CLI_SYSTEMS.includes(`${platform}-${arch}`);
 /** A model id a tool takes but doesn't list. */
 export type CustomModel = { provider: ProviderId; id: string; label?: string };
 /** How an API endpoint is spoken to: Anthropic's Messages, OpenAI's Responses, or OpenAI's Chat Completions. */
 export type EndpointProtocol = "anthropic" | "responses" | "chat";
 /**
   An API endpoint you added: an Anthropic- or OpenAI-compatible service (DeepSeek, Kimi, GLM,
-  OpenRouter, LM Studio, Ollama…) and the models you use from it. Its models run through OpenCode
-  (ENDPOINT_TOOL), shown as a tool of its own ("opencode.api-deepseek"), so they get OpenCode's
+  OpenRouter, LM Studio, Ollama…) and the models you use from it. Its models run on Liner Code Cli where
+  that is installed and through OpenCode otherwise, shown as a tool of its own ("opencode.api-deepseek"), so they get that tool's
   files, commands and approvals and Liner Code's own tools. Its key is kept in the keychain as
   endpointKey(id); a local one needs none.
 */
@@ -230,7 +239,7 @@ export type ListedModel = { id: string; efforts?: EffortInfo[] };
 /** How much a model holds (its context window), and the most it may answer with in one go, in tokens. */
 export type ModelLimit = { context: number; output?: number };
 /**
-  The tool an endpoint's models run through: OpenCode, whatever the protocol. Never Claude Code or Codex, which are signed in to
+  The tool an endpoint's id is under: OpenCode, whatever the protocol, and also where Liner Code Cli runs its models (ProviderInfo.through). Never Claude Code or Codex, which are signed in to
   your own plan: pointed at another service they shared that sign-in's folder and its words, so a key the service refused read as
   Claude Code being signed out.
 */
@@ -2490,6 +2499,9 @@ export type Rpc = {
   /** Adds an agent from the registry (a binary one is downloaded and checked first), or a command of your own. */
   "acp.add": [{ registryId: string } | { label: string; command: string }, AddedAgent];
   "acp.remove": [{ id: string }, Settings];
+  /** Liner Code's own Liner Code Cli (LINER_CLI_PROVIDER), fetched or taken off this computer: the tools as they are then. Throws where it couldn't be fetched, or doesn't run here. */
+  "linerCli.install": [Record<string, never>, ProviderInfo[]];
+  "linerCli.remove": [Record<string, never>, ProviderInfo[]];
   /** The app's answer to an agent.browser event. */
   "agent.browser.reply": [{ id: string; ok: boolean; value?: unknown; error?: string }, null];
   "project.add": [{ path: string; agent?: string }, Project];
@@ -2567,7 +2579,7 @@ export type Rpc = {
   */
   "computers.list": [Record<string, never>, Computer[]];
   "computers.pair": [{ name?: string }, ComputerPairing];
-  "computers.update": [{ id: string; name?: string; endpoints?: string[]; botAnswers?: boolean; keepKeys?: boolean; access?: Access; opencodeGo?: boolean }, Computer];
+  "computers.update": [{ id: string; name?: string; endpoints?: string[]; botAnswers?: boolean; keepKeys?: boolean; access?: Access; opencodeGo?: boolean; linerCli?: boolean }, Computer];
   /** Where the OpenCode Go key a computer would get comes from now (computers.ts goKey): asked as the page opens and after keys or settings change. */
   "computers.goSource": [Record<string, never>, GoKeySource];
   "computers.forget": [{ id: string }, null];

@@ -9,7 +9,7 @@
 */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Bot, BotLimit, BotRole, ProviderInfo, ServerFacts } from "@contracts";
-import { BOT_JOB_MAX, BOT_LIMITS, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_ROLES, BOT_RUNS_ON, botNamed, botNameOf, findRoles, GO_KEY, isEndpoint, roleOf, ROLES_FIRST, runsBots, startOf } from "@contracts";
+import { BOT_JOB_MAX, BOT_LIMITS, BOT_NAME_MAX, BOT_NAME_TAKEN, BOT_ROLES, BOT_RUNS_ON, botNamed, botNameOf, findRoles, GO_KEY, isEndpoint, LINER_CLI_PROVIDER, roleOf, ROLES_FIRST, runsBots, startOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { getState, goPlace, herePlace, readServerBots, rpc, rpcAt, rpcMac, takeAlwaysOn, useEngine } from "../engine";
 import { isGo } from "../cloud-models.ts";
@@ -97,7 +97,7 @@ export function NewBot({ edit, onClose, onMade }: { edit?: Bot; onClose: () => v
   const noGo = useEngine((s) => !s.keys.includes(GO_KEY) && s.settings?.readGoKey !== true);
   const why = !edit && away ? modelThere(model, there, facts?.tools, { models: facts?.models, ...(known ? { may, noGo } : {}), labels: settings.endpoints }) : undefined;
   // This Mac's engine makes sure of the model there first: it gives its key and waits until that has arrived, or says why it can't run there.
-  const give = () => (home && model && (isGo(model) || isEndpoint(model.split(":")[0])) ? rpcMac("servers.mayUse", { id: home, bot: model }) : null);
+  const give = () => (home && model && (isGo(model) || isEndpoint(model.split(":")[0]) || model.startsWith(`${LINER_CLI_PROVIDER}:`)) ? rpcMac("servers.mayUse", { id: home, bot: model }) : null);
   // The role it starts from, and whether the pop-up shows the list of them now. What a role filled in and you didn't change goes
   // again when you take it off.
   const [roleId, setRoleId] = useState<string | undefined>(undefined);

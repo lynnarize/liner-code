@@ -45,6 +45,7 @@ export function whyWords(t: Pick<ComputerTool, "why" | "detail" | "kind">, where
     case "refused":
       return { short: "Key refused", line: "Its key was refused", way: "Put a new one in" };
     case "no-key":
+      if (t.kind === "cli") return { short: "No endpoint", line: `${where} may use no API endpoint yet`, way: "Pick one" };
       return { short: "No key", line: "It has no key yet", way: "Put one in" };
     case "signed-out":
       // One that can't tell says so itself, and signing in there wouldn't change it.

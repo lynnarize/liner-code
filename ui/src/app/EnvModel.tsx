@@ -44,7 +44,7 @@ export function useEnvTools(id: string | undefined): EnvTools | undefined {
 }
 
 /** A tool's own mark, as the rail and the page show it: Go's and an endpoint's service, or the tool itself. */
-export const markThere = (t: Pick<ComputerTool, "id" | "kind">): MarkKind => (t.kind === "signin" ? toolMarkOf(t.id) : sourceMarkOf(t.id));
+export const markThere = (t: Pick<ComputerTool, "id" | "kind">): MarkKind => (t.kind === "signin" || t.kind === "cli" ? toolMarkOf(t.id) : sourceMarkOf(t.id));
 
 /** Settings opens where a tool that can't run is helped: at a part of that computer's page (it takes the word as it opens), or on an endpoint's own page, where its key is. */
 export function openWay(to: { place: string; part?: PagePart }) {

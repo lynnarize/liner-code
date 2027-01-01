@@ -3,7 +3,7 @@
   which bucket a session sits in, and the one line under its title.
 */
 import type { Access, AgentProfile, EffortInfo, FileChange, Item, ModelInfo, PairTuning, Project, ProviderInfo, Thread } from "@contracts";
-import { familyOf, listedHere, openCodeHasGo, plainId, splitModel } from "@contracts";
+import { familyOf, LINER_CLI_PROVIDER, listedHere, openCodeHasGo, plainId, splitModel } from "@contracts";
 import { keptLevel, startLevel } from "./picker";
 import { shownName } from "./modelName";
 export { readable } from "./modelName";
@@ -145,8 +145,8 @@ export function sourceMarkOf(name: string): MarkKind {
   return SOURCES.find(([re]) => re.test(n))?.[1] ?? "other";
 }
 
-/** The tool itself (Claude Code, Codex, OpenCode), by its provider: for the tool picker, apart from the model's maker. */
-export const toolMarkOf = (provider: string): MarkKind => TOOL_MARK[familyOf(provider as Parameters<typeof familyOf>[0])] ?? "other";
+/** The tool itself (Claude Code, Codex, OpenCode), by its provider: for the tool picker, apart from the model's maker. Liner Code Cli has Liner's own mark, as the Demo does. */
+export const toolMarkOf = (provider: string): MarkKind => provider === LINER_CLI_PROVIDER ? "demo" : TOOL_MARK[familyOf(provider as Parameters<typeof familyOf>[0])] ?? "other";
 
 /** The tool a model runs through, by its mark (Claude Code, Codex); an API endpoint shows its service's logo, as the picker's rail does. */
 export const toolMarkOn = (ref: string): MarkKind => (/\.api-/.test(splitModel(ref).provider) ? markOf(ref) : toolMarkOf(splitModel(ref).provider));
@@ -161,7 +161,7 @@ export function markOf(ref: string): MarkKind {
   if (family === "acp") for (const [re, kind] of MAKERS) if (re.test(provider.slice(4))) return kind;
   // An API endpoint isn't the tool it runs through: its service's logo, by its name ("opencode.api-deepseek").
   if (/\.api-/.test(provider)) return sourceMarkOf(provider.slice(provider.indexOf(".api-") + 5));
-  return TOOL_MARK[family] ?? "other";
+  return toolMarkOf(provider);
 }
 
 /** A maker's name over its models in a list, by its mark: "DeepSeek", "GLM", "Kimi". A model only its tool's mark stands for has none. */

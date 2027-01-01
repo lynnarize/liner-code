@@ -19,10 +19,11 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { basename, join } from "node:path";
 import type { Access, EffortInfo, Endpoint, EngineEvent, GrantKind, Item, ProblemKind, Thread, Usage } from "../../contracts/src/index.ts";
-import { endpointKey } from "../../contracts/src/index.ts";
+import { endpointKey, LINER_CLI_PROVIDER } from "../../contracts/src/index.ts";
 import { ANSWER_MAX_BYTES, ANSWER_PATH, askParams, COMPUTERS_PATH, FILE_PATH, SENT_FILE_BYTES, SENT_FILES_MAX, SLOW_ASKS, type AskMethod, type SentFile, GO_KEY, INBOX_WAIT_MS, PACKAGE_FILE, PACKAGE_PATH, PAIR_CODE_MS, PUSH_MAX_BYTES, PUSH_MAX_EVENTS, type Computer, type ComputerConfig, type ComputerFacts, type ComputerPairing, type ComputerTool, type EnvTools, type GoKeySource, type InboxCommand, type PairRequest, type PushRequest, type SshVia, type ToolModel } from "../../contracts/src/computers.ts";
 import { answerOf, changesOf, rowPrOf, shaOf, thereOf } from "./computer-asks.ts";
-import { awayFrom, endpointModelsOf, firstTool, unasked } from "./headless/go.ts";
+import { cliModelsOf, awayFrom, endpointModelsOf, firstTool, unasked } from "./headless/go.ts";
+import { LINER_CLI_LABEL } from "./providers/liner-cli-own.ts";
 import { cleanName, sha256 } from "./mcp-apps.ts";
 import { goKeys } from "./providers/opencode-go.ts";
 import type { Store } from "./store.ts";
@@ -128,7 +129,7 @@ const fileId = () => Array.from(randomBytes(10), (b) => "0123456789abcdefghijklm
 
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 /** What Settings is told of a computer: never its hash, inbox or seq. */
-const shown = (c: Stored): Computer => ({ id: c.id, name: c.name, pairedAt: c.pairedAt, ...(c.twoCopiesAt ? { twoCopiesAt: c.twoCopiesAt } : {}), ...(c.seenAt ? { seenAt: c.seenAt } : {}), ...(c.facts ? { facts: c.facts } : {}), endpoints: [...c.endpoints], botAnswers: c.botAnswers, keepKeys: c.keepKeys, access: accessOf(c.access), opencodeGo: c.opencodeGo === true, ...(sshOf(c.ssh) ? { ssh: sshOf(c.ssh) } : {}) });
+const shown = (c: Stored): Computer => ({ id: c.id, name: c.name, pairedAt: c.pairedAt, ...(c.twoCopiesAt ? { twoCopiesAt: c.twoCopiesAt } : {}), ...(c.seenAt ? { seenAt: c.seenAt } : {}), ...(c.facts ? { facts: c.facts } : {}), endpoints: [...c.endpoints], botAnswers: c.botAnswers, keepKeys: c.keepKeys, access: accessOf(c.access), opencodeGo: c.opencodeGo === true, ...(c.linerCli === true ? { linerCli: true } : {}), ...(sshOf(c.ssh) ? { ssh: sshOf(c.ssh) } : {}) });
 /**
   How this Mac reaches one added over SSH, as kept: a target ssh-env.ts let through, and the tunnel's socket there, a plain
   absolute path ending in Liner's own folder (ssh-env.ts socketOf); else none. One kept with a TCP port before is none: it
@@ -192,7 +193,7 @@ function contextOf(u: Usage): Pick<Usage, "contextAt" | "contextWrote" | "contex
 /** How many models a computer may say it has, in all. */
 const MODELS_MAX = 1000;
 /**
-  What a computer says it can run (ComputerFacts.tools), each field checked: only tools it may have (Go, Claude Code, Codex, and the endpoints
+  What a computer says it can run (ComputerFacts.tools), each field checked: only tools it may have (Go, Claude Code, Codex, Liner Code Cli, and the endpoints
   whose ids are `endpoints`), each once, and only models that are its own by their ref, since what the person picks among them is sent back as
   it is and shown on its sessions. Names and counts are capped.
 */
@@ -202,14 +203,16 @@ export function toolsOf(x: unknown, endpoints: string[]): ComputerTool[] | undef
   let left = MODELS_MAX;
   for (const r of list(x, 100)) {
     const id = typeof r.id === "string" ? r.id : "";
-    const kind = id === GO_KEY ? "go" : Object.hasOwn(SIGN_INS, id) ? "signin" : endpoints.includes(id) ? "endpoint" : undefined;
+    const kind = id === GO_KEY ? "go" : Object.hasOwn(SIGN_INS, id) ? "signin" : endpoints.includes(id) ? "endpoint" : id === LINER_CLI_PROVIDER ? "cli" : undefined;
     if (!kind || r.kind !== kind || out.some((t) => t.id === id)) continue;
-    const starts = kind === "go" ? `opencode:${GO_KEY}/` : kind === "signin" ? `${id}:` : `opencode.${id}:`;
-    const models = list(r.models, left).flatMap((m) => (typeof m.ref === "string" && m.ref.startsWith(starts) && m.ref.length > starts.length && /^[\x21-\x7e]{1,240}$/.test(m.ref) ? [{ ref: m.ref, label: said(m.label, 80) || m.ref.slice(starts.length), ...levelsOf(m) }] : []));
+    const starts = kind === "go" ? `opencode:${GO_KEY}/` : kind === "signin" || kind === "cli" ? `${id}:` : `opencode.${id}:`;
+    // Liner Code Cli runs on the endpoints it may use, and on no other.
+    const its = (ref: string) => kind !== "cli" || endpoints.some((e) => ref.startsWith(`${starts}${e}/`));
+    const models = list(r.models, left).flatMap((m) => (typeof m.ref === "string" && m.ref.startsWith(starts) && its(m.ref) && m.ref.length > starts.length && /^[\x21-\x7e]{1,240}$/.test(m.ref) ? [{ ref: m.ref, label: said(m.label, 80) || m.ref.slice(starts.length), ...levelsOf(m) }] : []));
     left -= models.length;
     const why = r.why === undefined ? undefined : oneOf(r.why, WHYS, "failed");
     const detail = why ? said(r.detail, 300) : "";
-    out.push({ id, kind, label: kind === "signin" ? SIGN_INS[id] : kind === "go" ? "OpenCode Go" : said(r.label, 80) || id, models, ...(why ? { why } : {}), ...(detail ? { detail } : {}), ...(!why && r.doubt === true ? { doubt: true as const } : {}) });
+    out.push({ id, kind, label: kind === "signin" ? SIGN_INS[id] : kind === "go" ? "OpenCode Go" : kind === "cli" ? LINER_CLI_LABEL : said(r.label, 80) || id, models, ...(why ? { why } : {}), ...(detail ? { detail } : {}), ...(!why && r.doubt === true ? { doubt: true as const } : {}) });
   }
   return out;
 }
@@ -225,7 +228,7 @@ export function factsOf(x: unknown, endpoints: string[] = []): ComputerFacts | u
 }
 
 /** Whether version `a` is older than `b`, by their numbers; one that says none is. */
-function older(a: string | undefined, b: string) {
+export function older(a: string | undefined, b: string) {
   const n = (v: string) => (/^(\d+)\.(\d+)\.(\d+)/.exec(v) ?? []).slice(1).map(Number);
   const [x, y] = [n(a ?? ""), n(b)];
   if (!x.length) return true;
@@ -475,6 +478,12 @@ export class Computers {
       tools.push({ id: GO_KEY, kind: "go", label: "OpenCode Go", models: go?.models.length ? go.models : known(), ...why });
     }
     for (const e of endpoints) tools.push({ id: e.id, kind: "endpoint", label: e.label, models: endpointModelsOf(e).map((m) => ({ ...levelsThere(of(e.id), m.ref), ...m })), ...(said ? stands(of(e.id)) : before(e)) });
+    if (c.linerCli) {
+      const t = of(LINER_CLI_PROVIDER);
+      const models = cliModelsOf(endpoints);
+      const why: Stands = !models.length ? { why: "no-key" } : t ? (t.why === "no-key" ? { why: "fetching" } : stands(t)) : said && !older(c.facts?.version, VERSION) ? { why: "fetching" } : { why: "failed", detail: `It needs a newer Liner Code on ${c.name}.` };
+      tools.push({ id: LINER_CLI_PROVIDER, kind: "cli", label: LINER_CLI_LABEL, models: models.map((m) => ({ ...levelsThere(t, m.ref), ...m })), ...why });
+    }
     for (const t of said ?? []) if (t.kind === "signin") tools.push(t);
     const first = firstTool(unasked(tools, endpoints));
     return { tools: awayFrom(endpoints, tools), ...(first && !first.why ? { first: first.models[0].ref } : {}), ...(said ? { switches: true as const } : {}), ...(c.ssh && this.pack && (!said || older(c.facts?.version, VERSION)) ? { behind: true as const } : {}) };
@@ -489,6 +498,7 @@ export class Computers {
     if (t?.why === "fetching" && c.facts?.tools && /^[\x21-\x7e]{1,240}$/.test(ref)) return ref;
     if (t?.why === "signed-out") throw new Error(t.detail ?? `${t.label} isn't signed in on ${c.name}. Sign in to it on that computer's page first, or pick another model.`);
     if (t?.why === "refused") throw new Error(`${t.label} turned the key ${c.name} has away. Put a new one in, or pick another model.`);
+    if (t?.why === "no-key" && t.kind === "cli") throw new Error(`${t.label} runs on your API endpoints, and ${c.name} may use none it can reach. Switch one on for it first, or pick another model.`);
     if (t?.why === "no-key") throw new Error(`There's no key for ${t.label} to give ${c.name}. Put one in, or pick another model.`);
     if (t?.why === "failed") throw new Error(`${t.label} can't run on ${c.name}${t.detail ? `: ${t.detail}` : "."}`);
     if (t?.why) throw new Error(`${c.name} is still getting ${t.label} ready. Try again in a minute, or pick another model.`);
@@ -527,7 +537,7 @@ export class Computers {
   }
 
   /** Its name, which of your endpoints it may use, and whether the bot answers asks or keeps keys: told to it as a config command. */
-  update(id: string, p: { name?: string; endpoints?: string[]; botAnswers?: boolean; keepKeys?: boolean; access?: Access; opencodeGo?: boolean }): Computer {
+  update(id: string, p: { name?: string; endpoints?: string[]; botAnswers?: boolean; keepKeys?: boolean; access?: Access; opencodeGo?: boolean; linerCli?: boolean }): Computer {
     const c = this.get(id);
     if (p.name !== undefined) {
       const n = cleanName(p.name, "");
@@ -548,6 +558,10 @@ export class Computers {
     if (p.keepKeys !== undefined) c.keepKeys = p.keepKeys === true;
     if (p.opencodeGo === true && !c.opencodeGo && this.goKey().source === "none") throw new Error("There's no OpenCode Go key to give it. Paste your Go key in Settings › Agent tools, or let Liner Code read the one OpenCode signed in with.");
     if (p.opencodeGo !== undefined) c.opencodeGo = p.opencodeGo === true;
+    if (p.linerCli !== undefined) {
+      if (p.linerCli === true) c.linerCli = true;
+      else delete c.linerCli;
+    }
     if (p.access !== undefined) {
       if (!ACCESSES.has(p.access)) throw new Error("That isn't an access level.");
       c.access = p.access;
@@ -877,16 +891,16 @@ export class Computers {
     (configOf): reading OpenCode's sign-in on every key or setting change otherwise is waste.
   */
   private givenOf(c: Stored) {
-    const { endpoints, keys, opencodeGo } = this.configOf(c);
+    const { endpoints, keys, opencodeGo, linerCli } = this.configOf(c);
     this.keyed.set(c.id, Object.fromEntries([...endpoints.map((e) => [e.id, keys[endpointKey(e.id)]]), [GO_KEY, keys[GO_KEY]]].flatMap(([id, k]) => (id && k ? [[id, sha256(k)]] : []))));
-    return sha256(JSON.stringify({ endpoints, keys, opencodeGo }));
+    return sha256(JSON.stringify({ endpoints, keys, opencodeGo, ...(linerCli ? { linerCli } : {}) }));
   }
 
   /**
     What a set of switches gives (a computer's, or a server's for its bots, servers.ts): the endpoints it names that Settings has, only their
     keys, and the Go key when Go is on and there is one. `opencodeGo` is false without a key.
   */
-  gives(may: Pick<Computer, "endpoints" | "opencodeGo" | "keepKeys">): Pick<ComputerConfig, "endpoints" | "keys" | "opencodeGo" | "keepKeys"> {
+  gives(may: Pick<Computer, "endpoints" | "opencodeGo" | "keepKeys" | "linerCli">): Pick<ComputerConfig, "endpoints" | "keys" | "opencodeGo" | "keepKeys" | "linerCli"> {
     const endpoints: Endpoint[] = (this.o.store.settings.endpoints ?? []).filter((e) => may.endpoints.includes(e.id));
     const keys: Record<string, string> = {};
     for (const e of endpoints) {
@@ -895,12 +909,12 @@ export class Computers {
     }
     const go = may.opencodeGo ? this.goKey().key : undefined;
     if (go) keys[GO_KEY] = go;
-    return { endpoints, keys, opencodeGo: Boolean(go), keepKeys: may.keepKeys };
+    return { endpoints, keys, opencodeGo: Boolean(go), keepKeys: may.keepKeys, ...(may.linerCli ? { linerCli: true } : {}) };
   }
   /** What the computer may use, as it is told. */
   configOf(c: Stored): ComputerConfig {
-    const { endpoints, keys, opencodeGo, keepKeys } = this.gives(c);
-    return { name: c.name, endpoints, keys, botAnswers: c.botAnswers, keepKeys, access: accessOf(c.access), opencodeGo, version: VERSION, ...(this.pack ? { packageSha256: this.pack.sha256 } : {}) };
+    const { endpoints, keys, opencodeGo, keepKeys, linerCli } = this.gives(c);
+    return { name: c.name, endpoints, keys, botAnswers: c.botAnswers, keepKeys, access: accessOf(c.access), opencodeGo, ...(linerCli ? { linerCli } : {}), version: VERSION, ...(this.pack ? { packageSha256: this.pack.sha256 } : {}) };
   }
 
   /**

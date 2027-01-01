@@ -4,9 +4,9 @@
   with which key. A tool's page: its sign-in (an API service's key) and test message, its models (with the pictures switch each), whether it works (Check my tools,
   this tool's part of it), and what only a technical reader wants: its version, path, commands and ids.
 */
-import { Suspense, lazy, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { Suspense, lazy, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import type { BuiltinProvider, CheckTier, CustomModel, EffortInfo, Endpoint, EndpointProtocol, ProviderInfo, RegistryAgent, Settings as EngineSettings, ToolAccount, ToolCheck, ToolCheckRow, ToolLimits } from "@contracts";
-import { ACCOUNT_HOME, accountId, ENDPOINT_TOOL, endpointKey, hostedName, hostedNames, isEndpoint, picturesGuess, toolPicturesKey, VOUCHER } from "@contracts";
+import { ACCOUNT_HOME, accountId, ENDPOINT_TOOL, endpointKey, hostedName, hostedNames, isEndpoint, LINER_CLI_ID, LINER_CLI_PROVIDER, picturesGuess, toolPicturesKey, VOUCHER } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
 import { getState, rpc, useEngine } from "../engine";
@@ -95,12 +95,13 @@ type Said = { line: string; bad?: boolean };
 function sayOf(p: ProviderInfo | undefined, row: ToolCheckRow | undefined, plan?: string, keyed?: boolean): Said {
   if (!p) return { line: "Looking for it." };
   // An API service isn't on this computer or off it: what may be missing is the tool its models run through, or its key.
-  if (isEndpoint(p.id) && isMissing(p, row)) return { line: "Needs OpenCode." };
+  if (isEndpoint(p.id) && isMissing(p, row)) return { line: p.through === "liner-cli" ? "Needs Liner Code Cli." : "Needs OpenCode." };
   // A new key is being tried: what was said of the old one no longer holds, and nothing is known of this one yet.
   if (keyed) return { line: "Checking its key." };
   if (isEndpoint(p.id) && p.signedIn === false) return { line: "Waiting for its key." };
   if (isMissing(p, row)) return { line: `Not on ${os.here}.` };
   if (!p.adapter) return { line: "Liner Code can’t drive it yet." };
+  if (p.id === LINER_CLI_PROVIDER && !p.added && !p.models.length) return { line: getState().settings.endpoints?.length ? "Ready. Runs your API models." : "Installed. Add a model from an API key next." };
   if (p.signedIn === false) return { line: "Signed out." };
   // A check that failed last time it ran: its own plain sentence says what to do.
   const bad = row?.checks.find((c) => c.state === "failed");
@@ -182,6 +183,11 @@ function useChecks(): Checks {
     if (ids.length && !search) void run(1, ids);
     // Once the place opens, and again when the tools found change (one added or removed).
   }, [key]);
+  // Liner Code Cli installed or removed: its tool was listed all along, so the change above doesn't see it. The engine has checked it by then.
+  const cli = useSyncExternalStore(cliBusy.hear, cliBusy.get);
+  useEffect(() => {
+    if (!cli) void rpc("tools.checked", {}).then(merge, () => {});
+  }, [cli]);
   return { rows, busy, run, keyed, trying, ids };
 }
 
@@ -218,7 +224,7 @@ function ToolList({ checks, onOpen }: { checks: Checks; onOpen: (id: string) => 
   const [looking, setLooking] = useState(false);
   const rowOf = (id: string) => checks.rows.find((r) => r.tool === id);
   // The tools Liner Code knows of itself, the Demo too once you've turned it on; accounts, endpoints and added agents (ids with a dot) are yours.
-  const builtins = providers.filter((p) => !p.id.includes(".") && (p.id !== "demo" || showDemo));
+  const builtins = providers.filter((p) => (!p.id.includes(".") || isOwnCli(p.id, added)) && (p.id !== "demo" || showDemo));
   const here = builtins.filter((p) => !isMissing(p, rowOf(p.id)));
   const missing = inToolOrder(builtins.filter((p) => isMissing(p, rowOf(p.id))));
   const yours = [
@@ -251,7 +257,7 @@ function ToolList({ checks, onOpen }: { checks: Checks; onOpen: (id: string) => 
           return <ToolRow key={y.id} p={p} id={y.id} label={p?.label ?? y.label} words={`added by you ${y.what}`} said={sayOf(p, rowOf(y.id), planOf(y.id, limits), checks.trying.includes(y.id))} noSignIn={!y.signs} onOpen={() => onOpen(y.id)} />;
         })}
         {missing.map((p) => (
-          <ToolRow key={p.id} p={p} label={toolName(p.id, p.label)} words="not installed install a tool" said={{ line: `Not on ${os.here}.` }} install={p.install} onOpen={() => onOpen(p.id)} />
+          <ToolRow key={p.id} p={p} label={toolName(p.id, p.label)} words="not installed install a tool" said={{ line: isOwnCli(p.id, added) ? "Runs on your API endpoints." : `Not on ${os.here}.` }} own={isOwnCli(p.id, added)} install={p.install} onOpen={() => onOpen(p.id)} />
         ))}
         {loose > 0 && <OpenRow title="Models without their tool" note="They come back if it does." to={LOOSE_PAGE} value={loose} onOpen={() => onOpen(LOOSE_PAGE)} />}
         <ActionRow title="Look again" note="Finds new tools and checks them." words="refresh status" action={looking || busyOn(1) ? "Looking" : "Look"} disabled={looking || busyOn(1)} onAct={() => void again()} />
@@ -271,7 +277,7 @@ function ToolList({ checks, onOpen }: { checks: Checks; onOpen: (id: string) => 
 const ToolMark = ({ id }: { id: string }) => <ModelMark kind={markOf(`${id}:`)} size={18} />;
 
 /** A tool's row: its mark, its name and how it stands in one line (its page says all of it), and a button only while it waits for one: Sign in, or Install. A press on the row opens its page. */
-function ToolRow({ p, id, label, beta, words, said, install, noSignIn, onOpen }: { p?: ProviderInfo; id?: string; label: string; beta?: boolean; words?: string; said: Said; install?: string; noSignIn?: boolean; onOpen: () => void }) {
+function ToolRow({ p, id, label, beta, words, said, install, own, noSignIn, onOpen }: { p?: ProviderInfo; id?: string; label: string; beta?: boolean; words?: string; said: Said; install?: string; /** Liner Code installs it itself. */ own?: boolean; noSignIn?: boolean; onOpen: () => void }) {
   // An added agent's or an endpoint's `login` is no sign-in (an agent's is its run command), so only a tool's own, or an account's, shows here, as on its page.
   const signIn = !noSignIn && !install && p?.available && p.adapter && p.signedIn === false && p.login;
   return (
@@ -281,6 +287,7 @@ function ToolRow({ p, id, label, beta, words, said, install, noSignIn, onOpen }:
           Sign in
         </SmallButton>
       )}
+      {own && <InstallCli />}
       {install && (
         <SmallButton label={`Install ${label}, in the Terminal`} onClick={() => bridge.runInTerminal(install)}>
           Install
@@ -291,6 +298,41 @@ function ToolRow({ p, id, label, beta, words, said, install, noSignIn, onOpen }:
       </button>
     </Row>
   );
+}
+
+/** Whether a tool is the Liner Code Cli that Liner Code installs itself, and not an agent of that name the person added. */
+const isOwnCli = (id: string, added: readonly { id: string }[]) => id === LINER_CLI_PROVIDER && !added.some((a) => a.id === LINER_CLI_ID);
+/** Gets Liner Code Cli with no terminal: its list row's button, and its page's main one. Going on while another page is open. */
+function InstallCli({ main }: { main?: boolean }) {
+  const busy = useSyncExternalStore(cliBusy.hear, cliBusy.get);
+  return (
+    <SmallButton label="Install Liner Code Cli" main={main} busy={busy} disabled={busy} onClick={() => void installCli()}>
+      {busy ? "Installing" : "Install"}
+    </SmallButton>
+  );
+}
+const cliBusy = (() => {
+  let on = false;
+  const heard = new Set<() => void>();
+  return { get: () => on, set: (v: boolean) => ((on = v), heard.forEach((f) => f())), hear: (f: () => void) => (heard.add(f), () => void heard.delete(f)) };
+})();
+async function installCli() {
+  if (cliBusy.get()) return;
+  cliBusy.set(true);
+  try {
+    await rpc("linerCli.install", {});
+    const some = getState().settings.endpoints?.length;
+    toast.success("Liner Code Cli is installed", some ? undefined : { description: "Add a model from an API key, and it runs on it." });
+  } catch (e) {
+    fail(e);
+  }
+  cliBusy.set(false);
+}
+async function removeCli() {
+  if (cliBusy.get()) return;
+  cliBusy.set(true);
+  await rpc("linerCli.remove", {}).then(() => toast.success("Removed Liner Code Cli"), fail);
+  cliBusy.set(false);
 }
 
 /** Models without their tool, a page inside. */
@@ -321,6 +363,7 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
   const account = accounts.find((a) => `${a.provider}.${a.id}` === id);
   const endpoint = endpoints.find((e) => `${ENDPOINT_TOOL[e.protocol]}.${e.id}` === id);
   const agent = added.find((a) => `acp.${a.id}` === id);
+  const own = isOwnCli(id, added);
   const row = checks.rows.find((r) => r.tool === id);
   const busy = checks.busy[id];
   const label = toolPageLabel(id, providers, settings);
@@ -351,7 +394,9 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
             void rpc("acp.remove", { id: agent.id })
               .then(() => toast.success(`Removed ${agent.label}`))
               .catch(fail)
-        : undefined;
+        : own && p?.available
+          ? () => void removeCli()
+          : undefined;
   // Sign in runs the tool's own sign-in in the Terminal: a tool of Liner Code's own, or another account of one, once it's found.
   const login = p && !missing && p.adapter && !endpoint && !agent ? p.login : undefined;
   const v = plainVersion(p?.version);
@@ -374,7 +419,7 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
     if (gone) onBack();
   }, [gone]);
   const signedOut = p?.signedIn === false;
-  const goes = account ? "It leaves the picker. Its folder and sign-in stay." : endpoint ? "It leaves the picker, and its key is deleted." : "It leaves the picker.";
+  const goes = own ? `It is deleted from ${os.here}. Its sessions stay here.` : account ? "It leaves the picker. Its folder and sign-in stay." : endpoint ? "It leaves the picker, and its key is deleted." : "It leaves the picker.";
   return (
     <>
       <header className="lc-st-head lc-at-head">
@@ -392,8 +437,14 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
       <Section>
         {/* Not here: how to get it, whole, with the command, and the one button that runs it. */}
         {p && missing ? (
-          endpoint && p.install ? (
+          endpoint && p.through === "liner-cli" ? (
+            <NeedsCli main />
+          ) : endpoint && p.install ? (
             <NeedsOpenCode install={p.install} main />
+          ) : own ? (
+            <Row title="Install it" note="About 4 MB, from its page on GitHub.">
+              <InstallCli main />
+            </Row>
           ) : p.install ? (
             <ActionRow title="Install it" note={<span className="lc-st-whole">In the Terminal, with <Mono>{p.install}</Mono></span>} action="Install" main onAct={() => bridge.runInTerminal(p.install!)} />
           ) : (
@@ -414,7 +465,7 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
           <FactRow title="Your connections" note={<span className="lc-st-whole">They reach it only at Full access, never in a side chat: it runs their tools without asking. Only ones that run as a command on {os.here} reach it, never one at an address.</span>} />
         </Section>
       )}
-      {endpoint ? <EndpointModels e={endpoint} p={p} scan={found} onScan={() => look(endpoint)} /> : p && <ToolModels p={p} />}
+      {endpoint ? <EndpointModels e={endpoint} p={p} scan={found} onScan={() => look(endpoint)} /> : p && !(own && !p.models.length) && <ToolModels p={p} />}
       <Working p={p} id={id} row={row} busy={busy} onCheck={() => void checks.run(2, [id])} />
       <Technical p={p} row={row} account={account} endpoint={endpoint} agent={agent} />
       {remove && (
@@ -426,7 +477,15 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
   );
 }
 
-/** What an API service's page says while OpenCode, which runs its models, isn't on this computer. */
+/** What an API service's page says while nothing that runs its models is on this computer: Liner Code Cli, which Liner Code gets by itself. */
+function NeedsCli({ main }: { main?: boolean }) {
+  return (
+    <Row title="API models need Liner Code Cli" note="About 4 MB, from its page on GitHub.">
+      <InstallCli main={main} />
+    </Row>
+  );
+}
+/** The same where Liner Code Cli has no build for this computer, or can't reach the service: OpenCode runs them. */
 function NeedsOpenCode({ install, main }: { install: string; main?: boolean }) {
   return <ActionRow title="API models need OpenCode" note={<span className="lc-st-whole">In the Terminal, with <Mono>{install}</Mono></span>} action="Install" main={main} onAct={() => bridge.runInTerminal(install)} />;
 }
@@ -500,7 +559,8 @@ function ToolModels({ p }: { p: ProviderInfo }) {
     save({ toolPictures: v === null ? rest : { ...rest, [toolPicturesKey(p.id, m)]: v } });
   };
   const n = live.length;
-  const canAdd = p.available && p.adapter && p.id !== "demo";
+  // The endpoints' models are Liner Code Cli's: one is added on its endpoint's own page.
+  const canAdd = p.available && p.adapter && p.id !== "demo" && (p.id !== LINER_CLI_PROVIDER || Boolean(p.added));
   const line = (m: ProviderInfo["models"][number]) => {
     const set_ = mine[toolPicturesKey(p.id, m.id)];
     const yours = m.custom ? custom.find((c) => c.provider === p.id && c.id === m.id) : undefined;
@@ -932,7 +992,7 @@ function freeName(name: string, taken: Endpoint[]) {
 }
 
 /*
-  API endpoints: an Anthropic- or OpenAI-compatible service and the models you use from it, all run through OpenCode
+  API endpoints: an Anthropic- or OpenAI-compatible service and the models you use from it, run on Liner Code Cli or through OpenCode
   (engine/src/providers/endpoint.ts). Its key goes to the keychain like the others. For a service in the list only its key is asked: its
   address and how it is spoken to are known. It is asked for its models by itself once, as a key is pasted or a server on this computer is
   picked, and never while you type.
@@ -940,6 +1000,7 @@ function freeName(name: string, taken: Endpoint[]) {
 function ModelPage({ onDone }: { onDone: () => void }) {
   const taken = useEngine((x) => x.settings.endpoints) ?? NONE;
   const opencode = useEngine((x) => x.providers.find((p) => p.id === "opencode"));
+  const cli = useEngine((x) => x.providers.find((p) => isOwnCli(p.id, x.settings.addedAgents ?? NONE)));
   const [service, setService] = useState<string>();
   const known = SERVICES.find((x) => x.id === service);
   const [named, setNamed] = useState("");
@@ -991,10 +1052,8 @@ function ModelPage({ onDone }: { onDone: () => void }) {
   };
   return (
     <>
-      {opencode && !opencode.available && opencode.install && (
-        <Section>
-          <NeedsOpenCode install={opencode.install} />
-        </Section>
+      {opencode && !opencode.available && !cli?.available && (cli || opencode.install) && (
+        <Section>{cli ? <NeedsCli /> : <NeedsOpenCode install={opencode.install!} />}</Section>
       )}
       <Section>
         <Row title="Service" note="Where the models come from.">

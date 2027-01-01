@@ -6,6 +6,7 @@
 import { accessSync, constants, readdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { binVar } from "./exec.ts";
+import { KeyRelay } from "./headless/relay.ts";
 import { binIn, linerCliSystem, Runners } from "./headless/runners.ts";
 
 const runs = (p: string) => {
@@ -22,6 +23,12 @@ export class OwnCli {
   private env: NodeJS.ProcessEnv;
   /** Set where the person started Liner Code with a program of their own choice for it: nothing is fetched or removed then. */
   private byHand: boolean;
+  /**
+    Where its sessions send their calls on this computer: the commands an agent runs have all of its program's environment, so that is
+    given a token that only works here and only while this engine runs, and the key goes in on the way out (headless/relay.ts).
+  */
+  private relay?: KeyRelay;
+  private relaying?: Promise<void>;
 
   constructor(home: string, env: NodeJS.ProcessEnv, runners = new Runners(home, env)) {
     this.env = env;
@@ -32,6 +39,29 @@ export class OwnCli {
   /** Whether it can run here at all: it has a build for this system. */
   get possible() {
     return this.byHand || linerCliSystem() !== undefined;
+  }
+
+  /** Whether it is installed now. */
+  get here() {
+    return Boolean(this.env[binVar("liner-cli")]);
+  }
+
+  /** The relay's listening, before the first session asks for it. */
+  private listen() {
+    this.relaying ??= new KeyRelay().start().then(
+      (r) => void (this.relay = r.unref()),
+      (e) => ((this.relaying = undefined), console.error("[liner-cli] relay:", e instanceof Error ? e.message : e)),
+    );
+    return this.relaying;
+  }
+  /**
+    What a session is given in place of an endpoint's address and key. Undefined where the way out is a proxy named in the
+    environment: the engine's own calls know none, and its program does, so there it has the key itself.
+  */
+  lend(id: string, url: string, key: string): { url: string; token: string } | undefined {
+    if (["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"].some((k) => this.env[k])) return undefined;
+    if (!this.relay) throw new Error("Liner Code's engine isn't ready to run it yet. Try again in a moment.");
+    return this.relay.set(id, url, key);
   }
 
   private folders(): string[] {
@@ -47,18 +77,21 @@ export class OwnCli {
     used until the newer is here, and then goes: a launch with no internet still has it.
   */
   start() {
+    if (this.here) void this.listen();
     if (this.byHand || !this.possible) return;
     const now = binIn(this.runners.dir, "liner-cli");
     const old = this.folders().map((d) => join(d, basename(now))).filter(runs);
     const use = runs(now) ? now : old[0];
     if (!use) return;
     this.env[binVar("liner-cli")] = use;
+    void this.listen();
     if (use !== now) void this.install().catch((e) => console.error("[liner-cli]", e instanceof Error ? e.message : e));
   }
 
   /** Fetches it, or throws a sentence that says why it couldn't be. */
   async install() {
     if (this.byHand) return;
+    await this.listen();
     await this.runners.ensure(["liner-cli"]);
     const s = this.runners.states.get("liner-cli");
     if (s?.state === "failed") throw new Error(s.error);

@@ -275,7 +275,7 @@ test("Adding a service asks it for its models as a key is pasted and never as on
   // Its address and how it is spoken to are asked only of a service that isn't known.
   assert.match(page, /\{service !== undefined && !known && \(\s*<Row key="speaks"/);
   assert.match(page, /const asksAddress = service !== undefined && \(!known \|\| Boolean\(known\.local && seen\.bad\)\);/);
-  assert.match(page, /\{opencode && !opencode\.available && opencode\.install && \(\s*<Section>\s*<NeedsOpenCode /);
+  assert.match(page, /\{opencode && !opencode\.available && !cli\?\.available && \(cli \|\| opencode\.install\) && \(\s*<Section>\{cli \? <NeedsCli \/> : <NeedsOpenCode /);
   assert.doesNotMatch(at, /[Rr]uns? through (?:Claude Code|Codex)|run through \$\{/, "API models are said to run through a tool they don't");
 });
 

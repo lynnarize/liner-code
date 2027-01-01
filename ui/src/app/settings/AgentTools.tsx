@@ -95,13 +95,13 @@ type Said = { line: string; bad?: boolean };
 function sayOf(p: ProviderInfo | undefined, row: ToolCheckRow | undefined, plan?: string, keyed?: boolean): Said {
   if (!p) return { line: "Looking for it." };
   // An API service isn't on this computer or off it: what may be missing is the tool its models run through, or its key.
-  if (isEndpoint(p.id) && isMissing(p, row)) return { line: "Needs OpenCode." };
+  if (isEndpoint(p.id) && isMissing(p, row)) return { line: p.through === "liner-cli" ? "Needs Liner Code Cli." : "Needs OpenCode." };
   // A new key is being tried: what was said of the old one no longer holds, and nothing is known of this one yet.
   if (keyed) return { line: "Checking its key." };
   if (isEndpoint(p.id) && p.signedIn === false) return { line: "Waiting for its key." };
   if (isMissing(p, row)) return { line: `Not on ${os.here}.` };
   if (!p.adapter) return { line: "Liner Code can’t drive it yet." };
-  if (p.id === LINER_CLI_PROVIDER && !p.added && !p.models.length) return { line: "Installed. Add a model from an API key next." };
+  if (p.id === LINER_CLI_PROVIDER && !p.added && !p.models.length) return { line: getState().settings.endpoints?.length ? "Ready. Runs your API models." : "Installed. Add a model from an API key next." };
   if (p.signedIn === false) return { line: "Signed out." };
   // A check that failed last time it ran: its own plain sentence says what to do.
   const bad = row?.checks.find((c) => c.state === "failed");
@@ -437,7 +437,9 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
       <Section>
         {/* Not here: how to get it, whole, with the command, and the one button that runs it. */}
         {p && missing ? (
-          endpoint && p.install ? (
+          endpoint && p.through === "liner-cli" ? (
+            <NeedsCli main />
+          ) : endpoint && p.install ? (
             <NeedsOpenCode install={p.install} main />
           ) : own ? (
             <Row title="Install it" note="About 4 MB, from its page on GitHub.">
@@ -463,7 +465,7 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
           <FactRow title="Your connections" note={<span className="lc-st-whole">They reach it only at Full access, never in a side chat: it runs their tools without asking. Only ones that run as a command on {os.here} reach it, never one at an address.</span>} />
         </Section>
       )}
-      {endpoint ? <EndpointModels e={endpoint} p={p} scan={found} onScan={() => look(endpoint)} /> : p && <ToolModels p={p} />}
+      {endpoint ? <EndpointModels e={endpoint} p={p} scan={found} onScan={() => look(endpoint)} /> : p && !(own && !p.models.length) && <ToolModels p={p} />}
       <Working p={p} id={id} row={row} busy={busy} onCheck={() => void checks.run(2, [id])} />
       <Technical p={p} row={row} account={account} endpoint={endpoint} agent={agent} />
       {remove && (
@@ -475,7 +477,15 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
   );
 }
 
-/** What an API service's page says while OpenCode, which runs its models, isn't on this computer. */
+/** What an API service's page says while nothing that runs its models is on this computer: Liner Code Cli, which Liner Code gets by itself. */
+function NeedsCli({ main }: { main?: boolean }) {
+  return (
+    <Row title="API models need Liner Code Cli" note="About 4 MB, from its page on GitHub.">
+      <InstallCli main={main} />
+    </Row>
+  );
+}
+/** The same where Liner Code Cli has no build for this computer, or can't reach the service: OpenCode runs them. */
 function NeedsOpenCode({ install, main }: { install: string; main?: boolean }) {
   return <ActionRow title="API models need OpenCode" note={<span className="lc-st-whole">In the Terminal, with <Mono>{install}</Mono></span>} action="Install" main={main} onAct={() => bridge.runInTerminal(install)} />;
 }
@@ -982,7 +992,7 @@ function freeName(name: string, taken: Endpoint[]) {
 }
 
 /*
-  API endpoints: an Anthropic- or OpenAI-compatible service and the models you use from it, all run through OpenCode
+  API endpoints: an Anthropic- or OpenAI-compatible service and the models you use from it, run on Liner Code Cli or through OpenCode
   (engine/src/providers/endpoint.ts). Its key goes to the keychain like the others. For a service in the list only its key is asked: its
   address and how it is spoken to are known. It is asked for its models by itself once, as a key is pasted or a server on this computer is
   picked, and never while you type.
@@ -990,6 +1000,7 @@ function freeName(name: string, taken: Endpoint[]) {
 function ModelPage({ onDone }: { onDone: () => void }) {
   const taken = useEngine((x) => x.settings.endpoints) ?? NONE;
   const opencode = useEngine((x) => x.providers.find((p) => p.id === "opencode"));
+  const cli = useEngine((x) => x.providers.find((p) => isOwnCli(p.id, x.settings.addedAgents ?? NONE)));
   const [service, setService] = useState<string>();
   const known = SERVICES.find((x) => x.id === service);
   const [named, setNamed] = useState("");
@@ -1041,10 +1052,8 @@ function ModelPage({ onDone }: { onDone: () => void }) {
   };
   return (
     <>
-      {opencode && !opencode.available && opencode.install && (
-        <Section>
-          <NeedsOpenCode install={opencode.install} />
-        </Section>
+      {opencode && !opencode.available && !cli?.available && (cli || opencode.install) && (
+        <Section>{cli ? <NeedsCli /> : <NeedsOpenCode install={opencode.install!} />}</Section>
       )}
       <Section>
         <Row title="Service" note="Where the models come from.">

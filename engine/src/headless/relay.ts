@@ -105,6 +105,12 @@ export class KeyRelay {
     return this;
   }
 
+  /** It alone keeps no engine running that is otherwise done. */
+  unref() {
+    this.server?.unref();
+    return this;
+  }
+
   close() {
     this.server?.closeAllConnections();
     this.server?.close();

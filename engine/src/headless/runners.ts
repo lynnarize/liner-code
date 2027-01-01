@@ -45,12 +45,12 @@ export const OPENCODE_SHA256: Record<string, string> = {
   "opencode-darwin-x64-baseline.zip": "ca22a1deb848ed90fd2bed5536f9ad0257c7273313132f7e3a40bb4461fec098",
 };
 /** The Liner Code Cli this Liner Code runs, from its own releases. LINER_CLI_RELEASES may name a mirror holding the same files. */
-export const LINER_CLI_VERSION = "0.6.0";
+export const LINER_CLI_VERSION = "0.8.0";
 export const LINER_CLI_RELEASES = "https://github.com/lynnarize/Liner-Code-CLI/releases/download";
 /** The SHA-256 of its archive for each system it has a build for (contracts LINER_CLI_SYSTEMS), by the release's own name for that system. */
 export const LINER_CLI_SHA256: Record<string, string> = {
-  "linux-x64": "91a5d35fd4472b6d4a5dd751480f6dc36d72d7a3bee82d311baf981aed47aa9b",
-  "macos-arm64": "5778abe2fdf46a518402fe95983b77ce2b57c446744db1510d694ad93cc64383",
+  "linux-x64": "a05f88c96b21e656d5945628895064d6565659f3f45d282a459434b77698accd",
+  "macos-arm64": "7a08a82dbfb39aece442b941b619caf856384aa40128e8c569e3ea2d13163efa",
 };
 /** What Liner Code Cli calls this system in its releases; undefined for one it has no build for. Alpine's C library runs none of them. */
 export function linerCliSystem(platform: string = process.platform, arch: string = process.arch, onMusl = musl()): string | undefined {

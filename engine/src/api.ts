@@ -382,7 +382,8 @@ type Extras = { /** The Liner Code Cli of Liner Code's own (own-cli.ts): only on
 export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv, x: Extras) {
   if (x.ownCli?.possible) {
     x.ownCli.start();
-    runsOwnCli(store.home);
+    const own = x.ownCli;
+    runsOwnCli(store.home, { now: () => own.here, openCode: () => which("opencode", env) !== null, lend: (id, url, key) => own.lend(id, url, key) });
   } else runsOwnCli(x.server?.apis?.hasCli ? store.home : undefined);
   syncProviders(store.settings, runtime.keys, runtime.promo, runtime.stuckKeys);
   // Liner Design's ChatGPT pictures go through Codex as the runtime found it: installed, signed in, and in its own environment.
@@ -1020,6 +1021,8 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   const voice = new Voice(store.home, env.LINER_VOICE_FROM ? { from: env.LINER_VOICE_FROM } : {});
   // Check my tools (Settings › Agent tools): its results stay in memory, with the time each ran (doctor.ts).
   const doctor = new Doctor({ store, runtime, env, look: () => detect(), mcp: x.tools });
+  /** Liner Code Cli came or went: its last check, and those of the endpoints that run on it, said otherwise, which Settings would go on showing. */
+  const cliChanged = () => Promise.all([LINER_CLI_PROVIDER, ...runtime.providerInfo.flatMap((p) => (p.endpoint !== undefined ? [p.id] : []))].map((id) => doctor.changed(id).catch(() => {})));
 
   /** A design on its own's design file, for a session made there without one named: the one named like its folder, else the first. */
   const designOf = (p: { kind?: Project["kind"]; path: string }) => {
@@ -1373,14 +1376,13 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (!x.ownCli?.possible) throw new Error(`Liner Code Cli can't be installed here. ${LINER_CLI_NEEDS}.`);
       await x.ownCli.install();
       await detect(true);
-      // Its last check said that it isn't here, which Settings would go on showing.
-      await doctor.changed(LINER_CLI_PROVIDER);
+      await cliChanged();
       return shown();
     },
     "linerCli.remove": async () => {
       x.ownCli?.remove();
       await detect(true);
-      await doctor.changed(LINER_CLI_PROVIDER);
+      await cliChanged();
       return shown();
     },
     "agent.commands": async ({ projectId, agent, threadId, team: hint }) => {
@@ -1906,7 +1908,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       const last = u?.contextTokens && u.contextWindow ? { used: u.contextTokens, max: u.contextWindow, parts: [], measured: false, ...(u.compactAt ? { compactAt: u.compactAt } : {}) } : undefined;
       const context: SessionInfo["context"] = s.context ? { ...s.context, measured: true } : last;
       // A tool that says only how much is in it: what fills it is worked out from what the session holds.
-      const files = () => (t.bot !== undefined || t.security || isRemote(t) ? [] : instructionFiles(s.provider, path, runtime.envFor(s.provider)));
+      const files = () => (t.bot !== undefined || t.security || isRemote(t) ? [] : instructionFiles(runtime.runsOn(s.provider, t, t.providerSession), path, runtime.envFor(s.provider)));
       const worked = context && !context.sources?.length ? forMeter(() => contextPartsOf(store.timeline(id), context.used, { at: s.context ? undefined : u.contextAt, sees: runtime.seesPictures(id), cut: u.contextCut, wrote: u.contextWrote, keepsYours: familyOf(s.provider) === "codex", files })) : undefined;
       return {
         machine: env.LINER_MACHINE || hostname().replace(/\.local$/, ""),
@@ -1922,7 +1924,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
         context: context && worked?.length ? { ...context, sources: worked, worked: true as const } : context,
         // Any Claude Code account compacts on request (a second one is "claude.work"), and OpenCode (its server or its ACP); another
         // tool where its look says it does, and Codex before that look.
-        compact: familyOf(s.provider) === "claude" || familyOf(s.provider) === "opencode" || (detected.find((p) => p.id === s.provider)?.supports.compact ?? s.provider === "codex"),
+        compact: ((f) => f === "claude" || f === "opencode")(familyOf(runtime.runsOn(s.provider, t, t.providerSession))) || (detected.find((p) => p.id === s.provider)?.supports.compact ?? s.provider === "codex"),
         compactPick: runtime.compactPick(id, s.context),
       };
     },

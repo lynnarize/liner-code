@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import type { ServerFacts } from "../../contracts/src/servers.ts";
-import { LINER_CLI_PROVIDER, LINER_CLI_SYSTEMS, linerCliFits, type Endpoint, type ToolCheckRow } from "../../contracts/src/index.ts";
+import { LINER_CLI_PROVIDER, LINER_CLI_SYSTEMS, linerCliFits, type Endpoint, type Thread, type ToolCheckRow } from "../../contracts/src/index.ts";
 import { modelThere } from "../../ui/src/app/bots/settings/kit-words.ts";
 import { createApi } from "../src/api.ts";
 import { Computers, toolsOf } from "../src/computers.ts";
@@ -20,9 +20,10 @@ import { apiTools, cliModelsOf } from "../src/headless/go.ts";
 import { KeyRelay } from "../src/headless/relay.ts";
 import { binIn, LINER_CLI_SHA256, LINER_CLI_VERSION, linerCliSystem } from "../src/headless/runners.ts";
 import { OwnCli } from "../src/own-cli.ts";
-import { cliHome, cliSettings, linerCliProvider } from "../src/providers/liner-cli-own.ts";
-import type { OpenOptions } from "../src/providers/types.ts";
-import { providers, Runtime, runsOwnCli } from "../src/runtime.ts";
+import { endpointProvider } from "../src/providers/endpoint.ts";
+import { cliHome, cliModel, cliReaches, cliSettings, linerCliProvider } from "../src/providers/liner-cli-own.ts";
+import type { OpenOptions, Provider } from "../src/providers/types.ts";
+import { providers, Runtime, runsOwnCli, syncProviders } from "../src/runtime.ts";
 import { ServerApis } from "../src/server-models.ts";
 import { failedThere, needOf } from "../src/servers.ts";
 import { Store } from "../src/store.ts";
@@ -94,20 +95,27 @@ test("Install fetches Liner Code Cli once, checks it and puts it among the tools
   const was = { ...providers };
   for (const id of Object.keys(providers)) delete (providers as Record<string, unknown>)[id];
   t.after(() => void Object.assign(providers, was));
+  providers.opencode = { id: "opencode", detect: async () => ({ id: "opencode", label: "OpenCode", available: false, adapter: true, login: "", models: [], supports: {} }) as never, open: () => assert.fail("no session") };
   const api = createApi(store, runtime, env, { ownCli: new OwnCli(home, env), routines: { routines: [], recent: [] }, terms: {}, logs: {}, proxies: {}, library: false } as never);
-  const row = async (method: string) => ((await api.call(method, {})) as { id: string; available: boolean; models: { id: string; label: string }[] }[]).find((p) => p.id === LINER_CLI_PROVIDER)!;
+  type Row = { id: string; available: boolean; through?: string; detail?: string; models: { id: string; label: string }[] };
+  const rows = async (method: string) => (await api.call(method, {})) as Row[];
+  const row = async (method: string) => (await rows(method)).find((p) => p.id === LINER_CLI_PROVIDER)!;
+  const fireworks = async () => (await rows("providers.refresh")).find((p) => p.id === "opencode.api-fw")!;
   assert.equal((await row("providers.refresh")).available, false, "listed, and not here yet");
   assert.deepEqual(r.asked, [], "nothing is fetched until it is asked for");
+  assert.deepEqual([(await fireworks()).available, (await fireworks()).detail], [false, "Needs Liner Code Cli, which runs API models"]);
   const on = await row("linerCli.install");
   assert.equal(on.available, true);
-  assert.deepEqual(on.models.map((m) => m.id), ["api-fw/accounts/fireworks/models/glm-5p4", "api-fw/tide-2"]);
+  assert.deepEqual(on.models, [], "they are the endpoint's own in the picker, not there twice");
+  assert.deepEqual([(await fireworks()).available, (await fireworks()).through, (await fireworks()).models.map((m) => m.id)], [true, "liner-cli", FW.models]);
   await api.call("linerCli.install", {});
   assert.equal(r.asked.length, 1);
-  const found = async () => ((await api.call("tools.checked", {})) as ToolCheckRow[]).find((x) => x.tool === LINER_CLI_PROVIDER)?.checks.find((c) => c.id === "found")?.state;
-  assert.equal(await found(), "passed", "Settings reads this, and would go on saying that it isn't here");
+  const found = async (id: string = LINER_CLI_PROVIDER) => ((await api.call("tools.checked", {})) as ToolCheckRow[]).find((x) => x.tool === id)?.checks.find((c) => c.id === "found")?.state;
+  assert.deepEqual([await found(), await found("opencode.api-fw")], ["passed", "passed"], "Settings reads this, and would go on saying that it isn't here");
   assert.match(r.asked[0], new RegExp(`^/v${LINER_CLI_VERSION}/liner-code-cli-${LINER_CLI_VERSION}-`));
   assert.equal((await row("linerCli.remove")).available, false);
   assert.equal(await found(), "failed");
+  assert.equal((await fireworks()).available, false);
   assert.deepEqual(readdirSync(join(home, "runners")), []);
 });
 
@@ -138,7 +146,8 @@ test("After an update of Liner Code the Liner Code Cli from before is used until
 
 test("Its settings name each endpoint as a service and hold no key, and one it can't reach isn't offered", () => {
   const s = cliSettings([FW, AN], (e) => e.id === "api-fw" || e.id === "api-an");
-  const { providers: p } = JSON.parse(s) as { providers: Record<string, Record<string, unknown>> };
+  const { providers: p, search, ask } = JSON.parse(s) as { providers: Record<string, Record<string, unknown>>; search: string; ask: boolean };
+  assert.deepEqual([search, ask], ["off", true], "its own web search sends the words to a service nobody here named");
   assert.deepEqual([p["api-fw"].format, p["api-fw"].url, p["api-fw"].key_name], ["chat", "https://api.example.invalid/v1", "LINER_ENDPOINT_KEY_API_FW"]);
   // It adds /v1 itself there, and Anthropic takes a key in a header of its own.
   assert.deepEqual([p["api-an"].format, p["api-an"].url, p["api-an"].key_header], ["claude", "https://api.anthropic.com", "x-api-key"]);
@@ -182,6 +191,87 @@ test("A session is started with the key of the endpoint it runs on and no other,
   }
   assert.throws(() => p.open({ ...open, model: "api-gone/x" }), /isn't in Settings any more/);
   assert.throws(() => p.open({ ...open, model: "api-lan/m" }), /can't reach Lab: its address isn't https/);
+});
+
+test("An API endpoint runs on Liner Code Cli where that is installed, but for what only OpenCode can do while it is here too", async () => {
+  const opened: { by: string; o: OpenOptions }[] = [];
+  const stand = (id: string): Provider => ({ id: id as Provider["id"], detect: async () => ({ id, label: id, available: id === "opencode" ? has.openCode : has.cli, adapter: true, login: "", models: [], supports: {} }) as never, open: (o) => (opened.push({ by: id, o }), { turn: async () => {}, close() {} }) });
+  const has = { cli: true, openCode: true };
+  const on = (e: Endpoint) => endpointProvider(stand("opencode"), e, () => "k", { cli: { provider: stand(LINER_CLI_PROVIDER), here: () => has.cli, openCode: () => has.openCode, reaches: cliReaches, model: cliModel } });
+  const p = on(FW);
+  assert.equal(p.id, "opencode.api-fw", "what is saved under it stays its own");
+  const open = (x: Partial<OpenOptions> = {}) => (p.open({ home: "/h", cwd: "/p", model: "tide-2", effort: "", access: "ask", soul: "", guard: true, env: {}, ...x }), opened.at(-1)!);
+  const plain = open();
+  assert.deepEqual([plain.by, plain.o.model, plain.o.provider], [LINER_CLI_PROVIDER, "api-fw/tide-2", "opencode.api-fw"]);
+  const cut = (at?: number) => open({ compactAt: at }).o.compactAt;
+  assert.ok(cut()! > 100_000);
+  assert.equal(cut(100_000), 100_000, "where the person said to make room is kept");
+  const http = { name: "x", http: { url: "https://x.example.invalid", headers: {} } };
+  const only: Partial<OpenOptions>[] = [{ resume: "ses_1" }, { scan: true }, { connections: [http] }];
+  for (const x of only) assert.deepEqual([open(x).by, p.under!(x)], ["opencode", "opencode"], JSON.stringify(x));
+  assert.equal(open({ resume: "01a2cf57-6aea-787f-9c7b-eb74e0164ad9", connections: [{ name: "y", stdio: { command: "y", args: [], env: {} } }] }).by, LINER_CLI_PROVIDER);
+  has.openCode = false;
+  for (const x of only) assert.equal(open(x).by, LINER_CLI_PROVIDER, "with no OpenCode it is that or nothing");
+  assert.equal(on(LAN).under!({}), "opencode", "plain http off this computer is one it can't call");
+  has.cli = false;
+  assert.equal((await p.detect({})).detail, "Needs Liner Code Cli, which runs API models");
+  assert.equal((await on(LAN).detect({})).detail, "Needs OpenCode, which runs API models");
+  has.openCode = true;
+  assert.deepEqual([(await p.detect({})).through, open().by], ["opencode", "opencode"], "taken off, they go on through OpenCode as before");
+});
+
+test("A session on an endpoint gets what suits the tool that runs it: agents of Liner Code Cli's own there, and none of Liner Code's on OpenCode", () => {
+  const home = temp("runs");
+  const store = new Store(home);
+  store.setSettings({ endpoints: [FW] });
+  const runtime = new Runtime(store, { PATH: "/usr/bin:/bin", HOME: home });
+  let here = true;
+  runsOwnCli(home, { now: () => here, openCode: () => true });
+  try {
+    syncProviders(store.settings);
+    assert.equal(runtime.runsOn("opencode.api-fw"), LINER_CLI_PROVIDER);
+    const t = { id: "th_1", projectId: "pr_1", agent: "@opencode.api-fw:tide-2", access: "ask" } as Thread;
+    assert.equal(runtime.runsOn("opencode.api-fw", t, "opencode.api-fw:ses_1"), "opencode", "a conversation OpenCode began stays with it");
+    assert.equal(runtime.runsOn("opencode.api-fw", t, "codex:ses_1"), LINER_CLI_PROVIDER, "one of another tool's says nothing of it");
+    here = false;
+    assert.equal(runtime.runsOn("opencode.api-fw", t), "opencode");
+    assert.equal(runtime.runsOn("codex"), "codex");
+  } finally {
+    runsOwnCli(undefined);
+    syncProviders({ ...store.settings, endpoints: [] });
+    void runtime.shutdown();
+  }
+});
+
+test("On this computer a session's program holds a token in place of the key, which the commands an agent runs could read", here, async (t) => {
+  const r = await releases(t);
+  const home = temp("lent");
+  const asked: (string | undefined)[] = [];
+  const service = createServer((req, res) => (asked.push(req.headers.authorization), void res.writeHead(200).end("{}")));
+  await new Promise<void>((ok) => service.listen(0, "127.0.0.1", ok));
+  t.after(() => void service.close());
+  const e: Endpoint = { ...FW, url: `http://127.0.0.1:${(service.address() as { port: number }).port}/v1` };
+  const env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", HOME: home, ...r.env };
+  const own = new OwnCli(home, env);
+  await own.install();
+  const p = linerCliProvider({ home, endpoints: () => [e], key: () => "fw-real-key-1234", lend: (...x) => own.lend(...x) });
+  const s = p.open({ home, cwd: home, model: "api-fw/tide-2", effort: "", access: "read", guard: true, env, mcp: { command: "liner", args: [], env: {} } } as unknown as OpenOptions);
+  try {
+    await s.turn("Hello", recorder(true).sink, new AbortController().signal, [], { own: "Hello" });
+    assert.equal(s.outdated?.(), false);
+  } finally {
+    await s.close();
+  }
+  const said = readFileSync(join(cliHome(home), "started.jsonl"), "utf8");
+  assert.ok(!said.includes("fw-real-key"), "neither its environment nor its settings have the key");
+  const { keys, settings } = JSON.parse(said.trim().split("\n").at(-1)!) as { keys: Record<string, string>; settings: { providers: Record<string, { url: string }> } };
+  const at = settings.providers["api-fw"].url;
+  assert.notEqual(at, e.url);
+  await fetch(`${at}/models`, { headers: { authorization: `Bearer ${keys.LINER_ENDPOINT_KEY_API_FW}` } });
+  assert.equal((await fetch(`${at}/models`, { headers: { authorization: "Bearer guess" } })).status, 401);
+  assert.deepEqual(asked, ["Bearer fw-real-key-1234"], "the service is sent the key, and nothing without the token");
+  env.HTTPS_PROXY = "http://proxy.example.invalid:8080";
+  assert.equal(own.lend("api-fw", e.url, "k"), undefined, "only the program itself knows the way out through a proxy");
 });
 
 test("Behind the relay Anthropic is sent its key as a key when the tool showed a bearer alone, and any other service the bearer it was shown", async () => {

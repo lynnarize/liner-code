@@ -61,7 +61,7 @@ export function familyOf(id: ProviderId): BuiltinProvider | "acp" {
 }
 /**
   A provider or a model's ref as it is now. An API endpoint's models once ran through Claude Code or Codex, by its protocol
-  ("claude.api-deepseek", "@codex.api-openrouter:gpt-6"); every one runs through OpenCode now, so an id from then is the same
+  ("claude.api-deepseek", "@codex.api-openrouter:gpt-6"); every one has an id of OpenCode's now (and runs on Liner Code Cli where that is installed), so one from then is the same
   endpoint under OpenCode. What is saved is moved once (engine store.ts); this reads what that can't reach, such as a draft the
   page kept or another computer's session. Any other id is left as it is: no account's id begins with "api-" (accountId).
 */
@@ -190,6 +190,8 @@ export type ProviderInfo = {
   added?: "registry" | "local";
   /** An API endpoint you added, run through this tool: its address. */
   endpoint?: string;
+  /** What an API endpoint's models run on here, or would once it is installed: Liner Code Cli, or OpenCode. */
+  through?: "liner-cli" | "opencode";
 };
 
 /**
@@ -214,8 +216,8 @@ export type CustomModel = { provider: ProviderId; id: string; label?: string };
 export type EndpointProtocol = "anthropic" | "responses" | "chat";
 /**
   An API endpoint you added: an Anthropic- or OpenAI-compatible service (DeepSeek, Kimi, GLM,
-  OpenRouter, LM Studio, Ollama…) and the models you use from it. Its models run through OpenCode
-  (ENDPOINT_TOOL), shown as a tool of its own ("opencode.api-deepseek"), so they get OpenCode's
+  OpenRouter, LM Studio, Ollama…) and the models you use from it. Its models run on Liner Code Cli where
+  that is installed and through OpenCode otherwise, shown as a tool of its own ("opencode.api-deepseek"), so they get that tool's
   files, commands and approvals and Liner Code's own tools. Its key is kept in the keychain as
   endpointKey(id); a local one needs none.
 */
@@ -237,7 +239,7 @@ export type ListedModel = { id: string; efforts?: EffortInfo[] };
 /** How much a model holds (its context window), and the most it may answer with in one go, in tokens. */
 export type ModelLimit = { context: number; output?: number };
 /**
-  The tool an endpoint's models run through: OpenCode, whatever the protocol. Never Claude Code or Codex, which are signed in to
+  The tool an endpoint's id is under: OpenCode, whatever the protocol, and also where Liner Code Cli runs its models (ProviderInfo.through). Never Claude Code or Codex, which are signed in to
   your own plan: pointed at another service they shared that sign-in's folder and its words, so a key the service refused read as
   Claude Code being signed out.
 */

@@ -17,7 +17,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "nod
 import { cpus, totalmem } from "node:os";
 import { dirname, join } from "node:path";
 import type { Access, AgentStep, EngineEvent, FileChange, Item, MachineLoad, ProviderId, Settings, SwarmConfig, SwarmGather, SwarmMax, SwarmMember, SwarmMode, SwarmPause, SwarmPlan, SwarmPost, SwarmPreset, SwarmSnapshot, SwarmTaking, SwarmWorkspace, TeamReport, Thread, Usage, UserShown } from "../../contracts/src/index.ts";
-import { REPORT_SHOWN_MAX, SWARM_AUTO_MAX, SWARM_BATCH_MAX, SWARM_FRESH_ABOVE_CONTEXT, SWARM_FRESH_AFTER_MS, SWARM_MAX_DEFAULT, SWARM_ROSTER_MAX, SWARM_SELF_TURNS_MAX, clampSwarmHibernate, emptyUsage, familyOf, nearestEffort, parseMentions, parseScreenshots, swarmBuilds, swarmCost, swarmFits, swarmMaxOf, swarmRoom, swarmSelfTurns, validWorkerName } from "../../contracts/src/index.ts";
+import { REPORT_SHOWN_MAX, SWARM_AUTO_MAX, SWARM_BATCH_MAX, SWARM_FRESH_ABOVE_CONTEXT, SWARM_FRESH_AFTER_MS, SWARM_MAX_DEFAULT, SWARM_ROSTER_MAX, SWARM_SELF_TURNS_MAX, takesTurns, clampSwarmHibernate, emptyUsage, familyOf, nearestEffort, parseMentions, parseScreenshots, swarmBuilds, swarmCost, swarmFits, swarmMaxOf, swarmRoom, swarmSelfTurns, validWorkerName } from "../../contracts/src/index.ts";
 import { writeAtomic } from "./atomic.ts";
 import { capture, changes, forget, isRepo } from "./checkpoints.ts";
 import { run } from "./exec.ts";
@@ -901,7 +901,7 @@ export class SwarmManager {
       }
       if (lw && (m.state === "working" || m.state === "waiting")) {
         const fam = familyOf(lw.provider);
-        if (fam === "opencode") {
+        if (fam === "opencode" && !takesTurns(this.countedAs(lw.provider))) {
           if (!sharedCounted.has(lw.provider)) {
             sharedCounted.add(lw.provider);
             rssMb += swarmCost(fam).server ?? 0; // single shared opencode serve daemon

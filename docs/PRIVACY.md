@@ -199,8 +199,9 @@ Everything Liner Code sends out, and every file it keeps. How it looks for its o
 - **Liner Code Cli is fetched when you press Install**, in Settings › Agent tools or on the page of a server or another computer, and at no other
   time but one: after an update of Liner Code that brings a newer one, where you had installed it. It comes from its releases on GitHub
   (github.com/lynnarize/Liner-Code-CLI), on the computer it is for, and is used only when its SHA-256 is the one Liner Code pins. Nothing of yours
-  goes with the request. It runs on your API endpoints: your messages and what it reads for them go to the endpoint you picked, and its key
-  only to the program that runs that session. Remove deletes it.
+  goes with the request. Once it is there, your API endpoints run on it: your messages and what it reads for them go to the endpoint you picked.
+  On this Mac its calls pass through Liner Code on 127.0.0.1, which adds the key, so the program never holds it, unless
+  `HTTPS_PROXY` or `ALL_PROXY` is set: then it calls out itself and has the key of the endpoint it runs on. Its own web search is off. Remove deletes it.
 - **OpenCode runs as a local server.** Liner Code starts `opencode serve` on 127.0.0.1 and talks
   to it over HTTP; the sessions in Liner Code share that one process, which stops a minute after the
   last one closes. Its model traffic goes to its providers as before.

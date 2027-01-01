@@ -1,0 +1,11 @@
+// Cloudflare: the page of Liner Code Cli at cli.linercode.dev, served as static files by a Worker of its own, so a change
+// here never rolls out linercode.dev (the Worker "liner-code", ../site). Build settings in the dashboard: root directory
+// "site-cli", no build command, deploy "npx wrangler deploy". The first deploy makes the subdomain and its DNS record by itself.
+{
+  "name": "liner-code-cli",
+  "compatibility_date": "2026-10-01",
+  "routes": [{ "pattern": "cli.linercode.dev", "custom_domain": true }],
+  "assets": { "directory": "./public", "not_found_handling": "404-page" },
+  // `wrangler preview`, which a pull request's build runs, won't start without this block.
+  "previews": {}
+}

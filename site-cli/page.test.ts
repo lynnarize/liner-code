@@ -9,20 +9,28 @@ import { existsSync, readFileSync } from "node:fs";
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const page = read("public/index.html");
 
-test("The squares, the headline, the figures and the shared link's picture tell the same memory for 100 agents", () => {
-  const mb = Number(/<dt>([\d.]+) MB<\/dt>/.exec(page)?.[1]);
+test("The headline, the squares, the comparison and the shared link's picture tell the same memory for 100 agents", () => {
+  const mb = Number(/<dt>(\d+) MB<\/dt>/.exec(page)?.[1]);
   assert.ok(mb > 0, "the page has a memory row");
   for (const [name, html] of [["index.html", page], ["og.html", read("og.html")]]) {
     const agents = /<dd class="cells agents"[^>]*>(.*?)<\/dd>/.exec(html)![1];
     const memory = /<dd class="cells memory"[^>]*>(.*?)<\/dd>/.exec(html)![1];
     assert.equal(agents.match(/<i/g)!.length, 100, `${name} draws 100 agents`);
-    assert.equal(memory.match(/<i><\/i>/g)!.length, Math.floor(mb), `${name} draws a square for each whole megabyte`);
-    assert.match(html, new RegExp(`<h1>100 agents in ${Math.round(mb)}&nbsp;MB</h1>`), `${name}'s headline`);
+    assert.equal(memory.match(/<i/g)!.length, mb, `${name} draws a square for each megabyte`);
+    assert.ok(html.includes(`<h1>100 agents in ${mb}&nbsp;MB</h1>`), `${name}'s headline`);
   }
-  const part = Number(/\.memory \.part \{ width: (\d+)%/.exec(read("public/style.css"))![1]);
-  assert.equal(part, Math.round((mb % 1) * 100), "the last square is as wide as what is left over");
-  assert.ok(page.includes(`<dd>${mb} <small>MB</small></dd>`), "the figures");
-  assert.ok(page.includes(`100 agents run at once in about ${Math.round(mb)} MB`), "the description");
+  assert.ok(page.includes(`100 agents run at once in about ${mb} MB`), "the description");
+  assert.ok(page.includes(`<canvas data-mb="${mb}" data-us`), "its row in the comparison");
+});
+
+test("Each tool's squares, its figure beside them and its cell in the table are the same number", () => {
+  const rows = [...page.matchAll(/<dt>([^<]+)<span>.*?<p class="mb">([\d,]+) MB.*?data-mb="(\d+)"/g)];
+  assert.equal(rows.length, 4);
+  const peak = /<th scope="row">Peak memory<small>100 agents<\/small><\/th>(.*?)<\/tr>/.exec(page)![1];
+  for (const [, tool, shown, drawn] of rows) {
+    assert.equal(Number(shown.replace(",", "")), Number(drawn), tool);
+    assert.ok(peak.includes(`data-l="${tool}">${shown} MB<`), `${tool} in the table`);
+  }
 });
 
 test("Every file that the page, its pictures and its styles name is there", () => {

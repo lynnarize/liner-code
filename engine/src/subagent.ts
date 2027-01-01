@@ -59,6 +59,20 @@ export function subagentLeadNote(n: (tool: string) => string = (t) => t, max = S
   ].join(" ");
 }
 
+/**
+  The same for Liner Code Cli, which runs `subagent` and its own `start_agents` inside its one process: a hundred of them take less memory
+  than one session of another tool. So it is told of no number, only what each still costs.
+*/
+export function lightAgentsNote(handsEdits = false) {
+  return [
+    "Agents you start (subagent for a few, start_agents for many) run inside your own process and take almost no memory, so when the work has many parts that can go on at the same time, start one for each part.",
+    "Each still uses the person's plan or key, so never start one with nothing of its own to do, and do a small job yourself.",
+    handsEdits ? "Start them only to read and report, never to change files." : "Never give two the same file to change.",
+    "What they run does take memory: have builds and whole test runs done once, by you, after they are done.",
+    "Give each a self-contained task with the exact goal, scope and what to report; it sees nothing of this conversation and cannot ask the person questions.",
+  ].join(" ");
+}
+
 /** What a child subagent is told as its system instructions. */
 export function subagentRules(parent: string, mode: "read" | "write") {
   return [

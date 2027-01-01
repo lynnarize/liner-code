@@ -182,8 +182,8 @@ export type ProviderInfo = {
   /** "cli" when the tool itself listed them (then `modelsAt` says when), "builtin" when it couldn't. */
   modelsFrom?: "cli" | "builtin";
   modelsAt?: number;
-  /** auto: false where the tool's Auto can't run (Claude Code through another maker's API): Auto runs as Edits on its own there, and Liner Code lets routine commands through itself. compact: true when the tool handles /compact natively. bots: false where this copy of a tool bots can run on can't hold a bot's chat to talking (an OpenCode before 2), true where an agent you added can (Liner Code Cli). */
-  supports: { approvals: boolean; resume: boolean; effort: boolean; plan: boolean; auto?: boolean; compact?: boolean; bots?: boolean };
+  /** auto: false where the tool's Auto can't run (Claude Code through another maker's API): Auto runs as Edits on its own there, and Liner Code lets routine commands through itself. compact: true when the tool handles /compact natively. bots: false where this copy of a tool bots can run on can't hold a bot's chat to talking (an OpenCode before 2), true where an agent you added can (Liner Code Cli). light: true where it is Liner Code Cli, which takes almost no memory, runs its own agents inside itself and asks about every command (swarm-room.ts, subagent.ts). alone: true where that one needs no helper process for Liner Code's tools (acp.ts, piped). */
+  supports: { approvals: boolean; resume: boolean; effort: boolean; plan: boolean; auto?: boolean; compact?: boolean; bots?: boolean; light?: boolean; alone?: boolean };
   /** Another account of a tool: its name ("Work"), beside the tool's own label. */
   account?: string;
   /** An ACP agent you added: from the registry, or a command of your own. */

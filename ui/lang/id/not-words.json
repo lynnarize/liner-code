@@ -1373,7 +1373,10 @@
    "“Sign in to GitHub”",
    "“{0}” has nothing in it yet.",
    "“{0}” waits in line {1}, {2}.",
-   "“{0}”{1} in {2}{3}: {4}{5}."
+   "“{0}”{1} in {2}{3}: {4}{5}.",
+   "Liner Code didn't answer.",
+   "Liner Code isn't running, so its tools aren't there.",
+   "No method {0}"
   ],
   "asked: a word for a person, or a value": [
    "contracts/src/index.ts\napi",

@@ -21,7 +21,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
-import { ACCESS_NAMES, agentState, GROUPS_ON, handsEdits, isRemote, keptAnswers, membersOf, sameSender, stillGoes, castOf, clampSubagentMax, opencodeFree, swarmMaxOf, doingOf, type DoingCall, nearestEffort, neverFast, pairLevel, rank, runsFast, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, hostedName, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, endpointLimit, compactChoices, compactsAuto, compactsFrom, windowSaid, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, speedOf, speedOver, WAKE_FRESH_AFTER_MS, WAKE_FRESH_CONTEXT, WAKE_FRESH_TALK_MS, wakeTokens } from "../../contracts/src/index.ts";
+import { ACCESS_NAMES, agentState, GROUPS_ON, handsEdits, isRemote, keptAnswers, membersOf, sameSender, stillGoes, castOf, clampSubagentMax, opencodeFree, swarmFamily, swarmMaxOf, takesTurns, doingOf, type DoingCall, nearestEffort, neverFast, pairLevel, rank, runsFast, emptyUsage, ENDPOINT_TOOL, endpointKey, familyOf, hostedName, isGoModel, isEndpoint, isPair, isSwarm, limitKey, limitPassed, picturesOf, endpointLimit, compactChoices, compactsAuto, compactsFrom, windowSaid, plainWay, reviewerOf, reviewOn, PR_TEST_TOOL, smallChange, splitModel, switchedFrom, VOUCHER, waysOf, speedOf, speedOver, WAKE_FRESH_AFTER_MS, WAKE_FRESH_CONTEXT, WAKE_FRESH_TALK_MS, wakeTokens } from "../../contracts/src/index.ts";
 import { capture, changedPaths, changes, isRepo, PATCH, SNAP_MOST } from "./checkpoints.ts";
 import { closesOnExit, holders, killTree, markFile, run, shellOf, spawn, THREAD_ENV } from "./exec.ts";
 import { writingPace } from "./pace.ts";
@@ -58,8 +58,8 @@ import { botMemoryNote, chatOnly, chatSoul, codexChatNote, groupLines, groupSoul
 import { EDITS_MS, editsNote, editsSince, type Beside } from "./edits.ts";
 import { draftCheck, sendCheck, SEND_LIMIT_MS, type DraftFacts } from "./precheck.ts";
 import { BRIEF_MIN_MS, BRIEF_WIND_MS, briefCap, briefPrompt, isSidekickTool, knownWays, leadRules, NOBODY, SIDEKICK_MS, sidekickResult, sidekickRules, sidekickTitle, taskOf, tookBackOf, UNSTARTED, type BriefMark, type BriefOutcome } from "./sidekick.ts";
-import { isSubagentTool, needsSubagentTool, SUBAGENT_MS, subagentLeadNote, subagentPrompt, subagentResult, subagentRules, subagentTask, subagentTitle, type SubagentOutcome } from "./subagent.ts";
-import { SwarmManager, pickSwarmWorkerModel, swarmCoordinatorDirective, swarmCoordinatorRules } from "./swarm.ts";
+import { isSubagentTool, needsSubagentTool, SUBAGENT_MS, lightAgentsNote, subagentLeadNote, subagentPrompt, subagentResult, subagentRules, subagentTask, subagentTitle, type SubagentOutcome } from "./subagent.ts";
+import { SwarmManager, pickSwarmWorkerModel, roomWords, swarmCoordinatorDirective, swarmCoordinatorRules } from "./swarm.ts";
 import { PromoRelay } from "./promo.ts";
 import { machineLoad, shortOf } from "./machine.ts";
 import { noteFailure } from "./maintenance.ts";
@@ -595,23 +595,13 @@ export class Runtime {
         const ref = `${provider}:${model || "default"}`;
         return { provider, model: model || "default", label: this.labelOf(ref), ref };
       },
-      defaultWorkerModel: (threadId, _role, reader) => {
-        const t = this.store.thread(threadId);
-        const lead = this.resolve(t);
-        const leadRef = `${lead.provider}:${lead.model}`;
-        const ready = (ref: string) => {
-          const { provider } = splitModel(ref);
-          const info = this.providerInfo.find((p) => p.id === provider);
-          return Boolean(providers[provider] && info?.available && info.signedIn !== false);
-        };
-        return pickSwarmWorkerModel(leadRef, this.store.settings.swarmWorkerModel, ready, reader ? this.store.settings.swarmReaderModel : undefined);
-      },
+      defaultWorkerModel: (threadId, _role, reader) => this.workerModel(threadId, reader),
       modelEfforts: (modelRef) => {
         const { provider, model } = splitModel(modelRef.replace(/^@/, ""));
         const info = this.modelOf(provider, model);
         return info ? { efforts: info.efforts, defaultEffort: info.defaultEffort } : undefined;
       },
-      openWorkerSession: ({ threadId, member, cwd, soul, resume, portOffset, effort }) => {
+      openWorkerSession: ({ threadId, member, cwd, soul, resume, portOffset, effort, turnFor }) => {
         const t = this.store.thread(threadId);
         const { provider, model } = splitModel(member.model);
         const p = providers[provider];
@@ -631,6 +621,7 @@ export class Runtime {
           resume,
           sidekick: true,
           swarm: true,
+          turnFor: takesTurns(this.countedAs(provider)) ? turnFor : undefined,
           guard: this.guardOf(t),
           env: workerEnv,
           hide: this.hide,
@@ -644,6 +635,7 @@ export class Runtime {
         const { compactAt, holds } = familyOf(provider) === "opencode" ? this.compactFor(provider, model || "default") : {};
         return compactAt && holds?.works ? `${provider} ${opencodeFree(compactAt, holds.works)}` : provider;
       },
+      countedAs: (provider) => this.countedAs(provider),
       isCoordinatorBusy: (threadId) => this.isRunning(threadId),
       wakeCoordinator: (threadId, text, shown) => this.send(threadId, text, "queue", undefined, undefined, undefined, shown),
       logUsage: (rec) => this.store.logUsage(rec),
@@ -1643,6 +1635,8 @@ export class Runtime {
     const pair = !sidekick && !chat && agentId === t.agent && this.pairOf(t);
     // Providers without working native subagents get Liner Code's `subagent` tool, except side chats, sidekicks, sealed scans and Swarm sessions.
     const subagent = !swarmOn && !chat && agentId === t.agent && this.subagentOn(t, r.provider, sidekick);
+    // Liner Code Cli takes that tool's place with agents of its own, which no number of Settings holds.
+    const light = takesTurns(this.countedAs(r.provider));
     // On Auto the word itself, never how many the memory holds now: that changes all the time, and the lead's session would open again each time.
     const swarmCap = swarmMaxOf(t.swarm?.maxActive ?? this.store.settings.swarmMaxActive);
     // How the pair works, for both sides' words: in the kit, so a change to it (the session's own, a class or hand-over in
@@ -1659,7 +1653,7 @@ export class Runtime {
     // the session again, resuming, by its next turn, unless its tool took them as it ran (giveSecrets).
     const secrets = this.vault?.varsFor(t, r.provider);
     // A bot is told the app's language as it opens (bot-words.ts languageLine), so another one opens it again too.
-    const kit = `${secrets?.print ? `secrets:${secrets.print}|` : ""}${sidekick ? `sidekick${ways ? `:${ways.explore}` : ""}` : pair ? `pair:${t.sidekick}${how}` : ""}${subagent ? `|subagent:${this.subagentMax(t.id)}` : ""}${swarmOn ? `|swarm:${swarmMode}:${t.swarm?.preset ?? "squad"}:${swarmCap}` : ""}${picturesOf(r.provider, r.model, this.store.settings) ? "" : "|text"}${size ? `|holds:${size.context}/${size.output}` : ""}${levels ? `|levels:${levels}` : ""}${(bot || t.work?.helper) && !sidekick && this.store.settings.language === "id" ? "|lang:id" : ""}`;
+    const kit = `${secrets?.print ? `secrets:${secrets.print}|` : ""}${sidekick ? `sidekick${ways ? `:${ways.explore}` : ""}` : pair ? `pair:${t.sidekick}${how}` : ""}${subagent ? `|subagent:${light ? "own" : this.subagentMax(t.id)}` : ""}${swarmOn ? `|swarm:${swarmMode}:${t.swarm?.preset ?? "squad"}:${swarmCap}` : ""}${picturesOf(r.provider, r.model, this.store.settings) ? "" : "|text"}${size ? `|holds:${size.context}/${size.output}` : ""}${levels ? `|levels:${levels}` : ""}${(bot || t.work?.helper) && !sidekick && this.store.settings.language === "id" ? "|lang:id" : ""}`;
     const forking = !sidekick && this.realFork(t) && agentId === t.agent;
     // A provider session id is kept as "<provider>:<id>" per part (the lead, the sidekick), so it only resumes into the one that made it.
     const saved = (sidekick ? t.sessions?.[agentId] : savedSession(t, agentId)) ?? "";
@@ -1698,8 +1692,8 @@ export class Runtime {
         this.tools ? toolsNote(n, family, undefined, t.sideOf || heldRead(t) ? "held" : access === "read" ? "now" : undefined) : "",
         pair && ways ? leadRules(this.labelOf(t.sidekick!), ways, n) : "",
         // Where the sidekick writes every change, neither note offers the lead an edit: two lines that say otherwise leave it to pick one.
-        subagent ? subagentLeadNote(n, this.subagentMax(t.id), Boolean(pair && ways && handsEdits(ways.handOver))) : "",
-        swarmOn ? swarmCoordinatorRules(n, t.swarm?.preset ?? "squad", swarmCap, swarmMode, undefined, Boolean(pair && ways && handsEdits(ways.handOver))) : "",
+        subagent && light ? lightAgentsNote(Boolean(pair && ways && handsEdits(ways.handOver))) : subagent ? subagentLeadNote(n, this.subagentMax(t.id), Boolean(pair && ways && handsEdits(ways.handOver))) : "",
+        swarmOn ? swarmCoordinatorRules(n, t.swarm?.preset ?? "squad", swarmCap, swarmMode, roomWords(...[false, true].map((reader) => this.countedAs(splitModel(this.workerModel(t.id, reader)).provider))), Boolean(pair && ways && handsEdits(ways.handOver))) : "",
         // A session's mode (Workshop, a custom one) is the lead's way of working, not the sidekick's.
         sidekick || sealed ? "" : modeNote(t, this.store.agents, cwd, n, Boolean(this.tools)),
         memoryNote(this.store.home, t.projectId, cwd, this.store.projects.find((p) => p.id === t.projectId)?.path),
@@ -4400,6 +4394,23 @@ export class Runtime {
   /** A pair: a session with a sidekick, and Liner Code's tools to hand it work through. Never a side chat, which only reads. */
   pairOf(t: Thread) {
     return isPair(t) && Boolean(this.tools);
+  }
+
+  /** The model a team's new worker gets where none is named: the person's pick for it while its tool is ready, else the session's own. */
+  private workerModel(threadId: string, reader?: boolean): string {
+    const lead = this.resolve(this.store.thread(threadId));
+    const leadRef = `${lead.provider}:${lead.model}`;
+    const ready = (ref: string) => {
+      const { provider } = splitModel(ref);
+      const info = this.providerInfo.find((p) => p.id === provider);
+      return Boolean(providers[provider] && info?.available && info.signedIn !== false);
+    };
+    return pickSwarmWorkerModel(leadRef, this.store.settings.swarmWorkerModel, ready, reader ? this.store.settings.swarmReaderModel : undefined);
+  }
+
+  /** What a tool is counted as for its memory (contracts swarmFamily). */
+  private countedAs(provider: ProviderId) {
+    return swarmFamily(provider, this.providerInfo.find((p) => p.id === provider));
   }
 
   /** Whether this thread's provider gets Liner Code's `subagent` MCP tool: only where the provider lacks working native subagents. */

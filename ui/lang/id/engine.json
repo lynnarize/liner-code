@@ -2689,6 +2689,7 @@
  "Waiting for a subagent slot": "Menunggu slot subagen",
  "Waiting for an active process slot": "Menunggu slot proses aktif",
  "Waiting for free memory": "Menunggu memori kosong",
+ "Waiting for its turn to build": "Menunggu giliran untuk build",
  "Waiting for the brief before this one": "Menunggu brief sebelumnya",
  "Waiting for the current writer to finish": "Menunggu subagen yang sedang menulis selesai",
  "Waiting for {0} to wake": "Menunggu {0} bangun",

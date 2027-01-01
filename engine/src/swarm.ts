@@ -14,10 +14,10 @@
      LLM monitor worker.
 */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { totalmem } from "node:os";
+import { cpus, totalmem } from "node:os";
 import { dirname, join } from "node:path";
 import type { Access, AgentStep, EngineEvent, FileChange, Item, MachineLoad, ProviderId, Settings, SwarmConfig, SwarmGather, SwarmMax, SwarmMember, SwarmMode, SwarmPause, SwarmPlan, SwarmPost, SwarmPreset, SwarmSnapshot, SwarmTaking, SwarmWorkspace, TeamReport, Thread, Usage, UserShown } from "../../contracts/src/index.ts";
-import { REPORT_SHOWN_MAX, SWARM_AUTO_MAX, SWARM_BATCH_MAX, SWARM_FRESH_ABOVE_CONTEXT, SWARM_FRESH_AFTER_MS, SWARM_MAX_DEFAULT, SWARM_ROSTER_MAX, SWARM_SELF_TURNS_MAX, clampSwarmHibernate, emptyUsage, familyOf, nearestEffort, parseMentions, parseScreenshots, swarmCost, swarmFits, swarmMaxOf, swarmRoom, swarmSelfTurns, validWorkerName } from "../../contracts/src/index.ts";
+import { REPORT_SHOWN_MAX, SWARM_AUTO_MAX, SWARM_BATCH_MAX, SWARM_FRESH_ABOVE_CONTEXT, SWARM_FRESH_AFTER_MS, SWARM_MAX_DEFAULT, SWARM_ROSTER_MAX, SWARM_SELF_TURNS_MAX, clampSwarmHibernate, emptyUsage, familyOf, nearestEffort, parseMentions, parseScreenshots, swarmBuilds, swarmCost, swarmFits, swarmMaxOf, swarmRoom, swarmSelfTurns, validWorkerName } from "../../contracts/src/index.ts";
 import { writeAtomic } from "./atomic.ts";
 import { capture, changes, forget, isRepo } from "./checkpoints.ts";
 import { run } from "./exec.ts";
@@ -25,10 +25,11 @@ import { NO_HOOKS } from "./land.ts";
 import { diskLow, machineLoad, size } from "./machine.ts";
 import { unsureOf, type Whose } from "./own-git.ts";
 import { SWARM_ENV } from "./liner-tools.ts";
+import { onlyReads } from "./reads.ts";
 import { NOBODY } from "./sidekick.ts";
 import { addWorktree, Ask, benchFor, bringIn, doneWith, dropWorktree, hasFilters, keepOnBranch, layOut, Moved, named, onFolder, partOf, picture, placeOf, recover, changedBetween, sameTree, unsettled, waitsIn, wroteSince, ignoredIn, asChange, hold, type Clash, type Found, type Part, type Place, type Work } from "./swarm-gather.ts";
 import { portOffsetFor, removeWorktree, resolveWorktreePath, submodules, worktreeRootOf } from "./worktrees.ts";
-import { inertSlashes, ResumeFailed, type ApprovalRequest, type ProviderSession, type TurnSink } from "./providers/types.ts";
+import { inertSlashes, ResumeFailed, type ApprovalRequest, type OpenOptions, type ProviderSession, type TurnSink } from "./providers/types.ts";
 
 /** Suffix put on a worker's Liner MCP key (`<threadId>#swarm:<name>`) so the engine knows which worker called. */
 export const AS_SWARM = "#swarm:";
@@ -85,10 +86,15 @@ export function swarmWorkerEffort(asked: string | undefined, levels: { id: strin
   return at > 0 ? own[at - 1].id : base;
 }
 
-/** Rough memory (MB) of an active worker's own tool by provider family, the shared server of OpenCode's aside (contracts/src/swarm-room.ts). Hibernated workers are always 0. */
-export const estimatedRssMb = (provider: ProviderId): number => swarmCost(familyOf(provider)).tool;
+/** Rough memory (MB) of an active worker's own tool by what it is counted as (contracts/src/swarm-room.ts swarmFamily), the shared server of OpenCode's aside. Hibernated workers are always 0. */
+export const estimatedRssMb = (family: string): number => swarmCost(family).tool;
 /** About how many workers this computer has room for on Auto. From its memory in all, so what a lead is told doesn't change while it works. */
 export const roomHere = (): number => swarmRoom(totalmem());
+/** The same as the lead is told it, by what the tools of its writers and its readers are counted as. Where those that only read take far less, both figures. */
+export const roomWords = (writer = "claude", reader = writer, total = totalmem()): string => {
+  const [writes, reads] = [swarmRoom(total, { family: writer }), swarmRoom(total, { family: reader, reads: true })];
+  return reads > writes ? `${writes} that write, or ${reads} that only read,` : `${writes}`;
+};
 
 /** Told to every member: what reaches a parent at once and what waits for the whole team (see wakeReportedParents). */
 export const SWARM_BLOCKED_LINE = "Start a post with [blocked] or [question] to reach your parent at once; other reports are read when the whole team has reported, so send one complete report, not partial ones.";
@@ -114,7 +120,7 @@ const noTeam = (handsEdits: boolean) => (handsEdits ? "(a short question, a foll
   flat team, or read-only explorers); `swarm` runs a peer-to-peer shared message board. They ride on every request of the
   session, so each rule is said once. `handsEdits` as noTeam has it.
 */
-export function swarmCoordinatorRules(n: (tool: string) => string = (t) => t, preset: SwarmPreset = "squad", maxActive: SwarmMax = 2, mode: SwarmMode = "teamwork", room = roomHere(), handsEdits = false) {
+export function swarmCoordinatorRules(n: (tool: string) => string = (t) => t, preset: SwarmPreset = "squad", maxActive: SwarmMax = 2, mode: SwarmMode = "teamwork", room: number | string = roomWords(), handsEdits = false) {
   const auto = maxActive === "auto";
   const hermesHint = n("swarm_manage").includes("<tag>")
     ? `Its names end in __swarm_manage, __swarm_post and __swarm_read after a short session tag. If they aren't in your tool list, find them with tool_search ("swarm") and call them through tool_call.`
@@ -432,6 +438,12 @@ const capOf = (want: SwarmMax | undefined): Pick<PersistedSwarm, "maxActive" | "
 };
 const FOR_SLOT = "Waiting for an active process slot";
 const FOR_MEMORY = "Waiting for free memory";
+const FOR_BUILD = "Waiting for its turn to build";
+
+/** Commands that only move files about, one alone and with nothing the shell adds: they never wait for a turn to build. */
+const MOVES = /^\s*(?:mkdir|touch|mv|cp|rm|ln|chmod)\s[^;&|`$()<>\n]*$/;
+/** Whether a command may be a build or a test run, for all that is known: whatever isn't known to be small. */
+export const mayBuild = (command: string) => !MOVES.test(command) && !onlyReads(command);
 
 type LiveWorker = {
   threadId: string;
@@ -492,7 +504,7 @@ export type SwarmHost = {
   /** `reader`: the worker is read-only and not the auditor, so the reader model setting applies. */
   defaultWorkerModel(threadId: string, role?: string, reader?: boolean): string;
   /** `effort`: the level resolved for the worker's own model (swarmWorkerEffort); "" gives none. */
-  openWorkerSession(args: { threadId: string; member: SwarmMember; cwd: string; soul: string; resume?: string; portOffset?: number; effort?: string }): ProviderSession;
+  openWorkerSession(args: { threadId: string; member: SwarmMember; cwd: string; soul: string; resume?: string; portOffset?: number; effort?: string; turnFor?: OpenOptions["turnFor"] }): ProviderSession;
   /** The effort levels a model's tool reports for it, lowest first, and its default; undefined while its tool's list doesn't hold it. */
   modelEfforts?(modelRef: string): { efforts?: { id: string; extra?: boolean }[]; defaultEffort?: string } | undefined;
   /** The effort of the agent the session names, which a session with no level of its own runs at (and so its workers). */
@@ -532,6 +544,8 @@ export type SwarmHost = {
   machine?(dir?: string): Promise<Pick<MachineLoad, "memFreeBytes" | "memTotalBytes" | "diskFreeBytes" | "diskTotalBytes">>;
   /** Which of its tool's shared servers a model's workers are on (contracts SwarmTaking.server); its provider's own unless said. */
   serverOf?(modelRef: string): string;
+  /** What a model's tool is counted as (contracts swarmFamily); its provider's family unless said. */
+  countedAs?(provider: ProviderId): string;
   /** Lists available `<provider>:<model>` refs across configured CLIs and API endpoints for `swarm_manage{action: "models"}`. */
   listModels?(): { ref: string; label: string; provider: string }[];
 };
@@ -647,6 +661,15 @@ export class SwarmManager {
   /** The memory as last read, for teams on Auto. Read again once it is `memoryForMs` old, or a turn has ended. */
   private memory?: { at: number; free: number; total: number };
   private reading = false;
+  /** The builds that took their turn and run, of every team: whose each is (its worker's live key) and since when. */
+  private building = new Map<symbol, { k: string; since: number }>();
+  /** Those allowed to run that wait for their turn, first come, first served. */
+  private toBuild: (() => void)[] = [];
+  private buildTimer?: NodeJS.Timeout;
+  /** More builds than processors only slow each other down, however much memory is free. */
+  buildsMax = Math.max(1, cpus().length);
+  /** What a worker's turn does with its own time limit while a build of it waits, by live key. */
+  private pauses = new Map<string, (waits: boolean) => void>();
   /** Counts the turns begun, so teams with as many at work take turns (share). */
   private turnsBegun = 0;
   private roomTimer?: NodeJS.Timeout;
@@ -884,7 +907,7 @@ export class SwarmManager {
             rssMb += swarmCost(fam).server ?? 0; // single shared opencode serve daemon
           }
         }
-        rssMb += estimatedRssMb(lw.provider);
+        rssMb += estimatedRssMb(this.countedAs(lw.provider));
       }
       if (this.isReady(m)) pub.ready = true;
       if (r.data.paused && (m.heldTurn || m.halted)) pub.held = true;
@@ -3084,16 +3107,20 @@ export class SwarmManager {
     if (this.memory) this.memory.at = -Infinity;
   }
 
-  /** The tool a model's worker runs on, for what it takes: its family, and the shared server it is on. */
-  private toolOf(modelRef: string): Omit<SwarmTaking, "since"> {
+  private countedAs = (provider: ProviderId): string => this.host.countedAs?.(provider) ?? familyOf(provider);
+
+  /** The tool a model's worker runs on, for what it takes: what it is counted as, whether the worker only reads, and the shared server it is on. */
+  private toolOf(modelRef: string, mode?: SwarmMember["mode"]): Omit<SwarmTaking, "since"> {
     const provider = modelRef.split(":")[0] as ProviderId;
-    return { family: familyOf(provider), server: this.host.serverOf?.(modelRef) ?? provider };
+    return { family: this.countedAs(provider), ...(mode === "read" ? { reads: true } : {}), server: this.host.serverOf?.(modelRef) ?? provider };
   }
 
   /** How many more like this member fit the memory as last read. */
   private fits(r: SwarmRun, m: PersistedMember | undefined): number {
-    const ref = m?.model ?? r.data.members.find((x) => x.name !== "coordinator")?.model ?? this.byName(r, "coordinator")?.model ?? "claude";
-    return this.memory ? swarmFits({ totalBytes: this.memory.total, freeBytes: this.memory.free, running: [...this.taking.values()], next: this.toolOf(ref), open: Boolean(m && this.live.has(this.liveKey(r.data.threadId, m.name))), now: performance.now() }) : roomHere();
+    // With none in mind, one like who waits, else like who is there.
+    const like = m ?? (r.queue[0] !== undefined ? this.byName(r, r.queue[0]) : undefined) ?? r.data.members.find((x) => x.name !== "coordinator");
+    const ref = like?.model ?? this.byName(r, "coordinator")?.model ?? "claude";
+    return this.memory ? swarmFits({ totalBytes: this.memory.total, freeBytes: this.memory.free, running: [...this.taking.values()], building: this.buildsSince(), next: this.toolOf(ref, like?.mode), open: Boolean(m && this.live.has(this.liveKey(r.data.threadId, m.name))), now: performance.now() }) : roomHere();
   }
 
   /** How many of a team may run now, as a number: its own, or on Auto those at it and as many as the memory still holds. */
@@ -3113,8 +3140,79 @@ export class SwarmManager {
         this.reading = false;
         if (this.disposed) return;
         this.memory = { at: performance.now(), ...l };
+        this.startBuilds();
         this.share();
       });
+  }
+
+  private tellOf(k: string) {
+    const r = this.runs.get(this.turning.get(k) ?? "");
+    if (r) this.tell(r);
+  }
+
+  private buildsSince = () => [...this.building.values()].map((b) => b.since);
+
+  /**
+    Holds a command a worker was allowed to run until there is room for one more build, of any team, and gives what says that it has ended. One
+    that only reads, or only moves files about, goes at once. The turn's own time limit stands still meanwhile: waiting isn't its doing.
+  */
+  private async turnToBuild(k: string, m: PersistedMember, command: string, signal: AbortSignal): Promise<() => void> {
+    if (signal.aborted || !mayBuild(command)) return () => {};
+    const id = Symbol();
+    const was = m.now;
+    const pause = this.pauses.get(k);
+    let waited = false;
+    await new Promise<void>((go) => {
+      const start = () => {
+        signal.removeEventListener("abort", stop);
+        this.building.set(id, { k, since: performance.now() });
+        go();
+      };
+      const stop = () => {
+        this.toBuild = this.toBuild.filter((x) => x !== start);
+        go();
+      };
+      signal.addEventListener("abort", stop, { once: true });
+      this.toBuild.push(start);
+      this.startBuilds();
+      if (this.building.has(id)) return;
+      waited = true;
+      pause?.(true);
+      m.now = FOR_BUILD;
+      this.tellOf(k);
+    });
+    if (waited) pause?.(false);
+    if (m.now === FOR_BUILD) {
+      m.now = was;
+      this.tellOf(k);
+    }
+    return () => {
+      if (this.building.delete(id)) this.buildEnded();
+    };
+  }
+
+  /** What a build took is free again, or soon: the memory is read before the next starts. */
+  private buildEnded() {
+    this.forgetMemory();
+    this.startBuilds();
+  }
+
+  /** Starts the builds that wait, as many as there is room for. One always runs, so nobody waits for good. */
+  private startBuilds() {
+    while (this.toBuild.length && !this.disposed) {
+      if (this.building.size) {
+        if (this.building.size >= this.buildsMax) return;
+        if (!this.memory || performance.now() - this.memory.at > this.memoryForMs) return this.readMemory();
+        if (!swarmBuilds({ totalBytes: this.memory.total, freeBytes: this.memory.free, running: [...this.taking.values()], building: this.buildsSince(), now: performance.now() })) {
+          this.buildTimer ??= setTimeout(() => {
+            this.buildTimer = undefined;
+            this.buildEnded();
+          }, this.roomAgainMs).unref();
+          return;
+        }
+      }
+      this.toBuild.shift()!();
+    }
   }
 
   /**
@@ -3308,7 +3406,8 @@ export class SwarmManager {
     const k = this.liveKey(threadId, name);
     this.turning.set(k, threadId);
     const run = this.runs.get(threadId);
-    this.taking.set(k, { ...this.toolOf((run && this.byName(run, name)?.model) ?? "claude"), since: this.live.get(k)?.openedAt ?? performance.now() });
+    const who = run && this.byName(run, name);
+    this.taking.set(k, { ...this.toolOf(who?.model ?? "claude", who?.mode), since: this.live.get(k)?.openedAt ?? performance.now() });
     try {
       await this.workerTurn(threadId, name);
     } catch (e) {
@@ -3316,10 +3415,13 @@ export class SwarmManager {
     } finally {
       this.turning.delete(k);
       this.taking.delete(k);
+      // What its turn left running is seen in the free memory from here on.
+      for (const [id, b] of this.building) if (b.k === k) this.building.delete(id);
       this.auditing.delete(k);
       this.turnAborts.delete(k);
       // What it took is free again, or soon: the memory is read before anyone else starts.
       this.forgetMemory();
+      this.startBuilds();
     }
     // Only now has the turn ended (it counted as at work until here), so this is where it may be the last report its parent
     // waited for.
@@ -3409,7 +3511,7 @@ export class SwarmManager {
         // Resolved at each open, since a swap may have changed the model.
         m.effort = this.effortOf(threadId, m);
         const soul = swarmWorkerRules(m.name, m.role, m.mode, m.workspace, { canDelegate: m.canDelegate, parent: m.parent, swarmMode: r.data.mode ?? "teamwork", audit: m.audit, auto: r.data.auto });
-        const session = this.host.openWorkerSession({ threadId, member: m, cwd: where, soul, resume, portOffset: m.portOffset, effort: m.effort });
+        const session = this.host.openWorkerSession({ threadId, member: m, cwd: where, soul, resume, portOffset: m.portOffset, effort: m.effort, turnFor: (command, signal) => this.turnToBuild(k, m, command, signal) });
         const created: LiveWorker = { threadId, name, session, provider: res.provider, model: res.model, working: true, openedAt: performance.now(), abort };
         this.live.set(k, created);
         return created;
@@ -3440,16 +3542,31 @@ export class SwarmManager {
 
     // The cap is told apart from a Stop: a turn cut off by time is not a finished report.
     let timedOut = false;
-    const cap = setTimeout(() => {
-      timedOut = true;
-      abort.abort();
-    }, this.turnMs);
-    cap.unref?.();
+    let cap: NodeJS.Timeout | undefined;
+    let left = this.turnMs;
+    let from = 0;
+    let waits = 0;
+    const count = () => {
+      from = performance.now();
+      cap = setTimeout(() => {
+        timedOut = true;
+        abort.abort();
+      }, left);
+      cap.unref?.();
+    };
+    count();
+    this.pauses.set(k, (more) => {
+      waits += more ? 1 : -1;
+      if (more && waits === 1) {
+        clearTimeout(cap);
+        left = Math.max(0, left - (performance.now() - from));
+      } else if (!more && waits === 0) count();
+    });
 
     m.state = "working";
     m.startedAt = started;
     m.hibernatedAt = undefined;
-    m.rssMb = estimatedRssMb(resolved.provider);
+    m.rssMb = estimatedRssMb(this.countedAs(resolved.provider));
     m.now = freshStart ? "Fresh session from its notes" : "Working";
     this.publish(r);
 
@@ -3583,6 +3700,7 @@ export class SwarmManager {
       if (!abort.signal.aborted) problem = e instanceof Error ? e.message : String(e);
     } finally {
       clearTimeout(cap);
+      this.pauses.delete(k);
       if (holdsLock) r.inheritWriteBusy = false;
       holdsLock = false;
     }
@@ -3902,6 +4020,7 @@ export class SwarmManager {
     }
     clearTimeout(this.roomTimer);
     this.roomTimer = undefined;
+    clearTimeout(this.buildTimer);
     for (const r of this.runs.values()) clearTimeout(r.telling);
     const closing: Promise<unknown>[] = [];
     for (const lw of [...this.live.values()]) {

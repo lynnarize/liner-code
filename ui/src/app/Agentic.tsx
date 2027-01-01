@@ -7,7 +7,7 @@
 */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ClassWays, HandOver, ModelPicks, ProviderInfo, Settings as EngineSettings, SidekickClass, SwarmMax } from "@contracts";
-import { castOf, clampSubagentMax, clampSwarmHibernate, CLASS_WAYS, familyOf, frontierClass, HAND_OVERS, handMix, isGoModel, jobsOf, makerOf, placedOf, reviewerOf, sidekickClassOf, SMALL_CHANGE, startOf, swarmMaxOf, swarmRoom, swarmRoomNow } from "@contracts";
+import { castOf, clampSubagentMax, clampSwarmHibernate, CLASS_WAYS, familyOf, frontierClass, HAND_OVERS, handMix, isGoModel, jobsOf, makerOf, placedOf, reviewerOf, sidekickClassOf, SMALL_CHANGE, startOf, swarmFamily, swarmMaxOf, swarmRoom, swarmRoomNow } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { rpc, useEngine } from "./engine";
 import { doesName, JOBS } from "./fusion-words";
@@ -423,11 +423,11 @@ function Heads({ name, most, value, onPick, onAuto }: { name: string; most: numb
 }
 
 /** How many workers the computer the engine is on has room for at the most, and as it is now, once it has said how its memory stands. Read as the page opens: a figure that moves while you look says no more. */
-function useRoom(on: boolean): { most: number; now: number } | undefined {
+function useRoom(on: boolean, family: string): { most: number; now: number } | undefined {
   const [room, setRoom] = useState<{ most: number; now: number }>();
   useEffect(() => {
-    if (on) void rpc("machine.load", {}).then((l) => setRoom({ most: swarmRoom(l.memTotalBytes), now: swarmRoomNow(l.memTotalBytes, l.memFreeBytes) }), () => {});
-  }, [on]);
+    if (on) void rpc("machine.load", {}).then((l) => setRoom({ most: swarmRoom(l.memTotalBytes, { family }), now: swarmRoomNow(l.memTotalBytes, l.memFreeBytes, family) }), () => {});
+  }, [on, family]);
   return room;
 }
 /** The figure for now only where it is clearly less: with other apps open that is what the person will see. */
@@ -450,7 +450,9 @@ function TeamModel({ c, keys, same, instead, ...row }: Omit<RowProps, "children"
 export function CrewGroup() {
   const c = usePair();
   const workers = useSetting("swarmMaxActive", (s) => swarmMaxOf(s.swarmMaxActive));
-  const room = useRoom(workers.value === "auto");
+  // By the model picked for them; the session's own can be any, so it is counted as Claude Code's.
+  const works = c.providers.find((p) => p.available && c.settings.swarmWorkerModel?.startsWith(`${p.id}:`));
+  const room = useRoom(workers.value === "auto", works ? swarmFamily(works.id, works) : "claude");
   const readers = useSetting("maxActiveSubagents", (s) => clampSubagentMax(s.maxActiveSubagents));
   const apart = c.settings.swarmWorkspace !== "inherit";
   return (

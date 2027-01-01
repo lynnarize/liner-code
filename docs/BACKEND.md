@@ -55,7 +55,7 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
                                           ├─ tailscale, cloudflared  (a way in from the internet to Liner MCP's listener, only the one you pick)
                                           ├─ python3 pty   (the Terminal surface)
                                           ├─ xcrun simctl  (the Device surface)
-                                        POST /surface    an agent's MCP tools, with its session's own key (mcp.ts)
+                                        POST /surface    an agent's MCP tools, with its session's own key (mcp.ts, mcp-server.ts)
                                         ANY  /addon-check/<token>/…, /dsh/<token>/…  an add-on's page looked at, and a DeepSeek Harness plugin's own program, each with a token of this run's
                                         GET  /health, the empty frame a panel is written into  nothing to read there, so no guard
                                         POST /hooks/r/<id>?key=…  a routine's webhook (its own secret; none is taken while routines are off)
@@ -406,7 +406,16 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   them by the free memory (`machine.ts` `machineLoad`, read again when it is 1.5 seconds old or a turn has ended; a look that takes over 5 seconds
   counts as no room). The arithmetic is `contracts/src/swarm-room.ts`, which Settings counts its figures with too: 2 GB or 15% is kept back, each
   worker is counted by its tool with room for what it runs, one started in the last minute at all it will take, OpenCode's servers once each
-  (`SwarmHost.serverOf`), and those of every team on the computer count, 100 at most. A session with work waiting always has one at it. Teams that
+  (`SwarmHost.serverOf`), and those of every team on the computer count, 100 at most. Liner Code Cli (`ProviderInfo.supports.light`, `swarmFamily`)
+  is counted at the little it takes, and none of its workers keeps room for a build of its own, since it asks about every command and so Liner
+  Code can hold one: a command that was allowed and may be a build (`mayBuild`: whatever isn't known to only read or move files) waits for its
+  turn (`turnToBuild`, handed to the driver as `OpenOptions.turnFor`, at Full too) until the memory holds one more beside those that run
+  (`swarmBuilds`), as many as there are processors at most and always one. The worker says "Waiting for its turn to build", and its turn's time
+  limit stands still. One place for a build is kept whenever one may be asked for. A worker that only reads is refused every command that isn't
+  reading. Added with `--allow-commands` it asks about none, so it counts as any agent you added. As the lead of an ordinary session it
+  runs agents of its own inside its process, so its note (`subagent.ts` `lightAgentsNote`) names no number, and Readers at once doesn't hold it. From 0.7.0
+  it also takes Liner Code's own tools over the pipe it is driven by (`_liner-code/mcp` notifications, `providers/acp.ts` `piped`, answered in
+  the engine by `mcp-server.ts`), so no `mcp.ts` process runs beside it and it is counted at less still (`supports.alone`). A session with work waiting always has one at it. Teams that
   wait at the same time get the places one each in turn (`share`). Where no more fit, workers of teams on Auto with nothing to do are put to sleep,
   the rest wait ("Waiting for free memory", `SwarmSnapshot.short`), and it is looked at every 4 seconds and as any turn ends; nothing that runs is
   ended for it. A team holds 12 workers on a number and 100 on Auto, one add makes 8 or as many as fit the team, and what an add left out is said

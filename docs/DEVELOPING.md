@@ -57,7 +57,7 @@ engine/                    the local backend (Node, TypeScript run directly, one
   src/surfaces.ts          files, the terminal (a Python pty bridge), gh pull requests, ports, the iOS Simulator
   src/proxy.ts             the Browser surface's proxy: console, element picking, offline
   src/designs.ts           designs: versions, the file each lives in, watching it, keeping .liner/ out of git
-  src/agent-tools.ts       what agents reach of the app through mcp.ts: the Browser, the simulator, pages, designs, memory
+  src/agent-tools.ts       what agents reach of the app through mcp.ts (or mcp-server.ts in the engine): the Browser, the simulator, pages, designs, memory
   src/liner-tools.ts       Liner Code's own tools as agents are told of them, `sidekick` offered to a pair's lead only
   src/checkpoints.ts       a git snapshot before and after every turn (undo, diff, commit)
   src/own-git.ts           what the app's own git leaves out of a repository: its hooks, its pager, and its filters until you trust it

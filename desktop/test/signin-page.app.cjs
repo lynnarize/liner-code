@@ -371,9 +371,14 @@ const listen = (s) => new Promise((ok) => s.listen(0, "127.0.0.1", () => ok(s.ad
     // The window is out of sight, so the page is told that it has the keyboard, as it would have in front of the person.
     top().debugger.attach("1.3");
     await top().debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
-    await run(`document.querySelector("#pw").focus(); 1`);
-    for (const k of "s3cr3t") for (const type of ["keyDown", "char", "keyUp"]) top().sendInputEvent({ type, keyCode: k });
-    await until(() => run(`document.querySelector("#pw").value === "s3cr3t"`), "the words in the field");
+    // GitHub's Mac has lost keys that were sent once, and no wait brings those back. So they are sent again, from an empty field, while it hasn't them.
+    let typed = false;
+    for (let n = 0; n < 8 && !typed; n++) {
+      await run(`{ const f = document.querySelector("#pw"); f.value = ""; f.focus(); } 1`);
+      for (const k of "s3cr3t") for (const type of ["keyDown", "char", "keyUp"]) top().sendInputEvent({ type, keyCode: k });
+      for (let i = 0; i < 40 && !(typed = await run(`document.querySelector("#pw").value === "s3cr3t"`)); i++) await wait(25);
+    }
+    if (!typed) throw new Error(`never: the words in the field, in a page that has ${JSON.stringify(await run(`({ field: document.querySelector("#pw").value.length, on: document.activeElement?.id, focus: document.hasFocus(), seen: document.visibilityState, at: location.href })`))}`);
     const shot = electron.nativeImage.createFromBuffer(Buffer.from((await call("snapshot", at)).ok ?? "", "base64"));
     const [b, g, r] = shot.isEmpty() ? [0, 0, 0] : shot.toBitmap();
     say("typed", { keys: await js(`keys`), told: (await told()).length - before, picture: g > 200 && r < 60 && b < 60 ? "the app's page" : `${r} ${g} ${b}` });

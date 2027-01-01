@@ -29,7 +29,7 @@ import { isZip, pathProblem, readZip } from "./bot-zip.ts";
 import { plainWords, tidyWords } from "./plain-words.ts";
 
 /** A bot as it was found, before it is made to fit. `data`: its files' bytes. */
-export type Found = Partial<Omit<BotParts, "name">> & { name: string; app?: ImportApp; memory?: string[]; files?: { name: string; data: Buffer }[]; chat?: FoundChat; servers?: RawServer[]; left?: string[]; /** The file's own words about it. */ said?: string[]; /** Hermes: the folder its database is in, below its home. */ at?: string };
+export type Found = Partial<Omit<BotParts, "name">> & { name: string; app?: ImportApp; /** The colour it had, where it had no face. */ tint?: BotFace["tint"]; memory?: string[]; files?: { name: string; data: Buffer }[]; chat?: FoundChat; servers?: RawServer[]; left?: string[]; /** The file's own words about it. */ said?: string[]; /** Hermes: the folder its database is in, below its home. */ at?: string };
 /** `chat` and `wires`: what the review shows the end and the names of, whole, for Import. */
 export type ReadBot = { bot: ImportBot; data: Map<string, Buffer>; chat?: ChatLine[]; wires?: { manifest: ConnectionManifest; signsIn: boolean }[] };
 export type Read = { where: string; bots: ReadBot[]; left: string[] };
@@ -286,7 +286,7 @@ export function agentBot(file: string, text: string): Found | undefined {
     job: body || head.description,
     // One that was only given tools that read, only reads here too.
     limit: tools.length && tools.every((x) => READS.has(x)) ? "reads" : "shows",
-    ...(tint ? { face: { shape: "round", tint } as BotFace } : {}),
+    ...(tint ? { tint } : {}),
     ...(tools.some((x) => x.startsWith("mcp__")) ? { left: ["The connections it used in Claude Code stay there: its work here gets the ones in Add-ons."] } : {}),
   };
 }
@@ -377,13 +377,12 @@ export function freeName(taken: { id: string; name: string }[], name: string): s
   }
 }
 
-/** Faces for bots that came with none: circles, each in a bright tint no other has. Once every tint is taken, a body none has. */
-function freshFaces(have: BotFace[]) {
+/** Faces for bots that came with none: a body no other has, in the colour it came with, else in a bright one none has. The circle comes last, since the main bot is one. */
+function freshFaces(have: BotFace[], theirs: BotFace["tint"][]) {
   const used = [...have];
-  return (): BotFace => {
-    const own = BOT_TINTS.find((t) => t !== "ink" && t !== "slate" && t !== "olive" && !used.some((f) => f.tint === t));
-    const tint = own ?? BOT_TINTS[1 + (used.length % (BOT_TINTS.length - 1))];
-    const shape = own ? "round" : [...BOT_SHAPES].reverse().find((s) => !used.some((f) => f.shape === s)) ?? BOT_SHAPES[used.length % BOT_SHAPES.length];
+  return (came?: BotFace["tint"]): BotFace => {
+    const tint = came ?? BOT_TINTS.find((t) => t !== "ink" && t !== "slate" && t !== "olive" && !theirs.includes(t) && !used.some((f) => f.tint === t)) ?? BOT_TINTS[1 + (used.length % (BOT_TINTS.length - 1))];
+    const shape = [...BOT_SHAPES].reverse().find((s) => !used.some((f) => f.shape === s)) ?? BOT_SHAPES[used.length % BOT_SHAPES.length];
     const face = { shape, tint };
     used.push(face);
     return face;
@@ -405,7 +404,7 @@ type Look = { left: number };
 export const APP_NAMES: Record<ImportApp, string> = { openbot: "OpenBot", hermes: "Hermes", openclaw: "OpenClaw", grok: "Grok Bot", claude: "Claude Code", file: "its bot file" };
 
 /** One bot made to fit: every limit and every check a bot here has kept, so making it finds nothing new, and what had to be left out or changed said in a sentence each. */
-function fit(f: Found, app: ImportApp, key: number, taken: { id: string; name: string }[], face: () => BotFace, look: Look): ReadBot {
+function fit(f: Found, app: ImportApp, key: number, taken: { id: string; name: string }[], face: (tint?: BotFace["tint"]) => BotFace, look: Look): ReadBot {
   const left = [...(f.left ?? [])];
   const called = botNameOf(plainWords(f.name)).slice(0, BOT_NAME_MAX).trim();
   const name = called && !holdsSecret(called) ? called : "Bot";
@@ -505,7 +504,7 @@ function fit(f: Found, app: ImportApp, key: number, taken: { id: string; name: s
     }
   }
   const said = (f.said ?? []).map((x) => plainWords(x).replace(/\s+/g, " ").trim()).filter((x) => x && !holdsSecret(x));
-  const bot: ImportBot = { key, app: f.app ?? app, ...(ofJob ? { ofJob } : {}), ...(chat ? { chat: chat.shown } : {}), ...(connections.length ? { connections } : {}), name: now, ...(now !== name ? { was: name } : {}), face: f.face ?? face(), job, limit: (f.limit ?? "shows") as BotLimit, ...(f.talk ? { talk: f.talk } : {}), ...(quick.length ? { quick } : {}), skills, routines, memory: mem.lines, files, said, keys: keysNamed([job, ...skills.map((s) => s.text), ...routines.map((r) => r.what), ...mem.lines].join("\n")), left: few(left) };
+  const bot: ImportBot = { key, app: f.app ?? app, ...(ofJob ? { ofJob } : {}), ...(chat ? { chat: chat.shown } : {}), ...(connections.length ? { connections } : {}), name: now, ...(now !== name ? { was: name } : {}), face: f.face ?? face(f.tint), job, limit: (f.limit ?? "shows") as BotLimit, ...(f.talk ? { talk: f.talk } : {}), ...(quick.length ? { quick } : {}), skills, routines, memory: mem.lines, files, said, keys: keysNamed([job, ...skills.map((s) => s.text), ...routines.map((r) => r.what), ...mem.lines].join("\n")), left: few(left) };
   return { bot, data, ...(chat ? { chat: chat.lines } : {}), ...(wires.length ? { wires } : {}) };
 }
 
@@ -575,7 +574,7 @@ export function finish(o: ReadFrom, { where, found, left, passed }: Gathered): R
   if (passed.length) left.push(`Too long to read, so left where ${passed.length === 1 ? "it is" : "they are"}: ${passed.slice(0, 5).map((x) => `“${plainWords(x).slice(0, 60)}”`).join(", ")}${passed.length > 5 ? ` and ${passed.length - 5} more` : ""}.`);
   const look: Look = { left: IMPORT_LOOK_MAX };
   const taken = o.have.map(({ id, name }) => ({ id, name }));
-  const face = freshFaces([...o.have.map((b) => b.face), ...found.flatMap((f) => (f.face ? [f.face] : []))]);
+  const face = freshFaces([...o.have.map((b) => b.face), ...found.flatMap((f) => (f.face ? [f.face] : []))], found.flatMap((f) => (f.tint ? [f.tint] : [])));
   return { where, bots: found.map((f, i) => fit(f, o.from === "here" ? "file" : o.from, i, taken, face, look)), left: few(left) };
 }
 

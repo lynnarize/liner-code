@@ -81,7 +81,7 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   and no longer jump about on the way.
 - Dragging the edge of the session list, or the one between two sessions, keeps up with the pointer beside a long chat.
 - The message box grows by a line smoothly in a long chat.
-- A new bot starts as a circle in a colour of its own, your first bot too. Bots you have, and those made from a role, keep their shape.
+- Your first bot starts as a circle. Every other new bot, and one you bring in from another app, gets a shape and a colour none of your bots has. Bots you have keep theirs.
 - A bot that sleeps keeps its shape. A ghost no longer looks squeezed, and a circle stays round.
 - New session has a plus, in the sidebar, the search and a split page. An empty list of sessions, designs or scans is a small drawn row
   in the middle of the sidebar, with what is missing under it.

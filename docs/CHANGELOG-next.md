@@ -53,6 +53,9 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - Liner Code Cli's subagents show what they do. Each has its steps as a list, the tools and tokens it used, and a Stop of its own that leaves
   the others at work. It needs a Liner Code Cli that says them; with an older one the rows stay as they were.
   Agents briefed in the same first words go by their names in the list, so you can tell which one you stop.
+- Steer a session on Liner Code Cli while it works: your message reaches it at its next step, where it used to wait for the turn to end.
+- A session on Liner Code Cli says what it costs, its subagents included, so Usage counts it and your session limit stops it. That holds for
+  models whose price it knows. Both need the Liner Code Cli after 0.8.0.
 
 ### Faster
 

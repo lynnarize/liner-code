@@ -57,8 +57,8 @@ export function General({ open, onOpen, sound }: { open: string | null; onOpen: 
         {/* Off unless turned on (engine/src/compact-ahead.ts): it uses the plan with nobody there, and the line says so. Only Claude Code tells when its cache runs out. */}
         <SettingSwitch title="Compact before the cache expires" note={<span className="lc-st-whole">Long, quiet Claude sessions only. A summary loses some detail, and it uses your plan even if you never come back.</span>} words="compact summary context long session tokens idle cache expired" keys="compactAhead" read={(s) => s.compactAhead === true} />
         <AmountRow title="Monthly budget" note="Shows what is left. Nothing stops." words="spend spending dollars" amounts={[20, 50, 100]} whole value={budget.value} onPick={budget.set} back={budget.back} />
-        {/* Only a tool that reports its cost can be held to it, and only Claude Code does. */}
-        <AmountRow title="Session limit" note={ROUTINES_ON ? "Stops a session or a routine at this cost." : "Stops a session at this cost. Claude Code only."} words="spend limit spending dollars cap" amounts={[5, 10, 25]} value={cap.value} onPick={cap.set} back={cap.back} />
+        {/* Only a tool that reports its cost can be held to it: Claude Code, and OpenCode and Liner Code Cli for a model whose price they know. */}
+        <AmountRow title="Session limit" note={ROUTINES_ON ? "Stops a session or a routine at this cost." : "Stops a session at this cost, if its tool reports it."} words="spend limit spending dollars cap" amounts={[5, 10, 25]} value={cap.value} onPick={cap.set} back={cap.back} />
         {/* Another tool's sign-in is read only with this on (engine/src/providers/opencode-go.ts). */}
         <SettingSwitch title="OpenCode Go limits" note="Asks opencode.ai with the key OpenCode or Hermes saved." words="read opencode go's key hermes usage plan" keys="readGoKey" read={(s) => s.readGoKey === true} />
       </Section>

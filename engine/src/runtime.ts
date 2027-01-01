@@ -4648,6 +4648,10 @@ export class Runtime {
     };
     const show = (save = false) => row.paint({ ...run, steps: steps.slice(-40) }, save);
     const sink: TurnSink = {
+      steersNow: () => {
+        run.steerable = true;
+        show();
+      },
       text: (d) => {
         heard();
         if (!said[said.length - 1] && d.trim() && steps.length) {
@@ -5028,6 +5032,10 @@ export class Runtime {
     };
     const show = (save = false) => row.paint({ ...run, steps: steps.slice(-40) }, save);
     const sink: TurnSink = {
+      steersNow: () => {
+        run.steerable = true;
+        show();
+      },
       text: (d) => {
         heard();
         if (!said[said.length - 1] && d.trim() && steps.length) {
@@ -6985,6 +6993,9 @@ export class Runtime {
         // The lead's alone: it's the thread's model.
         if (agentId !== store.thread(threadId).agent || store.thread(threadId).effortNow === level) return;
         store.patchThread(threadId, { effortNow: level });
+      },
+      steersNow: () => {
+        if (!over && !this.turns.get(threadId)?.abort.signal.aborted) this.setSteers(threadId, true);
       },
       error: (message, o) => {
         // An API endpoint out of credit is out of usage, in whatever words its tool passes that on: a bot's backup takes over there too.

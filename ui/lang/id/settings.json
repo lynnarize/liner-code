@@ -1403,7 +1403,7 @@
  "Stopped sessions pick up again.": "Sesi yang berhenti lanjut lagi.",
  "Stopped sessions pick up by themselves again.": "Sesi yang berhenti lanjut sendiri lagi.",
  "Stopped {0}": "{0} dihentikan",
- "Stops a session at this cost. Claude Code only.": "Menghentikan sesi pada biaya ini. Hanya Claude Code.",
+ "Stops a session at this cost, if its tool reports it.": "Menghentikan sesi pada biaya ini, jika alatnya melaporkannya.",
  "Stops a session or a routine at this cost.": "Menghentikan sesi atau rutinitas pada biaya ini.",
  "Storage": "Penyimpanan",
  "Switch to a key": "Ganti ke kunci",

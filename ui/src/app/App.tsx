@@ -136,6 +136,7 @@ const NewBot = NewBotScreen.View;
 const ServerPageScreen = early(() => import("./bots/ServerPage").then((m) => m.ServerPage));
 const ServerPage = ServerPageScreen.View;
 const MoveHost = lazyAgain(() => import("./bots/MoveBot").then((m) => m.MoveHost));
+const KeepHost = lazyAgain(() => import("./bots/KeepOn").then((m) => m.KeepHost));
 const ImportBots = lazyAgain(() => import("./bots/ImportBots").then((m) => m.ImportBots));
 const BringBots = lazyAgain(() => import("./bots/BringBots").then((m) => m.BringBots));
 const BotPlaces = lazyAgain(() => import("./bots/BotPlaces").then((m) => m.BotPlaces));
@@ -587,10 +588,10 @@ export function App() {
     window.addEventListener(GO_PLACE, on);
     return () => window.removeEventListener(GO_PLACE, on);
   }, []);
-  // Where bots live, from the Bots + and a bot's switch (bots/places-nav.ts); `add` opens it on Add a server, or the pop-up that makes a computer at Instabox.
-  const [placesDialog, setPlacesDialog] = useState<{ add?: boolean | "instabox" } | null>(null);
+  // Where bots live, from the Bots + and a bot's switch (bots/places-nav.ts); `add` opens it on Add a server or on which kind to add, or the pop-up that makes a computer at Instabox.
+  const [placesDialog, setPlacesDialog] = useState<{ add?: boolean | "instabox" | "ways" } | null>(null);
   useEffect(() => {
-    const on = (e: Event) => setPlacesDialog({ add: (e as CustomEvent<{ add?: boolean | "instabox" } | undefined>).detail?.add });
+    const on = (e: Event) => setPlacesDialog({ add: (e as CustomEvent<{ add?: boolean | "instabox" | "ways" } | undefined>).detail?.add });
     window.addEventListener(PLACES_EVENT, on);
     return () => window.removeEventListener(PLACES_EVENT, on);
   }, []);
@@ -1689,6 +1690,13 @@ export function App() {
         <Boundary label="The move" quiet place="float">
           <Suspense fallback={null}>
             <MoveHost />
+          </Suspense>
+        </Boundary>
+      )}
+      {servers.length > 0 && (
+        <Boundary label="Always on" quiet place="float">
+          <Suspense fallback={null}>
+            <KeepHost />
           </Suspense>
         </Boundary>
       )}

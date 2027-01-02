@@ -490,6 +490,8 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   chat's MCP server runs with `LINER_BOT=main` and has three tools more: `bot_name` (only in a turn with the person's own
   words), `bot_make` (makes a new bot the person asks for) and
   `bot_projects` (a card where the person ticks `Bot.folders`, the projects it may start work in).
+  It may live on a server as any bot may, and is the main one there unless that server has one. The first-time page lets the person pick where:
+  the bot is made and says hello on the Mac, and then goes by Always on.
   `bot_make` works only in a turn the person's own words began, four bots at most. It puts one `botmake` card, `asking`, with a draft
   for each: its name, face and limit, and its whole job, which the person reads as its About. Nothing is made before
   `bots.pickModel`: the pick checks all of it again and makes the bots on that model, all or none (`makeAll`), with no `askOnce`; with

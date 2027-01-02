@@ -49,6 +49,8 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - Watch a bot's computer from its page, take control with one press, and hand it back. A bot that needs you to sign in or type a code asks with a
   card in its chat, and goes on once you hand it back. You can sign in with a login from Vault, and the bot never sees the password.
 - Show a task: do it once on the bot's computer, and the bot offers it back as a skill. It learns what you pressed and where you wrote, never what.
+- Pick where your main bot lives as you wake it: this Mac, your server, or a computer you add right there. It says hello on this Mac and then goes
+  there with its chat. One you have already moves like any bot, with Always on beside its chat.
 - Bots on your own Mac get a browser instead, on the Chrome you have, with sign-ins apart from yours.
 - Talk instead of typing. Press the mic beside Send, in any message box, and your words appear as you speak; nothing is sent until you press Send.
   The first press asks which language you speak and downloads it once (about 35 MB), and after that it works offline. Indonesian, English and

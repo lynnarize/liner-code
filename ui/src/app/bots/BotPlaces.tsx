@@ -49,11 +49,11 @@ const RUN_EVERY_MS = 400;
 
 type Mode = { kind: "places" } | { kind: "ways" } | { kind: "tools"; id: string; name: string } | { kind: "backups"; id: string; name: string } | { kind: "add"; /** Which kind was asked first: Back goes there. */ asked?: true } | { kind: "update"; id: string; name: string; runId: string; /** Only started again, on the version it has. */ start?: boolean };
 
-export function BotPlaces({ add, onClose }: { /** Open on Add a server. */ add?: boolean; onClose: () => void }) {
+export function BotPlaces({ add, onClose }: { /** Open on Add a server, or on which kind of computer to add. */ add?: boolean | "ways"; onClose: () => void }) {
   const [told, setTold] = useState(true);
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
-  const [mode, setMode] = useState<Mode>(add ? { kind: "add" } : { kind: "places" });
+  const [mode, setMode] = useState<Mode>(add === "ways" ? { kind: "ways" } : add ? { kind: "add" } : { kind: "places" });
   // The add run under way, so closing the dialog stops it. An update goes on by itself: it waits for the bots' turns there.
   const live = useRef<string | null>(null);
   const stop = () => {

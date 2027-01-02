@@ -1,15 +1,14 @@
 /*
-  A session's timeline, turn by turn, kept compact. A turn's first row is its one line (board 3 topic 2): while it works,
-  the live line (its newest step, its clock, what it did so far), pinned over the message box only while that row is
-  scrolled out of view (LiveLine, which the session, Liner Design's chat, a scan and the side chat each put there); once
-  it ends, the same row says "Worked for 11s" and opens to every step. Only its words change, so nothing under it
-  moves. The plan is a card under that row in every turn, above the answer. Anything that needs you (a request, a
+  A session's timeline, turn by turn, kept compact. A turn at work has no row here: a pill over the message box says what it is
+  at and for how long, and opens its steps (LiveLine, which the session, Liner Design's chat, a scan and the side chat each put
+  there). Once it ends, its first row says "Worked for 11s" and opens to every step. The plan is a card under that row in every
+  turn, above the answer. Anything that needs you (a request, a
   question) waits in place, or docks on the message box. The answer follows, then what changed (each file a row that
   opens Changes on it) and the Reviewer's verdict, and the answer ends with Copy alone.
 */
-import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { addonKey, PR_TEST_TOOL, BROWSER_TOOL as BROWSER, BROWSER_WORDS, bareTitle as bare, callCommand, callInput as inputOf, callPath, CANVAS_TOOL as CANVAS_STEP, canvasFrame, canvasWords, CARD_TOOLS, DESIGN_TOOLS, FRAME_FILE, frameFileName, isStepCall, KIND_WORDS, isEndpoint, problemWords, SERVER_TOOL as SERVER, serverOf, SIDEKICK_WORDS, stepFileName, stepKind, toolNameOf, type ConnectionAsk, type Item, type ShownChip, type PanelAsk, type ProviderInfo, type AgentProfile, type StepKind, type TurnPart, type PlanEntry, type Handoff, type CompactNote, splitModel, switchedFrom, type TurnProblem } from "@contracts";
+import { addonKey, PR_TEST_TOOL, BROWSER_TOOL as BROWSER, BROWSER_WORDS, bareTitle as bare, callCommand, callInput as inputOf, callPath, CANVAS_TOOL as CANVAS_STEP, canvasFrame, canvasWords, CARD_TOOLS, DESIGN_TOOLS, FRAME_FILE, frameFileName, isStepCall, KIND_WORDS, isEndpoint, plainCommands, problemWords, SERVER_TOOL as SERVER, serverOf, SIDEKICK_WORDS, stepFileName, stepKind, toolNameOf, type ConnectionAsk, type Item, type ShownChip, type PanelAsk, type ProviderInfo, type AgentProfile, type StepKind, type TurnPart, type PlanEntry, type Handoff, type CompactNote, splitModel, switchedFrom, type TurnProblem } from "@contracts";
 import { appIcon, OfferCard } from "./Addon";
 import { toComposer } from "./Find";
 import { StreamedMarkdown } from "@liner/pro/ai-kit/streamed";
@@ -17,7 +16,7 @@ import { StreamedWords } from "./Streamed";
 import { getState, isCheckpoint, rpc, saidBy, threadOf, useEngine, useItems, useItemsWhere, wordsMayGo } from "./engine";
 import { Clock } from "./Clock";
 import { byMinute, stopwatch } from "./stopwatch.ts";
-import { isLeadRow } from "./team-list.ts";
+import { isLeadRow, sentSaid } from "./team-list.ts";
 import { I, MARK_WORD, ModelMark, StateMark, StepMark, type StepState } from "./icons";
 import { PageCard } from "./Page";
 import { DesignCard } from "./Design";
@@ -32,14 +31,15 @@ import { askedWords } from "./run-by";
 import { ApprovalCard } from "@liner/pro/approval-card/approval-card";
 import { useFreshPress } from "./fresh-press";
 import { Segmented } from "@liner/components/segmented/segmented";
-import { agentOf, clock, designPart, duration, effortsFor, isModelAgent, markOf, mergeFiles, modelLabel, threadModel, money, onClaude, planEnd, planStatus, plural, sumLines, turnsOf, type PlanEnd } from "./model";import { Badge, CopyIcon, Disc, EnvLine, Lines, ModelTag, Pop, Row as PickRow, Tag, Unfold, until, usePresence, useSteady } from "./ui";
+import { agentOf, clock, designPart, duration, effortsFor, isModelAgent, markOf, mergeFiles, modelLabel, threadModel, money, onClaude, planEnd, planStatus, plural, sumLines, turnsOf, type PlanEnd } from "./model";import { Badge, CopyIcon, Disc, EnvLine, Held, Lines, ModelTag, Pop, Row as PickRow, Tag, Unfold, until, usePresence, useSteady } from "./ui";
 import { Select } from "./Select";
 import { editOf, keepEdit } from "./kept-edit.ts";
 import { holdSteps, keptSteps, type StepsKept } from "./turn-steps.ts";
 import { afterEnd } from "./bots/chat-lines.ts";
 import { useGrow } from "./bots/leaving";
 import { Late } from "./Late";
-import { MOTION } from "./motion";
+import { MOTION, SETTLE } from "./motion";
+import { prefersReducedMotion } from "@liner/lib/spring";
 import { agentName, agentNow, agentSent, CrewCard, Fanout, isSidekick, LoneStop, SentButton, useCardFold } from "./Crew";
 import { newsIn, planCount, planLine, prNews, shownWords, turnDesigns } from "./chat-cards";
 import { SentBack } from "./SentBack";
@@ -50,9 +50,9 @@ import { SentWith } from "./SentWith";
 import { bridge, isNative } from "./bridge";
 import * as os from "./os";
 import { noteLine } from "./trip-card";
-import { thoughtLine } from "./live-thought";
+import { useCalm, type Words } from "./calm-words.ts";
 import { revealSpeed } from "./reveal-speed";
-import { latestIn, liveText, liveThoughts, turnShape } from "./turn-shape";
+import { latestIn, liveText, turnShape } from "./turn-shape";
 import { didTags, errorRuns, inputShown, stepsEdited, tagsThatFit, wentBack } from "./trail-words";
 import { SecretRow } from "./VaultAsk";
 import { LoginRow } from "./VaultLogin";
@@ -213,7 +213,6 @@ export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "i
   return (
     <ReviewIn.Provider value={reviewIn}>
     <ThreadIn.Provider value={threadId}>
-    <TeamListed.Provider value={!teamCard}>
     <div className="lc-tl">
       {turns.map(({ turn, n, items: list }) => (
         // One turn that can't show says so in its place; the rest of the thread stays.
@@ -228,7 +227,6 @@ export function Timeline({ threadId, items: given, seen, onReview, reviewIn = "i
         </Boundary>
       )}
     </div>
-    </TeamListed.Provider>
     </ThreadIn.Provider>
     </ReviewIn.Provider>
   );
@@ -295,9 +293,6 @@ function PlanCard({ threadId, it, end }: { threadId: string; it: Extract<Item, {
 const ReviewIn = createContext("in Changes");
 /** The timeline's thread, for a block that reads its own words while they stream (useWords). */
 const ThreadIn = createContext<string | undefined>(undefined);
-/** Whether the session's agents are listed beside its chat (Timeline's `teamCard` is off), each with its own Stop. */
-const TeamListed = createContext(false);
-
 /**
   A reply's or a thought's words. While they stream the turn keeps an older object of the item (turn-shape.ts), so the
   block reads them from the timeline itself, and a frame of words redraws that block alone.
@@ -341,6 +336,8 @@ const Turn = memo(function Turn({ threadId, n, items, latest, agents, providers,
   const marks = items.filter((x): x is Mark => x.kind === "turn");
   const marker = marks[0];
   const running = marks.some((m) => m.status === "running");
+  const ran = useRef(false);
+  if (running) ran.current = true;
   // The Design face names its frames for the steps that read or change them (FrameNames).
   const names = useContext(FrameNames);
   const parts = sectionsOf(marks);
@@ -566,10 +563,9 @@ const Turn = memo(function Turn({ threadId, n, items, latest, agents, providers,
   const leadWords = ended === "stopped" ? (took !== undefined ? `Stopped after ${tookWords(took)}` : "Stopped") : ended === "error" ? (took !== undefined ? `Ran into a problem after ${tookWords(took)}` : "Ran into a problem") : took !== undefined ? `Worked for ${tookWords(took)}` : undefined;
   // What the turn cost, its marks' own added up, however it ended (stopped and failed turns cost too); nothing when no tool said.
   const cost = !running ? marks.reduce((n, m) => n + (m.costUsd ?? 0), 0) : 0;
-  // Each part's one line sits in its first row (board 3 topic 2): under its head, or in a turn of one part after your message
-  // and the notices that open the turn (the effort it runs at, a switch of tool). While the part works it is the live line;
-  // once the part is over it is the folded line in the same place, under the same key:
-  // only its words change, so the answer under it never moves when the turn ends.
+  // Each part's one line sits in its first row (board 3 topic 2) once the part is over: under its head, or in a turn of one part after
+  // your message and the notices that open the turn (the effort it runs at, a switch of tool). While the part works the pill over the
+  // message box says it all (LiveLine), and it has no line here.
   const said = new Set(items.flatMap((x) => (x.kind === "notice" ? [x.id] : [])));
   const rowOf = (part: string) => {
     const head = parts.size > 1 ? blocks.findIndex((b) => b.key === part) : -1;
@@ -579,7 +575,6 @@ const Turn = memo(function Turn({ threadId, n, items, latest, agents, providers,
     return at;
   };
   const busyPart = running ? ([...parts.keys()].findLast(working) ?? partOf.get(marker?.id ?? "") ?? "") : undefined;
-  if (busyPart !== undefined && !chat) blocks.splice(rowOf(busyPart), 0, { key: `line-${busyPart}`, still: true, node: <TurnLive threadId={threadId} part={busyPart} items={items} docked={docked} draw={draw} /> });
   for (const [part, all] of gathered) if (part !== busyPart && !chat) blocks.splice(rowOf(part), 0, { key: `line-${part}`, id: firstOf.get(part), part, still: true, trail: all });
   // A turn that ended with no step at all still has its line, how long it worked and what it cost, in the same row: the
   // answer ends with Copy alone. Its mark stands for it, so a turn that ended before the session opened doesn't come in again.
@@ -626,7 +621,7 @@ const Turn = memo(function Turn({ threadId, n, items, latest, agents, providers,
       {blocks.map((b, i) => (
         // data-item lets the session find a block: the prompt minimap scrolls to your messages by it.
         <div key={b.key} className="lc-blk" data-item={b.id ?? b.key} data-fresh={(!b.still && fresh(b.id ?? b.key)) || undefined}>
-          {b.trail ? <Summary threadId={threadId} part={b.part ?? ""} {...b.trail} asks={asks} lead={i === lastTrail ? leadWords : undefined} cost={i === lastTrail && cost > 0 ? cost : undefined} onReview={onReview} /> : b.node}
+          {b.trail ? <Summary threadId={threadId} part={b.part ?? ""} {...b.trail} asks={asks} came={ran.current} lead={i === lastTrail ? leadWords : undefined} cost={i === lastTrail && cost > 0 ? cost : undefined} onReview={onReview} /> : b.node}
         </div>
       ))}
     </section>
@@ -820,7 +815,7 @@ function workOf(items: Item[], docked: boolean, draw?: Props["draw"]) {
       if (shown(it)) entries.push({ kind: "thought", it });
     } else if (it.kind === "approval" && !folded.has(it.id) && !it.addon && (it.state !== "asking" || docked)) entries.push({ kind: "ask", it });
   }
-  return { marks, entries, cp: items.findLast((x): x is Checkpoint => x.kind === "checkpoint") };
+  return { marks, part: [...parts.keys()].at(-1) ?? "", entries, cp: items.findLast((x): x is Checkpoint => x.kind === "checkpoint") };
 }
 
 /** Each kind of step's mark (contracts/doing.ts stepKind): one place, so the live line, a step's row and the folded line agree. */
@@ -830,20 +825,6 @@ const stepsIn = (rows: Row[]) => rows.flatMap((r) => (r.kind === "step" ? [r.ste
 function countOf(rows: Row[]) {
   const steps = stepsIn(rows);
   return { steps, n: steps.length, failed: steps.filter((s) => s.state === "failed").length, tools: steps.flatMap((s) => s.tools) };
-}
-
-/** One step on the live line, in the trail's words for it: its kind's mark, the verb, and what it touches as the trail's mono chip. */
-function StepWords({ kind, verb, target, plain }: { kind: StepKind; verb: string; target?: string; plain?: boolean }) {
-  const Mark = KIND_MARK[kind];
-  return (
-    <>
-      <span className="lc-wk-ic" aria-hidden>
-        <Mark size={14} />
-      </span>
-      <span className="lc-ll-verb">{verb}</span>
-      {target && (plain ? <span className="lc-wk-target" data-plain>{target}</span> : <code className="lc-wk-target">{target}</code>)}
-    </>
-  );
 }
 
 /**
@@ -887,130 +868,58 @@ function Slide({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
-/*
-  Whether a working turn's own row (TurnLive) is in view in its chat, by thread: the live line over the message box is
-  that row pinned, drawn only while the row is scrolled out of view (board 3 topic 2). A row counts while it is drawn
-  between the top of what scrolls and the top of the box floating over its foot (the session's --lc-dock-h).
-*/
-const rowsInView = new Map<string, Set<object>>();
-const rowWatchers = new Set<() => void>();
-const rowsMoved = () => rowWatchers.forEach((w) => w());
-// One subscribe for every reader: a new one each render would have React unsubscribe and subscribe again each time.
-const watchRows = (w: () => void) => (rowWatchers.add(w), () => void rowWatchers.delete(w));
-function useTurnRowInView(threadId: string) {
-  return useSyncExternalStore(watchRows, () => (rowsInView.get(threadId)?.size ?? 0) > 0);
+/** What the pill says the turn is at: a verb, and what it touches. */
+type At = Words & { verb: string; target?: string; /** The whole of what it touches, for the tooltip. */ whole?: string };
+
+/** What a working turn is at, in the trail's words: thinking since its last step, else its newest step, or the agent it sent last. */
+function atNow(entries: Entry[], step: TrailStep | undefined, agent: Tool | undefined, word: string): At {
+  // Known by its words alone: a step that says the same as the one before it changes nothing on the pill.
+  const at = (verb: string, target?: string, whole = target): At => ({ id: `${verb} ${target ?? ""}`, verb, target, whole });
+  const since = entries.slice(entries.findLastIndex((e) => e.kind !== "thought") + 1);
+  if (since.length > 0 && step?.state !== "running") return { ...at("Thinking"), brief: true };
+  if (agent && (!step || agent.at > step.at)) {
+    const on = agent.status === "running" ? 0 : 1;
+    if (on === 0 && agent.agent?.now) return at(`${isSidekick(agent) ? "Sidekick" : agentName(agent)} ·`, agentNow(agent));
+    return isSidekick(agent) ? at(SIDEKICK_WORDS[on]) : at(KIND_WORDS.task[on], agentSent(agent));
+  }
+  if (!step) return at(word === "Thinking" ? "Working" : word);
+  const t = step.tools[step.tools.length - 1];
+  const command = step.target !== undefined && t.toolKind === "exec" && !step.plainTarget ? callCommand(t) : undefined;
+  return at(step.verb, command === undefined ? step.target : (plainCommands(command)[0] ?? step.target), command ?? step.target);
 }
-const scrollerOf = (el: HTMLElement) => {
-  for (let p = el.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) return p;
-  return null;
-};
-/**
-  Keeps rowsInView told whether this row shows: on mount, as anything scrolls or changes size, and gone when it goes. It is
-  told before the first paint (a layout effect), so the pinned line and the row never show together for a frame. What
-  scrolls is found again when the one it had has left the page (the row moved into another), and scrolls are heard on the
-  document as they pass, so a scroller found late is heard too. The box's height over the foot is kept as it changes
-  size, not read from the style on every scrolled frame.
-*/
-function useTurnRowWatch(threadId: string, row: RefObject<HTMLElement | null>) {
+
+/** The words in the pill: new ones slide up into place, and the pill's width goes with them instead of jumping. */
+function PillWords({ at }: { at: At }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const was = useRef(0);
   useLayoutEffect(() => {
-    const el = row.current;
-    if (!el) return;
-    const me = {};
-    let scroller: HTMLElement | null = null;
-    let footEl: HTMLElement | null = null;
-    let foot = 0;
-    let frame = 0;
-    // A foot hidden while another view shows measures 0: its last real height stands, as the session's own --lc-dock-h does.
-    const measureFoot = () => void (footEl && footEl.offsetHeight > 0 && (foot = footEl.offsetHeight));
-    const ro = new ResizeObserver(() => (measureFoot(), soon()));
-    // Each is observed once, when it changes: observing again would report its size again and check again, every frame.
-    const find = () => {
-      if (scroller?.isConnected) return;
-      const s = scrollerOf(el);
-      if (s !== scroller) {
-        if (scroller) ro.unobserve(scroller);
-        scroller = s;
-        if (s) ro.observe(s);
-      }
-      const f = el.closest(".lc-thread")?.querySelector<HTMLElement>(".lc-thread-foot") ?? null;
-      if (f === footEl) return;
-      if (footEl) ro.unobserve(footEl);
-      footEl = f;
-      foot = 0;
-      if (f) (ro.observe(f), measureFoot());
-    };
-    const check = () => {
-      frame = 0;
-      find();
-      const r = el.getBoundingClientRect();
-      const box = scroller?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
-      // A hidden chat (another view in front) draws nothing, so its row doesn't hold the line off the box.
-      const shows = r.height > 0 && r.bottom > box.top && r.top < box.bottom - foot;
-      const set = rowsInView.get(threadId) ?? new Set<object>();
-      if (shows === set.has(me)) return;
-      if (shows) set.add(me);
-      else set.delete(me);
-      rowsInView.set(threadId, set);
-      rowsMoved();
-    };
-    function soon() {
-      frame ||= requestAnimationFrame(check);
-    }
-    ro.observe(el);
-    check();
-    document.addEventListener("scroll", soon, { capture: true, passive: true });
-    window.addEventListener("resize", soon);
-    return () => {
-      cancelAnimationFrame(frame);
-      document.removeEventListener("scroll", soon, { capture: true });
-      window.removeEventListener("resize", soon);
-      ro.disconnect();
-      if (rowsInView.get(threadId)?.delete(me)) rowsMoved();
-    };
-  }, [threadId, row]);
-}
-
-/**
-  Stop for the one agent at work (Crew.tsx LoneStop), read from the thread here, where nothing beside the chat has it. A Code session's
-  list, rail and Agents panel each stop an agent from its own row, so its live line doesn't; one worked on from another computer has none of them, and keeps it.
-*/
-function TurnStop({ threadId }: { threadId: string }) {
-  const listed = useContext(TeamListed);
-  const t = useEngine((s) => threadOf(s, threadId));
-  return t && (!listed || t.remote) ? <LoneStop thread={t} /> : null;
-}
-
-/**
-  A working turn's first row (board 3 topic 2): the live line in the turn itself, where its folded line will be once it
-  ends, on the folded line's own frame (.lc-trail), so the answer under it never moves. Its steps and the agents it sent open under it, as the folded line's do. Scrolled out of view, the same line pins over the message box.
-*/
-function TurnLive({ threadId, part, items: shape, docked, draw }: { threadId: string; /** The part of the turn it is the line of: the folded line that takes its place finds its open steps by it. */ part: string; items: Item[]; docked?: boolean; draw?: Props["draw"] }) {
-  const row = useRef<HTMLDivElement>(null);
-  useTurnRowWatch(threadId, row);
-  // The turn's shape keeps an older object of a thought that streams (turn-shape.ts): the live line says its newest words.
-  const list = useEngine((s) => s.items[threadId]);
-  const was = useRef<{ shape: Item[]; items: Item[] }>(undefined);
-  const items = useMemo(() => liveThoughts(list, shape, was.current?.shape === shape ? was.current.items : undefined), [list, shape]);
-  was.current = { shape, items };
+    const el = box.current!;
+    const w = el.offsetWidth;
+    if (was.current && w && Math.abs(was.current - w) > 1 && !prefersReducedMotion()) el.animate([{ width: `${was.current}px`, "--lc-cut": "clip" }, { width: `${w}px`, "--lc-cut": "clip" }], { duration: 280, easing: SETTLE });
+    was.current = w;
+  }, [at.id]);
   return (
-    <div ref={row} className="lc-trail" data-live>
-      <LiveLine threadId={threadId} items={items} docked={Boolean(docked)} draw={draw} pin={false} inTurn part={part} end={<TurnStop threadId={threadId} />} />
-    </div>
+    <span ref={box} className="lc-lp-t">
+      <Slide id={at.id}>
+        <span className="lc-lp-w">
+          <span className="lc-ll-verb">{at.verb}</span>
+          {at.target && ` ${at.target}`}
+        </span>
+      </Slide>
+    </span>
   );
 }
 
 /**
-  A working turn as one live line: the working mark, the newest step (which slides up into place as the next one starts),
-  the clock, a ›, and what it did so far as tags at its end; one that waits on you says so first, in the needs-you colour.
-  Pressed, it opens the steps so far. The agents it sent have a button of their own after its clock ("3 agents, 1 done"), which opens those. A turn with no step yet shows the mark and its clock alone. A tool gone quiet says
-  so on the clock's line, with Stop. It is the turn's first row in the chat (TurnLive, `inTurn`), and the session, Liner
-  Design's chat, a scan and the side chat each pin it at their chat's foot while that row is out of view (`pin`, on unless
-  told). When the turn ends the row says "Worked for" in its place (Summary). `docked`: the chat docks asks at the
-  composer, so they are rows of the work (Timeline's prop); `draw`: the face's own drawing hook, so what it draws its own
-  way stays out, as in its chat; `end`: buttons of the place it sits in, at the head's right (Liner Design's small chat);
-  `extra`: words of the face's own after the clock.
+  A working turn as one pill over the message box: the working mark, what it is at in a few words, and the clock; one that waits on
+  you says so, in the needs-you colour. Pressed, a card over it opens the steps so far, and the chat behind it stays where it is. The
+  agents it sent have a pill of their own beside it, which opens those in the same card. The chat itself has no row for a turn at work.
+  The session, Liner Design's chat, a scan and the side chat each put it over their box. When the turn ends it goes, and the turn says
+  "Worked for" in the chat (Summary). `docked`: the chat docks asks at the composer, so they are rows of the work (Timeline's prop);
+  `draw`: the face's own drawing hook, so what it draws its own way stays out, as in its chat; `listed`: the session's agents are
+  listed beside its chat, each with its own Stop; `end`: buttons of the place it sits in; `extra`: words of the face's own after the clock.
 */
-export function LiveLine({ threadId, items: given, docked = true, draw, end, extra, className, pin = true, inTurn = false, part }: { threadId: string; /** Its part of the turn, for a line in the turn itself (TurnLive). */ part?: string; items?: Item[]; docked?: boolean; draw?: Props["draw"]; end?: ReactNode; extra?: ReactNode; className?: string; pin?: boolean; inTurn?: boolean }) {
+export function LiveLine({ threadId, items: given, docked = true, draw, listed, end, extra, className }: { threadId: string; items?: Item[]; docked?: boolean; draw?: Props["draw"]; listed?: boolean; end?: ReactNode; extra?: ReactNode; className?: string }) {
   const own = useItemsWhere(given ? undefined : threadId, unsaid);
   const all = given ?? own;
   const names = useContext(FrameNames);
@@ -1020,120 +929,144 @@ export function LiveLine({ threadId, items: given, docked = true, draw, end, ext
   const asks = useMemo(() => foldedAsks(turn), [turn]);
   const quietNow = useEngine((s) => quietOf(s.items[threadId] ?? NO_ITEMS));
   const quiet = given ? quietOf(given) : quietNow;
-  const inView = useTurnRowInView(threadId);
-  if (!work || !read || (pin && inView)) return null;
-  return <Live threadId={threadId} turn={turn} marks={work.marks} entries={work.entries} {...read} asks={asks} quiet={quiet} end={end} extra={extra} className={className} inTurn={inTurn} part={part} />;
+  // It fades as the turn ends, as it was then.
+  const life = usePresence(Boolean(work && read), MOTION.menuOut);
+  if (!life.mounted) return null;
+  return (
+    <div className={className ? `lc-lp ${className}` : "lc-lp"} role="group" aria-label="The turn at work" data-closing={life.closing || undefined} inert={life.closing || undefined} onTransitionEnd={life.onEnd}>
+      <ThreadIn.Provider value={threadId}>
+        <Held hold={life.closing}>{work && read && <LivePill threadId={threadId} turn={turn} {...work} {...read} asks={asks} quiet={quiet} listed={listed} extra={extra} />}</Held>
+      </ThreadIn.Provider>
+      {end && <span className="lc-lp-end">{end}</span>}
+    </div>
+  );
 }
 
-function Live({ threadId, turn, marks, entries, rows, sent, asks, quiet, end, extra, className, inTurn, part }: { threadId: string; part?: string; turn: Item[]; marks: Mark[]; entries: Entry[]; rows: Row[]; sent: Tool[]; asks: Map<string, Ask>; quiet?: Extract<Item, { kind: "notice" }>; end?: ReactNode; extra?: ReactNode; className?: string; inTurn?: boolean }) {
-  // In the turn, what is open is kept by its part, so the folded line goes on with it as the turn ends; pinned, it is this line's own.
-  const kept = inTurn && part !== undefined ? keptSteps(threadId, part) : undefined;
-  const [open, setOpen] = useOpen(kept);
+function LivePill({ threadId, part, turn, marks, entries, rows, sent, asks, quiet, listed, extra }: { threadId: string; part: string; turn: Item[]; marks: Mark[]; entries: Entry[]; rows: Row[]; sent: Tool[]; asks: Map<string, Ask>; quiet?: Extract<Item, { kind: "notice" }>; listed?: boolean; extra?: ReactNode }) {
+  const [card, setCard] = useState<"steps" | "agents">();
+  const box = useRef<HTMLDivElement>(null);
+  const pills = useRef<HTMLDivElement>(null);
   const { waiting, word, clock: secs, since: from } = liveOf(marks, turn);
+  const { steps, n, failed } = countOf(rows);
+  const at = useCalm(atNow(entries, steps.at(-1), sent.at(-1), word));
   // Its ETA, as its sidebar row says it (Thread.eta): read as numbers, so a new thread object with the same one redraws nothing.
   const etaFrom = useEngine((s) => threadOf(s, threadId)?.eta?.from);
   const etaMs = useEngine((s) => threadOf(s, threadId)?.eta?.ms);
-  const [agentsOpen, setAgentsOpen] = useAgentsOpen(kept);
-  const { steps, n, failed, tools } = countOf(rows);
-  // What it did so far, as the folded line's tags at the row's end, so the row ends the same when the turn does.
-  const tags = didTags(tools);
-  // The newest of what it's at: thinking since its last step, else its newest step or agent sent.
-  const step = steps.at(-1);
-  const agent = sent.at(-1);
-  const since = entries.slice(entries.findLastIndex((e) => e.kind !== "thought") + 1);
-  const thinking = since.length > 0 && step?.state !== "running";
-  // Thinking says its last sentence after the word, quiet and cut to the line by CSS; the line slides when a new sentence begins, not on every token.
-  const thought = thinking ? thoughtLine(since.flatMap((e) => (e.kind === "thought" ? [e.it.text] : []))) : undefined;
-  const newest = thought
-    ? { key: `think-${since[0].it.id}:${thought.n}`, node: <><span className="lc-wk-ic" aria-hidden><I.think size={14} /></span><span className="lc-ll-verb">Thinking</span>{thought.sentence && <span className="lc-wk-r">{thought.sentence}</span>}</> }
-    : agent && (!step || agent.at > step.at)
-      ? // An agent at work says what it is doing in the trail's words ("Sidekick · Running npm test"), each new thing sliding in; nothing heard yet, what it was sent for.
-        agent.status === "running" && agent.agent?.now
-        ? { key: `${agent.id}:${agent.agent.now}`, node: <StepWords kind="agent" verb={`${isSidekick(agent) ? "Sidekick" : agentName(agent)} · ${agentNow(agent)}`} /> }
-        : { key: agent.id, node: <StepWords kind="agent" verb={isSidekick(agent) ? SIDEKICK_WORDS[agent.status === "running" ? 0 : 1] : KIND_WORDS.task[agent.status === "running" ? 0 : 1]} target={isSidekick(agent) ? undefined : agentSent(agent)} plain /> }
-      : step
-        ? { key: step.key, node: <StepWords kind={stepKind(step.tools[step.tools.length - 1])} verb={step.verb} target={step.target} plain={step.plainTarget} /> }
-        : null;
-  // The open list: every step so far with the thinking between them, as the folded line's list has it once the part ends.
-  const list = rows;
-  // The model at work no longer tints the mark (rule 7): it is the working mark, or the needs-you mark while it waits on you.
-  const state = waiting ? "needs" : "working";
   // "opencode hasn't said anything new for 1 minute": the notice's first clause; the rest is its title.
   const hush = !waiting && quiet ? tr(quiet.text).split(/:\s/)[0] : undefined;
-  // The time, after the step: the whole turn's work. While it waits on you that clock has stopped, and a number beside
-  // "Waiting for you" would read as how long you've been waited on, so the words stand alone and the work time is in the tooltip.
-  const clock = (
-    <span className="lc-ll-clock l-num" data-wait={waiting || undefined} title={hush ? quiet!.text : waiting ? `Worked for ${secs()} before it asked` : undefined}>
-      {waiting ? (
-        <b>Waiting for you</b>
-      ) : (
-        <>
-          {/* The one time that counts seconds, on a stopwatch's wheels; it is gone while the turn waits on you and stands as words once it ends. */}
-          <Clock since={from} running />
-          {hush && ` · ${hush}`}
-          {etaFrom !== undefined && etaMs !== undefined && <EtaLeft eta={{ from: etaFrom, ms: etaMs }} lead=" · " />}
-        </>
-      )}
-      {extra}
-    </span>
-  );
-  const stop = hush && (
-    <button type="button" className="lc-notice-stop l-focus" onClick={() => void rpc("thread.stop", { id: threadId })}>
-      Stop
-    </button>
-  );
-  // No step yet and not thinking: the mark, the word and its clock alone. Thinking before the first step has the line, so its words show.
-  if (!n && !newest)
-    return (
-      <div className={className ? `lc-ll ${className}` : "lc-ll"} role="group" aria-label="The turn at work" data-alone>
-        <div className="lc-ll-row">
-          <span className="lc-ll-head" data-still>
-            <StateMark state={state} size={16} label={MARK_WORD[state]} />
-            {!waiting && <span className="lc-ll-verb">{word === "Thinking" ? "Working" : word}</span>}
-            {clock}
-          </span>
-          {stop}
-          {end && <span className="lc-ll-end">{end}</span>}
-        </div>
-      </div>
-    );
-  // The newest step, its time and ›, and the tags at the end; while it waits on you, "Waiting for you" leads and the time
-  // goes to the tooltip. Pressed, the steps so far open: under the row in the turn, over it when it is pinned on the box.
-  // Pinned it opens at once: folding there would change the room over the message box, and the chat's end with it, on every frame.
-  const opened = list.length > 0 && <StepList rows={list} asks={asks} live kept={kept} />;
-  const agents = sent.length > 0 && <Fanout threadId={threadId} tools={sent} kept={kept} />;
+  const open = card === "agents" ? sent.length > 0 : card === "steps" && rows.length > 0;
+  const life = usePresence(open, MOTION.menuOut);
+  // Which steps are open in the list stays so on the turn's folded line, once the turn ends.
+  const kept = keptSteps(threadId, part);
+  // A press outside the card and the pills shuts it, and so does Escape, which goes no further: in the message box it stops the turn.
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && !pills.current?.contains(e.target as Node) && setCard(undefined);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), setCard(undefined));
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", esc, true);
+    return () => (document.removeEventListener("pointerdown", away, true), document.removeEventListener("keydown", esc, true));
+  }, [open]);
+  const state = waiting ? "needs" : "working";
+  const team = sentSaid(sent, isSidekick, true);
+  const press = (which: "steps" | "agents") => () => setCard(card === which ? undefined : which);
   return (
-    <div className={className ? `lc-ll ${className}` : "lc-ll"} role="group" aria-label="The turn at work" data-in-turn={inTurn || undefined}>
-      {!inTurn && open && opened}
-      {!inTurn && agentsOpen && agents && <div className="lc-ll-agents">{agents}</div>}
-      <div className="lc-ll-row" data-sent={sent.length > 0 || undefined}>
-        <button type="button" className="lc-ll-head l-focus" aria-expanded={list.length ? open : undefined} disabled={!list.length} aria-label={`${MARK_WORD[state]}. ${n ? `${plural(n, "step")} so far` : "Thinking"}${failed ? `, ${failed} didn't work` : ""}${list.length ? `. ${open ? "Hide them" : "Show them"}` : ""}`} onClick={() => setOpen(!open)}>
+    <>
+      {life.mounted && (
+        <div ref={box} className="lc-lp-card" data-closing={life.closing || undefined} inert={life.closing || undefined} onTransitionEnd={life.onEnd}>
+          <Held hold={life.closing}>
+            {card === "agents" ? (
+              <>
+                <div className="lc-lp-head">
+                  <span>{[team.head, ...team.bad, ...team.rest].join(", ")}</span>
+                  <TurnStop threadId={threadId} listed={listed} />
+                </div>
+                <div className="lc-lp-agents">
+                  <Fanout threadId={threadId} tools={sent} kept={kept} />
+                </div>
+              </>
+            ) : card === "steps" ? (
+              <>
+                <div className="lc-lp-head">
+                  <span>
+                    {plural(n, "step")}
+                    {etaFrom !== undefined && etaMs !== undefined && !waiting && <EtaLeft eta={{ from: etaFrom, ms: etaMs }} lead=" · " />}
+                  </span>
+                  {failed > 0 && <span className="lc-bad">{failed} didn't work</span>}
+                </div>
+                <StepList rows={rows} asks={asks} live kept={kept} />
+              </>
+            ) : null}
+          </Held>
+        </div>
+      )}
+      <div ref={pills} className="lc-lp-row">
+        <button type="button" className="lc-lp-b l-focus" aria-expanded={rows.length ? card === "steps" : undefined} disabled={!rows.length} aria-label={`${MARK_WORD[state]}. ${n ? `${plural(n, "step")} so far` : "Thinking"}${failed ? `, ${failed} didn't work` : ""}${rows.length ? `. ${card === "steps" ? "Hide them" : "Show them"}` : ""}`} title={hush ? quiet!.text : waiting ? `Worked for ${secs()} before it asked` : at.whole} onClick={press("steps")}>
           <StateMark state={state} size={16} />
-          {waiting && clock}
-          <span className="lc-ll-now">{newest ? <Slide id={newest.key}>{newest.node}</Slide> : <span className="lc-ll-verb">{word}</span>}</span>
-          {!waiting && clock}
-          {list.length > 0 && <I.chevR size={12} className="lc-sum-chev" />}
+          {waiting ? (
+            <b className="lc-lp-wait">Waiting for you</b>
+          ) : (
+            <>
+              {hush ? <span className="lc-lp-t">{hush}</span> : <PillWords at={at} />}
+              <span className="lc-lp-c l-num">
+                {/* The one time that counts seconds, on a stopwatch's wheels; it is gone while the turn waits on you and stands as words once it ends. */}
+                <Clock since={from} running />
+              </span>
+            </>
+          )}
+          {extra}
         </button>
-        {sent.length > 0 && <SentButton tools={sent} live open={agentsOpen} onOpen={() => setAgentsOpen(!agentsOpen)} />}
-        {stop}
-        {(tags.length > 0 || failed > 0) && <DidTags tags={tags} failed={failed} className="lc-ll-tags" />}
-        {end && <span className="lc-ll-end">{end}</span>}
+        {sent.length > 0 && (
+          <button type="button" className="lc-lp-b l-focus" aria-expanded={card === "agents"} title={[team.head, ...team.bad, ...team.rest].join(", ")} onClick={press("agents")}>
+            <span className="lc-lp-t l-num">
+              {team.head}
+              {team.bad.length > 0 && <>, <b className="lc-bad">{team.bad[0]}</b></>}
+              {team.rest.length > 0 && `, ${team.rest.join(", ")}`}
+            </span>
+          </button>
+        )}
       </div>
-      {inTurn && <Unfold open={open && list.length > 0}>{opened}</Unfold>}
-      {inTurn && <Unfold open={agentsOpen && sent.length > 0} className="lc-trail-agents">{agents}</Unfold>}
-    </div>
+    </>
   );
+}
+
+/**
+  Stop for the one agent at work (Crew.tsx LoneStop), where nothing beside the chat has it. A Code session's list, rail and Agents
+  panel each stop an agent from its own row (`listed`); one worked on from another computer has none of them, and keeps it.
+*/
+function TurnStop({ threadId, listed }: { threadId: string; listed?: boolean }) {
+  const t = useEngine((s) => threadOf(s, threadId));
+  return t && (!listed || t.remote) ? <LoneStop thread={t} /> : null;
 }
 
 /** Thinking under 3 seconds isn't worth a line once it's done; nor is a row for it, which would leave a gap. */
 const shown =(it: Extract<Item, { kind: "reasoning" }>) => Boolean(it.text.trim()) && (it.streaming || (it.seconds ?? 0) >= 3);
 
-/** Thinking: a quiet fold that says how long it took, the words and then the chevron. On an open trail it's one of its rows. */
-function Thought({ it: shaped }: { it: Extract<Item, { kind: "reasoning" }> }) {
+/**
+  Thinking: a quiet fold that says how long it took, the words and then the chevron. On an open trail (`row`) it's one of its rows,
+  built as a step's: its mark, the word, and its time in the steps' own right column.
+*/
+function Thought({ it: shaped, row }: { it: Extract<Item, { kind: "reasoning" }>; row?: boolean }) {
   const [open, setOpen] = useState(false);
   const text = useWords(shaped);
   const it = text === shaped.text ? shaped : { ...shaped, text };
   if (!shown(it)) return null;
+  if (row)
+    return (
+      <>
+        <button type="button" className="lc-wk-ln l-focus" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <span className="lc-wk-ic" aria-hidden>
+            <I.think size={14} />
+          </span>
+          <b className="lc-wk-verb">{it.streaming ? "Thinking" : "Thought"}</b>
+          <span className="lc-grow" />
+          <span className="lc-wk-time l-num">{it.streaming ? "" : duration(it.seconds)}</span>
+        </button>
+        <Unfold open={open}>
+          <p className="lc-thought-t">{it.text}</p>
+        </Unfold>
+      </>
+    );
   return (
     <div className="lc-thought" data-open={open || undefined} data-live={it.streaming || undefined}>
       <button type="button" className="lc-thought-h l-focus" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
@@ -1569,8 +1502,8 @@ function StepList({ rows, asks, cp, live, kept, onReview }: { rows: Row[]; asks:
   const row = (r: Row) => {
     if (r.kind === "thought")
       return (
-        <li key={r.it.id} className="lc-trail-note">
-          <Thought it={r.it} />
+        <li key={r.it.id} className="lc-wk-row lc-trail-note" data-state={r.it.streaming ? "running" : "done"}>
+          <Thought it={r.it} row />
         </li>
       );
     if (r.kind === "ask") return <AskRow key={r.it.id} it={r.it} fresh={fresh(r.it.id)} />;
@@ -1596,10 +1529,17 @@ function StepList({ rows, asks, cp, live, kept, onReview }: { rows: Row[]; asks:
   46s"), so a part's line leads with its steps. A turn with no step has the line too, for its time and cost, with nothing
   to open.
 */
-function Summary({ threadId, part, rows, sent, asks, cp, lead, cost, onReview }: TrailIn & { threadId: string; part: string; asks: Map<string, Ask>; /** "Worked for 11s", "Stopped after 4s". */ lead?: string; /** What the turn cost, at the line's end. */ cost?: number; onReview?: (checkpointId: string, path?: string) => void }) {
-  // As the turn's live line had it: open, its steps stay open as the turn ends, and only the head's words change.
+function Summary({ threadId, part, rows, sent, asks, cp, lead, cost, came, onReview }: TrailIn & { threadId: string; part: string; /** Its part ended while you watched, so the line makes its own room instead of pushing the answer down at once. */ came?: boolean; asks: Map<string, Ask>; /** "Worked for 11s", "Stopped after 4s". */ lead?: string; /** What the turn cost, at the line's end. */ cost?: number; onReview?: (checkpointId: string, path?: string) => void }) {
   const kept = keptSteps(threadId, part);
   const [open, setOpen] = useOpen(kept);
+  const line = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const row = line.current?.closest<HTMLElement>(".lc-blk");
+    const next = row?.nextElementSibling;
+    if (!came || !row || !next || prefersReducedMotion()) return;
+    const room = next.getBoundingClientRect().top - row.getBoundingClientRect().top;
+    row.animate([{ marginTop: `${-room}px`, opacity: 0 }, { marginTop: "0px", opacity: 1 }], { duration: MOTION.fold, easing: SETTLE });
+  }, []);
   // Its steps stay while the fold shuts over them (app.css .lc-fold), then go: kept mounted only while they show.
   const steps = usePresence(open, MOTION.fold);
   const [agentsOpen, setAgentsOpen] = useAgentsOpen(kept);
@@ -1622,7 +1562,7 @@ function Summary({ threadId, part, rows, sent, asks, cp, lead, cost, onReview }:
     </button>
   );
   return (
-    <div className="lc-trail" data-open={open || undefined}>
+    <div ref={line} className="lc-trail" data-open={open || undefined}>
       {agents ? (
         <div className="lc-trail-row">
           {own}
@@ -1645,12 +1585,12 @@ function Summary({ threadId, part, rows, sent, asks, cp, lead, cost, onReview }:
 }
 
 /**
-  What a part did, as tags at a line's end (the folded line's and the live line's): the app's one tag (board 3 topic 5), a
+  What a part did, as tags at the folded line's end: the app's one tag (board 3 topic 5), a
   count reading as one, what didn't work in its red tone. They take the line's room left after its words, at its right end,
   and as many as fit there whole show; the rest are one "+2" tag whose tooltip names them (board 4), never a tag cut
   mid-word. Each tag's width is read from a hidden copy of all of them, so the count is right however the room changes.
 */
-function DidTags({ tags, failed, className }: { tags: string[]; failed: number; className?: string }) {
+function DidTags({ tags, failed }: { tags: string[]; failed: number }) {
   const all = failed > 0 ? [...tags, `${failed} didn't work`] : tags;
   const bad = (i: number) => failed > 0 && i === all.length - 1;
   const box = useRef<HTMLSpanElement>(null);
@@ -1679,7 +1619,7 @@ function DidTags({ tags, failed, className }: { tags: string[]; failed: number; 
   );
   const rest = all.slice(fit);
   return (
-    <span ref={box} className={className ? `lc-trail-tags l-num ${className}` : "lc-trail-tags l-num"}>
+    <span ref={box} className="lc-trail-tags l-num">
       {all.slice(0, fit).map(tag)}
       {rest.length > 0 && (
         <Tag tone={rest.some((_, k) => bad(fit + k)) ? "danger" : "neutral"} title={rest.join(", ")} className="lc-trail-tag lc-trail-more">
@@ -1695,7 +1635,7 @@ function DidTags({ tags, failed, className }: { tags: string[]; failed: number; 
 }
 
 /**
-  One step on a line: its kind's mark, its verb, what it touched in mono, how it went in grey, what
+  One step on a line: its kind's mark, its verb, what it touched, how it went in grey, what
   you said to its ask as a tag, and its time at the right. Finished it's grey; the one at work is in
   full ink, and it only ever changes its words in place (Reading → Read). One that didn't work, or
   that you said no to, is red, with why in a few words. It opens for its input and output, or an
@@ -1710,7 +1650,10 @@ function StepRow({ s, said, cp, open, onToggle, onReview, fresh }: { s: TrailSte
   // An edit with its file in the turn's checkpoint opens Changes at that file; the diff says more than the edit's input. With no Changes to open, it opens its own detail.
   const diff = onReview && s.diff && cp ? { id: cp.id, path: s.diff } : null;
   // A command the row shows whole isn't said again over what it printed (trail-words.ts inputShown).
-  const has = !diff && (s.tools.some((t) => inputShown(t, s.target) || t.output) || said.some((a) => a.reason));
+  // A command is said in a few words ("node check-page.mjs"); the whole of it is on its tooltip and over what it printed once opened.
+  const ran = s.target !== undefined && !s.plainTarget && s.tools[0].toolKind === "exec" ? callCommand(s.tools[0]).replace(/\s+/g, " ").trim() : undefined;
+  const target = ran === undefined ? s.target : plainCommands(ran).join(", ") || s.target;
+  const has = !diff && (s.tools.some((t) => inputShown(t, target) || t.output) || said.some((a) => a.reason));
   const at = s.at;
   return (
     <li className="lc-wk-row" data-state={refused ? "no" : s.state} data-new={fresh || undefined} data-long={s.tools.some((t) => (t.output?.split("\n", LONG_OUT + 1).length ?? 0) > LONG_OUT) || undefined}>
@@ -1720,15 +1663,15 @@ function StepRow({ s, said, cp, open, onToggle, onReview, fresh }: { s: TrailSte
         data-diff={diff ? true : undefined}
         aria-expanded={has ? open : undefined}
         disabled={!has && !diff}
-        title={diff ? `Show ${nameOf(diff.path)} ${where}` : undefined}
+        title={diff ? `Show ${nameOf(diff.path)} ${where}` : ran}
         onClick={() => (diff && onReview ? onReview(diff.id, diff.path) : onToggle())}
       >
         <span className="lc-wk-ic" aria-hidden>
           <StepIcon s={s} />
         </span>
         <b className="lc-wk-verb">{s.verb}</b>
-        {/* A frame's name in the Design face reads as a name, not code (plainTarget); files and commands stay mono. */}
-        {s.target && (s.plainTarget ? <span className="lc-wk-target" data-plain>{s.target}</span> : <code className="lc-wk-target">{s.target}</code>)}
+        {/* A frame's name in the Design face is a name, not code (plainTarget). */}
+        {target && (s.plainTarget ? <span className="lc-wk-target" data-plain>{target}</span> : <code className="lc-wk-target">{target}</code>)}
         {tagsOf(said).map((t) => (
           <Tag key={t} tone="muted" className="lc-wk-tag">
             {t}
@@ -1749,7 +1692,7 @@ function StepRow({ s, said, cp, open, onToggle, onReview, fresh }: { s: TrailSte
         <div className="lc-tstep-more">
           {s.tools.map((t) => (
             <Fragment key={t.id}>
-              {inputShown(t, s.target) && <pre className="lc-pre">{t.input}</pre>}
+              {inputShown(t, target) && <pre className="lc-pre">{inputShown(t, target)}</pre>}
               {t.output && <Printed t={t} />}
             </Fragment>
           ))}
@@ -1799,7 +1742,7 @@ function AskRow({ it, fresh }: { it: Ask; fresh: boolean }) {
           {it.state === "asking" ? <StateMark state="needs" /> : <I.ask size={14} />}
         </span>
         <b className="lc-wk-verb">{verb}</b>
-        {command !== undefined && <code className="lc-wk-target">{command.replace(/\s+/g, " ").trim()}</code>}
+        {command !== undefined && <code className="lc-wk-target">{plainCommands(command).join(", ") || command.replace(/\s+/g, " ").trim()}</code>}
         {it.reason && <span className="lc-wk-r">“{clip(it.reason, 80)}”</span>}
         <Tag tone={it.state === "asking" ? "warn" : "muted"} className="lc-wk-tag">{it.state === "asking" ? "waiting for you" : tagsOf([it])[0]}</Tag>
         <span className="lc-grow" />

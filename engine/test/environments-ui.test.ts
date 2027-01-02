@@ -105,7 +105,7 @@ test("Home sends the project, the words, their files and the model picked to an 
   assert.deepEqual(env.envStart("c1", "p1", "Read it", {}, [note]), { computerId: "c1", projectId: "p1", text: "Read it", files: [note] });
   const home = ui("Home.tsx");
   assert.match(home, /if \(refused\) throw new Error\(refused\);/, "a refused ask goes back into the box");
-  assert.match(home, /await rpc\("environments\.start", envStart\(env\.id, project\.id, m\.text, await envRuns\.runs\(\), m\.files\)\)/);
+  assert.match(home, /await rpc\("environments\.start", envStart\(env\.id, project\.id, ask\.text, await envRuns\.runs\(\), m\.files\)\)/);
   assert.match(home, /homeRefusal\(\{ files: env\.facts\?\.asks \? 0 : m\.files\.length \}/);
   assert.match(home, /if \(!project\.git \|\| away\) return null;/, "the branch chip steps aside on an environment");
   assert.match(home, /const env = project\?\.git && !inWorktree && !comparing \? computers\.find\(\(c\) => c\.id === envId\) : undefined;/, "a forgotten environment falls back to this Mac, and the fixed chips stay");
@@ -146,11 +146,11 @@ test("Fetch Node carries the same run on: its steps done stay done, the failed o
 test("While an environment is picked, Home's box offers none of this Mac's picks: a chip of its own says what runs there, still until that is known, and the draft isn't split.", () => {
   assert.equal(env.envWho("devbox"), "devbox's own model");
   const composer = ui("Composer.tsx");
-  assert.match(composer, /\) : remoteWho \? \(\s*\/\/[^\n]*\n\s*<>\s*\{remoteFiles && plus\}\s*\{typeof remoteWho === "string" \? \(\s*<span className="lc-mirror-chip lc-remote-who"[^>]*>\s*<I\.server size=\{14\} \/>\s*<span className="lc-mirror-chip-m">\{remoteWho\}<\/span>\s*<\/span>\s*\) : \(\s*remoteWho\s*\)\}\s*<\/>\s*\) : bot \? \(\s*plus\s*\) : \(\s*<>\s*\{plus\}/, "the +, the picker, the access menu and the mode chips stand only in the last branch");
+  assert.match(composer, /\) : remoteWho \? \(\s*\/\/[^\n]*\n\s*<>\s*\{remoteFiles && plus\}\s*\{plan && <PlanSwitch \{\.\.\.plan\} \/>\}\s*<span className="lc-grow" \/>\s*\{typeof remoteWho === "string" \? \(\s*<span className="lc-mirror-chip lc-remote-who"[^>]*>\s*<I\.server size=\{14\} \/>\s*<span className="lc-mirror-chip-m">\{remoteWho\}<\/span>\s*<\/span>\s*\) : \(\s*remoteWho\s*\)\}\s*<\/>\s*\) : bot \? \(\s*plus\s*\) : \(\s*<>\s*\{plus\}/, "the +, the picker, the access menu and the mode chips stand only in the last branch");
   const home = ui("Home.tsx");
   assert.match(home, /remoteWho=\{env \? \(envRuns\.chip \?\? envRuns\.still\) : undefined\}/);
   assert.match(ui("EnvModel.tsx"), /void rpc\("environments\.agents", \{\}\)/);
-  assert.match(home, /checkOff=\{mode_ === "creator" \|\| Boolean\(env\)\}/);
+  assert.match(home, /checkOff=\{mode_ === "creator" \|\| Boolean\(env\) \|\| planning\}/);
 });
 
 test("The picture draws a computer from one state: the way to it moves while it is in use, and its card's foot says how many work there, or its state while none can.", () => {

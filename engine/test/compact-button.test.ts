@@ -78,7 +78,7 @@ test("Once the cache expired the message box compacts beside the chat, with Stop
   assert.equal(line.split("I.close").length, 2, "the line that says it goes has an ✕");
   // What waits says why, and is not offered to go now.
   assert.match(box, /\{thread\?\.compacting && q\.at >= thread\.compacting\.at && \(\s*<span className="lc-queued-why"/, "a message Stop kept says that it goes too");
-  assert.match(box, /!thread\?\.lives && !thread\?\.compacting && \(\s*<button/);
+  assert.match(box, /!thread\?\.lives && !thread\?\.compacting && \(\s*busy && !bot \? \(\s*<button/);
   assert.match(parts, /return \{ compacting: compacting \|\| Boolean\(thread\?\.compacting\), compactNow \};/);
 });
 

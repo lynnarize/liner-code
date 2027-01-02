@@ -1,6 +1,6 @@
 /*
-  The New session page (Home.tsx, bots/StartBots.tsx; board SHome): the row of pickers, the tall box and the chips under it, in
-  one column 720 wide a little above the page's middle. Loads after app.css and system.css, whose chips and box these are.
+  The New session page (Home.tsx, bots/StartBots.tsx): the greeting, the tall box, the row of where it works and the quick starts under
+  it, in one column 720 wide a little above the page's middle. Loads after app.css and system.css, whose chips and box these are.
 */
 /* The box's block takes the middle row and Carry on's banner the last one; the first is only room (the page's heading is drawn for no eye). */
 .lc-home-in[data-mid] {
@@ -13,7 +13,21 @@
 .lc-home-in[data-mid] > .lc-home-foot {
   grid-row: 3;
 }
-/* 10 in, so with a chip's own 8 its first mark stands on the edge of the words in the box; the box starts 6 under it. */
+/* The greeting, in two tones: your name and the time of day, then what the page is for. */
+.lc-hello {
+  margin: 0 0 28px;
+  text-align: center;
+  text-wrap: balance;
+  font: 600 var(--lc-t-display) / var(--lc-lh-display) var(--lc-font-name);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  color: var(--l-ink);
+}
+.lc-hello > span {
+  display: block;
+  color: var(--l-ink-3);
+}
+/* 8 in, so with a chip's own 8 its first mark stands on the edge of the words in the box, over it (a group's, StartBots) or under it (Home). */
 .lc-home-pick {
   display: flex;
   align-items: center;
@@ -26,10 +40,17 @@
   flex: 0 1 auto;
   min-width: 0;
 }
+.lc-composer + .lc-home-pick {
+  margin: 8px 0 0;
+}
 /* The pickers read as the line the box answers, so they stand at the reading size, the project in the ink. */
 .lc-home-pick .lc-chip.lc-home-chip {
   max-width: 100%;
   font-size: var(--lc-t-read);
+}
+/* Under the box they are a quiet line, at the size of the app's controls. */
+.lc-composer + .lc-home-pick .lc-chip.lc-home-chip {
+  font-size: var(--lc-t-ui);
 }
 .lc-home-pick .lc-chip.lc-home-proj {
   color: var(--l-ink);
@@ -56,8 +77,9 @@
 .lc-home-chips {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 10px;
-  padding: 14px 4px 0;
+  padding: 18px 4px 0;
 }
 .lc-home-start {
   display: inline-flex;
@@ -65,7 +87,7 @@
   gap: 8px;
   max-width: 100%;
   height: 32px;
-  padding: 0 14px;
+  padding: 0 14px 0 11px;
   border: 0;
   border-radius: var(--lc-r-pill);
   background: var(--lc-card);
@@ -77,31 +99,43 @@
   cursor: pointer;
   transition: background 140ms ease;
 }
-.lc-home-start:has(> .lc-face) {
-  padding-left: 9px;
+.lc-home-start > svg {
+  flex: none;
+  color: var(--l-ink-3);
 }
 @media (hover: hover) {
   .lc-home-start:hover {
     background: color-mix(in oklab, var(--l-ink) 4%, var(--lc-card));
   }
 }
-/* The ask is sent and its session opens here: what the session has no place for goes as the box leaves (arrive.ts headOut). */
+/* The ask is sent and its session opens here: what the session has no place for goes as the box leaves (arrive.ts headOut), the greeting up and the rest down, out of its way. */
+.lc-hello,
 .lc-home-pick,
 .lc-home-chips {
-  transition: opacity var(--lc-arrive-head) cubic-bezier(0.4, 0, 1, 1);
+  transition: opacity var(--lc-arrive-head) cubic-bezier(0.4, 0, 1, 1), translate var(--lc-arrive-head) cubic-bezier(0.4, 0, 1, 1);
 }
-.lc-home-in[data-sending] :is(.lc-home-pick, .lc-home-chips) {
+.lc-home-in[data-sending] :is(.lc-hello, .lc-home-pick, .lc-home-chips) {
   opacity: 0;
+  translate: 0 6px;
+}
+.lc-home-in[data-sending] .lc-hello {
+  translate: 0 -6px;
 }
 @media (prefers-reduced-motion: reduce) {
+  .lc-hello,
   .lc-home-pick,
   .lc-home-chips,
   .lc-home-start {
     transition: none;
   }
 }
-/* A narrow page wraps the row rather than cut every name to nothing. */
+/* A narrow page wraps the row rather than cut every name to nothing, and says its greeting on two lines. */
 @media (max-width: 760px) {
+  .lc-hello {
+    margin-bottom: 20px;
+    font-size: var(--lc-t-page);
+    line-height: var(--lc-lh-page);
+  }
   .lc-home-pick {
     flex-wrap: wrap;
   }

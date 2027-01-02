@@ -9,29 +9,46 @@
 import { CAME, fadeOut, pictureOf } from "./glide.ts";
 import { MOTION, SETTLE } from "./motion.ts";
 
-/** Milliseconds. Quick halves the box's way and the bubble's; under the system's Reduce motion nothing travels. */
+/** Milliseconds. Quick shortens the box's way and halves the bubble's; under the system's Reduce motion nothing travels. */
 export const ARRIVE = {
-  /** The box's way from Home's place to the session's foot. */
-  move: 460,
-  /** Home's headline, and the chips the session has no place for, going as the ask is sent. */
-  headOut: 160,
+  /**
+    The box's way from Home's place to the session's foot, with Motion set to Full and to Quick. Long enough to be followed by eye
+    (the owner's ask, 2027-01-02, to see the box go down): at 230 on Quick, the default, it read as a jump.
+  */
+  move: 680,
+  moveQuick: 480,
+  /** Home's greeting, and what stands under its box that the session has no place for, going as the ask is sent. */
+  headOut: 180,
+  /** Of that, what is left of the quick starts once the session is here: the box comes down through them, and two lines of words over each other read as a smear. */
+  underOut: 100,
   /** Your words: the wait before the bubble, then its fade. */
-  youWait: 140,
-  youIn: 260,
+  youWait: 240,
+  youIn: 280,
+  /** A working turn's pill over the box: the wait until the box, on its way down, is past the pill's place. Quick waits 0.7 of it. */
+  pillWait: 540,
   /** How long Home's note stands: a session opened later than this has nothing to do with the box. */
   fresh: 1500,
 } as const;
 
-/** The curve of the way: the app's own ease-out (--l-ease-out). */
-export const ARRIVE_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+/** The curve of the way: it gathers speed for a moment and is long in settling, so the eye can go with it. A plain ease-out had it most of the way down in the first tenth of a second. */
+export const ARRIVE_EASE = "cubic-bezier(0.35, 0.1, 0.1, 1)";
 
 export type Box = { left: number; top: number; width: number; height: number };
 
-let note: { id: string; box: Box; at: number } | null = null;
+/** A part of Home that was still going as Home handed over: its picture, where it stood and how much of it was still seen. */
+type Left = { el: HTMLElement; box: Box; from: number };
+let note: { id: string; box: Box; at: number; left: Left[] } | null = null;
 
-/** Home's box as it stood when the session with this id was started from it. */
-export function leaveHome(id: string, box: Box, now: number) {
-  note = { id, box: { left: box.left, top: box.top, width: box.width, height: box.height }, at: now };
+const placeOf = (b: Box): Box => ({ left: b.left, top: b.top, width: b.width, height: b.height });
+
+/**
+  Home's box as it stood when the session with this id was started from it. `parts`: what was round it and is on its way out. A session
+  is often made sooner than they are gone, and they went out like a light with the page, so each leaves a picture that goes on fading
+  behind the box (stillGoing).
+*/
+export function leaveHome(id: string, box: Box, now: number, parts: Iterable<HTMLElement> = []) {
+  const left = [...parts].map((el): Left => ({ el: pictureOf(el).el, box: placeOf(el.getBoundingClientRect()), from: Number(getComputedStyle(el).opacity) || 0 }));
+  note = { id, box: placeOf(box), at: now, left };
 }
 
 /**
@@ -54,6 +71,23 @@ export function arriving(id: string, now: number): Box | null {
 */
 export const afterStart = ({ here, quietly }: { here: boolean; quietly: boolean }): "open" | "toast" => (here && !quietly ? "open" : "toast");
 
+/** Puts what Home left behind into the session, under everything of its own, each at its old place, and lets it finish its fade. Once: a second call finds nothing. */
+export function stillGoing(id: string, into: HTMLElement | null | undefined) {
+  if (!into || note?.id !== id) return;
+  for (const { el, box, from } of note.left.splice(0)) {
+    if (from < 0.05) continue;
+    Object.assign(el.style, { position: "absolute", left: "0", top: "0", width: `${box.width}px`, height: `${box.height}px`, margin: "0", boxSizing: "border-box", transition: "none" });
+    // Motion at Quick ends what a page enters with, and this is the same way as the box's (look.ts HINTS).
+    el.setAttribute("data-travel", "");
+    into.prepend(el);
+    // Measured where it lands, as what an absolute part is placed from is the sheet's business.
+    const at = el.getBoundingClientRect();
+    Object.assign(el.style, { left: `${box.left - at.left}px`, top: `${box.top - at.top}px` });
+    const over = box.top < note.box.top;
+    fadeOut(el, over ? ARRIVE.headOut : ARRIVE.underOut, from, { to: `translateY(${over ? -6 : 6}px)` });
+  }
+}
+
 /** The way is done (or was never taken): the note goes, so opening the session again moves nothing. */
 export function arrived(id: string) {
   if (note?.id === id) note = null;
@@ -73,7 +107,7 @@ export function shiftOf(from: Box, laid: Box): { x: number; y: number } {
 }
 
 /** How long the way takes at a Motion setting ("quick" or anything else, which is Full). */
-export const arriveMs = (motion: string | undefined) => (motion === "quick" ? ARRIVE.move / 2 : ARRIVE.move);
+export const arriveMs = (motion: string | undefined) => (motion === "quick" ? ARRIVE.moveQuick : ARRIVE.move);
 
 /* ---------- The rows in the box ---------- */
 

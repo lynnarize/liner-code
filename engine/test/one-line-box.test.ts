@@ -49,7 +49,7 @@ const off = (a: string, b: string) => Math.max(...rgb(a).map((v, i) => Math.abs(
 
 test("The app is two planes in both looks, with cards one step over the sheet and menus one over a card", () => {
   const light = look("light"), dark = look("dark");
-  assert.deepEqual([light.ground, light.sheet], ["#f3f3f4", "#fdfdfd"]);
+  assert.deepEqual([light.ground, light.sheet], ["#fafafa", "#ffffff"]);
   assert.deepEqual([dark.ground, dark.sheet], ["#111113", "#1a1a1d"]);
   assert.equal(value(blocks(":root").find((b) => value(b, "--lc-card")) ?? "", "--lc-card"), "var(--l-raised)", "a light card isn't white");
   const card = mix(dark.ink, dark.sheet, dark.share("--lc-card")), float = mix(dark.ink, dark.sheet, dark.share("--lc-float"));
@@ -84,7 +84,7 @@ test("An open row in the sidebar is darker than the ground in the light look and
   const at = (theme: "light" | "dark") => Number(look(theme).get("--lc-plate-on-ground").replace("%", "")) / 100;
   assert.match(blocks(".lc-sb").map((b) => value(b, "--lc-plate")).join(" "), /color-mix\(in oklab, var\(--l-ink\) var\(--lc-plate-on-ground\), var\(--lc-ground\)\)/);
   const [l, d] = [look("light"), look("dark")];
-  assert.equal(mix(l.ink, l.ground, at("light")), "#e3e3e4");
+  assert.equal(mix(l.ink, l.ground, at("light")), "#e9e9ea");
   assert.equal(mix(d.ink, d.ground, at("dark")), "#272729");
 });
 

@@ -120,7 +120,7 @@ test("The live line says who an agent is and what it was given from the agent's 
   assert.equal(en.agentSent(row), "Writer: Writes the labels next");
   assert.equal(id.agentSent(row), "Penulis: Writes the labels next");
   assert.equal(id.agentSent({ kind: "tool", title: "Explore: Look at a.ts" }), "Explore: Look at a.ts", "a row from before agents had one of their own");
-  assert.match(readFileSync(new URL("../../ui/src/app/Timeline.tsx", import.meta.url), "utf8"), /target=\{isSidekick\(agent\) \? undefined : agentSent\(agent\)\}/);
+  assert.match(readFileSync(new URL("../../ui/src/app/Timeline.tsx", import.meta.url), "utf8"), /isSidekick\(agent\) \? at\(SIDEKICK_WORDS\[on\]\) : at\(KIND_WORDS\.task\[on\], agentSent\(agent\)\)/);
 });
 
 test("What a customer sent, and what still comes to you, are words of the language and not the names the engine keeps them by.", async () => {

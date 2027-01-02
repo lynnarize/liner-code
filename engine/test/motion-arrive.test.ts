@@ -24,11 +24,11 @@ const home_ = sheet("home.css");
 const HOME = { left: 280, top: 273, width: 712, height: 108 };
 const FOOT = { left: 270, top: 642, width: 732, height: 80 };
 
-test("Home's pickers stand over the box, on the edge of the words in it, and its starting chips under it", () => {
-  // Board SHome (2026-12-22) put the pickers over the box again and took the headline out; the chips under the box start your words.
+test("Home's greeting stands over the box, and under it the pickers, on the edge of the words in it, and then the quick starts", () => {
+  // The owner's pick of four boards (2027-01-02).
   const home = src("Home.tsx");
   const compose = home.slice(home.indexOf('className="lc-home-compose"'), home.indexOf('className="lc-home-foot"'));
-  assert.match(compose, /<div className="lc-home-pick" [^\n]*>\s*<ProjectName [\s\S]*?<\/div>\s*<Composer[\s\S]*\/>[\s\S]*<div className="lc-home-chips">/, "the pickers, the box and the chips aren't in their order");
+  assert.match(compose, /<Hello \/>\s*<Composer[\s\S]*\/>\s*(?:\{\/\*[^\n]*\*\/\}\s*)?<div className="lc-home-pick" [^\n]*>\s*<ProjectName [\s\S]*?<\/div>[\s\S]*<div className="lc-home-chips">/, "the greeting, the box, the pickers and the chips aren't in their order");
   assert.equal(one(home_, ".lc-home-pick", "padding"), "0 8px");
   assert.equal(one(sheet("system.css"), ".lc-chip", "padding"), "0 8px");
 });
@@ -52,7 +52,7 @@ test("A session opened long after it was started from Home has no box travelling
   const home = src("Home.tsx");
   // Started in the background (⌘Enter) or as a comparison, Home stays: nothing is noted and nothing goes.
   assert.match(home, /const opens = !quietly && !\(compare\.length && asMode === "standard"\);\s*if \(opens\) setSending\(true\);/);
-  assert.match(home, /\} else \{\s*const tray = box\.current\?\.querySelector\("\.lc-tray"\);\s*if \(tray\) leaveHome\(t\.id, tray\.getBoundingClientRect\(\), Date\.now\(\)\);\s*onStarted\(t\.id\);/);
+  assert.match(home, /\} else \{\s*const tray = box\.current\?\.querySelector\("\.lc-tray"\);\s*if \(tray\) leaveHome\(t\.id, tray\.getBoundingClientRect\(\), Date\.now\(\), round\(\)\);\s*onStarted\(t\.id\);/);
   assert.match(home, /\} catch \(e\) \{\s*setSending\(false\);/, "a send that was turned down leaves Home without its headline");
 });
 
@@ -89,11 +89,16 @@ test("The box starts exactly where Home had it: as tall, as wide, and shifted ba
   assert.deepEqual(firstOf({ ...HOME, width: 800, height: 60 }, FOOT), { height: 80, inset: 0 });
 });
 
-test("The way takes 460ms on the app's ease-out, half that at Quick, and plays at Quick instead of being ended", () => {
-  assert.equal(arriveMs(undefined), 460);
-  assert.equal(arriveMs("full"), 460);
-  assert.equal(arriveMs("quick"), 230);
-  assert.equal(ARRIVE_EASE, "cubic-bezier(0.22, 1, 0.36, 1)");
+test("The way takes 680ms, 480 at Quick, on a curve the eye can follow, and plays at Quick instead of being ended", () => {
+  assert.equal(arriveMs(undefined), 680);
+  assert.equal(arriveMs("full"), 680);
+  assert.equal(arriveMs("quick"), 480);
+  // Less than half of the way is behind it after a tenth of a second at Quick: on the ease-out it had, most of it was, and the box seemed to jump.
+  const [x1, y1, x2, y2] = ARRIVE_EASE.match(/[\d.]+/g)!.map(Number);
+  const on = (a: number, b: number, t: number) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
+  let t = 0;
+  while (on(x1, x2, t) < 100 / 480) t += 0.001;
+  assert.ok(on(y1, y2, t) < 0.5, `it is ${Math.round(on(y1, y2, t) * 100)}% down by then`);
   const look = src("look.ts");
   assert.match(look, /const HINTS = "[^"]*\[data-travel\], \[data-arrive\] \.lc-you > p, \[data-arrive\] \.lc-bc-you > p[,"]/, "Quick ends the box's way as the session opens");
   const box = src("Composer.tsx");
@@ -111,7 +116,37 @@ test("The times in the sheet are the ones arrive.ts holds", () => {
   assert.equal(value(tokens, "--lc-arrive-wait"), `${ARRIVE.youWait}ms`);
   assert.equal(value(tokens, "--lc-arrive-you"), `${ARRIVE.youIn}ms`);
   assert.equal(one(app, ".lc-session[data-arrive] .lc-you > p", "animation"), "lc-arrive-you var(--lc-arrive-you) var(--l-ease-out) var(--lc-arrive-wait) backwards");
-  // The pickers and the chips go as the box leaves (the headline that went with them is gone since 2026-12-22), at once under Reduce motion.
-  assert.equal(one(home_, ".lc-home-in[data-sending] :is(.lc-home-pick, .lc-home-chips)", "opacity"), "0");
+  // The greeting, the pickers and the chips go as the box leaves, at once under Reduce motion.
+  assert.equal(one(home_, ".lc-home-in[data-sending] :is(.lc-hello, .lc-home-pick, .lc-home-chips)", "opacity"), "0");
   assert.match(home_, /\.lc-home-chips \{\s*transition: opacity var\(--lc-arrive-head\) /);
+});
+
+test("The pill of the turn that starts comes in only once the box is down past its place, at Quick too", () => {
+  const tokens = blocks(app, ":root").find((b) => value(b, "--lc-arrive-head")) ?? "";
+  assert.equal(value(tokens, "--lc-arrive-pill"), `${ARRIVE.pillWait}ms`);
+  assert.equal(one(app, ".lc-session[data-arrive] .lc-lp", "animation"), "lc-chunk-in 180ms ease var(--lc-arrive-pill) backwards", "the box comes down over the pill");
+  assert.equal(one(app, 'html[data-motion="quick"] .lc-session[data-arrive] .lc-lp', "animation-delay"), "calc(var(--lc-arrive-pill) * 0.7)");
+  assert.match(src("look.ts"), /const HINTS = "[^"]*\[data-arrive\] \.lc-lp[,"]/, "Quick ends the wait as the session opens");
+  // The pill stands 12 over the box, and the box has under 12 of its way left by then, from as high as a tall window has Home's.
+  const [x1, y1, x2, y2] = ARRIVE_EASE.match(/[\d.]+/g)!.map(Number);
+  const on = (a: number, b: number, t: number) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
+  for (const [wait, way] of [[ARRIVE.pillWait, ARRIVE.move], [ARRIVE.pillWait * 0.7, ARRIVE.moveQuick]]) {
+    let t = 0;
+    while (on(x1, x2, t) < wait / way) t += 0.001;
+    assert.ok((1 - on(y1, y2, t)) * 500 < 12, `${Math.round((1 - on(y1, y2, t)) * 500)} of 500 left`);
+  }
+});
+
+test("What was still going as Home handed over goes on behind the box in the session, once, and the row whose place the session's own line has does not", () => {
+  const home = src("Home.tsx");
+  assert.match(home, /const round = \(\) => box\.current\?\.querySelectorAll<HTMLElement>\("\.lc-hello, \.lc-home-chips"\) \?\? \[\];/);
+  // Before the box is moved, and never under Reduce motion, which has returned by then.
+  const box = src("Composer.tsx");
+  const still = box.indexOf("return arrived(arriveId);");
+  const put = box.indexOf("stillGoing(arriveId, session);");
+  assert.ok(still > 0 && put > still && put < box.indexOf("const first = firstOf("));
+  // Taken as they are put in: React runs a new view's effects twice in development, and the second run would put them in again.
+  assert.match(src("arrive.ts"), /of note\.left\.splice\(0\)\) \{/);
+  assert.match(src("arrive.ts"), /el\.setAttribute\("data-travel", ""\);\s*into\.prepend\(el\);/, "Quick ends the fade as the session opens");
+  assert.ok(ARRIVE.underOut < ARRIVE.headOut);
 });

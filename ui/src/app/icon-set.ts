@@ -126,6 +126,7 @@ export const Pause: Drawing = ["M5 2.75v10.5M11 2.75v10.5"];
 export const Person: Drawing = ["M5 4.75a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM2.5 14v-1q0-3 5.5-3t5.5 3v1"];
 export const Phone: Drawing = ["M5.5 1.25h5q1.75 0 1.75 1.75v10q0 1.75 -1.75 1.75h-5q-1.75 0 -1.75 -1.75v-10q0 -1.75 1.75 -1.75ZM7 12.25h2"];
 export const Pin: Drawing = ["M8.6 1.55 14.45 7.4M9.5 2.45 5.9 6.1l-3 .7 6.3 6.3.7-3 3.65-3.6M6 10l-4.2 4.2"];
+export const Plan: Drawing = ["M2 4.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0ZM2 11.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0ZM9 4.5h5M9 11.5h5"];
 export const Play: Drawing = ["M3.75 2.5Q3.75 1.5 4.6 2l9 5.4q1 .6 0 1.2l-9 5.4q-.85.5-.85-.5Z"];
 export const Plug: Drawing = ["M1.5 14.5 4.6 11.4M7.6 3.8l4.6 4.6-2.9 2.9a3.25 3.25 0 0 1-4.6-4.6ZM8.75 4.95l3.3-3.3M11.05 7.25l3.3-3.3"];
 export const Pointer: Drawing = ["M1.75 1.75 14 6.5 8.7 8.7 6.5 14ZM8.7 8.7 14 14"];

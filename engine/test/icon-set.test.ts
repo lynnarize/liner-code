@@ -52,7 +52,7 @@ const paths = (html: string) => [...html.matchAll(/<path ([^>]*?)\/?>/g)].map((m
 
 test("The app's drawings are the ones in the set's files, with nothing changed by hand on either side", () => {
   assert.equal(file("ui/src/app/icon-set.ts"), written(), "run node scripts/icons.ts");
-  assert.equal(readdirSync(join(ROOT, "docs/brand/icons/svg")).length, 197);
+  assert.equal(readdirSync(join(ROOT, "docs/brand/icons/svg")).length, 198);
 });
 
 test("A file with more in it than lines and filled parts is refused, never drawn with a piece missing", () => {

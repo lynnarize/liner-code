@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { Item } from "../../contracts/src/index.ts";
-import { latestIn, liveText, liveThoughts, turnShape } from "../../ui/src/app/turn-shape.ts";
+import { latestIn, liveText, turnShape } from "../../ui/src/app/turn-shape.ts";
 
 const ui = fileURLToPath(new URL("../../ui/src/", import.meta.url));
 const source = (file: string) => readFileSync(`${ui}${file}`, "utf8");
@@ -49,19 +49,12 @@ test("A lead writing its plan keeps its words in the turn's shape, since the tur
   assert.equal((next[2] as Text).text, "Plan: <plan>1. Read");
 });
 
-test("Thinking's first words change the turn's shape and its later words don't, and the live line still reads the newest", () => {
+test("Thinking's first words change the turn's shape and its later words don't", () => {
   const empty = turnShape([you, mark("running"), thinking("")]);
   const started = turnShape([you, empty[1], thinking("Look")], empty);
   assert.notEqual(started, empty, "thinking that got its first words has a row now, and the shape kept it empty");
   const later = [you, empty[1], thinking("Look at the store first.")];
   assert.equal(turnShape(later, started), started);
-  const live = liveThoughts(later, started);
-  assert.notEqual(live, started);
-  assert.equal((live[2] as Thinking).text, "Look at the store first.", "the live line said an older frame of the thought");
-  assert.equal(liveThoughts(later, started, live), live, "the live line read the same thought again as a new list");
-  const words = [you, empty[1], thinking("Look", false), reply("Hi")];
-  const shape = turnShape(words);
-  assert.equal(liveThoughts([you, empty[1], words[2], reply("Hi there")], shape), shape, "a reply's words made the live line read the turn again");
 });
 
 test("The timeline draws each turn from its shape, and a reply and a thought read their own words while they stream", () => {
@@ -70,7 +63,6 @@ test("The timeline draws each turn from its shape, and a reply and a thought rea
   assert.match(timeline, /<Answer it=\{it\} planning=\{planning\}/, "a reply is drawn by the turn from its own words, which the shape keeps from an older frame");
   assert.match(timeline, /const Answer = memo\(function Answer[\s\S]{0,200}useWords\(it\)/, "a reply's block doesn't read its own words");
   assert.match(timeline, /function Thought\([\s\S]{0,200}useWords\(shaped\)/, "a thought doesn't read its own words");
-  assert.match(timeline, /liveThoughts\(list, shape/, "the live line says the thought from the turn's shape");
 });
 
 test("Your messages select only what they use of the session, so a session that changes as it works doesn't redraw every one of them", () => {

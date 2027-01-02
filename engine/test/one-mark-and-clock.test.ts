@@ -113,7 +113,7 @@ test("At rest a digit of the clock stands alone and whole on the words' line: th
 test("Only the live line's clock counts seconds in the chat, it is gone while the turn waits on you, and the time a turn took stands where it stopped", () => {
   const tl = src("Timeline.tsx");
   assert.equal(tl.match(/<Clock /g)?.length, 1);
-  assert.match(tl, /\{waiting \? \(\s*<b>Waiting for you<\/b>\s*\) : \(\s*<>\s*\{\/\*[^*]*\*\/\}\s*<Clock since=\{from\} running \/>/);
+  assert.match(tl, /\{waiting \? \(\s*<b className="lc-lp-wait">Waiting for you<\/b>\s*\) : \(\s*<>[\s\S]{0,420}<Clock since=\{from\} running \/>/);
   assert.match(tl, /const from = first\.at \+ waited;/, "the time you were waited for is counted as work");
   assert.match(tl, /<Tick className="lc-wk-time l-num" text=\{\(\) => byMinute\(/, "a step at work counts seconds beside the line's own clock");
   assert.match(tl, /`Worked for \$\{tookWords\(took\)\}`/);
@@ -167,7 +167,7 @@ test("A Code session's chat ends with what was said last: its team is in its lis
 test("One agent at work is stopped from its own row in a Code session's list, rail and panel, and from the live line only where there is no such list", () => {
   const tl = src("Timeline.tsx");
   // The live line's Stop stands aside for the list, but not in a session worked on from another computer, which has no list here.
-  assert.match(tl, /<TeamListed\.Provider value=\{!teamCard\}>/);
+  assert.match(src("Session.tsx"), /<LiveLine threadId=\{thread\.id\} listed \/>/);
   assert.match(tl, /return t && \(!listed \|\| t\.remote\) \? <LoneStop thread=\{t\} \/> : null;/);
   // What took its place: a row's Stop asks for the same agents the live line's did, those with a task the engine can end, and the rail opens the same rows.
   assert.match(src("Crew.tsx"), /stops: Boolean\(t\.agent\?\.taskId\),/);

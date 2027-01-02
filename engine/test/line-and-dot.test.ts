@@ -31,8 +31,8 @@ test("The ground, the sheet, the inks and the lines take the board's values in t
   assert.equal(value(dark, "--l-line"), "rgba(255, 255, 255, 0.07)");
   assert.equal(value(dark, "--l-line-2"), "rgba(255, 255, 255, 0.115)");
   // The light look is a cleaner text and background since 2026-11-27 (the owner's ask).
-  assert.equal(value(light, "--l-bg"), "#f3f3f4");
-  assert.equal(value(light, "--l-surface"), "#fdfdfd");
+  assert.equal(value(light, "--l-bg"), "#fafafa", "the light ground is not the whiter one (the owner, 2027-01-02)");
+  assert.equal(value(light, "--l-surface"), "#ffffff");
   assert.equal(value(light, "--l-line"), "rgba(24, 24, 27, 0.09)");
   // Softer inks since 2026-12-03 (the owner: the text burnt the eyes): the ink is no more than 13:1 on the sheet in either look.
   assert.equal(value(light, "--l-ink"), "#333338");
@@ -240,12 +240,13 @@ test("Interface text holds to three weights, 400, 500 and 600, in the app's own 
   assert.ok(has(css, ".l-scope .l-seg .l-seg__text", "font-weight", "400") && has(css, ".l-scope .l-seg .l-seg__text-on", "font-weight", "500"), "the segmented control keeps Liner's 450 and 560");
 });
 
-test("The light look is two planes: the sidebar a grey two to four points of lightness under the sheet, cards and menus white, and the words that must read still at 4.5:1", () => {
+test("The light look is two planes: the sidebar a near-white one to four points of lightness under the sheet, cards and menus white, and the words that must read still at 4.5:1", () => {
   const css = sheet("app.css");
   const light = blocks(css, '[data-theme="light"]').find((b) => value(b, "--l-bg")) ?? "";
   const ground = value(light, "--l-bg")!, sheetHex = value(light, "--l-surface")!;
   const gap = Math.abs(lightness(sheetHex) - lightness(ground));
-  assert.ok(gap >= 2 && gap <= 4, `the sidebar and the sheet are ${gap.toFixed(2)} points apart: under two they are one tone (#fafafa and #fcfcfc), over four two blocks (#f0f0f1 and #fff)`);
+  // Two was the least until the owner asked for a whiter sidebar, #fafafa beside a full white (2027-01-02); the sheet's ring draws the edge.
+  assert.ok(gap >= 1 && gap <= 4, `the sidebar and the sheet are ${gap.toFixed(2)} points apart: under one they are one tone (#fafafa and #fcfcfc), over four two blocks (#f0f0f1 and #fff)`);
   assert.equal(value(light, "--l-raised"), "#ffffff");
   const surfaces = blocks(css, ":root").find((b) => value(b, "--lc-well")) ?? "";
   for (const t of ["--lc-well", "--lc-card", "--lc-float"]) assert.equal(value(surfaces, t), "var(--l-raised)", `${t} is not white on the light sheet`);

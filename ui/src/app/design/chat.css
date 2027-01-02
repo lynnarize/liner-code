@@ -104,16 +104,28 @@
     color: var(--l-ink);
   }
 }
-/* The live line (Timeline.tsx LiveLine) in the chat's places: the quiet row on the canvas, the conversation's foot in the tab. */
-.lc-ll.ldc-live {
+/* A working turn's pill (Timeline.tsx LiveLine) at the conversation's foot in the tab, on the composer's edge. */
+.lc-lp.ldc-live {
   flex: none;
-  padding: 2px 16px 8px;
+  padding: 2px 12px 10px;
 }
-/* On the canvas the live line is the quiet row itself: a head row 38 high (the card's rule under it); its steps open over it. */
-.ld-dock[data-chat] .lc-ll.ldc-live {
+.lc-lp.ldc-live > .lc-lp-card {
+  right: 12px;
+  left: 12px;
+}
+/* On the canvas it is the box's quiet row: a head row 38 high, as the row at rest is, and no pill inside the card. Its steps open over it. */
+.ld-dock[data-chat] .lc-lp.ldc-live {
   min-height: 38px;
-  align-content: center;
   padding: 0 6px 0 14px;
+}
+.ld-dock[data-chat] .ldc-live .lc-lp-row {
+  gap: 16px;
+}
+.ld-dock[data-chat] .ldc-live .lc-lp-b {
+  max-width: none;
+  padding: 0;
+  background: none;
+  box-shadow: none;
 }
 .ldc-empty {
   margin: 0;
@@ -243,11 +255,6 @@
 }
 .ldc-body .lc-you-more {
   display: none;
-}
-/* A frame's name on a step reads as a name (Timeline's plainTarget); files and commands stay mono. */
-.ldc-body .lc-wk-target[data-plain] {
-  font-family: inherit;
-  font-size: inherit;
 }
 .ldc-body .lc-you :is(p, .lc-you-toldbox) {
   max-width: 88%;

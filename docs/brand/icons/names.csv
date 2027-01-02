@@ -16,6 +16,7 @@ I.book,svg/book.svg,Book,Sessions
 I.box,svg/archive.svg,Archive,Files & editing
 I.brain,svg/memory.svg,Memory,People & agents
 I.branch,svg/branch.svg,Branch,Code & actions
+I.bug,svg/bug.svg,Bug,Sessions
 I.bulb,svg/idea.svg,Idea,Tools & design
 I.calendar,svg/calendar.svg,Calendar,Status & time
 I.camera,svg/camera.svg,Camera,Sessions
@@ -117,6 +118,7 @@ I.pause,svg/pause.svg,Pause,Controls
 I.person,svg/person.svg,Person,People & agents
 I.pilcrow,svg/paragraph.svg,Paragraph,Layout
 I.pin,svg/pin.svg,Pin,Workspace
+I.plan,svg/plan.svg,Plan,Sessions
 I.play,svg/play.svg,Play,Controls
 I.plug,svg/plug.svg,Plug,Devices & access
 I.plus,svg/add.svg,Add,Controls

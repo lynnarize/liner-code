@@ -32,10 +32,13 @@ export function didTags(tools: Tool[]): string[] {
 }
 
 /**
-  Whether an opened step shows a call's input. A command the row already shows whole (its target) isn't said again over
-  its output; one the row had to cut is, so the whole of it can be read.
+  What an opened step shows over its output: what the call was given. A command says itself, as it was typed and never as its tool's
+  JSON, and not at all where the row already shows the whole of it (`target`); said there in a few words, the whole of it is here.
 */
-export const inputShown = (t: Tool, target?: string) => Boolean(t.input) && !(t.toolKind === "exec" && target !== undefined && callCommand(t).replace(/\s+/g, " ").trim() === target);
+export const inputShown = (t: Tool, target?: string) => {
+  const ran = t.toolKind === "exec" ? callCommand(t) : "";
+  return ran ? (ran.replace(/\s+/g, " ").trim() === target ? undefined : ran) : t.input || undefined;
+};
 
 /** A plan's step as the proposal card holds it while you edit it. */
 type PlanStep = { text: string; files: string[]; who?: string };

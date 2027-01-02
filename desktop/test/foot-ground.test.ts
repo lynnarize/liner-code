@@ -41,7 +41,7 @@ const Page = ({ o }) => (
     <section className="lc-thread" style={{ position: "relative", display: "flex", flexDirection: "column", minHeight: 0, containerType: "inline-size" }}>
       <div className="lc-stage" style={{ position: "relative", display: "flex", flex: 1, minHeight: 0 }}><div className="lc-scroll"><Chat /></div></div>
       <div className="lc-thread-foot">
-        {o.live && <div className="lc-ll"><div className="lc-ll-row">Working</div></div>}
+        {o.live && <div className="lc-lp"><div className="lc-lp-row"><button type="button" className="lc-lp-b">Working</button></div></div>}
         <div className="lc-compose">
           <div className="lc-composer" data-variant="session" data-box={o.tall ? undefined : "one"}>
             {o.strip && <div className="lc-cold"><span className="lc-cold-t">The cache has expired</span><button type="button" className="lc-cold-go">Compact now</button></div>}

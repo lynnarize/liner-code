@@ -71,16 +71,21 @@ test("Send is 28 square at the row corner with no bevel or glow: quiet and aria-
 
 /* Steer. */
 
-test("Steer is offered only while the running tool can take a message mid-turn, and in Steer the box says what Steer does", () => {
+test("Enter steers only while the running tool can take a message mid-turn, and then the box says what it does", () => {
   const composer = code("Composer.tsx");
   assert.match(composer, /const canSteer = turning && Boolean\(thread\?\.steers\);/, "the box offers Steer whatever the tool");
-  assert.match(composer, /const steerNote = !bot && !editing && !handed\.length && canSteer && \(/, "the Queue and Steer switch shows for a tool that can't steer");
   assert.match(composer, /onSend=\{\(\) => void send\(enterMode\)\}/, "Send steers into a tool that can't take it");
   assert.match(composer, /"Write to steer: read at the turn's next step"/, "in Steer the box doesn't say what Steer does");
-  // The switch is a 28 track holding 24 buttons, as the app's segmented controls are.
-  const css = sheet("app.css");
-  assert.equal(one(css, ".lc-seg", "height"), "28px");
-  assert.equal(one(css, ".lc-seg > .lc-seg-b[aria-pressed]", "height"), "24px");
+});
+
+test("Queue or Steer is chosen after Enter: a queued message's row has a small Steer icon while a turn runs that can take it, and ⌘Enter does what Enter doesn't", () => {
+  const composer = code("Composer.tsx");
+  const row = composer.slice(composer.indexOf('className="lc-queued-row"'), composer.indexOf('aria-label="Move up"'));
+  assert.match(row, /<button type="button" className="lc-ib l-focus" aria-label="Steer" title="Steer it into this turn now" onClick=\{\(\) => \(sendNow\(q\), field\.current\?\.focus\(\{ preventScroll: true \}\)\)\}>\s*<I\.carry size=\{14\} \/>/, "the row has no Steer icon, or a press of it leaves the box without the caret");
+  // Settings tells that ⌘Enter queues once Enter steers, and it steered both ways: nothing could wait.
+  assert.match(code("settings/General.tsx"), /value: "steer", label: "Steer", hint: `\$\{os\.mod\}Enter queues it`/);
+  assert.match(composer, /const otherMode = enterMode === "steer" \? "queue" : "steer";/);
+  assert.match(composer, /e\.metaKey \|\| e\.ctrlKey \? otherMode : enterMode/);
 });
 
 const info = (id: ProviderInfo["id"], models: string[]): ProviderInfo => ({ id, label: id, available: true, adapter: true, login: "", models: models.map((m) => ({ id: m, label: m, description: "" })), supports: { approvals: true, resume: true, effort: true, plan: true } });
@@ -181,11 +186,11 @@ test("A steer the tool turned down waits in the queue saying so, as one it has n
   }
 });
 
-test("A queued steer the tool couldn't take says so on its row, an edited row is marked by its fainter words and its pressed Edit, and Send now is a small app button", () => {
+test("A queued steer the tool couldn't take says so on its row, an edited row is marked by its fainter words and its pressed Edit, and Send now, with no turn running, is a small app button", () => {
   const composer = code("Composer.tsx");
   assert.match(composer, /\{q\.unsteered && \(\s*<span className="lc-queued-why"[^>]*>\s*\{toolName\} can't take a message mid-turn: queued\s*<\/span>/, "the row doesn't say why the steer waits");
   assert.doesNotMatch(composer, /lc-queued-tag|>Editing</, "a queued message being edited is announced twice");
-  assert.match(composer, /\{!\(busy && q\.once\) && \(!busy \|\| thread\?\.steers\) && !q\.offline && !thread\?\.lives && !thread\?\.compacting && \(\s*<button type="button" className="lc-btn l-focus" data-size="sm" title=\{busy \? "Steer it into this turn now" : "Send it now"\} onClick=\{\(\) => sendNow\(q\)\}>\s*Send now/, "Send now isn't the app's small button, or offers a steer the tool can't take");
+  assert.match(composer, /\{!\(busy && q\.once\) && \(!busy \|\| thread\?\.steers\) && !q\.offline && !thread\?\.lives && !thread\?\.compacting && \(\s*busy && !bot \? \([\s\S]{0,400}?\) : \(\s*<button type="button" className="lc-btn l-focus" data-size="sm" title=\{busy \? "Steer it into this turn now" : "Send it now"\} onClick=\{\(\) => sendNow\(q\)\}>\s*Send now/, "Send now isn't the app's small button, or offers a steer the tool can't take");
   const css = sheet("app.css");
   // A head row inside the box's card since One card (2026-12-14): a wash on the row would poke out past the card's corner, so
   // the row being edited keeps the card's fill, its words go fainter (they are in the box now) and its Edit stays pressed.
@@ -241,7 +246,7 @@ test("The access menu holds the levels and nothing else, in a session as on Home
   const composer = code("Composer.tsx");
   // The owner, 2026-12-25: no list of what the session was let do, and no line that counts the keys.
   assert.doesNotMatch(composer, /AccessMenu|picks a level while this is open/, "the access menu has rows besides the levels again");
-  assert.match(composer, /\{\(close\) => \(\s*<PermissionRows levels=\{picks\} apart=\{full\}/);
+  assert.match(composer, /const permissionRows = \(close: \(\) => void\) => \(\s*<PermissionRows levels=\{picks\} apart=\{full\}/);
 });
 
 test("Each access level keeps one icon everywhere, Manual's lock and the Reviewer's shield, bare at 14 in the menu and on the ask's line", () => {

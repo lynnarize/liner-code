@@ -102,11 +102,12 @@ test("The whale's water shows at 15% under the headline, the chips and the box, 
   assert.match(keep, /window\.addEventListener\("resize", measure\);/);
 });
 
-test("Home's pickers stand over the box on the edge of its words, and say No project where a folder isn't picked", () => {
-  // Over the box since the New session page (board SHome, 2026-12-22); they were under it, below a headline that asked for a folder.
+test("Home's pickers stand under the box on the edge of its words, and say No project where a folder isn't picked", () => {
+  // Under the box again since the greeting (2027-01-02); from 2026-12-22 they stood over it, as a group's still does (StartBots).
   const css = sheet("home.css");
   assert.ok(has(css, ".lc-home-pick", "padding", "0 8px"), "with the chip's own 8 the first mark isn't 16 in, as the words in the box are");
   assert.ok(has(css, ".lc-home-pick", "margin", "0 0 8px"));
+  assert.ok(has(css, ".lc-composer + .lc-home-pick", "margin", "8px 0 0"));
   assert.match(src("Home.tsx"), /<span className="lc-home-cap">\{project\.name\}<\/span>/);
 });
 

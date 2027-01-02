@@ -1,6 +1,6 @@
 /*
   Faults a review found in the 2026-11-20 change, each held where it was fixed: the deciding part as a pure function
-  where one could be pulled out (confirm.ts, composer-rules.ts, live-thought.ts, start-words.ts, browserFrame.ts), and
+  where one could be pulled out (confirm.ts, composer-rules.ts, start-words.ts, browserFrame.ts), and
   the wiring read from the files as written where it is component markup (precedent: said-states.test.ts,
   layout-rules.test.ts). Run with `node --test engine/test/reviewed-faults.test.ts`.
 */
@@ -10,7 +10,6 @@ import { test } from "node:test";
 import type { ProviderInfo } from "../../contracts/src/index.ts";
 import { CONFIRM_SETTLE, confirmPress } from "../../ui/src/app/confirm.ts";
 import { stashKeyOf, steersHere } from "../../ui/src/app/composer-rules.ts";
-import { thoughtLine } from "../../ui/src/app/live-thought.ts";
 import { startSaid } from "../../ui/src/app/start-words.ts";
 import { widthUnseen } from "../../ui/src/app/browserFrame.ts";
 
@@ -110,26 +109,11 @@ test("The live line's sliding step is no live region, so the steps aren't read o
   assert.ok(!/aria-live/.test(slide), "each step that slides in is read aloud");
 });
 
-test("A thought's live words are its last sentence, and change sentence only at a sentence's end", () => {
-  assert.deepEqual(thoughtLine(["I'll read the config."]), { sentence: "I'll read the config.", n: 1 });
-  const mid = thoughtLine(["I'll read the config. Then the te"]);
-  const more = thoughtLine(["I'll read the config. Then the tests"]);
-  assert.equal(mid.sentence, "Then the te");
-  assert.equal(more.sentence, "Then the tests");
-  assert.equal(mid.n, more.n, "a new token slides the line as if a new sentence began");
-  assert.equal(thoughtLine(["I'll read the config. Then the tests. Now"]).n, mid.n + 1, "a new sentence doesn't slide in");
-  assert.equal(thoughtLine(["**Reading** the `config`"]).sentence, "Reading the config", "markdown shows as marks");
-});
-
-test("While a part works, the live line says what it is thinking and its open list holds the thoughts so far", () => {
-  const live = span(app("Timeline.tsx"), "function Live(", "/** Thinking under 3 seconds");
-  assert.ok(/thoughtLine\(since\.flatMap/.test(live), "the thinking line doesn't read the thought");
-  assert.ok(/key: `think-\$\{since\[0\]\.it\.id\}:\$\{thought\.n\}`/.test(live), "the thinking line slides on every token, or never on a new sentence");
-  assert.ok(/<span className="lc-wk-r">\{thought\.sentence\}<\/span>/.test(live), "the thought's last sentence isn't on the line in the quiet style");
-  assert.ok(/const list = rows;/.test(live), "the list the head opens still leaves the thoughts out");
-  assert.ok(/if \(!n && !newest\)/.test(live), "thinking before the first step shows the clock alone, without its words");
+test("While a part works, its open list holds the thoughts so far, and only the clock redraws each second", () => {
+  const pill = span(app("Timeline.tsx"), "function LivePill(", "/** Thinking under 3 seconds");
+  assert.ok(/<StepList rows=\{rows\}/.test(pill), "the list the pill opens leaves the thoughts out");
   // Whole seconds once a second since 2026-11-26 (tenths at ten a second were the busiest thing on screen), on a stopwatch's wheels since 2026-12-26; still only itself.
-  assert.ok(/<Clock since=\{from\} running \/>/.test(live), "the clock no longer redraws only itself");
+  assert.ok(/<Clock since=\{from\} running \/>/.test(pill), "the clock no longer redraws only itself");
 });
 
 /* 7. Dead code */

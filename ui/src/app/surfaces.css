@@ -3171,9 +3171,9 @@ html[data-motion="full"] .lc-blk[data-spot] {
 /* ---------- The trail: a turn's work, compact ---------- */
 /* A part's steps once it is over: one grey line that says how long
    it worked, how many steps and the kinds it used, open for every step in the same quiet style, each
-   with its kind's mark. While it works they are the live line at the chat's foot (timeline.css). */
+   with its kind's mark. While it works they are in the card of the pill over the message box (timeline.css). */
 /* Folded, one line with a hairline under it (board Main): the arrow, "Worked for 1m 12s", and what was done as small tags at its end. */
-/* A part's one line, live or folded (Timeline.tsx TurnLive, Summary): the same frame in both, its hairline an inset 0.5px
+/* A part's one line, once it is over (Timeline.tsx Summary): its hairline an inset 0.5px
    shadow, never a 0.5px border, which a newer Chromium draws a whole pixel wide (CHAT-55). */
 .lc-trail {
   display: grid;
@@ -3299,7 +3299,7 @@ html[data-motion="full"] .lc-blk[data-spot] {
 .lc-tstep-more {
   display: grid;
   gap: 6px;
-  margin: 4px 0 6px 24px;
+  margin: 4px 0 6px 26px;
 }
 /* A step that printed hundreds of lines opens at once (Timeline.tsx LONG_OUT), rather than lay them all out on every frame. */
 .lc-wk-row[data-long] > .lc-unfold > .lc-fold {
@@ -3320,38 +3320,24 @@ html[data-motion="full"] .lc-blk[data-spot] {
   vertical-align: -2px;
 }
 
-/* Thinking between steps, on their rail: a quiet row like theirs, "Thought for 14s ›". */
-.lc-trail-note .lc-thought-h {
-  min-height: 20px;
-  margin-left: 0;
-  padding: 0;
-  font-size: 14px;
-  font-weight: 500;
-}
-@media (hover: hover) and (pointer: fine) {
-  .lc-trail-note .lc-thought-h:not(:disabled):hover {
-    background: none;
-  }
-}
+/* Thinking between steps is a row like theirs; opened, its words stand under the word, on the steps' own column. */
 .lc-trail-note .lc-thought-t {
-  margin: 2px 0;
+  margin: 2px 0 6px 26px;
   padding-left: 0;
   box-shadow: none;
-  font-size: 13px;
-  line-height: 1.5;
 }
 
 /* The steps, a line each with its mark at the left: no rail and no dots, the mark says how it went. */
 .lc-wk {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
   min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.lc-trail:not([data-live]) > .lc-wk {
+.lc-trail > .lc-wk {
   margin-top: 2px;
 }
 .lc-wk-row {
@@ -3367,10 +3353,10 @@ html[data-motion="full"] .lc-blk[data-spot] {
 .lc-wk-ln {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 6px;
   width: calc(100% + 12px);
   min-width: 0;
-  min-height: 26px;
+  min-height: 28px;
   margin: 0 -6px;
   padding: 2px 6px;
   border: 0;
@@ -3394,6 +3380,7 @@ html[data-motion="full"] .lc-blk[data-spot] {
   align-self: center;
   width: 16px;
   height: 16px;
+  margin-right: 4px;
   color: var(--l-ink-4);
 }
 .lc-wk-row[data-state="running"] .lc-wk-ic {
@@ -3409,11 +3396,11 @@ html[data-motion="full"] .lc-blk[data-spot] {
   color: var(--l-ink-3);
 }
 .lc-wk-row:is([data-state="running"], [data-state="wait"]) .lc-wk-verb {
-  font-weight: 600;
+  font-weight: 500;
   color: var(--l-ink);
 }
 .lc-wk-row:is([data-state="failed"], [data-state="no"]) .lc-wk-verb {
-  font-weight: 600;
+  font-weight: 500;
   color: var(--l-danger-text);
 }
 /* A step with no target says all of it in its verb (a tool's own title), which can be long. */
@@ -3423,25 +3410,18 @@ html[data-motion="full"] .lc-blk[data-spot] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* What it touched, as the chat's inline code: a small mono chip (board Light). */
+/* What it touched, in the line's own letters and a step brighter than its verb: no chip and no mono, so the list reads as words. */
 .lc-wk-target {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  padding: 1.5px 5px;
-  border-radius: var(--lc-r-tag);
-  background: var(--l-wash-2);
   color: var(--l-ink-2);
-  font: 500 12px/1.4 var(--l-font-mono);
-  letter-spacing: 0;
+  font: inherit;
+  letter-spacing: inherit;
   text-overflow: ellipsis;
 }
-.lc-wk-target[data-plain] {
-  padding: 0;
-  background: none;
-}
 .lc-wk-row[data-state="running"] .lc-wk-target {
-  color: var(--l-ink-2);
+  color: var(--l-ink);
 }
 /* How it went, at the line's end in grey: it gives way first. */
 .lc-wk-r {
@@ -3811,30 +3791,43 @@ html[data-motion="full"] .lc-blk[data-spot] {
   white-space: nowrap;
   cursor: pointer;
 }
-/* The one grant, beside Run it while there's room for it: it gives way before Run it and Not this do. */
-.lc-btn.lc-dask-also {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-.lc-dask-also-t {
-  min-width: 0;
-  overflow: hidden;
+/* The name of what the one grant is for ("npm install"): cut when it is long, so the answers stay in one row. */
+.lc-dask-also-n {
+  display: inline-block;
+  max-width: 16ch;
+  /* Clip, not hidden: a hidden one stands on its bottom edge, a pixel off the words beside it. */
+  overflow: clip;
+  line-height: 16px;
   text-overflow: ellipsis;
 }
-@container lc-dask (max-width: 520px) {
-  .lc-dask-also,
-  .lc-dask-hint {
-    display: none;
-  }
-}
+/* The hint is there when it fits whole at the end of the answers' row, and gone when it doesn't: it takes only what room they leave,
+   and words too wide for that fall to a second line, which is clipped. The box under it says the same. */
 .lc-dask-hint {
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-width: 0;
+  height: 16px;
   overflow: hidden;
   color: var(--l-ink-3);
   font-size: 12px;
-  text-overflow: ellipsis;
+  line-height: 16px;
+  text-align: end;
+}
+.lc-dask-hint::before {
+  content: "";
+  display: inline-block;
+}
+.lc-dask-hint > span {
+  display: inline-block;
   white-space: nowrap;
+}
+/* In a narrow window the answers draw in a little, so the three still share a row. */
+@container lc-dask (max-width: 400px) {
+  .lc-dask-acts {
+    column-gap: 6px;
+  }
+  .lc-dask-acts > .lc-btn {
+    padding: 0 9px;
+  }
 }
 /* Run it and its arrow (shown only when there is a way to say yes for longer) are one white button of two halves: the
    outer ends round as a pill's, the halves meet square, a hairline of gap between. */

@@ -61,8 +61,8 @@ test("An opened step's output is never cut inside a smaller box: the steps' list
   const tl = sheet("timeline.css");
   assert.equal(one(tl, ".lc-steps", "max-height"), "236px");
   // The fade is laid only while there is more below, and never on the live line's moving steps (the review round of 2026-12-04).
-  assert.match(one(tl, ".lc-steps[data-down]:not(.lc-ll .lc-steps)", "mask-image") ?? "", /calc\(100% - var\(--lc-fade-down\)\), transparent/, "the list's foot doesn't fade");
-  assert.equal(one(tl, ".lc-steps[data-down]:not(.lc-ll .lc-steps)", "--lc-fade-down"), "24px");
+  assert.match(one(tl, ".lc-steps[data-down]:not(.lc-lp .lc-steps)", "mask-image") ?? "", /calc\(100% - var\(--lc-fade-down\)\), transparent/, "the list's foot doesn't fade");
+  assert.equal(one(tl, ".lc-steps[data-down]:not(.lc-lp .lc-steps)", "--lc-fade-down"), "24px");
   assert.match(fn(src("Timeline.tsx"), "StepList"), /toggleAttribute\("data-down", el\.scrollTop \+ el\.clientHeight < el\.scrollHeight - 2\)/, "nothing says when the list runs on below");
 });
 
@@ -83,8 +83,8 @@ test("The Demo has no effort of its own, and a level nobody picked for a model w
 });
 
 test("Waiting on you, the live line says so with no number: the work time it stopped at is in its tooltip (CHAT-10)", () => {
-  const live = fn(src("Timeline.tsx"), "Live");
-  assert.match(live, /\{waiting \? \(\s*<b>Waiting for you<\/b>\s*\) : \(/, "the waiting words carry a number again");
+  const live = fn(src("Timeline.tsx"), "LivePill");
+  assert.match(live, /\{waiting \? \(\s*<b className="lc-lp-wait">Waiting for you<\/b>\s*\) : \(/, "the waiting words carry a number again");
   assert.match(live, /waiting \? `Worked for \$\{secs\(\)\} before it asked`/, "the work time isn't in the tooltip");
 });
 
@@ -126,17 +126,18 @@ test("The folded line's tags read in the order the steps happened, in one counti
   const later = [call("exec", 1), call("search", 2), call("search", 3), call("read", 4, { path: "a.js" }), call("read", 5, { path: "b.js" }), call("read", 6, { path: "a.js" })];
   assert.deepEqual(didTags(later), ["Ran 1", "Searched 2", "Read 2"]);
   // The agents it sent are no tag since 2026-12-28 (the owner): the line says them itself, and "Sent 3" beside "3 agents" was the same thing twice.
-  for (const part of ["Live", "Summary"]) assert.match(fn(src("Timeline.tsx"), part), /const tags = didTags\(tools\);/);
+  assert.match(fn(src("Timeline.tsx"), "Summary"), /const tags = didTags\(tools\);/);
   assert.match(fn(src("Timeline.tsx"), "countOf"), /tools: steps\.flatMap\(\(s\) => s\.tools\)/, "the agents are counted among the steps again");
 });
 
 test("An opened Ran step doesn't say again the command its row shows, unless the row had to cut it (CHAT-27)", () => {
   const ran = call("exec", 1, { input: "npm test", output: "ℹ pass 1" });
-  assert.equal(inputShown(ran, "npm test"), false, "the command shows twice");
-  assert.equal(inputShown(ran, "npm test --wat…"), true, "a command the row cut isn't shown whole anywhere");
-  assert.equal(inputShown(call("edit", 1, { input: "Wrapped round to tomorrow" }), undefined), true, "an edit's input went too");
+  assert.equal(inputShown(ran, "npm test"), undefined, "the command shows twice");
+  assert.equal(inputShown(call("exec", 1, { input: "npm test --watch" }), "npm test --wat…"), "npm test --watch", "a command the row cut isn't shown whole anywhere");
+  assert.equal(inputShown(call("exec", 1, { input: JSON.stringify({ command: "cd /tmp/a && npm test" }) }), "npm test"), "cd /tmp/a && npm test", "a command said in a few words isn't shown as it was typed");
+  assert.equal(inputShown(call("edit", 1, { input: "Wrapped round to tomorrow" }), undefined), "Wrapped round to tomorrow", "an edit's input went too");
   const row = fn(src("Timeline.tsx"), "StepRow");
-  assert.match(row, /\{inputShown\(t, s\.target\) && <pre className="lc-pre">\{t\.input\}<\/pre>\}/);
+  assert.match(row, /\{inputShown\(t, target\) && <pre className="lc-pre">\{inputShown\(t, target\)\}<\/pre>\}/);
 });
 
 test("An error sets what to type as code and can be copied; Try again stays out of it (CHAT-28)", () => {

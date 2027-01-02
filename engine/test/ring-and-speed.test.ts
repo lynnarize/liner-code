@@ -230,7 +230,7 @@ test("the speed stands on the line, the ring gone to the sidebar's foot, with no
   assert.doesNotMatch(speed, /lc-under-dot|l-ok\b/, "nothing but the figure moving says it's live");
   // Words alone on the line, with no gauge before the figure and no shield before the access level (the owner, 2026-12-28).
   assert.match(speed, /trigger=\{<><b>\{\w+(?:\.tps)?\}<\/b>tok\/s<\/>\}/);
-  assert.match(composer, /\{!accessUnder && <LevelIcon size=\{14\} \/>\}/);
+  assert.match(composer, /\{!accessUnder && !accessInPlus && <LevelIcon size=\{14\} \/>\}/);
   assert.match(composer, /\{!accessUnder && <I\.lock size=\{14\} \/>\}/);
   assert.match(speed, /rpc\("usage\.speed", \{ threadId: thread\.id \}\)/);
   for (const words of ["Faster than usual", "Slower than usual", "Not enough turns yet to know its usual", "First word", "The turn", "Wrote", "Your models, last 7 days", "Counted only while it was writing.", "Counted over the whole turn, its steps and all."]) assert.ok(speed.includes(words), `the pop-up lost "${words}"`);

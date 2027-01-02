@@ -16,9 +16,9 @@
   - Access is Auto, Manual or Reviewer decides, with Full access last.
   - @ finds your bots, a folder or a file in the project; a message that names a bot goes to that bot's chat instead, and a
     line over the box says so (at-bots.ts). Files come from the + menu, a paste or a drop.
-  - While an agent works, Enter queues the message for when the turn ends; ⌘Enter steers the
-    running turn instead. Your pick becomes what Enter does. A queued message can be sent now
-    (⌘⇧Enter for the first), or edited where it waits.
+  - While an agent works, Enter queues the message for when the turn ends, and the choice comes after it: the message's own row
+    has a small icon that steers the running turn with it instead (⌘⇧Enter for the first). ⌘Enter steers straight away. Settings
+    can have Enter steer; then ⌘Enter queues. A queued message can be edited where it waits.
   - A paste of 32 KiB or more comes as a text file. Drafts outlast a restart.
 */
 import { Fragment, isValidElement, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode, type RefObject } from "react";
@@ -60,7 +60,7 @@ import { typedKnown } from "./key-gate";
 import { useKeyCatch } from "./VaultCatch";
 import { draftRead, draftSaves } from "./kept";
 import { cameBack, wentOut, type DraftPlace } from "./draft-back.ts";
-import { setEnterMode, useEnterMode } from "./enter-mode.ts";
+import { useEnterMode } from "./enter-mode.ts";
 import { BOX_WORDS, boxTall, boxTurn, coldCompact, coldHere, commandIconOf, commandsAsk, enterRow, mentionAt, pasteAttaches, skillsFor, stashKeyOf, steersHere, stepRow, suggestionShown, tabRow, takesSuggestion } from "./composer-rules";
 import { Speed } from "./Speed";
 import { ContextPill, contextPct } from "./ContextPop";
@@ -71,9 +71,9 @@ import { botsFor, botsNamed, canName, handOut, handWords, keepWords, wordsFor } 
 import { BotFace } from "./bots/Face";
 import { jobLine } from "./bots/words";
 import { ownRuns } from "./once";
-import { ARRIVE_EASE, arrived, arriveMs, arriving, firstOf, freshen, makeStack, partCard, shiftOf } from "./arrive";
-import { EXIT_SLACK, MOTION, SETTLE } from "./motion";
-import { CAME, useGlide } from "./glide";
+import { ARRIVE_EASE, arrived, arriveMs, arriving, firstOf, freshen, makeStack, partCard, shiftOf, stillGoing } from "./arrive";
+import { EXIT_SLACK, MOTION } from "./motion";
+import { useGlide } from "./glide";
 
 /**
   Who works on a session and how. `agent` is the lead (a model, "@<provider>:<model>", or one of
@@ -140,6 +140,8 @@ type Props = {
   */
   chips?: ReactNode;
   canvas?: boolean;
+  /** Home: Plan, a switch straight after the +. The one who starts the session does what it asks for (Home.tsx). */
+  plan?: { on: boolean; onChange: (on: boolean) => void };
   /** More rows for the `/` list, first (Liner Design's skills): picking one runs `onPick` and takes the typed `/…` away. */
   slashRows?: SlashRow[];
   /** Home: the mode the session would start in, for the prompt check's split (Precheck.tsx); `checkOff`, no prompt check here (Workshop). */
@@ -230,6 +232,19 @@ export function SendBox({ value, onChange, onSend, placeholder, label = "Message
   );
 }
 
+/** Plan, as the box has it: a quiet word while it's off; on, a tinted pill with a cross, and a press anywhere on it turns it off again. */
+function PlanSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button type="button" className="lc-plan l-focus" aria-pressed={on} title={on ? "Turn Plan off" : "The agent asks what it needs to know and writes a plan, before it changes anything"} onClick={() => onChange(!on)}>
+      <I.plan size={16} />
+      <span>Plan</span>
+      <span className="lc-plan-x" aria-hidden>
+        <I.close size={12} />
+      </span>
+    </button>
+  );
+}
+
 type PlusRow = { key: string; label: string; icon: ReactNode; kbd?: string; title?: string; disabled?: boolean; onPick: () => void };
 /**
   The + menu: what goes in the message (files, a command, a skill, a file of the project), each with the key that does the same, then
@@ -262,7 +277,7 @@ function PlusMenu({ rows, choices, session, close }: { rows: PlusRow[]; choices:
 }
 
 /*
-  What gives way, in order, when the tray's controls don't fit on one line: the queue-or-steer
+  What gives way, in order, when the tray's controls don't fit on one line: the
   note shortens, then keeps only its key; access keeps only its icon, who drops its effort and then
   its name; last, the row wraps. Each is tried until nothing spills, so a long name or a narrow window costs words,
   never an overlap. It refits when the
@@ -344,8 +359,6 @@ const commandsFor = (projectId: string, agent: string, threadId: string | undefi
   return commandCache.get(key)!;
 };
 
-/** The name the who chip's slide goes by, as Queue and Steer come and go. */
-const PILLS = "lc-pills";
 /** How long Stop reads as heard while the turn goes on. */
 const HALT_MS = 4000;
 const LINE = 22;
@@ -590,7 +603,7 @@ const toBase64 = (f: File) =>
     r.readAsDataURL(f);
   });
 
-export function Composer({ variant, project, thread, draftKey: draftAt, settings: runsNow, onSettings: change, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, dock, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false, remoteWho, remoteFiles, bot, mates }: Props) {
+export function Composer({ variant, project, thread, draftKey: draftAt, settings: runsNow, onSettings: change, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, dock, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false, remoteWho, remoteFiles, bot, mates, plan }: Props) {
   // A session mirrored from another computer (Thread.remote): it runs on what that computer has, and takes words only where Liner Code there is an older one (`takes`).
   const mirrored = variant === "session" && Boolean(thread?.remote);
   const asksThere = useEngine((s) => Boolean(thread?.remote && thereOf(thread, s.computers)?.asks));
@@ -668,6 +681,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   // What the turn that runs, or ran last, is on: the speed and the context are its, whatever is picked for the next message.
   const modelNow = runsNow.model ?? agentOf(runsNow.agent, agents, providers).model;
   const lev = accessOf(settings.access);
+  const usualAccess = useEngine((s) => s.settings.defaultAccess);
   // Claude Code through another maker's API: its Auto can't run there, so it runs as Edits on its own (engine: claude.ts modeOf).
   const noAuto = model ? providers.find((p) => p.id === splitModel(model).provider)?.supports.auto === false : false;
   // Claude Code's settings turning its auto mode off here (engine: claude.ts autoOffBy): Auto can't be picked, and says why. Asked
@@ -1319,6 +1333,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     session?.setAttribute("data-arrive", "");
     el.setAttribute("data-travel", "");
     tray.setAttribute("data-travel", "");
+    stillGoing(arriveId, session);
     const timing = { duration: arriveMs(document.documentElement.dataset.motion), easing: ARRIVE_EASE };
     const rest = tray.getBoundingClientRect();
     const first = firstOf(from, rest);
@@ -1565,14 +1580,22 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   );
   // Permissions as a short list (Claude Code's own): Auto, Manual and Reviewer decides, each a
   // number away while it's open, and Full access last, a row of its own that you enable.
-  // The who and access menus start on their chip's left edge; on the one line, where the chips stand at the box's right end, they end on its right edge.
-  const hang = line === "one" ? ("end" as const) : ("start" as const);
+  // A Home's box (Code's, Liner Design's): what you ask for stands at the left, who works on it at the right beside Send, and the permissions in the + menu.
+  const homeRow = variant === "home" && !bot;
+  // The who and access menus start on their chip's left edge; where the chips stand at the box's right end (the one line, a Home), they end on its right edge.
+  const hang = line === "one" || homeRow ? ("end" as const) : ("start" as const);
   const LevelIcon = ACCESS_ICONS[settings.access] ?? I.ahead;
   const picks = ACCESS_LEVELS.filter((l) => l.id !== "full");
   const full = ACCESS_LEVELS.find((l) => l.id === "full")!;
   // In a session the permissions stand on the line under the box, after its speed (the owner's ask, 2026-12-23): the box holds what
   // you write, who works and Send. Where there is no such line (Home, a side chat, a bot's chat, the canvas) they stay in the box.
   const accessUnder = variant === "session" && Boolean(thread) && !canvas && !aside && !bot && takes;
+  // On a Home they are a row of the + menu, and the box shows them, as words alone, only where they aren't what new sessions start with (Settings), and Full access always.
+  const accessInPlus = homeRow && !accessLock && !remoteWho;
+  const accessSaid = !accessInPlus || settings.access === "full" || settings.access !== usualAccess;
+  const permissionRows = (close: () => void) => (
+    <PermissionRows levels={picks} apart={full} value={settings.access} noteOf={(l) => (l.id === "auto" && autoOff ? tr(autoOff) : l.id === "auto" && noAuto ? "By Liner Code's own rules here" : l.brief)} tipOf={(l) => (l.id === "auto" && autoOff ? tr(autoOff) : l.id === "auto" && noAuto ? "With this model Liner Code decides what's routine itself, by simple rules: the safety check Auto relies on only runs on Anthropic's own models." : l.note)} off={(l) => l.id === "auto" && Boolean(autoOff)} onPick={(access) => (onSettings({ access }), close())} />
+  );
   const accessPick = accessLock ? (
     // Held where it is (a scan stays at Read only): a chip that says so, with nothing to open.
     <span className={accessUnder ? "lc-under-u lc-access" : "lc-seg-b lc-access"} data-locked="" role="note" title={accessLock} aria-label={`Permissions: ${lev.label}. ${accessLock}`}>
@@ -1591,14 +1614,12 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       trigger={
         <>
           {/* On the line under the box it is words alone, as the speed beside it is (the owner, 2026-12-28); its list has the icons. */}
-          {!accessUnder && <LevelIcon size={14} />}
+          {!accessUnder && !accessInPlus && <LevelIcon size={14} />}
           <span className="lc-ctl-label">{lev.short}</span>
         </>
       }
     >
-      {(close) => (
-        <PermissionRows levels={picks} apart={full} value={settings.access} noteOf={(l) => (l.id === "auto" && autoOff ? tr(autoOff) : l.id === "auto" && noAuto ? "By Liner Code's own rules here" : l.brief)} tipOf={(l) => (l.id === "auto" && autoOff ? tr(autoOff) : l.id === "auto" && noAuto ? "With this model Liner Code decides what's routine itself, by simple rules: the safety check Auto relies on only runs on Anthropic's own models." : l.note)} off={(l) => l.id === "auto" && Boolean(autoOff)} onPick={(access) => (onSettings({ access }), close())} />
-      )}
+      {permissionRows}
     </Pop>
   );
 
@@ -1701,57 +1722,12 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   // A bot's chat has no such choice (the owner, 2026-12-23): you write as to anyone and it reads it next, whatever a session was last
   // set to. Send now on a message that waits, ⌘Enter and /steer still go into the turn.
   const enterMode = canSteer && !bot ? mode : "queue";
+  // ⌘Enter does what Enter doesn't, as Settings says: with Enter set to steer, it is the way to have one message wait.
+  const otherMode = enterMode === "steer" ? "queue" : "steer";
   const comparing = !editing && !turning && compare.length > 0;
   const sendSay = handed.length ? `Send to ${handed.map((b) => b.name).join(", ")}` : editing ? "Save it in its place" : comparing ? `Send to ${compare.length + 1} models` : "Send";
   const sendTitle = compaction.going && !handed.length && !editing && !comparing ? "Send: it goes once the conversation is compacted (Enter)" : handed.length || editing || comparing || !turning ? `${sendSay} (Enter)` : bot ? `Send: ${bot.name} reads it next (Enter)` : enterMode === "queue" ? "Send: it waits for this turn to end (Enter)" : "Send: read at the turn's next step (Enter)";
   const sendButton = <SendButton ready={ready && !bot?.paused && !handed.some((b) => b.paused) && !caught.holds} disabled={(Boolean(editing) && !ready) || Boolean(bot?.paused) || (ready && handed.some((b) => b.paused)) || (caught.holds && !(turning && !editing))} className={halting && turning ? "lc-halting" : undefined} stop={turning && !editing ? { title: halting ? "Stopping" : "Stop (Esc)", from: turnFrom, onStop: () => (halt(), field.current?.focus()) } : undefined} label={sendSay} title={sendTitle} onSend={() => void send(enterMode)} />;
-  const pills = useRef<HTMLSpanElement>(null);
-  // Primary Queue vs Steer segmented toggle while a turn is active, replacing a hidden-only menu.
-  const steerNote = !bot && !editing && !handed.length && canSteer && (
-    <span ref={pills} className="lc-seg" role="group" aria-label="Mid-turn delivery">
-      <button
-        type="button"
-        className="lc-seg-b l-focus"
-        aria-pressed={mode === "queue"}
-        title="Queue for next turn"
-        onClick={() => setEnterMode("queue")}
-      >
-        Queue
-      </button>
-      <button
-        type="button"
-        className="lc-seg-b l-focus"
-        aria-pressed={mode === "steer"}
-        title="Steer active turn mid-flight (or type /steer <message>)"
-        onClick={() => setEnterMode("steer")}
-      >
-        Steer
-      </button>
-    </span>
-  );
-  /*
-    On the one line who works stands straight before the two pills, so as they come or go it slides over by their width instead of
-    jumping; the pills fade in once it is out of their place. By a microtask, once the row has given way to them (useTrayFit) and
-    before anything is drawn; a chip that lost or got back a word then is simply where it is.
-  */
-  const steerOn = Boolean(steerNote);
-  const pillsWas = useRef({ on: steerOn, wide: 0 });
-  useLayoutEffect(() => {
-    const was = pillsWas.current;
-    const flipped = was.on !== steerOn;
-    was.on = steerOn;
-    const chip = tray.current?.querySelector<HTMLElement>(":scope > .lc-seg:has(.lc-who)");
-    const wide = chip?.offsetWidth;
-    const held = chip && flipped ? parseFloat(getComputedStyle(chip).translate) || 0 : 0;
-    if (flipped && !prefersReducedMotion()) pills.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: CAME.ms, delay: CAME.wait, easing: "ease-out", fill: "backwards" });
-    queueMicrotask(() => {
-      if (pills.current) was.wide = pills.current.offsetWidth;
-      if (!flipped || !chip || chip.offsetWidth !== wide || line !== "one" || prefersReducedMotion()) return;
-      for (const a of chip.getAnimations()) if (a.id === PILLS) a.cancel();
-      // 10 is the one line's gap between two parts (app.css).
-      chip.animate([{ translate: `${held + (steerOn ? 1 : -1) * (was.wide + 10)}px 0` }, { translate: "0px 0" }], { duration: MOTION.fold, easing: SETTLE, id: PILLS });
-    });
-  }, [steerOn, line]);
   /**
     What the + menu's `/`, `$` and `@` rows do: the key typed into the box as if pressed there, its
     list opening. A command only starts a message, so `/` waits for an empty box; `$` and `@` go at
@@ -1774,6 +1750,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     { key: "$", label: "Skills", icon: <I.notes size={16} />, kbd: "$", onPick: () => typeKey("$") },
     { key: "@", label: nameable.length ? "A bot, a folder or a file" : "A folder or a file", icon: <I.file size={16} />, kbd: "@", onPick: () => typeKey("@") },
   ];
+  const startChips = choices.map((c) => c.chip && <Fragment key={c.key}>{c.chip}</Fragment>);
+  const given = accessInPlus ? [...choices, { key: "access", label: "Permissions", icon: <LevelIcon size={16} />, value: lev.short, say: lev.label, body: permissionRows }] : choices;
   const plus = bot || remoteWho ? (
     // A bot's box, and Home's for another computer, add files and nothing else: the + is that, named for it, with no menu of one row.
     <button type="button" className="lc-plus-b l-focus" aria-label="Attach files" title="Attach files" onClick={() => clip.current?.click()}>
@@ -1781,8 +1759,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     </button>
   ) : (
     // out: the + stands 10 in from the box's edge on both boxes, and the menu starts on the box's edge, where the / and @ lists start.
-    <Pop label={`Add: files, commands, skills${choices.length ? `, ${choices.map((c) => c.label.toLowerCase()).join(", ")}` : ""}`} side={variant === "home" ? "bottom" : "top"} keep={variant === "home"} out={10} triggerClass="lc-plus-b" tip="Add files, commands and skills" menu trigger={<I.plus size={16} />}>
-      {(close) => <PlusMenu rows={plusRows} choices={choices} session={variant === "session" && thread && !canvas && !aside && !mirrored && !thread.lives ? thread : undefined} close={close} />}
+    <Pop label={`Add: files, commands, skills${given.length ? `, ${given.map((c) => c.label.toLowerCase()).join(", ")}` : ""}`} side={variant === "home" ? "bottom" : "top"} keep={variant === "home"} onOpenChange={(open) => open && accessInPlus && askAutoOff()} out={10} triggerClass="lc-plus-b" tip="Add files, commands and skills" menu trigger={<I.plus size={16} />}>
+      {(close) => <PlusMenu rows={plusRows} choices={given} session={variant === "session" && thread && !canvas && !aside && !mirrored && !thread.lives ? thread : undefined} close={close} />}
     </Pop>
   );
 
@@ -1862,11 +1840,18 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               a reply
             </span>
           )}
-          {/* One for another model can't go into this turn either. */}
+          {/* One for another model can't go into this turn either. In a session the choice between waiting and steering is here, after
+              Enter, as an icon like the row's others (the owner, 2027-01-02); a bot's chat has no such choice, so there it says Send now. */}
           {!(busy && q.once) && (!busy || thread?.steers) && !q.offline && !thread?.lives && !thread?.compacting && (
-            <button type="button" className="lc-btn l-focus" data-size="sm" title={busy ? "Steer it into this turn now" : "Send it now"} onClick={() => sendNow(q)}>
-              Send now
-            </button>
+            busy && !bot ? (
+              <button type="button" className="lc-ib l-focus" aria-label="Steer" title="Steer it into this turn now" onClick={() => (sendNow(q), field.current?.focus({ preventScroll: true }))}>
+                <I.carry size={14} />
+              </button>
+            ) : (
+              <button type="button" className="lc-btn l-focus" data-size="sm" title={busy ? "Steer it into this turn now" : "Send it now"} onClick={() => sendNow(q)}>
+                Send now
+              </button>
+            )
           )}
           {i > 0 && (
             <button type="button" className="lc-ib l-focus" aria-label="Move up" onClick={() => setQueue([...queue.slice(0, i - 1), q, queue[i - 1], ...queue.slice(i + 1)])}>
@@ -2154,7 +2139,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               }
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
-                void send(busy && (e.metaKey || e.ctrlKey) ? "steer" : busy ? enterMode : "queue");
+                void send(!busy ? "queue" : e.metaKey || e.ctrlKey ? otherMode : enterMode);
               } else if (e.key === "Escape" && !text && bot?.onLetGo) {
                 // Before it stops anything: the message it would answer is what is in the box.
                 e.preventDefault();
@@ -2224,6 +2209,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               // Home on one of your environments: what runs there is picked from what that computer has, so nothing of this Mac's is offered here.
               <>
                 {remoteFiles && plus}
+                {plan && <PlanSwitch {...plan} />}
+                <span className="lc-grow" />
                 {typeof remoteWho === "string" ? (
                   <span className="lc-mirror-chip lc-remote-who" title="Set on that computer">
                     <I.server size={14} />
@@ -2238,23 +2225,25 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             ) : (
               <>
                 {plus}
-                {/* Who works and the access level stand straight after the +, as boards Main and Home draw the row; their menus open from their left edge (`hang`). */}
+                {plan && <PlanSwitch {...plan} />}
+                {homeRow && startChips}
+                {homeRow && <span className="lc-grow" />}
+                {/* Who works and the access level stand straight after the +, as board Main draws the row, and on a Home beside Send; their menus open from the edge they stand nearest (`hang`). */}
                 <span className="lc-seg">
                   <Pop label={`Who works on this, and how hard: ${whoNow.full}${effortLabel ? `, ${effortLabel}` : ""}${fastHere ? ", Fast" : ""}. Change it`} side={variant === "home" ? "bottom" : "top"} align={hang} bare keep={variant === "home"} triggerClass="lc-seg-b lc-who" trigger={whoChip}>
                     {(close) => <WhoPanel project={project} settings={settings} onSettings={onSettings} compare={compare} onCompare={onCompare} onNewAgent={onNewAgent} close={close} solo={aside} fast={!aside && !(thread && neverFast(thread))} />}
                   </Pop>
-                  {!accessUnder && accessPick}
+                  {!accessUnder && accessSaid && accessPick}
                 </span>
-                {choices.map((c) => c.chip && <Fragment key={c.key}>{c.chip}</Fragment>)}
+                {!homeRow && startChips}
               </>
             )}
-            <span className="lc-grow" />
+            {!homeRow && <span className="lc-grow" />}
             {editing ? <span className="lc-tray-note" title="Enter saves it, Esc leaves it as it was">Editing a queued message</span> : comparing && <span className="lc-tray-note">Sending to {compare.length + 1} models</span>}
             {talk.on ? (
               talk.controls
             ) : (
               <>
-                {steerNote}
                 {talk.controls}
                 {sendButton}
               </>

@@ -1,7 +1,7 @@
 /*
   The timeline's newer parts: what you attached to a message, the edit steps that open the Diff,
-  the column of your prompts at the thread's left edge, and a working turn's live line at the
-  chat's foot with the line it folds to.
+  the column of your prompts at the thread's left edge, and a working turn's pill over the
+  message box with the card it opens.
 */
 
 /* ---------- Attachments in your message ---------- */
@@ -312,156 +312,186 @@
   color: var(--l-ink-3);
 }
 
-/* ---------- A working turn: one live line at the chat's foot ----------
-   One line under the cards (SPEC rule 6, 2026-11-25): the working mark, the newest step, which slides
-   up into place as the next one starts (Timeline.tsx, Slide), its time and a ›. Pressed, the steps so
-   far open over it. It sits over the message box in every place a turn is shown (Session.tsx,
-   design/Chat.tsx, security/ScanSession.tsx, SideChat.tsx). */
-/* Line and dot (board Main): the one moving mark, the step's words in the second ink at 13px, the seconds dim, the arrow. */
-.lc-ll {
-  display: grid;
+/* ---------- A working turn: a pill over the message box ----------
+   The mark, a few words and the clock, on the box's own fill and edge, from the box's left side (Timeline.tsx LiveLine). It is there in
+   every place a turn is shown (Session.tsx, design/Chat.tsx, security/ScanSession.tsx, SideChat.tsx). It comes in and goes by its
+   opacity, in its place. */
+.lc-lp {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
-  color: var(--l-ink-2);
   font-family: var(--l-font-body);
   font-size: 13px;
+  transition: opacity var(--lc-menu-in) var(--lc-ease-out);
 }
-.lc-ll-row {
+.lc-lp[data-closing] {
+  opacity: 0;
+  transition-duration: var(--lc-menu-out);
+}
+@starting-style {
+  .lc-lp {
+    opacity: 0;
+  }
+}
+/* On the box's own column, on the foot's ground (app.css .lc-thread-foot::before). */
+.lc-thread-foot > .lc-lp {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--lc-measure) + 32px + 28px);
+  margin: 0 auto;
+  padding: 0 14px 12px;
+}
+/* In the side chat it sits in the column's flow, between the answers and the box. */
+.lc-lp.lc-sc-live {
+  flex: none;
+  padding: 4px 14px 12px;
+}
+.lc-lp-row {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  min-height: 28px;
 }
-.lc-ll-head {
+.lc-lp-b {
   display: inline-flex;
+  flex: 0 1 auto;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  height: 28px;
-  margin-left: -6px;
-  padding: 0 6px;
+  max-width: 340px;
+  height: 34px;
+  padding: 0 16px 0 14px;
   border: 0;
-  border-radius: var(--lc-r-row);
-  background: none;
+  border-radius: 999px;
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring);
   color: var(--l-ink-2);
   font: inherit;
-  font-weight: 400;
+  white-space: nowrap;
   cursor: pointer;
-  transition: background-color 160ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 }
-.lc-ll-head {
-  gap: 9px;
+.lc-lp-b + .lc-lp-b {
+  padding-left: 16px;
 }
-.lc-ll-head {
-  flex: 0 1 auto;
-  max-width: 100%;
-}
-.lc-ll-head:disabled,
-.lc-ll-head[data-still] {
+.lc-lp-b:disabled {
   cursor: default;
 }
-/* The newest step takes the room its words need, so its time follows it on the line. */
-.lc-ll-now {
-  display: flex;
+.lc-lp-b[aria-expanded="true"] {
+  color: var(--l-ink);
+}
+@media (hover: hover) and (pointer: fine) {
+  .lc-lp-b:not(:disabled):hover {
+    background: color-mix(in oklab, var(--l-ink) 4%, var(--lc-card));
+    color: var(--l-ink);
+  }
+}
+/* The words give way first, never the clock. */
+.lc-lp-t {
   flex: 0 1 auto;
   min-width: 0;
-  overflow: hidden;
-  font-weight: 400;
-}
-.lc-ll-now > .lc-ll-tick {
-  min-width: 0;
-  height: 28px;
-}
-.lc-ll-now .lc-ll-step {
-  position: relative;
-  inset: auto;
-  height: 28px;
-  overflow: hidden;
-}
-.lc-ll-now .lc-ll-step[data-ph="out"] {
-  position: absolute;
-  inset: 0;
-}
-.lc-ll-now .lc-wk-r {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-@media (hover: hover) and (pointer: fine) {
-  .lc-ll-head:not(:disabled):hover {
-    background: var(--l-wash);
-  }
+.lc-lp-w {
+  min-width: 0;
+  overflow: hidden;
+  /* No dots while the pill takes its new width (Timeline.tsx PillWords): the words are whole a moment before and after. */
+  text-overflow: var(--lc-cut, ellipsis);
 }
-.lc-ll-end {
+.lc-lp-c {
+  flex: none;
+  color: var(--l-ink-3);
+}
+.lc-lp-wait {
+  font-weight: 500;
+  color: var(--l-warn-text);
+}
+.lc-lp-end {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 2px;
   margin-left: auto;
 }
-/* With agents, their button ends the line after the clock, which stands there with it on every face: after the step's words it would move under
-   the pointer each time those change. What it did so far steps aside for them, but for what didn't work. */
-.lc-ll-row[data-sent] {
-  gap: 0;
+/* The steps so far, over the pill and over the chat, which doesn't move for it. */
+.lc-lp-card {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: calc(100% + 10px);
+  left: 0;
+  box-sizing: border-box;
+  padding: 14px 18px 12px;
+  border-radius: var(--lc-r-box);
+  background: var(--lc-card);
+  box-shadow: var(--lc-card-ring), 0 12px 32px -16px var(--l-drop);
+  transition:
+    opacity var(--lc-menu-in) var(--lc-ease-out),
+    transform var(--lc-menu-in) var(--lc-ease-out);
 }
-/* The step's words give way to the agents', which are cut only where they would leave no room for the mark and the clock. */
-.lc-ll-row[data-sent] > .lc-ll-head {
-  flex: 1 1 auto;
-  min-width: 96px;
+:is(.lc-thread-foot, .lc-sc) > .lc-lp > .lc-lp-card {
+  right: 14px;
+  left: 14px;
 }
-.lc-ll-row[data-sent] > .lc-sentb {
-  flex: none;
-  max-width: calc(100% - 96px);
-  margin-right: -6px;
+.lc-lp-card[data-closing] {
+  opacity: 0;
+  transform: translateY(4px);
+  transition-duration: var(--lc-menu-out);
 }
-.lc-ll-row[data-sent] > .lc-ll-head > .lc-ll-clock:not([data-wait]) {
-  order: 1;
-  margin-left: auto;
+@starting-style {
+  .lc-lp-card {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
-.lc-ll-row[data-sent] > .lc-ll-tags:not(:has([data-tone="danger"])) {
-  display: none;
+.lc-lp-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 6px;
+  color: var(--l-ink-3);
+  font-size: var(--lc-t-meta);
 }
-/* What it did so far, the folded line's tags at the row's end, so the row ends the same when the turn does. */
-.lc-ll-tags {
-  margin-left: auto;
+/* The card is the list's frame: no rule at its left, and its rows' wash ends 6 past their words as elsewhere. */
+.lc-lp-card .lc-steps {
+  margin: 0 -6px;
+  padding: 0 6px;
+  box-shadow: none;
 }
-.lc-ll-tags ~ .lc-ll-end {
-  margin-left: 0;
+.lc-lp-agents {
+  max-height: 236px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
-/* In the turn (Timeline.tsx TurnLive) the steps so far open under the row, as the folded line's do. */
-.lc-ll[data-in-turn] .lc-steps {
-  margin: 2px -6px 4px 7px;
-}
-/* Under the hairline: one step, in a box one line high that never grows. */
+/* One thing the pill says, in a box one line high: the next slides up into place and the pill's width goes with it. */
 .lc-ll-tick {
   position: relative;
-  height: 30px;
+  min-width: 0;
+  height: 34px;
   overflow: hidden;
 }
 .lc-ll-step {
-  position: absolute;
-  inset: 0;
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
   min-width: 0;
+  height: 34px;
+  overflow: hidden;
   white-space: nowrap;
 }
-/* The step's verb in the ink and what it touches in the second ink (board 3 topic 2: "Running npm test"). */
+.lc-ll-step[data-ph="out"] {
+  position: absolute;
+  inset: 0;
+}
 .lc-ll-verb {
-  flex: none;
   color: var(--l-ink);
-}
-/* What the step touches reads in its own words on the line, not as a chip: one quiet line. */
-.lc-ll-step > .lc-wk-target {
-  padding: 0;
-  background: none;
-  color: var(--l-ink-2);
-  font: inherit;
-}
-/* A frame's name in Liner Design reads as a name (Timeline's plainTarget), as in its chat; files and commands stay mono. */
-.lc-ll .lc-wk-target[data-plain] {
-  font-family: inherit;
-  font-size: inherit;
 }
 .lc-ll-step[data-ph="in"] {
   animation: lc-ll-in 300ms var(--l-ease-out) both;
@@ -492,54 +522,11 @@
     animation-duration: 200ms !important;
   }
 }
-.lc-ll-clock {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  color: var(--l-ink-3);
-  font-size: 13px;
-  font-weight: 400;
-  white-space: nowrap;
-}
-.lc-ll-clock > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.lc-ll-clock b {
-  font-family: var(--l-font-body);
-  font-weight: 500;
-  color: var(--l-warn-text);
-}
-.lc-ll-clock .lc-notice-stop {
-  flex: none;
-  margin-left: 0;
-}
-/* The steps so far, opened over the line. */
-.lc-ll > .lc-steps {
-  margin: 0 -6px 4px 7px;
-}
-/* Over the message box, lined up with the text's column, on the foot's own ground (app.css .lc-thread-foot::before). */
-.lc-thread-foot > .lc-ll {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: calc(var(--lc-measure) + 36px);
-  margin: 0 auto;
-  padding: 0 18px 8px;
-}
-/* In the side chat it sits in the column's flow, between the answers and the box, on the answers' edge. */
-.lc-ll.lc-sc-live {
-  flex: none;
-  padding: 4px 16px 8px;
-}
-
 /* A part's steps, open: behind the same hairline, scrolling inside about eight rows. It is the one scroller of its steps and
    of what an opened one printed (surfaces.css .lc-tstep-more), and where it runs on below its foot fades (Timeline.tsx
    StepList sets data-down). 6 wider at the right, so a row's wash bleeds past the column there as on the left; the words
    still end on the column's edge. The fade is a mask, so it is laid only while there is more below, and never on the live
-   line's steps (.lc-ll), which move as the turn runs: nothing moving is drawn under a mask. */
+   pill's card (.lc-lp), which move as the turn runs: nothing moving is drawn under a mask. */
 .lc-steps {
   max-height: 236px;
   margin: 2px -6px 4px 7px;
@@ -549,12 +536,9 @@
   box-shadow: inset 0.5px 0 0 var(--lc-hair);
   transition: --lc-fade-down 260ms var(--l-ease-out);
 }
-.lc-steps[data-down]:not(.lc-ll .lc-steps) {
+.lc-steps[data-down]:not(.lc-lp .lc-steps) {
   --lc-fade-down: 24px;
   mask-image: linear-gradient(to bottom, #000 calc(100% - var(--lc-fade-down)), transparent);
-}
-.lc-ll .lc-steps {
-  margin-bottom: 2px;
 }
 /* The folded line's chevron, after its words: it points on shut and turns down open. */
 .lc-sum-chev {

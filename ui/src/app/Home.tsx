@@ -1,8 +1,9 @@
 /*
-  Home: start a session (board SHome, 2026-12-22). In one column in the middle of the paper: one short row of pickers on the
-  edge of the box's words (the project first, the branch it is on or a new worktree, the computer), the tall box, and under it two chips: Plan a new idea, which starts your words for you, and Ask your first bot, there only once you
-  have a bot. At the foot of Home, the offer to bring in the sessions of your other agent tools (ImportCard.tsx HomeImport),
-  unless Settings turned it off. With no folder yet the box is there all the same, on No project. The page's one heading is for a screen reader alone; what the box is for is said in it.
+  Home: start a session (the owner's pick of four boards, 2027-01-02). In one column in the middle of the paper: a greeting by your name and the time of
+  day, the tall box with Plan beside its +, under it one plain row of where it works (the project first, the branch it is on or a new worktree, the computer), and
+  then a few quick starts: Plan a new idea turns Plan on, the others begin your words for you. At the foot of Home, the offer to bring in the sessions of your other
+  agent tools (ImportCard.tsx HomeImport), unless Settings turned it off. With no folder yet the box is there all the same, on No project.
+  Sent, the greeting and the rows go and the box travels down to where a session has it (arrive.ts).
   What kind of session starts is the page's title, where a session's own title stands: its mode (Modes.tsx) and, with a bot of yours, With a bot (bots/StartBots.tsx), whose words go into one
   bot's chat; while group chats are on (contracts GROUPS_ON) it is With bots, and more bots or the Helper start one. Home opens on a code
   session every time, and without a bot there is no trace of them.
@@ -13,9 +14,9 @@
 */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Computer, Project, RpcResult, SessionMode } from "@contracts";
-import { botsShown, carryOnOn, GROUPS_ON, mainBot, modeName, startOf } from "@contracts";
+import { botsShown, carryOnOn, GROUPS_ON, modeName, startOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
-import { Composer, type RunSettings } from "./Composer";
+import { Composer, writeFor, type RunSettings } from "./Composer";
 import { getState, NO_PROJECT_SAID, rpc, useEngine } from "./engine";
 import { AlwaysCard } from "./bots/AlwaysCard";
 import { serverName } from "./bots/server-words";
@@ -33,6 +34,8 @@ import { HomeImport } from "./ImportCard";
 import * as os from "./os";
 import { afterStart, leaveHome } from "./arrive";
 import { useEvery } from "./mirror";
+import { greetingAt, planned } from "./greeting.ts";
+import { firstName } from "./person-name.ts";
 import { useHomeEnv } from "./EnvModel";
 import { InstaboxMark } from "./colour-logos";
 import { useLinks } from "./settings/env-links";
@@ -43,12 +46,14 @@ import { ADD_ENV_KEY, envState, envStart, homeRefusal, workingOn, oneEach } from
 import "./settings/environments.css";
 import { canName } from "./at-bots.ts";
 import { StartBots } from "./bots/StartBots";
-import { BotFace } from "./bots/Face";
 import "./home.css";
 
-/** What Plan a new idea puts in the box: plain words any tool follows, in front of the idea you write, or after the words already there. */
-const PLAN_NEW = "Plan a new idea with me before you change anything. Ask me what you need to know, write the plan, and stop there.\n\nThe idea: ";
+/** What goes after your words while Plan is on: plain words any tool follows. The chat shows yours alone. */
 const PLAN_THIS = "Plan this with me before you change anything: ask me what you need to know, write the plan, and stop there.";
+/** The same where the plan comes as a card that waits for your yes (planHeld below): told to stop after writing it, the agent might never show the card. */
+const PLAN_HELD = "Plan this with me before you change anything: ask me what you need to know, then show me the plan to approve.";
+/** What the other quick starts put in the box. */
+const BEGIN = { fix: "Fix this bug: ", add: "Add this feature: ", explain: "Explain how this project works." };
 
 type Props = { projectId?: string; onProject: (id: string) => void; onStarted: (threadId: string) => void; onCompare: (compareId: string) => void; sidebar: boolean; onSidebar: () => void; onNewAgent: () => void; startMode?: SessionMode; startPrompt?: { text: string; at: number }; /** Opens a bot's chat, after New's With bots sent it your words. */ onBot?: (id: string) => void; /** Opens a group chat, after With bots and the Helper started one. */ onGroup?: (id: string) => void; /** Set (to when it was asked) by the Bots +'s New group chat: With bots, on a group. */ startGroup?: number };
 
@@ -69,24 +74,18 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   const project = projects.find((p) => p.id === projectId && !p.id.startsWith("pc_")) ?? firstFolder(folders) ?? projects.find(isNoProject);
   // Carry on's import banner at Home's foot, unless Settings turned it off ("Show Carry on on Home").
   const carryOn = useEngine((s) => carryOnOn(s.settings));
-  // The ask the sidebar's Carry on panel writes into the box (the work not committed here) comes through App.
-  const [plan, setPlan] = useState<{ text: string; at: number } | undefined>();
-  const seed = plan && plan.at > (startPrompt?.at ?? 0) ? plan : startPrompt;
-  const words = useRef("");
+  // Plan, the switch beside the box's +: the agent asks and writes a plan before it changes anything. Off each time Home opens.
+  const [plan, setPlan] = useState(false);
   // Code session or With bots: offered only with a bot of yours, and Code session each time Home opens.
   const allBots = useEngine((s) => s.bots);
   // Not one that lives on a server: its chat is there, and nothing written here reaches it.
   const bots = useMemo(() => canName(allBots), [allBots]);
   const [withBots, setWithBots] = useState(false);
-  // The bot Ask picks for you, so With bots opens on it alone.
-  const [asked, setAsked] = useState<string | undefined>();
-  // The bot the chip under the box asks: your main one, else the first.
-  const askBot = useMemo(() => mainBot(bots) ?? bots[0], [bots]);
   // Whether @ in the box can name a bot: none with bots hidden in Settings.
-  const botsHere = useEngine((s) => botsShown(s.settings)) && Boolean(askBot);
+  const botsHere = useEngine((s) => botsShown(s.settings)) && bots.length > 0;
   // New group chat (the bots' menu) opens here on With bots, on a group; Home still opens on Code session any other way.
   useEffect(() => {
-    if (startGroup) (setAsked(undefined), setWithBots(true));
+    if (startGroup) setWithBots(true);
   }, [startGroup]);
   const botsOn = withBots && bots.length > 0 && Boolean(onBot);
 
@@ -151,6 +150,15 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   useEffect(() => setEnvId(usual ?? null), [usual]);
   const comparing = compare.length > 0 && mode_ === "standard";
   const env = project?.git && !inWorktree && !comparing ? computers.find((c) => c.id === envId) : undefined;
+  // Workshop has a way of working of its own, so Plan isn't offered there.
+  const planning = plan && mode_ !== "creator";
+  /*
+    Claude Code has a plan mode of its own, which is how it runs at Read only: it can change nothing, its plan comes as a card, and your yes takes
+    the session on to Auto (runtime.ts answerProposal). So a planned session that would start on Auto starts there instead. At any other level it
+    stays as you picked it, since that yes would raise it, and every other tool is asked in words alone (PLAN_THIS).
+  */
+  const planHeld = planning && settings.access === "auto" && settings.agent.startsWith("@claude:") && !env && !comparing;
+  const access_ = planHeld ? ("read" as const) : settings.access;
   // The one line under the box when what was written can't go to that environment; a new place or a send clears it.
   const [say, setSay] = useState<string | null>(null);
   useEffect(() => setSay(null), [env?.id]);
@@ -193,7 +201,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   const begun = useRef(false);
   const sentFor = useRef("");
   const plainHere = Boolean(project) && !env && !(worktree && project?.git) && !inWorktree && !(compare.length && mode_ === "standard");
-  const choices = { projectId: project?.id ?? "", mode: mode_, agent: settings.agent, sidekick: settings.sidekick, tuning: settings.tuning, sidekickEffort: settings.sidekickEffort, review: settings.review, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, worktree: Boolean(worktree && project?.git && !inWorktree), base: worktree ? base : undefined, inWorktree: inWorktree?.path, compare: Boolean(compare.length && mode_ === "standard") };
+  const choices = { projectId: project?.id ?? "", mode: mode_, agent: settings.agent, sidekick: settings.sidekick, tuning: settings.tuning, sidekickEffort: settings.sidekickEffort, review: settings.review, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: access_, worktree: Boolean(worktree && project?.git && !inWorktree), base: worktree ? base : undefined, inWorktree: inWorktree?.path, compare: Boolean(compare.length && mode_ === "standard") };
   const choicesKey = JSON.stringify(choices);
   const warmNew = () => {
     if (!project || !begun.current || sentFor.current === choicesKey) return;
@@ -227,7 +235,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   */
   const made = useRef<{ id: string; key: string } | null>(null);
   /*
-    The ask is on its way to a session that will open here: the headline and the chips the session has no place for go
+    The ask is on its way to a session that will open here: the greeting, the row under the box and the quick starts go
     while the session is made, and the box's place is noted as Home hands over, so the session's box starts from it (arrive.ts).
   */
   const [sending, setSending] = useState(false);
@@ -235,6 +243,8 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   // Whether Home is still on screen: what was started here opens only then (arrive.ts afterStart).
   const here = useRef(true);
   useEffect(() => ((here.current = true), () => void (here.current = false)), []);
+  /** What stands round the box and has no place in the session: it goes as the box leaves (home.css), and goes on going behind it there. Not the row under the box, whose place the session's own line has from its first frame. */
+  const round = () => box.current?.querySelectorAll<HTMLElement>(".lc-hello, .lc-home-chips") ?? [];
   /** Started without opening it: a toast says so and offers it. */
   const offer = (text: string, open: () => void) => {
     const ask = text.split("\n")[0].trim();
@@ -257,21 +267,23 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
       // Thrown on, so the composer puts the ask back; the line under the box has said why.
       if (refused) throw new Error(refused);
     }
+    // What can't show your words alone (another computer, a comparison) shows all that was sent.
+    const ask = planning ? planned(m.text, PLAN_THIS) : { text: m.text };
     const opens = !quietly && !(compare.length && asMode === "standard");
     if (opens) setSending(true);
     try {
       if (env) {
-        const t = await rpc("environments.start", envStart(env.id, project.id, m.text, await envRuns.runs(), m.files));
+        const t = await rpc("environments.start", envStart(env.id, project.id, ask.text, await envRuns.runs(), m.files));
         if (afterStart({ here: here.current, quietly }) === "toast") toast("Started in the background", { description: `On ${env.name}. It's in the sidebar.`, action: { label: "Open", onClick: () => onStarted(t.id) }, duration: 6000 });
         else {
           const tray = box.current?.querySelector(".lc-tray");
-          if (tray) leaveHome(t.id, tray.getBoundingClientRect(), Date.now());
+          if (tray) leaveHome(t.id, tray.getBoundingClientRect(), Date.now(), round());
           onStarted(t.id);
         }
         return;
       }
       if (compare.length && asMode === "standard") {
-        const made = await rpc("compare.start", { projectId: project.id, text: m.text, files: m.files, models: [settings.agent, ...compare], effort: settings.effort, access: settings.access, fast: settings.fast });
+        const made = await rpc("compare.start", { projectId: project.id, text: ask.text, files: m.files, models: [settings.agent, ...compare], effort: settings.effort, access: settings.access, fast: settings.fast });
         setCompare([]);
         const id = made[0]?.compare?.id;
         // ⌘Enter opens a comparison as Enter does: only leaving Home keeps it from opening.
@@ -286,12 +298,13 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
       if (again && id && id !== again.id) void rpc("thread.unwarmNew", { id }).catch(() => {});
       const tw = asMode === "standard" ? /^\/(teamwork|swarm)(?:\s+([\s\S]*))?$/i.exec(m.text.trim()) : null;
       const twMode = tw ? (tw[1].toLowerCase() === "swarm" ? "swarm" : "teamwork") : undefined;
-      const sendText = tw ? (tw[2] ?? "").trim() : m.text;
-      const t = again ?? await rpc("thread.create", { ...(id ? { id } : {}), projectId: project.id, mode: asMode, agent: settings.agent, sidekick: settings.sidekick, ...(tw ? { swarm: { enabled: true, mode: twMode } } : {}), ...(settings.sidekick && settings.tuning ? { tuning: settings.tuning } : {}), sidekickEffort: settings.sidekickEffort, review: settings.review, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: settings.access, worktree: worktree && project.git && !inWorktree, base: worktree ? base : undefined, inWorktree: inWorktree?.path });
+      const goal = tw ? (tw[2] ?? "").trim() : m.text;
+      const out = planning && (goal.trim() || m.files.length) ? planned(goal, planHeld && !tw ? PLAN_HELD : PLAN_THIS) : { text: goal };
+      const t = again ?? await rpc("thread.create", { ...(id ? { id } : {}), projectId: project.id, mode: asMode, agent: settings.agent, sidekick: settings.sidekick, ...(tw ? { swarm: { enabled: true, mode: twMode } } : {}), ...(settings.sidekick && settings.tuning ? { tuning: settings.tuning } : {}), sidekickEffort: settings.sidekickEffort, review: settings.review, model: settings.model, effort: settings.effort, effortAlone: settings.effortAlone, fast: settings.fast, access: tw ? settings.access : access_, worktree: worktree && project.git && !inWorktree, base: worktree ? base : undefined, inWorktree: inWorktree?.path });
       if (tw && again && (!again.swarm?.enabled || (again.swarm.mode ?? "teamwork") !== twMode)) await rpc("swarm.enable", { threadId: t.id, enabled: true, mode: twMode });
-      if (sendText || m.files.length) {
+      if (out.text || m.files.length) {
         try {
-          await rpc("thread.send", { id: t.id, text: sendText, files: m.files });
+          await rpc("thread.send", { id: t.id, ...out, files: m.files });
         } catch (e) {
           made.current = { id: t.id, key: choicesKey };
           throw e;
@@ -299,10 +312,11 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
       }
       if (afterStart({ here: here.current, quietly }) === "toast") {
         setInWorktree(undefined);
+        setPlan(false);
         offer(m.text, () => onStarted(t.id));
       } else {
         const tray = box.current?.querySelector(".lc-tray");
-        if (tray) leaveHome(t.id, tray.getBoundingClientRect(), Date.now());
+        if (tray) leaveHome(t.id, tray.getBoundingClientRect(), Date.now(), round());
         onStarted(t.id);
       }
     } catch (e) {
@@ -314,21 +328,22 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   };
 
   // To the bots or back: the words in the box are kept (flushed first, as each box reads the same draft as it comes up).
-  const toBots = (on: boolean, id?: string) => (window.dispatchEvent(new Event("lc:flush-draft")), setAsked(id), setWithBots(on));
+  const toBots = (on: boolean) => (window.dispatchEvent(new Event("lc:flush-draft")), setWithBots(on));
+  /** A quick start: words that begin yours, in the box with the caret after them, or after what you wrote. Another quick start's that you added nothing to makes way. */
+  const beginWith = (text: string) => writeFor("home", (had) => (!had.trim() || Object.values(BEGIN).some((b) => b.trim() === had.trim()) ? text : `${had.trimEnd()}\n\n${text}`));
   const kindPick = <KindPick mode={mode_} onMode={(m) => (setSessionMode(m), botsOn && toBots(false))} botsOn={botsOn} onBots={bots.length > 0 && onBot ? () => toBots(true) : undefined} away={Boolean(env)} />;
 
   const ask = (
     <div className="lc-home-in" data-mid={project ? "" : undefined} data-sending={sending || undefined}>
       {project ? (
         <>
-          <h1 className="l-sr-only">{botsOn ? "New, with your bots" : "New session"}</h1>
+          {botsOn && <h1 className="l-sr-only">New, with your bots</h1>}
           {botsOn && onBot ? (
             <StartBots
-              key={`${startGroup ?? 0}${asked ?? ""}`}
+              key={startGroup ?? 0}
               bots={bots}
               onBot={onBot}
-              first={asked}
-              group={Boolean(startGroup) && !asked}
+              group={Boolean(startGroup)}
               project={project}
               onGroup={onGroup}
               picker={<ProjectName project={project} onPick={onProject} only />}
@@ -343,13 +358,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
             }}
             onPointerDownCapture={() => (background.current = false)}
           >
-            {/* Where it will work, in one short row over the box: the project first, the branch or a new worktree, the computer. What kind of session starts is the page's title. */}
-            <div className="lc-home-pick" role="group" aria-label="Where it works">
-              <ProjectName project={project} onPick={onProject} onSample={projects.some(isSampleProject) ? undefined : () => void add("@sample")} onScratch={() => void scratch()} computers={computers} env={env} onEnv={setEnvId} />
-              <TreeChip project={project} worktree={worktree} onWorktree={setWorktree} base={base} onBase={setBase} inWorktree={inWorktree} comparing={comparing} away={Boolean(env)} />
-              {/* A computer picked in the folder's place says where it runs already. */}
-              {!(env && isNoProject(project)) && <WhereChip project={project} computers={computers} env={env} onEnv={setEnvId} fixed={Boolean(inWorktree) || comparing} />}
-            </div>
+            <Hello />
             <Composer
               variant="home"
               project={project}
@@ -362,8 +371,7 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
                 else unwarm();
               }}
               onNewAgent={onNewAgent}
-              onText={(t) => void (words.current = t)}
-              placeholder={mode_ === "creator" ? "Say what to add to Liner Code: a connection, a panel or an app" : botsHere ? "Ask anything, / for commands, @ for bots or folders…" : "Ask anything, / for commands, @ for folders or files…"}
+              placeholder={planning ? "Describe what to plan…" : mode_ === "creator" ? "Say what to add to Liner Code: a connection, a panel or an app" : botsHere ? "Ask anything, / for commands, @ for bots or folders…" : "Ask anything, / for commands, @ for folders or files…"}
               // On an environment only the words go, to an agent there: your bots are here, so @ names none of them.
               mates={mode_ === "creator" || env ? undefined : { onHanded: (to) => {
                 const open = () => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id: to[0].threadId } }));
@@ -374,32 +382,53 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
               compare={project.git && mode_ === "standard" ? compare : undefined}
               onCompare={project.git && mode_ === "standard" ? setCompare : undefined}
               autoFocus
-              seed={seed}
+              // The ask the sidebar's Carry on panel writes into the box (the work not committed here) comes through App.
+              seed={startPrompt}
               // The prompt check splits a draft of several tasks into sessions in this mode; Workshop isn't checked.
               mode={mode_}
               // Nor is a draft checked on an environment: its split would start sessions on this Mac.
-              checkOff={mode_ === "creator" || Boolean(env)}
+              // One that plans first isn't split either: the plan says what goes apart.
+              checkOff={mode_ === "creator" || Boolean(env) || planning}
+              plan={mode_ === "creator" ? undefined : { on: plan, onChange: setPlan }}
               remoteWho={env ? (envRuns.chip ?? envRuns.still) : undefined}
               remoteFiles={Boolean(env?.facts?.asks)}
             />
+            {/* Where it will work, in one plain row under the box: the project first, the branch or a new worktree, the computer. What kind of session starts is the page's title. */}
+            <div className="lc-home-pick" role="group" aria-label="Where it works">
+              <ProjectName project={project} onPick={onProject} onSample={projects.some(isSampleProject) ? undefined : () => void add("@sample")} onScratch={() => void scratch()} computers={computers} env={env} onEnv={setEnvId} />
+              <TreeChip project={project} worktree={worktree} onWorktree={setWorktree} base={base} onBase={setBase} inWorktree={inWorktree} comparing={comparing} away={Boolean(env)} />
+              {/* A computer picked in the folder's place says where it runs already. */}
+              {!(env && isNoProject(project)) && <WhereChip project={project} computers={computers} env={env} onEnv={setEnvId} fixed={Boolean(inWorktree) || comparing} />}
+            </div>
             <Unfold open={Boolean(say)}>
               <p className="lc-home-env-say" role="alert">
                 {say}
               </p>
             </Unfold>
-            <div className="lc-home-chips">
-              {mode_ !== "creator" && (
-                <button type="button" className="lc-home-start l-focus" title="Starts your words for you: the agent asks, then writes a plan" onClick={() => setPlan({ text: words.current.trim() ? PLAN_THIS : PLAN_NEW, at: Date.now() })}>
+            {/* Workshop builds an add-on, and none of these begins one. */}
+            {mode_ !== "creator" && (
+              <div className="lc-home-chips">
+                <button type="button" className="lc-home-start l-focus" title="The agent asks what it needs to know and writes a plan, before it changes anything" onClick={() => (setPlan(true), box.current?.querySelector<HTMLElement>(".lc-field")?.focus())}>
+                  <I.plan size={16} />
                   Plan a new idea
                 </button>
-              )}
-              {askBot && onBot && (
-                <button type="button" className="lc-home-start l-focus" title={`What you wrote goes into your chat with ${askBot.name}`} onClick={() => toBots(true, askBot.id)}>
-                  <BotFace face={askBot.face} who={askBot.id} size={18} />
-                  Ask {askBot.name}
+                <button type="button" className="lc-home-start l-focus" onClick={() => beginWith(BEGIN.fix)}>
+                  <I.bug size={16} />
+                  Fix a bug
                 </button>
-              )}
-            </div>
+                <button type="button" className="lc-home-start l-focus" onClick={() => beginWith(BEGIN.add)}>
+                  <I.plus size={16} />
+                  Add a feature
+                </button>
+                {/* No project has nothing in it to explain. */}
+                {!isNoProject(project) && (
+                  <button type="button" className="lc-home-start l-focus" onClick={() => beginWith(BEGIN.explain)}>
+                    <I.book size={16} />
+                    Explain this project
+                  </button>
+                )}
+              </div>
+            )}
           </div>
           <div className="lc-home-foot">{carryOn && <HomeImport />}</div>
           </>
@@ -422,6 +451,18 @@ export function Home({ projectId, onProject, onStarted, onCompare, sidebar, onSi
   );
 }
 
+
+/** The greeting over the box, the page's heading: by the name you gave (Settings › General), else the one your Mac has for you, and by the time of day, looked at again each minute. */
+function Hello() {
+  const given = useEngine((s) => s.settings.name);
+  const hour = new Date(useEvery(60_000)).getHours();
+  return (
+    <h1 className="lc-hello">
+      {greetingAt(hour, firstName(given || (os.windows ? "" : (window.__LINER__?.user ?? ""))))}
+      <span>Want to build something?</span>
+    </h1>
+  );
+}
 
 /** One bot at a time while group chats are switched off. */
 const WITH_BOTS = GROUPS_ON ? "With bots" : "With a bot";

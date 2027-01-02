@@ -69,13 +69,14 @@ test("A row from before agents were kept on it still counts", () => {
 
 test("The steps and the agents are two buttons on one line, each named and saying whether it is open, and neither opens the other", () => {
   const button = fn(src("Crew.tsx"), "SentButton");
-  assert.match(button, /<button type="button" className="lc-sentb l-focus" aria-expanded=\{open\} aria-label=\{`\$\{words\}: \$\{live \? "what each is doing" : "what each sent back"\}`\}/);
+  assert.match(button, /<button type="button" className="lc-sentb l-focus" aria-expanded=\{open\} aria-label=\{`\$\{words\}: what each sent back`\}/);
   const sum = fn(src("Timeline.tsx"), "Summary");
   assert.match(sum, /aria-expanded=\{has \? open : undefined\}[^\n]*: its steps`/);
   // Side by side and never one in the other: a button in a button is reached by no keyboard.
   assert.match(sum, /<div className="lc-trail-row">\s*\{own\}\s*<SentButton [^\n]*onOpen=\{\(\) => setAgentsOpen\(!agentsOpen\)\} \/>\s*\{did\}/);
-  const live = fn(src("Timeline.tsx"), "Live");
-  assert.match(live, /<\/button>\s*\{sent\.length > 0 && <SentButton tools=\{sent\} live [^\n]*onOpen=\{\(\) => setAgentsOpen\(!agentsOpen\)\} \/>\}\s*\{stop\}/, "the agents took the place of the live line's Stop");
+  // While the turn works they are two pills side by side, and one card over them shows what the pressed one opens.
+  const pill = fn(src("Timeline.tsx"), "LivePill");
+  assert.match(pill, /aria-expanded=\{rows\.length \? card === "steps" : undefined\}[^\n]*onClick=\{press\("steps"\)\}>[\s\S]*<\/button>\s*\{sent\.length > 0 && \(\s*<button type="button" className="lc-lp-b l-focus" aria-expanded=\{card === "agents"\}[^\n]*onClick=\{press\("agents"\)\}>/);
   // With none sent the whole line is the steps' button, as it was.
   assert.match(sum, /\{!agents && did\}\s*<\/button>/);
 });
@@ -85,13 +86,14 @@ test("What you opened stays open as the turn ends, and no row changes its height
   Object.assign(kept, { agents: true, peeked: ["a1"] });
   assert.deepEqual([keptSteps("agents-line", "p").agents, keptSteps("agents-line", "p").open], [true, false]);
   const tl = src("Timeline.tsx");
-  for (const part of ["Live", "Summary"]) assert.match(fn(tl, part), /useAgentsOpen\(kept\)[\s\S]*<Fanout threadId=\{threadId\} tools=\{sent\} kept=\{kept\} \/>/, `${part} forgets which agents were open`);
+  assert.match(fn(tl, "Summary"), /useAgentsOpen\(kept\)/, "the line forgets that the agents were open");
+  for (const part of ["LivePill", "Summary"]) assert.match(fn(tl, part), /<Fanout threadId=\{threadId\} tools=\{sent\} kept=\{kept\} \/>/, `${part} forgets which agents were open`);
   const fan = fn(src("Crew.tsx"), "Fanout");
   // An agent's row was two lines at work and one after. A sidekick's has a second for what it changed, so it has one at work too.
   assert.match(fan, /\{side && on && \(\s*<span className="lc-fan-2">/);
   assert.doesNotMatch(fan, /\{on && \(\s*<span className="lc-fan-2">/);
-  // The line under them is as far away live as folded: 6 closer only while nothing is open, wherever the fold hangs.
-  assert.match(src("session-page.css"), /\.lc-trail:not\(\[data-open\], :has\(> \[data-open\], > \.lc-ll > \[data-open\]\)\) \{\s*margin-bottom: -6px;/);
+  // The line under them is 6 closer only while nothing is open.
+  assert.match(src("session-page.css"), /\.lc-trail:not\(\[data-open\], :has\(> \[data-open\]\)\) \{\s*margin-bottom: -6px;/);
 });
 
 test("Open, each agent still has its steps in place, what it was sent to do, on which model, and the way to its page", () => {

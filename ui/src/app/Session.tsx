@@ -1037,8 +1037,8 @@ export const Session = memo(function Session({ thread, sidebar, onSidebar, onNew
                 Latest
               </button>
             )}
-            {/* A working turn's live line, pinned over the tray only while the turn's own first row is scrolled out of view (Timeline.tsx TurnLive). */}
-            {loaded && <LiveLine threadId={thread.id} />}
+            {/* A working turn as one pill over the box (Timeline.tsx LiveLine): its agents are listed beside the chat here. */}
+            {loaded && <LiveLine threadId={thread.id} listed />}
             {/* A mirrored session whose computer sleeps: said over its box, in amber (mirror.tsx). */}
             {thread.remote && <MirrorNote thread={thread} />}
             {thread.goal?.status === "active" && (

@@ -100,6 +100,9 @@ export const I = {
   /** A small app: a window with its title bar. */
   app: icon(set.AppWindow),
   list: icon(set.List),
+  /** Plan, in Home's box and its first quick start: steps, each with its line. */
+  plan: icon(set.Plan),
+  bug: icon(set.Bug),
   notes: icon(set.Notes),
   flask: icon(set.Flask),
   /** A page that takes the whole paper. */

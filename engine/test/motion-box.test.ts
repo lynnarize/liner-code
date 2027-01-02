@@ -110,11 +110,6 @@ test("A dragged queued message steps back and a line in the accent says which si
   assert.equal(first(app, ".lc-queued-row", "animation"), undefined, "the page puts a moved row in again, which starts its animation over");
 });
 
-test("As Queue and Steer come or go, who works slides over by their width", () => {
-  assert.match(composer, /translate: `\$\{held \+ \(steerOn \? 1 : -1\) \* \(was\.wide \+ 10\)\}px 0`/);
-  assert.match(composer, /chip\.offsetWidth !== wide \|\| line !== "one" \|\| prefersReducedMotion\(\)/);
-});
-
 /* ---------- Files over the window ---------- */
 
 test("Files dragged anywhere over the window light the box that takes them, thin, and the full ring is only for over the box itself", () => {

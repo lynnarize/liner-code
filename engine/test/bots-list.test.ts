@@ -254,10 +254,9 @@ test("Switched off, a group chat is in no list, count, search or page, and a pag
   assert.match(ui("Home.tsx"), /const WITH_BOTS = GROUPS_ON \? "With bots" : "With a bot";/);
 });
 
-test("New session's chip asks your main bot, else the first, of those that live here", () => {
+test("New session's With a bot offers only the bots that live here", () => {
   const home = ui("Home.tsx");
   assert.match(home, /const bots = useMemo\(\(\) => canName\(allBots\), \[allBots\]\);/);
-  assert.match(home, /const askBot = useMemo\(\(\) => mainBot\(bots\) \?\? bots\[0\], \[bots\]\);/);
 });
 
 /* ---------- A bot's own window ---------- */

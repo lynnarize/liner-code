@@ -178,7 +178,7 @@ export function useHomeEnv(env: Computer | undefined, here: string | undefined) 
       return { ...(agent ? { agent } : {}), ...(level ? { effort: level } : {}) };
     },
     still: env && (kept ? labelHere(providers, kept) : envWho(env.name)),
-    chip: env && tools && <EnvWho computer={env} tools={tools} value={pick.ref} effort={effort} tip={pickTip(tools, pick, env.name)} side="bottom" align="start" onPick={(ref) => (envPickKeep(localStorage, env.id, ref), redraw((n) => n + 1))} onEffort={(ref, id) => (ref !== pick.ref && envPickKeep(localStorage, env.id, ref), envEffortKeep(localStorage, env.id, id), redraw((n) => n + 1))} />,
+    chip: env && tools && <EnvWho computer={env} tools={tools} value={pick.ref} effort={effort} tip={pickTip(tools, pick, env.name)} side="bottom" align="end" onPick={(ref) => (envPickKeep(localStorage, env.id, ref), redraw((n) => n + 1))} onEffort={(ref, id) => (ref !== pick.ref && envPickKeep(localStorage, env.id, ref), envEffortKeep(localStorage, env.id, id), redraw((n) => n + 1))} />,
   };
 }
 

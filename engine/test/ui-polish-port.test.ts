@@ -61,25 +61,6 @@ test("A scan's question docked at the box waits in the card's amber edge as an a
   assert.equal(blocks(sheet("app.css"), ".lc-tray:has(> .lc-tray-head > .lc-dask)").length, 1, "a docked question doesn't make the card wait");
 });
 
-test("Queue and Steer sit in a recessed track and the one in force is flat on the second wash, inside the row's 28", () => {
-  const composer = code("Composer.tsx");
-  assert.match(composer, /aria-pressed=\{mode === "queue"\}/);
-  assert.match(composer, /aria-pressed=\{mode === "steer"\}/);
-  const css = sheet("app.css");
-  const track = one(css, ".lc-seg:has(> .lc-seg-b[aria-pressed])");
-  assert.equal(value(track, "background"), "var(--lc-recess)");
-  assert.equal(value(track, "padding"), "2px");
-  assert.equal(value(one(css, ".lc-seg"), "height"), "28px", "the track grows the row past its 28");
-  assert.equal(value(one(css, ".lc-seg > .lc-seg-b[aria-pressed]"), "height"), "24px", "the pills don't fit the track's 28 with its 2px");
-  const on = one(css, '.lc-seg > .lc-seg-b[aria-pressed="true"]');
-  assert.equal(on, one(css, '.lc-seg > .lc-seg-b[aria-pressed="true"]:hover'), "pointing at the one in force washes its pill away");
-  // Flat on the second wash since the review round of 2026-12-04, as every picked thing of the sheet: no raised pill.
-  assert.equal(value(on, "background"), "var(--l-wash-2)");
-  assert.equal(value(on, "box-shadow"), "none");
-  assert.equal(value(on, "color"), "var(--l-ink)");
-  assert.equal(value(one(css, '.lc-card-row[data-give~="note"] .lc-seg > .lc-seg-b[aria-pressed]'), "padding"), "0 6px", "the pills don't give way with the note");
-});
-
 test("Tracks and wells sunk into the page take the recess, so the raised choice shows on light paper", () => {
   const css = sheet("app.css");
   const light = blocks(css, ":root").find((b) => value(b, "--lc-well")) ?? "";
@@ -162,9 +143,11 @@ test("The permission levels move by the arrow keys, Home and End, as every menu'
   // They are menu rows since 2026-12-25, in a pop-up that is a menu both in the message box and in the New agent dialog: its keys walk them, past a level that is off.
   assert.match(rows, /<Row /);
   assert.doesNotMatch(rows, /role="radio"/);
-  for (const file of ["Composer.tsx", "AgentDialog.tsx"]) {
+  // The message box's are one list for its own chip and for a Home's + menu, whose rows open in menus (SubMenu).
+  assert.match(code("Composer.tsx"), /const permissionRows = [^\n]*\s*<PermissionRows /);
+  for (const [file, drawn] of [["Composer.tsx", "{permissionRows}"], ["AgentDialog.tsx", "<PermissionRows"]]) {
     const s = code(file);
-    const at = s.indexOf("<PermissionRows");
+    const at = s.indexOf(drawn);
     assert.match(s.slice(s.lastIndexOf("<Pop", at), at), /\bmenu\b/, `${file}'s levels are in no menu`);
   }
   assert.match(code("ui.tsx"), /querySelectorAll<HTMLElement>\("\[role\^='menuitem'\]:not\(:disabled\)"\)/, "the keys reach a level that is off");

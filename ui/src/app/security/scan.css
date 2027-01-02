@@ -724,12 +724,6 @@ html[data-motion] .lsc-scan[data-found] .lc-body {
 .lsc-scan .lc-under {
   display: none;
 }
-/* Waiting on you, the live line's clock is where the work stopped, and stands still: a number that doesn't move read as a
-   timer gone stale ("3s" a minute later), so a scan says that it waits and no number. */
-.lsc-ll .lc-ll-clock[data-wait] > span {
-  display: none;
-}
-
 /* ---------- A finished scan (board E) ---------- */
 /* Its parts glide as its work opens (ScanSession.tsx openWork). */
 .lsc-done {

@@ -107,10 +107,12 @@
   --lc-ease-even: cubic-bezier(0.4, 0, 0.2, 1);
   --lc-ease-settle: cubic-bezier(0.2, 0, 0, 1);
   --lc-menu-in: 200ms;
-  /* A session arriving from Home (arrive.ts): the headline's exit, then the wait before your words and their fade. */
-  --lc-arrive-head: 160ms;
-  --lc-arrive-wait: 140ms;
-  --lc-arrive-you: 260ms;
+  /* A session arriving from Home (arrive.ts): the greeting's exit, then the wait before your words and their fade. */
+  --lc-arrive-head: 180ms;
+  --lc-arrive-wait: 240ms;
+  --lc-arrive-you: 280ms;
+  /* And the wait before a working turn's pill, whose place the box comes down through. */
+  --lc-arrive-pill: 540ms;
   --lc-menu-out: 140ms;
   --lc-tip-in: 150ms;
   --lc-tip-out: 150ms;
@@ -150,17 +152,18 @@ html[data-action="ink"] {
   the ground the sidebar sits on (--l-bg), the sheet (--l-surface), four inks, two strengths of line, two of wash,
   and the state colours. The fourth ink is for words that must still read (4.5:1 on the sidebar's ground); the fifth
   is for marks and rules only, never words.
-  Two planes (the redesign, approved 2026-12-22): a grey ground for the sidebar (#f3f3f4) and a white sheet for the page
-  (#fdfdfd), far enough apart that the tone parts them and not only the sheet's 0.5px ring; cards, menus and the message box
-  are #fff. Zinc inks, softer than the near-black they were.
+  Two planes (the redesign, approved 2026-12-22): a ground for the sidebar and a white sheet for the page. The ground is a
+  near-white (#fafafa) since 2027-01-02 (the owner: a whiter sidebar; it was #f3f3f4), so the sheet is a full #fff to stay a step
+  over it, and its 0.5px ring draws the edge. Cards, menus and the message box are #fff too, parted from the sheet by their own
+  rings. Zinc inks, softer than the near-black they were.
   Softer again (the owner, 2026-12-03: the text burnt the eyes in both looks): the ink is about 12:1 on the sheet, not
   17, and the second ink about 7.5:1, not 10. The greys stay the floor for small words: a shade darker than they were, since
   the ground is.
 */
 :root,
 [data-theme="light"] {
-  --l-bg: #f3f3f4;
-  --l-surface: #fdfdfd;
+  --l-bg: #fafafa;
+  --l-surface: #ffffff;
   --l-ink: #333338;
   --l-ink-2: #55555d;
   --l-ink-3: #6e6e78;
@@ -194,9 +197,9 @@ html[data-action="ink"] {
   --lc-field: var(--lc-well);
   --lc-float: var(--l-raised);
   --lc-g4: color-mix(in oklab, var(--l-ink) 10%, var(--lc-paper));
-  /* How much of the ink the sidebar's open row takes over the ground (app.css .lc-sb): #e3e3e4 in the light look, #272729 in the dark. */
+  /* How much of the ink the sidebar's open row takes over the ground (app.css .lc-sb): #e9e9ea in the light look, #272729 in the dark. */
   --lc-plate-on-ground: 7.5%;
-  /* The same for a pill there, under the pointer and as the place you are in: #eaeaec and #e2e2e3 beside a white one at rest,
+  /* The same for a pill there, under the pointer and as the place you are in: #f1f1f1 and #e8e8e9 beside a white one at rest,
      #2a2a2d and #2f2f32 beside #232326 in the dark. Mixed from the pill's white, the first was the ground's own grey. */
   --lc-pill-hover-on-ground: 4%;
   --lc-pill-current-on-ground: 8%;
@@ -204,7 +207,7 @@ html[data-action="ink"] {
   --lc-plate-on-sheet: 8.5%;
   /* The open row again where a list opens over the page, on a menu's colour. */
   --lc-plate-on-float: var(--lc-plate-on-ground);
-  /* Your message's bubble: a grey of its own (#f0f0f0 in the light look), apart from the white cards. */
+  /* Your message's bubble: a grey of its own (#f1f1f2 in the light look), apart from the white cards. */
   --lc-bubble: color-mix(in oklab, var(--l-ink) 6%, var(--lc-paper));
   /* The agent's answers, at 90% of the ink, so a long answer reads lighter than the chrome round it. */
   --lc-ink-chat: color-mix(in oklab, var(--l-ink) 90%, transparent);
@@ -231,7 +234,7 @@ html[data-action="ink"] {
   /* A pull request's checks while they run (the state mark's Checks; a session at work is in the ink): a progress yellow, a gold on the light
      sheet so three small pixels still show. Yellow, not the amber of Needs you. */
   --lc-progress: oklch(0.7 0.16 82);
-  /* No text lighter than this: the fourth grey is the third's, 4.55:1 on the sidebar's ground and 5:1 on the sheet; any
+  /* No text lighter than this: the fourth grey is the third's, 4.8:1 on the sidebar's ground and 5:1 on the sheet; any
      lighter (#9f9fa9 is 2.4:1) and the small words that use it stop reading. */
   --l-ink-4: #6e6e78;
   /* Needs you as a mark, brighter than the amber words are set in: a row's hand, a plan nearly used. Never for words. */
@@ -4655,6 +4658,69 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   background: var(--l-wash-3);
   color: var(--l-ink);
 }
+/*
+  Plan, straight after the + on Home (Composer.tsx PlanSwitch): a quiet word, and while it's on a pill in the amber of what waits for you, as its plan
+  will. The pill's tint comes in and its cross opens beside the word, so the press is seen to turn something on.
+*/
+.lc-plan {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  margin: 0 4px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--lc-r-pill);
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--l-ink-2);
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease;
+}
+.lc-plan > svg {
+  flex: none;
+  color: var(--l-ink-3);
+  transition: color 180ms ease;
+}
+.lc-plan-x {
+  display: grid;
+  place-items: center end;
+  width: 0;
+  margin-left: -7px;
+  overflow: hidden;
+  opacity: 0;
+  transition: width 200ms var(--lc-ease-settle), margin 200ms var(--lc-ease-settle), opacity 160ms ease;
+}
+.lc-plan[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--lc-amber) 13%, transparent);
+  color: color-mix(in oklab, var(--l-warn-text) 55%, var(--l-warn));
+}
+.lc-plan[aria-pressed="true"] > svg {
+  color: inherit;
+}
+.lc-plan[aria-pressed="true"] > .lc-plan-x {
+  width: 12px;
+  margin-left: 0;
+  opacity: 1;
+}
+@media (hover: hover) {
+  .lc-plan:hover {
+    background: var(--l-wash);
+  }
+  .lc-plan[aria-pressed="true"]:hover {
+    background: color-mix(in oklab, var(--lc-amber) 20%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-plan,
+  .lc-plan > svg,
+  .lc-plan-x {
+    transition: none;
+  }
+}
 /* A choice after the + that isn't its default (Home's mode, what a design is drawn for): its icon, its name, a cross that puts the default back. */
 .lc-plus-chip {
   display: inline-flex;
@@ -4803,27 +4869,6 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   background: var(--l-wash-2);
   color: var(--l-ink);
 }
-/* Queue or Steer while a turn runs: the two sit in a recessed track and the one in force is on the second wash, flat as every
-   picked thing of the sheet (pane.css .lc-pane-seg), so which way a message goes reads at a glance. The track keeps the row's
-   28; the pills are 24 inside its 2px. */
-.lc-seg:has(> .lc-seg-b[aria-pressed]) {
-  box-sizing: border-box;
-  padding: 2px;
-  border-radius: var(--lc-r-row);
-  background: var(--lc-recess);
-}
-.lc-seg > .lc-seg-b[aria-pressed] {
-  height: 24px;
-  border-radius: var(--lc-r-tag);
-  color: var(--l-ink-3);
-}
-.lc-seg > .lc-seg-b[aria-pressed="true"],
-.lc-seg > .lc-seg-b[aria-pressed="true"]:hover {
-  background: var(--l-wash-2);
-  box-shadow: none;
-  font-weight: 500;
-  color: var(--l-ink);
-}
 @media (hover: hover) {
   .lc-seg-b:hover,
   .lc-plus-b:hover {
@@ -4889,7 +4934,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
 .lc-sbox > :is(input, textarea)::placeholder {
   color: var(--l-ink-4);
 }
-/* What Enter does while a turn runs, and what's waiting: a quiet note in the tray. */
+/* What the box is doing (editing a queued message, sending to several models): a quiet note in the tray. */
 .lc-tray-note {
   display: inline-flex;
   flex-shrink: 1;
@@ -4932,11 +4977,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   width: 30px;
   padding: 0;
 }
-/* Queue and Steer close in with the note: their pills keep their words and give up a little room round them. */
-.lc-card-row[data-give~="note"] .lc-seg > .lc-seg-b[aria-pressed] {
-  padding: 0 6px;
-}
-.lc-card-row[data-give~="access"] .lc-access .lc-ctl-label,
+.lc-card-row[data-give~="access"] .lc-access:has(> svg) .lc-ctl-label,
 .lc-card-row[data-give~="effort"] .lc-who-eff,
 .lc-card-row[data-give~="who"] .lc-who .lc-chip-name {
   display: none;
@@ -5251,7 +5292,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   min-width: 0;
 }
 /* A queued message is a head row of the box's card (board One card): its handle, "Queued" in ink, the message in grey, then
-   Send now and its buttons, 24 as every button in a card is, their icons 14; 38 high, the words 14 in. */
+   Steer (Send now once no turn runs) and its buttons, 24 as every button in a card is, their icons 14; 38 high, the words 14 in. */
 .lc-queued-row {
   position: relative;
   display: flex;
@@ -8240,7 +8281,8 @@ body,
 .lc-session[data-arrive] :is(.lc-top, .lc-stage) {
   animation: lc-chunk-in 200ms ease 120ms backwards;
 }
-.lc-session[data-arrive] .lc-you > p {
+.lc-session[data-arrive] .lc-you > p,
+.lc-session[data-arrive] .lc-you > .lc-you-told {
   animation: lc-arrive-you var(--lc-arrive-you) var(--l-ease-out) var(--lc-arrive-wait) backwards;
 }
 @keyframes lc-arrive-you {
@@ -8249,9 +8291,17 @@ body,
     transform: translateY(8px);
   }
 }
-html[data-motion="quick"] .lc-session[data-arrive] .lc-you > p {
+html[data-motion="quick"] .lc-session[data-arrive] .lc-you > p,
+html[data-motion="quick"] .lc-session[data-arrive] .lc-you > .lc-you-told {
   animation-duration: calc(var(--lc-arrive-you) / 2);
   animation-delay: calc(var(--lc-arrive-wait) / 2);
+}
+/* The working turn's pill stands over the box's place, on its way down: it comes in once the box is past it. */
+.lc-session[data-arrive] .lc-lp {
+  animation: lc-chunk-in 180ms ease var(--lc-arrive-pill) backwards;
+}
+html[data-motion="quick"] .lc-session[data-arrive] .lc-lp {
+  animation-delay: calc(var(--lc-arrive-pill) * 0.7);
 }
 /* The same in a bot's chat, written to from New: your newest bubble only, as the chat holds all the ones before it. */
 .lc-session[data-arrive] .lc-turn:last-of-type > .lc-blk:nth-last-child(1 of :has(> .lc-bc-you)) > .lc-bc-you > p {
@@ -8514,7 +8564,7 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
 .lc-list[data-as="pop"] > .lc-sb {
   --lc-plate: color-mix(in oklab, var(--l-ink) var(--lc-plate-on-float), var(--lc-float));
 }
-/* On a lit row, the open one or the one under the pointer, the small grey is 3.9:1 and 4.3:1 in the light look: its second line
+/* On a lit row, the open one or the one under the pointer, the small grey is 4.2:1 and 4.5:1 in the light look: its second line
    steps up to the second ink. Bots' rows too: their measures are in bots/bot-list.css, their inks here. */
 .lc-sb .lc-sb-ln:is([data-current], :hover) :is(.lc-sb-ln-s, .lc-sb-ln-at),
 .lc-sb .lc-sb-bot:is([aria-current], :hover) .lc-sb-bot-s:not([data-tone]) {

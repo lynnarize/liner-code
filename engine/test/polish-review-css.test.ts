@@ -115,7 +115,7 @@ test("A row's button is 24 with a 14px icon everywhere, the floating picked bar'
 
 test("A segmented control's picked part is flat on the second wash, with no raised pill and no drop shadow", () => {
   // The mode guide's tabs are the one chip now (system.css, board 5), picked on the same second wash.
-  for (const [file, sel] of [["app.css", '.lc-seg > .lc-seg-b[aria-pressed="true"]'], ["system.css", '.lc-chip:is([data-on], [data-open], [aria-selected="true"], [aria-expanded="true"])'], ["dock.css", '.lc-view-b[aria-selected="true"]']]) {
+  for (const [file, sel] of [["system.css", '.lc-chip:is([data-on], [data-open], [aria-selected="true"], [aria-expanded="true"])'], ["dock.css", '.lc-view-b[aria-selected="true"]']]) {
     const css = sheet(file);
     assert.equal(one(css, sel, "background"), "var(--l-wash-2)", `${sel} is a raised pill`);
     assert.ok([undefined, "none"].includes(one(css, sel, "box-shadow")), `${sel} still casts a shadow`);
@@ -139,11 +139,11 @@ test("The panel's design Zoom sits flat in its own strip: no fill, no ring, no f
 test("A step list fades its foot only while there is more below, and the live line's moving steps are never under a mask", () => {
   const tl = sheet("timeline.css");
   assert.equal(one(tl, ".lc-steps", "mask-image"), undefined, "every step list, the live one too, is drawn under a mask");
-  const fade = ".lc-steps[data-down]:not(.lc-ll .lc-steps)";
+  const fade = ".lc-steps[data-down]:not(.lc-lp .lc-steps)";
   assert.match(one(tl, fade, "mask-image") ?? "", /calc\(100% - var\(--lc-fade-down\)\), transparent/);
   assert.equal(one(tl, fade, "--lc-fade-down"), "24px");
   const masked = rules(tl).filter((r) => /mask-image/.test(r.body) && r.list.some((s) => /\.lc-steps/.test(s)));
-  assert.ok(masked.every((r) => r.list.every((s) => s.endsWith(":not(.lc-ll .lc-steps)"))), "a mask still reaches the live line's steps");
+  assert.ok(masked.every((r) => r.list.every((s) => s.endsWith(":not(.lc-lp .lc-steps)"))), "a mask still reaches the live line's steps");
 });
 
 test("An answer's table is drawn as its code blocks are, its rule draws on a 1x screen, and its headings are 16/600 then 14/600", () => {

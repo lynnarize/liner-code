@@ -102,7 +102,7 @@ const read = (side: LookSide, id: CanvasId) => {
 
 test("Each look offers four canvases, the first of them the app as it was, and a picture's colours are the page's own", () => {
   assert.deepEqual(CANVASES.dark.map((c) => c.name), ["Dark grey", "Black canvas", "All black", "Midnight"]);
-  assert.deepEqual(CANVASES.light.map((c) => c.name), ["Grey tab", "White tab", "All white", "Warm"]);
+  assert.deepEqual(CANVASES.light.map((c) => c.name), ["Light grey", "White tab", "All white", "Warm"]);
   for (const side of SIDES) assert.equal(CANVASES[side][0].id, "grey");
   for (const { side, c, say } of ALL) {
     const { of } = read(side, c.id);

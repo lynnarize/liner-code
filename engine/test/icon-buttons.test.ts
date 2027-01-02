@@ -67,6 +67,7 @@ const KEPT: [file: string, mark: string][] = [
   // New bot: the cross that takes a role off, in the 16px button on its chip (2026-12-22).
   ["bots/NewBot.tsx", "lc-nb-rx"],
   // Buttons in a card are 24 with 14px icons (board 3 topic 5, 2026-12-05): a queued message's own and an error's Copy.
+  ["Composer.tsx", 'aria-label="Steer" title="Steer it into this turn now"'],
   ["Composer.tsx", 'aria-label="Move up" onClick={() => setQueue('],
   ["Composer.tsx", 'aria-label="Move down" onClick={() => setQueue('],
   ["Composer.tsx", 'title="Edit it in place"'],

@@ -17,11 +17,12 @@ const span = (s: string, from: string, to: string) => {
   return s.slice(a, b < 0 ? undefined : b);
 };
 
-test("Home has no headline to look at: its pickers, its box and its chips say what it is, and a screen reader hears one heading", () => {
-  // Board SHome (2026-12-22) took the headline and the switch beside it out, over the owner's words of 2026-11-27; what the box
-  // is for is its own grey words.
+test("Home's one heading is its greeting, and With a bot, which has none to look at, still says one to a screen reader", () => {
+  // The owner asked for the greeting on 2027-01-02. Board SHome (2026-12-22) had taken the headline of that time and the switch beside it out.
   const home = app("Home.tsx");
-  assert.match(home, /<h1 className="l-sr-only">\{botsOn \? "New, with your bots" : "New session"\}<\/h1>/);
+  assert.match(home, /\{botsOn && <h1 className="l-sr-only">New, with your bots<\/h1>\}/);
+  assert.equal([...home.matchAll(/<h1[ >]/g)].length, 2);
+  assert.match(home, /<h1 className="lc-hello">\s*\{greetingAt\(hour, firstName\(given \|\| /);
   assert.doesNotMatch(home, /What are we making|lc-home-h"|Segmented/);
 });
 

@@ -284,7 +284,7 @@ export class ServerMode {
       const chats = [b.threadId, ...this.bots.groups.chatsOf(b.id)].map((id) => this.store.threads.find((t) => t.id === id)).filter((t) => t !== undefined);
       const now: ServerBotNow = b.paused
         ? stopped(b) ? "needs" : "paused"
-        : chats.some((t) => t.status === "waiting") || b.skillAsk || b.makeAsk || b.teamAsk || b.telegramAsk || b.customersWait || b.appAsk || b.deskAsk || this.store.botTasks.some((x) => x.botId === b.id && !x.helper && x.state === "line" && x.ask) || this.store.threads.some((t) => t.work?.botId === b.id && !t.archived && t.status === "waiting") || this.store.botPlans.some((p) => p.botId === b.id && p.state === "asking") || stopped(b)
+        : chats.some((t) => t.status === "waiting") || b.skillAsk || b.toolAsk || b.makeAsk || b.teamAsk || b.telegramAsk || b.customersWait || b.appAsk || b.deskAsk || this.store.botTasks.some((x) => x.botId === b.id && !x.helper && x.state === "line" && x.ask) || this.store.threads.some((t) => t.work?.botId === b.id && !t.archived && t.status === "waiting") || this.store.botPlans.some((p) => p.botId === b.id && p.state === "asking") || stopped(b)
           ? "needs"
           : this.store.wakeRuns.some((r) => r.botId === b.id && r.state === "running")
             ? "waking"

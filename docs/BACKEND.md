@@ -548,6 +548,12 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   `telegram-support` also sets `Bot.forCustomers`, which its settings show Telegram by for good (`offersTelegram`); `BotKit.knowsCustomers` finds it by its
   skill or job on a bot from before, as the engine starts, and on one imported or moved in. Any other bot shows Telegram only while it is connected or its
   chat offers to, which `bot_telegram` starts (`Bot.telegramAsk`), only in a turn the person's words began; `lessFor` leaves it out once either is so.
+- **Tools a bot installs** (`bot-installs.ts`, `package-look.ts`). `bot_install` takes a package's name or an address, only in a turn the person's
+  words began. The registry says its version and whether it is an MCP server, a program or a library, and the engine makes the command from a fixed
+  form, for a `tooloffer` item (`ToolDraft`) that `bots.answerTool` answers. An MCP server is started once (`starts`), then kept as an add-on whose
+  `bots` is that bot, or `ALL_BOTS`: every bot's work, and never a session of the person's own (`addonFor`). A program is installed with `npm install -g`
+  or `uv tool install` and kept nowhere. The bot hears what came of it in a turn of its own (`give`), or with its next one (`noteFor`). `Bot.toolAsk`
+  has its row say what it asks. The Tools tab beside its chat changes who has one with `addons.update` (`bots`).
 - **Sharing and importing bots** (`bot-share.ts`, `bot-import.ts`, `bot-imports/`, `bot-zip.ts`). The bot file is JSON (`BotFileDoc`, `liner:
   "bots"`, `v: 1`), alone or as `liner-bots.json` in a .zip with `files/<n>/`, which is what `bots.share` gives (`data`) with `files` ticked. `bots.importFound` counts, `bots.importRead` reads
   a source into an `ImportReview` kept in memory (three, for an hour), `bots.importFile` gives the text of one of its files,

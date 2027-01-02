@@ -173,6 +173,8 @@ export type Bot = {
   kitAt?: number;
   /** The skill it offers you now, by its name, while its card waits for your answer: its row says so, as a question it asks. */
   skillAsk?: string;
+  /** The tool it asks to install now, by its name, while its card waits for your answer: its row says so, as a question it asks. */
+  toolAsk?: string;
   /** The names of the bots it is making for you (bot_make), while the card in its chat asks what they should think with: nothing is made before you say. Its row says so, as a question it asks. */
   makeAsk?: string;
   /** The bots it suggested wait for your answer on their card in its chat, from before bots made them at once (`botproposal`): its row and Inbox say so, as a question it asks. */
@@ -502,7 +504,7 @@ export const mainBot = <B extends Pick<Bot, "main" | "retired">>(bots: readonly 
   word. Its Wake it up shows then, and only then (bots.hello): a chat with a word of yours, a question, work or a wake in it has begun.
 */
 export const neverSpoke = (items: readonly Item[]) =>
-  items.every((x) => (x.kind === "turn" ? (x.status === "error" || x.status === "stopped" || ranOut(items, x.turn)) && !x.wake : !["user", "question", "work", "result", "botproposal", "botmake", "botfolders", "routineoffer", "botwait", "skilloffer"].includes(x.kind)));
+  items.every((x) => (x.kind === "turn" ? (x.status === "error" || x.status === "stopped" || ranOut(items, x.turn)) && !x.wake : !["user", "question", "work", "result", "botproposal", "botmake", "botfolders", "routineoffer", "botwait", "skilloffer", "tooloffer"].includes(x.kind)));
 /** Whether a turn met its tool's usage limit before it said a word: its mark reads done, and the limit's row stands beside it. */
 export const ranOut = (items: readonly Item[], turn: number) => items.some((x) => x.kind === "limit" && x.turn === turn) && !items.some((x) => x.kind === "text" && x.turn === turn && x.text.trim());
 /** A hello that failed or ran out of usage this many times isn't tried again by itself, whatever starts the engine or looks at the tools. */

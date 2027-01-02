@@ -21,7 +21,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { AddonAsk, AddonInfo, AddonManifest, AddonSecret, AnyConnectionManifest, ConnectionAsk, ConnectionManifest, DshConnectionManifest, DshInstructions, DshPlugin, DshSlot, DshTool, DshToolsPlugin, PanelAccess, PanelManifest } from "../../contracts/src/index.ts";
-import { addonFor, addonKey, PANEL_ICONS } from "../../contracts/src/index.ts";
+import { addonFor, addonKey, ALL_BOTS, PANEL_ICONS } from "../../contracts/src/index.ts";
 import { sandboxed } from "./dsh-hosts.ts";
 import { outside } from "./exec.ts";
 import { writeAtomic } from "./atomic.ts";
@@ -798,7 +798,7 @@ export class Addons {
     const have = this.same(m);
     if (have) {
       const e = this.index.addons[have.id];
-      if (e.bots && !e.bots.includes(botId)) {
+      if (e.bots && !addonFor(e, botId)) {
         e.bots = [...e.bots, botId];
         this.save();
       }
@@ -807,6 +807,14 @@ export class Addons {
     let id = m.id;
     for (let i = 2; this.index.addons[id] || existsSync(join(this.dir, id)); i++) id = `${m.id.slice(0, 36)}-${i}`;
     this.install({ ...m, id }, { bots: [botId], by });
+    return id;
+  }
+  /** An id for a new connection that no other has, a removed one included; `free`: one that may be taken over all the same. */
+  freeId(want: string, free: (id: string) => boolean = () => false) {
+    const base = want.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^[^a-z]+|-+$/g, "").replace(/^liner/, "my-liner").slice(0, 36).replace(/-+$/, "");
+    const first = ADDON_ID.test(base) ? base : "tool";
+    let id = first;
+    for (let i = 2; (this.index.addons[id] || existsSync(join(this.dir, id))) && !free(id); i++) id = `${first}-${i}`;
     return id;
   }
   /** A bot is gone: what was for its work alone is removed with it, as Remove does (it stays on disk). */
@@ -819,8 +827,8 @@ export class Addons {
     if (mine.length) this.save();
   }
 
-  /** `bots: null`: one that was for some bots' work alone is for every session from now on. */
-  update(id: string, p: { enabled?: boolean; version?: number; removed?: boolean; project?: string | null; bots?: null }) {
+  /** `bots: null`: one that was for some bots' work alone is for every session from now on. A list: whose work alone gets it, by the bots' ids or ALL_BOTS. */
+  update(id: string, p: { enabled?: boolean; version?: number; removed?: boolean; project?: string | null; bots?: string[] | null }) {
     const e = this.index.addons[id];
     if (!e) throw new Error("There's no add-on by that id.");
     // Every project (null), or only one.
@@ -829,6 +837,11 @@ export class Addons {
       else e.project = p.project;
     }
     if (p.bots === null) delete e.bots;
+    else if (p.bots) {
+      // For nobody at all it would stay on and reach no session: that is what Remove is for.
+      if (!p.bots.length) throw new Error("Say which bots get it, or remove it.");
+      e.bots = p.bots.includes(ALL_BOTS) ? [ALL_BOTS] : [...new Set(p.bots)];
+    }
     if (p.version !== undefined) {
       if (!e.versions.some((x) => x.v === p.version) || !this.manifest(id, p.version)) throw new Error(`There's no version ${p.version} of it.`);
       e.version = p.version;

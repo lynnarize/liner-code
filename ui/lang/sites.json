@@ -258,6 +258,9 @@
    "7486bee t.trouble.text 1",
    "9925719 t.trouble.text 1"
   ],
+  "ui/src/app/bots/tools/ToolOffer.tsx": [
+   "30a5012 it.error 1"
+  ],
   "ui/src/app/bots/wake-words.ts": [
    "44df127 run.note 1\tWakeRun.note",
    "44df127 run.note 2\tWakeRun.note",
@@ -388,8 +391,8 @@
   ],
   "ui/src/app/settings/Addons.tsx": [
    "8334658 a.reaches 1\tAddonInfo.reaches",
-   "c149341 a.reaches 1\tAddonInfo.reaches",
-   "c149341 a.reaches 2\tAddonInfo.reaches",
+   "a6befd0 a.reaches 1\tAddonInfo.reaches",
+   "a6befd0 a.reaches 2\tAddonInfo.reaches",
    "ed84019 a.reaches 1\tAddonInfo.reaches"
   ],
   "ui/src/app/settings/AgentTools.tsx": [

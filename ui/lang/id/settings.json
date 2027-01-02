@@ -2184,5 +2184,9 @@
  "{0}Which app": "{0}Aplikasi yang mana",
  "· again every 5 min": "· lagi setiap 5 menit",
  "· allowed once by you": "· kamu izinkan sekali",
- "· when {0}": "· when {0}"
+ "· when {0}": "· when {0}",
+ "For all your bots.": "Untuk semua bot kamu.",
+ "For {0}.": "Untuk {0}.",
+ "For no bot any more.": "Tidak untuk bot mana pun lagi.",
+ "Only the work of its bots gets it.": "Hanya kerja bot pemiliknya yang mendapatkannya."
 }

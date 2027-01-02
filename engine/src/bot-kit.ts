@@ -351,6 +351,7 @@ export class BotKit {
     // bring back what the chat was just told to forget.
     this.runtime.closeQuestions(chat.id);
     this.bots.apps.startedFresh(b);
+    this.bots.installs.startedFresh(b);
     this.bots.desks.startedFresh(b);
     // And with its question the fact it asked to keep, which its next turn would be told as not kept.
     if (b.keepAsk !== undefined) {

@@ -171,7 +171,9 @@
    "ui/src/app/library-ui.ts\nPDF",
    "ui/src/app/os.ts\nPC",
    "ui/src/app/security/FindingPanel.tsx\nCursor",
-   "{0} (router)"
+   "{0} (router)",
+   "npm",
+   "uv"
   ],
   "A command, as it is typed.": [
    "brew install uv",
@@ -1376,7 +1378,25 @@
    "“{0}”{1} in {2}{3}: {4}{5}.",
    "Liner Code didn't answer.",
    "Liner Code isn't running, so its tools aren't there.",
-   "No method {0}"
+   "No method {0}",
+   "{0} couldn't be reached: {1}",
+   "There's no {0} on {1}.",
+   "{0} gave nothing that reads for {1}.",
+   "{0} gave no version of {1} that can be installed.",
+   "“{0}” isn't the name of an npm package. Give its exact name, like @playwright/mcp.",
+   "“{0}” isn't the name of a Python package. Give its exact name, like mcp-server-git.",
+   "keys is a list of 4 at most, each a name and a label: \"SENTRY_ACCESS_TOKEN: Access token\".",
+   "Tools your sessions have: {0}.",
+   "Say one: package (its exact name on npm or PyPI), or url (the address of an MCP server).",
+   "That is too much for its command: 12 args at most, each short.",
+   "The turn this was asked in has ended. Nothing was asked.",
+   "{0} is a library, with no command and no tools of its own, so there is nothing to install for you. Where a project needs it, add it there with a piece of work.",
+   "{0} is being installed now. You hear here how it went. End your turn.",
+   "Its maker marked this package as no longer kept: say so.",
+   "{0} is an ordinary program, not an MCP server: it is installed as it is, with no args or keys. Ask again without them.",
+   "An address takes no args, and one key at most.",
+   "package called {0}{1}",
+   "Each of keys is a name and a label, never a value: the person types that on the card."
   ],
   "asked: a word for a person, or a value": [
    "contracts/src/index.ts\napi",

@@ -134,6 +134,9 @@ export async function sessionMarkdown(store: Store, threadId: string, diff: (fro
       case "skilloffer":
         bullet(`- Offered the skill “${it.draft.name}”${it.state === "saved" ? " (saved)" : it.state === "declined" ? " (not saved)" : ""}`);
         break;
+      case "tooloffer":
+        bullet(`- Asked to install ${it.draft.name} (${it.draft.line})${it.state === "added" ? ": installed" : it.state === "declined" ? ": not now" : it.state === "failed" ? ": it didn't work" : ""}`);
+        break;
       case "notice":
       case "error":
       case "limit":

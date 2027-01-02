@@ -64,7 +64,10 @@ Everything Liner Code sends out, and every file it keeps. How it looks for its o
   adding one from it downloads the archive its entry names, or runs `npx -y` or `uvx` on its
   package each time it starts. An add-on from a GitHub address is shallow-cloned from github.com,
   and one from npm is fetched from registry.npmjs.org (with its packages, whose install scripts
-  never run). What an add-on reaches once it is here is on its card before you add it: the service a connection is for,
+  never run). When you ask a bot in its chat to install something, Liner Code asks registry.npmjs.org, or pypi.org for a Python
+  package, for that package's details by its name alone. Once you press yes on its card, `npx` or `uvx` (an MCP server) or `npm` or `uv`
+  (a program) downloads and runs it, install scripts included, as it would from a terminal; an MCP server at an address gets one first message, with
+  the key you typed for it, to see that it answers. What an add-on reaches once it is here is on its card before you add it: the service a connection is for,
   the one host a panel asks for, or the whole internet where it runs a program of its own. A page or a design drawn in the app loads what it
   names from the web, a font or a picture, as in any browser; one shown in a chat loads nothing. The Library shows a page in a file, and
   a design that draws itself by script, as a still picture the app takes of it out of sight when it comes into view there. While that is taken, a page

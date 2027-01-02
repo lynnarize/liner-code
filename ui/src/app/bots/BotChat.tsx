@@ -88,7 +88,8 @@ import { ConnectCard, TroubleCard } from "./telegram/ConnectCard";
 import { CustomerCard, forgetTyped } from "./telegram/CustomerCard";
 import { CustomersDone } from "./telegram/CustomersDone";
 import { anyWaits, waitWords } from "./telegram/customer-words.ts";
-import { onBotPart } from "./telegram/open-part";
+import { onBotPart, onTools } from "./telegram/open-part";
+import { ToolOffer } from "./tools/ToolOffer";
 import { useStill } from "./telegram/still";
 import { bridge } from "../bridge";
 import * as os from "../os";
@@ -100,7 +101,7 @@ import "./bot-page.css";
 const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const NONE = new Set<string>();
 /** The items a chat draws its own way; a day line goes over the first of each day. */
-const OWN = new Set<Item["kind"]>(["user", "work", "result", "botchange", "routineoffer", "skilloffer", "botwait", "question", "botmake", "botproposal", "botfolders", "botstuck", "botbackup", "botfacts", "botplan", "botline", "customerask", "customersdone", "appask", "appoffer", "appuse", "deskask", "deskuse"]);
+const OWN = new Set<Item["kind"]>(["user", "work", "result", "botchange", "routineoffer", "skilloffer", "tooloffer", "botwait", "question", "botmake", "botproposal", "botfolders", "botstuck", "botbackup", "botfacts", "botplan", "botline", "customerask", "customersdone", "appask", "appoffer", "appuse", "deskask", "deskuse"]);
 /** Its own tools (bot_work, bot_remember, app_use…), whose rows the chat already shows: never steps of a turn as well. */
 const ownTool = (it: Item) => it.kind === "tool" && /(^|[_.:])(bot_[a-z]+|app_(find|use|connect)|computer_[a-z]+)$/.test(it.tool);
 /** What the chat doesn't draw between two rows that stand together: its own tools' calls, a turn's mark, a thought, a step that went well. */
@@ -259,6 +260,13 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
     if (back) requestAnimationFrame(() => (canTake(opener.current) ? opener.current : pill.current)?.focus({ preventScroll: true }));
   });
   const seeCustomer = useSteady((id: string) => (openTalk(null, false), setCustomer(id), setPageOpen(true)));
+  // A tool just put in shows on the profile's Tools tab, beside the chat and never over it.
+  const [toTools, setToTools] = useState(0);
+  const seeTools = useSteady(() => {
+    setToTools((n) => n + 1);
+    if (!sheet && !talk) setPageOpen(true);
+  });
+  useEffect(() => onTools(bot.id, seeTools), [bot.id]);
   // And from there back to the card they wait on: it comes into view as a message the search found does, with the keyboard on it.
   const showAsk = useSteady((id: string) => {
     if (sheet) setPageOpen(false);
@@ -297,9 +305,11 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
       if (!wake && it.kind === "user" && it.from) return null;
       // Work that ended as its turn got stuck is told by that card, not by a second one for the same thing.
       if (it.kind === "result" && it.stuck) return null;
+      // Asked for again, a tool has its newer card.
+      if (it.kind === "tooloffer" && it.state === "replaced") return null;
       // An answer its card shows, and work or a read that stands with the one before it.
       if (!wake && ((it.kind === "user" && echoes.get(it.id) === null) || (it.kind === "work" && !works.has(it.id)) || (it.kind === "appuse" && !reads.has(it.id)))) return null;
-      const node = wake ? <WakeLabel label={wake} /> : it.kind === "user" ? <YouBubble it={it} answer={echoes.get(it.id) ?? undefined} /> : it.kind === "work" ? <WorkCard rows={works.get(it.id)!} bot={bot} /> : it.kind === "question" ? <Message it={it} className="lc-bc-asked"><QuestionCard it={it} threadId={chat.id} away={Boolean(bot.lives)} /></Message> : it.kind === "botmake" ? <MakeCard it={it} threadId={chat.id} bot={bot} again={remade.has(it.id)} away={Boolean(bot.lives)} /> : it.kind === "botproposal" ? <ProposalCard it={it} threadId={chat.id} bot={bot} /> : it.kind === "botfolders" ? <FoldersCard bot={bot} old={it.id !== newestFolders} /> : it.kind === "result" ? <CameBack it={it} bot={bot} /> : it.kind === "botchange" ? <BotChange it={it} botId={bot.id} newestJob={newestJob} /> : it.kind === "routineoffer" ? <RoutineOffer it={it} threadId={chat.id} bot={bot} /> : it.kind === "skilloffer" ? <SkillOffer it={it} threadId={chat.id} bot={bot} /> : it.kind === "botwait" ? <WaitRow it={it} /> : it.kind === "botplan" ? <PlanCard planId={it.planId} /> : it.kind === "botline" ? <BotLine it={it} botId={bot.id} /> : it.kind === "botstuck" ? <StuckCard it={it} bot={bot} /> : it.kind === "botbackup" ? <BackupLine it={it} /> : it.kind === "botfacts" ? <FactsLine facts={it.facts} threadId={it.threadId} bot={bot} item={it.id} asked={it.asked} /> : it.kind === "customerask" ? <CustomerCard it={it} botId={bot.id} threadId={chat.id} onOpen={bot.telegram && seeCustomer} /> : it.kind === "customersdone" ? <CustomersDone it={it} onOpen={bot.telegram && seeCustomer} /> : it.kind === "appask" ? <AppAskCard it={it} threadId={chat.id} who={bot.name} away={Boolean(bot.lives)} /> : it.kind === "appoffer" ? <AppOfferCard it={it} threadId={chat.id} bot={bot} away={Boolean(bot.lives)} /> : it.kind === "appuse" ? <AppUses rows={reads.get(it.id)!} /> : it.kind === "deskask" ? <DeskAskCard it={it} bot={bot} away={Boolean(bot.lives)} /> : it.kind === "deskuse" ? <DeskUsed it={it} /> : null;
+      const node = wake ? <WakeLabel label={wake} /> : it.kind === "user" ? <YouBubble it={it} answer={echoes.get(it.id) ?? undefined} /> : it.kind === "work" ? <WorkCard rows={works.get(it.id)!} bot={bot} /> : it.kind === "question" ? <Message it={it} className="lc-bc-asked"><QuestionCard it={it} threadId={chat.id} away={Boolean(bot.lives)} /></Message> : it.kind === "botmake" ? <MakeCard it={it} threadId={chat.id} bot={bot} again={remade.has(it.id)} away={Boolean(bot.lives)} /> : it.kind === "botproposal" ? <ProposalCard it={it} threadId={chat.id} bot={bot} /> : it.kind === "botfolders" ? <FoldersCard bot={bot} old={it.id !== newestFolders} /> : it.kind === "result" ? <CameBack it={it} bot={bot} /> : it.kind === "botchange" ? <BotChange it={it} botId={bot.id} newestJob={newestJob} /> : it.kind === "routineoffer" ? <RoutineOffer it={it} threadId={chat.id} bot={bot} /> : it.kind === "skilloffer" ? <SkillOffer it={it} threadId={chat.id} bot={bot} /> : it.kind === "tooloffer" ? <ToolOffer it={it} threadId={chat.id} bot={bot} /> : it.kind === "botwait" ? <WaitRow it={it} /> : it.kind === "botplan" ? <PlanCard planId={it.planId} /> : it.kind === "botline" ? <BotLine it={it} botId={bot.id} /> : it.kind === "botstuck" ? <StuckCard it={it} bot={bot} /> : it.kind === "botbackup" ? <BackupLine it={it} /> : it.kind === "botfacts" ? <FactsLine facts={it.facts} threadId={it.threadId} bot={bot} item={it.id} asked={it.asked} /> : it.kind === "customerask" ? <CustomerCard it={it} botId={bot.id} threadId={chat.id} onOpen={bot.telegram && seeCustomer} /> : it.kind === "customersdone" ? <CustomersDone it={it} onOpen={bot.telegram && seeCustomer} /> : it.kind === "appask" ? <AppAskCard it={it} threadId={chat.id} who={bot.name} away={Boolean(bot.lives)} /> : it.kind === "appoffer" ? <AppOfferCard it={it} threadId={chat.id} bot={bot} away={Boolean(bot.lives)} /> : it.kind === "appuse" ? <AppUses rows={reads.get(it.id)!} /> : it.kind === "deskask" ? <DeskAskCard it={it} bot={bot} away={Boolean(bot.lives)} /> : it.kind === "deskuse" ? <DeskUsed it={it} /> : null;
       return when ? (
         <>
           <DayLine words={when} />
@@ -496,7 +506,7 @@ export function BotChat({ bot, chat, sidebar, onSidebar }: { bot: Bot; chat: Thr
         </section>
         {column.mounted && (
           <div className="lc-bc-col" data-closing={column.closing || undefined} inert={column.closing || undefined} aria-hidden={column.closing || undefined}>
-            <Held hold={column.closing}>{column.closing ? null : talk ? <TalkPanel talk={talk} onPage={() => setPageOpen(true)} /> : <BotPage bot={opening && !opening.away ? asThere(bot) : bot} chat={chat} sheet={sheet} onClose={closePage} onSettings={() => openSettings()} customer={customer} onCustomer={setCustomer} onShow={showAsk} />}</Held>
+            <Held hold={column.closing}>{column.closing ? null : talk ? <TalkPanel talk={talk} onPage={() => setPageOpen(true)} /> : <BotPage bot={opening && !opening.away ? asThere(bot) : bot} chat={chat} sheet={sheet} onClose={closePage} onSettings={() => openSettings()} customer={customer} onCustomer={setCustomer} onShow={showAsk} tools={toTools} />}</Held>
           </div>
         )}
       </div>

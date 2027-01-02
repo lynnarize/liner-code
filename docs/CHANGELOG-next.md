@@ -49,6 +49,10 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - Watch a bot's computer from its page, take control with one press, and hand it back. A bot that needs you to sign in or type a code asks with a
   card in its chat, and goes on once you hand it back. You can sign in with a login from Vault, and the bot never sees the password.
 - Show a task: do it once on the bot's computer, and the bot offers it back as a skill. It learns what you pressed and where you wrote, never what.
+- Ask a bot in its chat to install a tool, like "Can you install @playwright/mcp?". It shows a card with the exact command, and nothing runs
+  before you press. An MCP server goes to that bot alone or to all your bots, and a key it needs is typed on the card, where the bot never sees it.
+  An ordinary npm or Python program is installed on your computer.
+- Tools, a new tab beside Library in a bot's panel: every tool its sessions have, with who else has it. Press one to change that or to remove it.
 - Pick where your main bot lives as you wake it: this Mac, your server, or a computer you add right there. It says hello on this Mac and then goes
   there with its chat. One you have already moves like any bot, with Always on beside its chat.
 - Bots on your own Mac get a browser instead, on the Chrome you have, with sign-ins apart from yours.

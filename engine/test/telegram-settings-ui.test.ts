@@ -364,11 +364,12 @@ test("Disconnect asks first and keeps the customers' chats unless you say otherw
   assert.equal(page.match(/telegram\.disconnect/g)?.length, 1, "from the pop-up alone");
 });
 
-test("Any bot can be connected from its settings, and one that customers don't write to keeps its Files page as it was", () => {
+test("A bot that is for customers can be connected from its settings, any other has no Telegram there, and one that customers don't write to keeps its Files page as it was", () => {
   const s = ui("bots/BotSettings.tsx");
   assert.match(s, /p !== "telegram" \|\| bot\.telegram \? setPart\(p\) : setConnecting\(true\)/);
   assert.match(s, /\{part === "files" && \(theirs \? <Knowledge [\s\S]{0,140}: <Files bot=\{bot\} list=\{kit\.files\}/);
-  assert.match(ui("bots/settings/Overview.tsx"), /\{!bot\.lives && \(\s*<Group name="Telegram">/, "one that lives elsewhere is connected there");
+  assert.match(ui("bots/settings/Overview.tsx"), /\{!bot\.lives && offersTelegram\(bot\) && \(\s*<Group name="Telegram">/, "one that lives elsewhere is connected there");
+  assert.match(s, /\(root\.current\?\.querySelector<HTMLElement>\(`\[data-part="\$\{from\.current\}"\]`\) \?\? root\.current\)\?\.focus\(\);/, "disconnected, its row may be gone, and the focus stays on the page");
   assert.match(s, /const forCustomers = \(bot: Bot\) => !bot\.lives && Boolean\(bot\.telegram \|\| bot\.telegramAsk\);/, "and its knowledge is asked for there, where this computer's engine would refuse");
   assert.doesNotMatch(ui("bots/settings/About.tsx"), /Telegram/, "what is here isn't said to come soon");
 });

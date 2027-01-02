@@ -1597,6 +1597,7 @@ export class Bots {
     this.wakes.start();
     // Before any chat is given a turn: which cards wait, and which pick is still to be told of (bot-main.ts).
     this.main.started();
+    for (const b of store.bots) if (!b.retired && !b.lives) this.kit.knowsCustomers(b.id);
     for (const id of again) this.asks.freesQueue(id);
     for (const b of store.bots) {
       if (b.retired || b.lives) continue;
@@ -1980,6 +1981,7 @@ export class Bots {
         case "bot_file":
         case "bot_recall":
         case "bot_answer":
+        case "bot_telegram":
           return this.kit.call(chat, b, tool, args);
         case "app_find":
         case "app_use":

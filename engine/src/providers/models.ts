@@ -366,6 +366,32 @@ export function skillAt(file: string): SkillInfo | null {
   }
 }
 
+/** One question to an ACP agent outside any session, asked of a process that is started for it and ends with the answer. Undefined when it gave none in `ms`. */
+export async function acpOnce(cmd: string[], env: NodeJS.ProcessEnv, cwd: string, method: string, params: Json, ms: number): Promise<Json | undefined> {
+  const path = which(cmd[0], env);
+  if (!path) return undefined;
+  const child = spawn(path, cmd.slice(1), { cwd, env, stdio: ["pipe", "pipe", "pipe"], detached: true }) as ChildProcessWithoutNullStreams;
+  // One that ends before it has read the question: its end says so, below.
+  child.stdin.on("error", () => {});
+  child.stderr.resume();
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const answer = new Promise<Json | undefined>((resolve) => {
+      jsonLines(child.stdout, (v) => {
+        const m = v as { id?: number; method?: string; result?: Json };
+        if (m.id === 2 && !m.method) resolve(m.result);
+      });
+    });
+    const ask = (id: number, method: string, params: Json) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+    ask(1, "initialize", { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: "liner-code", title: "Liner Code", version: VERSION } });
+    ask(2, method, params);
+    return await Promise.race([answer, new Promise<undefined>((r) => (timer = setTimeout(r, ms, undefined))), gone(child).then(() => undefined)]);
+  } finally {
+    clearTimeout(timer);
+    killTree(child);
+  }
+}
+
 /** An ACP agent's commands, from the update it sends right after a session opens. */
 export async function acpCommands(cmd: string[], env: NodeJS.ProcessEnv, cwd: string): Promise<CommandInfo[]> {
   const path = which(cmd[0], env);

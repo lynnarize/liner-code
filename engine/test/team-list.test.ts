@@ -187,7 +187,7 @@ test("The agents a model sent by itself read as the same rows under Agents, and 
   const sent: Sent[] = [{ id: "1", name: "Explore", task: "Reading how tides load", state: "running", at: NOW - 48_000, stops: true, now: "Read a.ts" }, { id: "2", name: "Test runner", task: "Running npm test", state: "done", at: NOW - 90_000, seconds: 12, stops: true }, { id: "3", name: "Explore", task: "", state: "failed", at: NOW, stops: true }];
   const t = sentTeam(sent, false);
   assert.equal(teamSays(t).words, "1 of 3 done");
-  assert.deepEqual(t.rows.map((r) => said(r, NOW, { team: "agents" })), ["Explore · 48s", "Test runner · finished", "Explore · ran into a problem"]);
+  assert.deepEqual(t.rows.map((r) => said(r, NOW, { team: "agents" })), ["Explore · 48s", "Test runner · finished", "ran into a problem"], "a name that stands as the job is said twice");
   assert.deepEqual(t.rows.map((r) => Boolean(r.stops)), [true, false, false], "one that ended can still be stopped, or one at work can't");
   assert.equal(sentTeam(sent, true).rows[0].kind, "ask");
   assert.equal(sentTeam([sent[0], { ...sent[0], id: "9" }], true).rows.some((r) => r.kind === "ask"), false, "with two at work nobody knows whose ask it is");
@@ -381,7 +381,7 @@ test("A long name gives way in a narrow row and never the time or that it asks y
   const css = app("team-list.css");
   assert.match(css, /\.lc-squad-w > span \{\s*flex: none;\s*\}/, "the time can be cut");
   assert.match(css, /\.lc-squad-w > span:first-child \{\s*flex: 0 1 auto;\s*min-width: 0;\s*overflow: hidden;\s*text-overflow: ellipsis;/, "the name doesn't give way");
-  assert.match(app("TeamRow.tsx"), /<span title=\{who\}>\{who\}<\/span>\s*\{how && <span>/);
+  assert.match(app("TeamRow.tsx"), /<span title=\{who\}>\{who\}<\/span>\}\s*\{how && <span>/);
 });
 
 test("A folded card says a team is held before how far it is, and an ask before either", () => {

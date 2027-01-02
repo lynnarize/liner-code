@@ -120,6 +120,8 @@ export function linerCliProvider(o: { home: string; endpoints: () => readonly En
       const first = reached()[0];
       return first ? base.commands!(envOf(env, first), cwd) : { commands: [], skills: [] };
     },
+    // Read from its own conversations, which takes no endpoint and no key.
+    agentChat: (env, dir, taskId, from) => base.agentChat!({ ...env, LINER_CODE_CLI_HOME: cliHome(o.home) }, dir, taskId, from),
     open: (x) => {
       const { e, model } = runOf(x.model);
       // Where its key is still to come from the person's Mac, this says so.

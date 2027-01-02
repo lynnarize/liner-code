@@ -61,6 +61,9 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - Liner Code Cli's subagents show what they do. Each has its steps as a list, the tools and tokens it used, and a Stop of its own that leaves
   the others at work. It needs a Liner Code Cli that says them; with an older one the rows stay as they were.
   Agents briefed in the same first words go by their names in the list, so you can tell which one you stop.
+- Press one of Liner Code Cli's subagents to read its whole chat: what it was told, what it said, and each step, which opens to what it ran or
+  changed and what came back. You can read along while it works, and go back to it after a restart. Each goes by its job, such as
+  "Fix login tests", instead of a number. It needs a Liner Code Cli newer than 0.9.1; an older one shows the steps as before.
 - Steer a session on Liner Code Cli while it works: your message reaches it at its next step, where it used to wait for the turn to end.
 - A session on Liner Code Cli says what it costs, its subagents included, so Usage counts it and your session limit stops it. That holds for
   models whose price it knows. Both need Liner Code Cli 0.9.0.

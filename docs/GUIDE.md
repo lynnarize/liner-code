@@ -281,7 +281,7 @@ Automatic. The tools are yours, so they start on Ask me.
 | Hermes | ACP over stdio | yes | yes | depends on Hermes's own provider being up |
 | Cursor, Grok Build | ACP (`cursor-agent acp`, `grok agent stdio`) | yes | when the agent can | Beta: the drivers haven't been run against the real tools yet |
 | Antigravity | ACP (`agy acp`) | yes | when the agent can | Beta; models from `agy models` |
-| Liner Code Cli | ACP (`liner-code acp`), installed with a press in Settings › Agent tools, or added there as an agent of yours | yes | yes | each of its subagents is a row with its steps and a Stop of its own, and a message can steer the turn under way, from the versions that say so (`engine/src/providers/liner-cli.ts`) |
+| Liner Code Cli | ACP (`liner-code acp`), installed with a press in Settings › Agent tools, or added there as an agent of yours | yes | yes | each of its subagents is a row with its steps and a Stop of its own, and opens to its whole chat, and a message can steer the turn under way, from the versions that say so (`engine/src/providers/liner-cli.ts`) |
 | Demo | scripted | yes | – | edits only its sample project |
 | API endpoints | on Liner Code Cli where it is installed, else through OpenCode, whatever their protocol | as the tool that runs them | as the tool that runs them | Settings › Agent tools › Add more › A model from an API key |
 

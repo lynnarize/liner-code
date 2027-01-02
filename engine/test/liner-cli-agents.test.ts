@@ -4,7 +4,10 @@
 */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { heardAgent } from "../src/providers/liner-cli.ts";
+import { heardAgent, saidChat } from "../src/providers/liner-cli.ts";
+import { acpProvider } from "../src/providers/acp.ts";
+import { sentTeam } from "../../ui/src/app/team-list.ts";
+import { foldOf, joinChat } from "../../ui/src/app/agent-chat.ts";
 import { fakeAgent, recorder } from "./acp-fake-agent.ts";
 import { noLeaks } from "./leaks.ts";
 
@@ -107,4 +110,57 @@ test("Only the last 40 steps of an agent are kept, and what isn't a step or an a
   assert.deepEqual([a!.steps.size, a!.steps.get(62)!.title, a!.tools], [40, "Run a b", 61]);
   assert.equal(heardAgent(a, { terminal_output: {} }, kind), a);
   for (const meta of [undefined, null, {}, say(undefined), say({ id: "3" }), say({ id: -1 })]) assert.equal(heardAgent(undefined, meta, kind), undefined);
+});
+
+/** A Liner Code Cli that shows an agent's whole chat, in two stretches. */
+const CHATS = `if (m.method === "initialize") { send({ id: m.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, _meta: { "liner-code": { agentChat: 1 } } } } }); continue; }
+  if (m.method === "_liner-code/agent_chat") {
+    send({ id: m.id, result: m.params.from ? { parts: [{ result: "a", text: "2 failed", failed: true }, { text: "It fails." }], next: 90, more: false, working: true, writing: "So I" } : { parts: [{ user: "Test the login" }, { call: "a", title: "Run npm test", kind: "execute", command: "npm test" }], next: 40, more: true } });
+    continue;
+  }`;
+
+test("An agent of Liner Code Cli goes by its job, and its whole chat is there to open, asked for only then", async () => {
+  const f = fakeAgent({ onRequest: CHATS, prompt: `${ROW} start(1, "In the folder /x, test the login"); row(1, "", { title: "Login tests", now: "Run npm test" }); await wait(300);` });
+  const s = f.open();
+  const r = recorder();
+  await s.turn("Go", r.sink, live());
+  const agent = r.tools.findLast((u) => u.key === "agent-1#0")!.agent!;
+  assert.deepEqual([agent.name, agent.task, r.tools.at(-1)!.title], ["Login tests", undefined, "Login tests"]);
+  const [row] = sentTeam([{ id: "x", name: agent.name, task: "", state: "running", at: 0, stops: true }], false).rows;
+  assert.deepEqual([row.job, row.who], ["Login tests", ""], "a job that is its name isn't said twice");
+  assert.deepEqual([agent.brief, agent.chat], [ "In the folder /x, test the login", "acp.fake"]);
+  assert.ok(!f.read().some((m) => m.method === "_liner-code/agent_chat"), "nobody has opened it");
+  const first = await s.agentChat!(agent.taskId!, 0);
+  assert.deepEqual(first, { parts: [{ kind: "asked", text: "Test the login" }, { kind: "call", id: "a", title: "Run npm test", toolKind: "exec", command: "npm test" }], next: 40, more: true });
+  const then = await s.agentChat!(agent.taskId!, first!.next);
+  assert.deepEqual([then!.working, then!.writing, then!.more], [true, "So I", false]);
+  assert.equal(await s.agentChat!(agent.taskId!.replace("s-1", "s-2"), 0), undefined, "one of another session isn't this one's to show");
+  await s.close();
+  assert.deepEqual(f.read().filter((m) => m.method === "_liner-code/agent_chat").map((m) => m.params), [{ sessionId: "s-1", agent: 1, from: 0 }, { sessionId: "s-1", agent: 1, from: 40 }]);
+  // What came back stands with its call, though it came later.
+  const rows = joinChat(joinChat([], first!.parts), then!.parts);
+  assert.deepEqual(rows.map((x) => x.kind), ["asked", "call", "said"]);
+  const call = rows[1] as Extract<(typeof rows)[number], { kind: "call" }>;
+  assert.deepEqual([call.output, call.failed, foldOf(call)], ["2 failed", true, { command: undefined, change: undefined, output: "2 failed" }]);
+});
+
+test("The chat of an agent whose session is over is read by a process that opens no session, and ends with the answer", async () => {
+  const f = fakeAgent({ onRequest: CHATS });
+  const p = acpProvider("acp.fake", { label: "Fake", cmd: [f.file], login: "" });
+  const said = await p.agentChat!({ ...process.env }, "/", "s-9#4", 0);
+  assert.equal(said!.parts.length, 2);
+  assert.deepEqual(f.read().filter((m) => m.method).map((m) => m.method), ["initialize", "_liner-code/agent_chat"]);
+  assert.deepEqual(f.read().at(-1)!.params, { sessionId: "s-9", agent: 4, from: 0 });
+  const old = fakeAgent({});
+  assert.equal(await acpProvider("acp.fake", { label: "Fake", cmd: [old.file], login: "" }).agentChat!({ ...process.env }, "/", "s-9#4", 0), undefined, "one that doesn't know the question shows none");
+});
+
+test("A part of an agent's chat that isn't known is left out, and the rest stays", () => {
+  const kind = () => "other" as const;
+  assert.equal(saidChat({}, kind), undefined);
+  assert.equal(saidChat(null, kind), undefined);
+  assert.deepEqual(saidChat({ parts: [null, { later: 1 }, { note: "n" }, { result: "x", text: "t", cut: true }], next: 3 }, kind), { parts: [{ kind: "note", text: "n" }, { kind: "result", id: "x", text: "t", cut: true }], next: 3, more: false });
+  // A change says itself what came of it, unless it didn't go through.
+  const edit = { kind: "call" as const, id: "a", title: "Edit a", toolKind: "edit" as const, change: "-x\n+y" };
+  assert.deepEqual([foldOf({ ...edit, output: "ok" })!.output, foldOf({ ...edit, output: "no such text", failed: true })!.output, foldOf({ kind: "call", id: "b", title: "Read b", toolKind: "read" })], [undefined, "no such text", undefined]);
 });

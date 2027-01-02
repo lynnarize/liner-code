@@ -2219,6 +2219,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       return null;
     },
     "thread.stopAgent": ({ id, item }) => runtime.stopAgent(id, item),
+    "thread.agentChat": ({ id, item, from }) => runtime.agentChat(id, item, from),
     "thread.steerAgent": ({ id, item, text }) => runtime.steerAgent(id, item, text),
     /*
       A side chat: a fork of the session that only reads and answers. Who you talk to there is who

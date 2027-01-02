@@ -1576,6 +1576,8 @@
  "Only {0} is ready. Add one in Agent tools.": "Baru {0} yang siap. Tambah lagi di Alat agen.",
  "Only {0} of the {1} files are here, so the patch would be partial.": "Hanya {0} dari {1} file yang ada di sini, jadi patch-nya tidak akan lengkap.",
  "Only {0}'s": "Hanya dari {0}",
+ "Only the end of this output is kept here.": "Hanya bagian akhir keluaran ini yang disimpan di sini.",
+ "Only the start of this change is shown here.": "Hanya bagian awal perubahan ini yang ditampilkan di sini.",
  "Open": "Buka",
  "Open #{0} here": "Buka #{0} di sini",
  "Open #{0} here: {1}": "Buka #{0} di sini: {1}",

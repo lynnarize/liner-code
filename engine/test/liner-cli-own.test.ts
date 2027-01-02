@@ -593,3 +593,19 @@ test("An endpoint's session counts as one on Liner Code Cli where that runs it, 
   assert.equal(runtime.working(LINER_CLI_PROVIDER), 0);
   r.live.clear();
 });
+
+test("A Liner Code Cli removed while it is being installed stays removed, and asked for again it comes", here, async (t) => {
+  const r = await releases(t);
+  const home = temp("removed");
+  const env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", ...r.env };
+  const own = new OwnCli(home, env);
+  const going = own.install();
+  await until(() => r.asked.length > 0, 10_000, "the download");
+  own.remove();
+  await going;
+  assert.deepEqual([own.here, readdirSync(join(home, "runners"))], [false, []]);
+  const again = own.install();
+  own.remove();
+  await Promise.all([again, own.install()]);
+  assert.ok(own.here && existsSync(env[VAR]!));
+});

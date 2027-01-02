@@ -123,7 +123,7 @@ export class OwnCli {
   remove() {
     if (this.byHand) return;
     for (const d of this.folders()) rmSync(d, { recursive: true, force: true });
-    this.runners.states.delete("liner-cli");
+    this.runners.left();
     delete this.env[binVar("liner-cli")];
   }
 }

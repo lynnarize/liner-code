@@ -133,3 +133,12 @@ test("Another computer's page has a site of its own in the Browser, so it is nev
   assert.equal((await get(url, `c2.localhost:${new URL(url).port}`)).status, 403);
   await assert.rejects(p.url(port, "a.b"), /isn't a name/);
 });
+
+test("A computer forgotten while a site of it is opening leaves no ssh behind", async (t) => {
+  const { r, calls } = reach(t);
+  const port = await site(t, "hello");
+  const opening = r.site("cmp_1", box, port);
+  r.leave("cmp_1");
+  await assert.rejects(opening, /closed before it opened/);
+  assert.deepEqual(calls(), []);
+});

@@ -103,3 +103,12 @@ test("A rule that is all stars is read like any other, however long", () => {
 test("A file's rule reads as it did: a star stays in its folder and two cross them", () => {
   for (const [pattern, path, fits] of [["**/.env*", ".env", true], ["**/.env*", "a/b/.env.local", true], ["**/.env*", "a.env", false], ["src/*.ts", "src/a.ts", true], ["src/*.ts", "src/a/b.ts", false], ["src/**", "src/a/b.ts", true], ["src/**/b.ts", "src/b.ts", true], ["src/**/b.ts", "src/xb.ts", false], ["a?c", "a/c", false], ["a?c", "ABC", true], ["src\\a.ts", "src/a.ts", true], ["a  b/*", "a b/c", false], ["(a|b)+", "a", false], ["", "a", false]] as const) assert.equal(globMatch(pattern, path, true), fits, `${pattern} ${path}`);
 });
+
+test("A deny or ask rule meets a command that double quotes run, and one a program such as sudo runs", () => {
+  const rules = [rule("allow", "echo *"), rule("deny", "git push*")];
+  for (const command of ['echo "$(git push)"', 'echo "a `git  push origin` b"', 'echo "$(cd app && git push)"', 'X="$(git push "origin")"', "sudo git push", "sudo -n -u me git push", "env A=1 git -C app push", "timeout -k 5 30s git push", "nohup git push &"]) assert.equal(says(rules, command), "deny", command);
+  for (const command of ['echo "(git push)"', String.raw`echo "\$(git push)"`, "echo '$(git push)'", 'echo "$(date) git push"']) assert.equal(says(rules, command), "allow", command);
+  assert.equal(says(rules, "git commit -m \"$(cat <<'EOF'\nSay when to\ngit push\nEOF\n)\""), undefined, "the words of a commit are no command");
+  assert.equal(says([rule("deny", "sudo *")], "sudo git push"), "deny", "a rule that names the program still meets it");
+  assert.equal(says([rule("allow", "git push*")], "sudo git push"), undefined, "an allow rule lets nothing more by");
+});

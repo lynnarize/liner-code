@@ -256,6 +256,8 @@ export class Runners {
   private warm: Warm;
   private major: MajorOf;
   readonly states = new Map<RunnerId, RunnerState>();
+  /** How often Liner Code Cli was removed: what was on its way then doesn't come back. */
+  private removed = 0;
   /** One fetch at a time: two into one folder would trip over each other. */
   private queue: Promise<unknown> = Promise.resolve();
   /** A runner became ready (fetched, or found): the engine looks at its tools again. */
@@ -299,26 +301,37 @@ export class Runners {
     return job;
   }
 
+  /** Liner Code Cli was removed in Settings (own-cli.ts). */
+  left() {
+    this.removed++;
+    this.states.delete("liner-cli");
+  }
+
   private async one(id: RunnerId): Promise<void> {
     const now = this.states.get(id);
     if (now?.state === "ready" && runs(now.path)) return;
     if (now?.state === "installing") return this.queue.then(() => {});
     this.states.set(id, { state: "installing" });
+    const was = this.removed;
+    const wanted = () => id !== "liner-cli" || this.removed === was;
     const d = await decide(id, this.dir, this.env, this.major);
-    if ("use" in d) return this.found(id, d.use, d.from);
+    if (!wanted()) return;
+    if ("use" in d) return this.found(id, d.use, d.from, wanted);
     if ("refuse" in d) return void this.states.set(id, { state: "failed", error: d.refuse });
     this.states.set(id, { state: "installing", download: true });
     // Made here, its owner's alone, before anything else makes it with its own mode.
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     const job = this.queue.then(async () => {
       const path = binIn(this.dir, id);
+      if (!wanted()) return;
       if ("fetch" in d) {
         try {
           await fetchProgram(id, this.dir, d.fetch);
         } catch (e) {
+          if (!wanted()) return;
           return void this.states.set(id, { state: "failed", error: `${NAMES[id]} ${id === "opencode" ? OPENCODE_VERSION : LINER_CLI_VERSION} couldn't be fetched: ${e instanceof Error ? e.message : String(e)}` });
         }
-        return runs(path) ? this.found(id, path, "runners") : void this.states.set(id, { state: "failed", error: `${path} isn't there after the fetch` });
+        return runs(path) ? this.found(id, path, "runners", wanted) : void this.states.set(id, { state: "failed", error: `${path} isn't there after the fetch` });
       }
       // npm writes its cache and logs under HOME: the daemon's own environment, never the keys (they're in memory only).
       const r = await this.npm(d.install, this.env).catch((e: unknown) => ({ code: 1, stderr: e instanceof Error ? e.message : String(e) }));
@@ -330,7 +343,7 @@ export class Runners {
     return job;
   }
 
-  private async found(id: RunnerId, path: string, from: "env" | "runners" | "path") {
+  private async found(id: RunnerId, path: string, from: "env" | "runners" | "path", wanted = () => true) {
     if (id === "opencode") {
       // Once, on its own, before any session: its database (under opencode-home) is made, or brought up to date, by one process.
       const w = await this.warm(path, this.env).catch((e: unknown) => ({ code: 1, stderr: e instanceof Error ? e.message : String(e) }));
@@ -339,6 +352,8 @@ export class Runners {
     if (id === "liner-cli") {
       // It is there and still may not run: an older system's C library, or a Mac before macOS 15.
       const r = await run(path, ["--version"], { env: this.env, timeout: 15_000 }).catch(() => undefined);
+      // Removed meanwhile, and not asked for again since: what came goes.
+      if (!wanted()) return from === "runners" && !this.states.has(id) ? rmSync(dirname(path), { recursive: true, force: true }) : undefined;
       if (!linerCliVersion(r?.stdout)) return void this.states.set(id, { state: "failed", error: `Liner Code Cli doesn't run on this computer. ${LINER_CLI_NEEDS}.` });
     }
     // The one of an earlier Liner Code has nothing left to do.

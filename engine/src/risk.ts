@@ -2121,11 +2121,26 @@ function evened(text: string) {
 const GIT_TAKES = /^(?:-[Cc]|--(?:git-dir|work-tree|namespace|super-prefix|config-env|attr-source))$/;
 /** What may stand before a command and isn't its name: the shell's own words, and variables set for it. */
 const BEFORE = /^(?:\{|!|if|then|else|elif|do|while|until|[A-Za-z_]\w*\+?=[\s\S]*)$/;
+/** Programs that run the command after them, and the options of theirs whose value is the next word; one that is a number is passed over anyway (nameAt). */
+const RUNS_NEXT = /^(?:\S*[\\/])?(?:sudo|doas|env|nohup|time|command|exec|builtin|nice|timeout|xargs)$/;
+const NEXT_TAKES = /^(?:-[ugCUDI]|--(?:user|group|chdir|unset|signal))$/;
+
+/** Where a part's own command begins: after the shell's words, the variables set for it, and a program that only runs it (`sudo -u me`, `timeout 30`). */
+function nameAt(words: string[]) {
+  let i = 0;
+  for (let runs = false; i < words.length; i++) {
+    const w = words[i];
+    if (RUNS_NEXT.test(w)) runs = true;
+    else if (runs && w.startsWith("-")) i += NEXT_TAKES.test(w) ? 1 : 0;
+    else if (!BEFORE.test(w) && !(runs && /^\d+(?:\.\d+)?[smhd]?$/.test(w))) return i;
+  }
+  return 0;
+}
 
 /** A part's words as a deny or ask rule names the command: what stands before it left out, and git's own options before its command, `-c alias.x=…` too, which plainGit leaves to be read. */
 function named(words: string[]) {
   const out: string[] = [];
-  for (let i = Math.max(0, words.findIndex((w) => !BEFORE.test(w))); i < words.length; i++) {
+  for (let i = nameAt(words); i < words.length; i++) {
     out.push(words[i]);
     if (!/(?:^|[\\/])git(?:\.exe)?$/i.test(words[i])) continue;
     let k = i + 1;
@@ -2137,14 +2152,40 @@ function named(words: string[]) {
   return out.join(" ");
 }
 
+/** What the shell runs inside double quotes: each `$(…)` and backtick pair, or all that is left where nothing closes it. */
+function runInside(quoted: string): string[] {
+  const out: string[] = [];
+  const text = quoted.slice(1, -1);
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "\\") i++;
+    else if (text[i] === "`") {
+      const end = text.indexOf("`", i + 1);
+      out.push(text.slice(i + 1, end < 0 ? undefined : end));
+      i = end < 0 ? text.length : end;
+    } else if (text[i] === "$" && text[i + 1] === "(") {
+      let deep = 1;
+      let k = i + 2;
+      for (; k < text.length && deep; k++) {
+        if (text[k] === "\\") k++;
+        else if (text[k] === "(") deep++;
+        else if (text[k] === ")") deep--;
+      }
+      out.push(text.slice(i + 2, deep ? undefined : k - 1));
+      i = k - 1;
+    }
+  }
+  return out;
+}
+
 /**
   The commands a text runs, for the rules that hold one back: split at what ends a command outside quotes (`;`, `&&`, `|`, a new line,
-  brackets, a backtick), each as its words with one space between (`text`) and as named() has it. Unlike parseShell it reads any
+  brackets, a backtick) and with what double quotes run inside them (runInside), each as its words with one space between (`text`) and as named() has it. Unlike parseShell it reads any
   text: where it can't be sure it splits, which can only make such a rule meet more.
 */
-function commandsIn(command: string) {
+function commandsIn(command: string): { text: string; named: string }[] {
   const text = withoutTexts(command);
   const parts: string[][] = [[]];
+  const inside: string[] = [];
   let word = "";
   const end = () => {
     if (word) parts[parts.length - 1].push(word);
@@ -2157,7 +2198,10 @@ function commandsIn(command: string) {
     // `2>&1`, `&>` and `>|` are one arrow each.
     const arrow = (ch === "&" && (/[<>]/.test(text[i - 1] ?? "") || text[i + 1] === ">")) || (ch === "|" && text[i - 1] === ">");
     let to = i + 1;
-    if (quoted > 0) word += text.slice(i, (to = quoted));
+    if (quoted > 0) {
+      word += text.slice(i, (to = quoted));
+      if (ch === '"') inside.push(...runInside(text.slice(i, to)));
+    }
     else if (joined) to = i + joined[0].length;
     else if (ch === "\\") word += text.slice(i, (to = i + 2));
     else if (ch === "#" && !word) to = text.indexOf("\n", i) < 0 ? text.length : text.indexOf("\n", i);
@@ -2169,7 +2213,7 @@ function commandsIn(command: string) {
     i = to;
   }
   end();
-  return parts.filter((words) => words.length).map((words) => ({ text: words.join(" "), named: named(words) }));
+  return [...parts.filter((words) => words.length).map((words) => ({ text: words.join(" "), named: named(words) })), ...inside.flatMap(commandsIn)];
 }
 
 const STRICT: Record<PermissionRule["action"], number> = { allow: 0, ask: 1, deny: 2 };

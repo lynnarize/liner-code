@@ -6,13 +6,18 @@ import type { Bot, DeskAskItem, DeskUseItem, Item } from "../../contracts/src/in
 import type { Desks } from "../src/desk/service.ts";
 import { rig } from "./apps-rig.ts";
 
-export type Page = { url: string; title: string; text: string; controls: string[]; fields?: Record<number, { password?: true; list?: string[]; field?: true }>; shows?: true };
+export type Page = { url: string; title: string; text: string; controls: string[]; fields?: Record<number, { password?: true; list?: string[]; field?: true }>; shows?: true; onPassword?: true };
 export const SHOP: Page = { url: "https://shop.example/", title: "Shop", text: "Tea is 4", controls: ['[1] email field "Email"', '[2] password field "Password"', '[3] button "Sign in"'], fields: { 1: { field: true }, 2: { field: true, password: true }, 3: {} } };
 
 export class FakeComputer {
   did: string[] = [];
   page: Page = { ...SHOP, url: "about:blank" };
   pages: Record<string, Page> = { [SHOP.url]: SHOP };
+  /** What the person's hand put in front: known only once Chrome is asked (look). */
+  inFront?: Page;
+  /** Its end takes until this is over. */
+  slow?: Promise<void>;
+  fails = false;
   plain = false;
   awake = false;
   ended?: () => void;
@@ -38,13 +43,14 @@ export class FakeComputer {
       get tabs() {
         return [this.tab];
       },
-      look: async () => {},
+      look: async () => void (me.inFront && ((me.page = me.inFront), (me.inFront = undefined))),
       settles: async () => {},
       open: async (url: string) => (say(`open ${url}`), (me.page = me.pages[url] ?? { url, title: "", text: "", controls: [] }), me.changed?.()),
       back: async () => say("back"),
       bring: async (id: string) => say(`bring ${id}`),
       read: async () => ({ url: me.page.url, title: me.page.title, at: "all of it is on the screen", text: me.page.text, controls: me.page.controls, more: false }),
       shows: async () => Boolean(me.page.shows),
+      onPassword: async () => Boolean(me.page.onPassword),
       place: async (n: number) => (me.page.fields?.[n] ? { x: n * 10, y: 5, ...me.page.fields[n], ...(me.page.fields[n].list ? { list: true } : {}) } : null),
       pick: async () => null,
       mark: async () => say("mark"),
@@ -63,12 +69,14 @@ export class FakeComputer {
     };
   }
   async start() {
+    if (this.fails) throw new Error("The browser opened no page.");
     this.awake = true;
     if (this.kind === "browser") this.chrome = this.makes();
   }
   async stop() {
     this.awake = false;
     this.did.push("stop");
+    await this.slow;
   }
   async browser() {
     return (this.chrome ??= this.makes());
@@ -97,11 +105,11 @@ export async function deskRig(kind: "desktop" | "browser" | undefined, o: Parame
   const r = await rig(o);
   const made: FakeComputer[] = [];
   const clock = { at: Date.now() };
-  const here = { kind, memory: 8e9 } as { kind?: "desktop" | "browser"; why?: "set-up"; memory: number };
+  const here = { kind, memory: 8e9 } as { kind?: "desktop" | "browser"; why?: "set-up"; memory: number; fails?: boolean };
   const wire = () => {
     const desks = r.bots.desks;
     const s = desks as unknown as Seams;
-    s.o.make = (_id: string, slot: number) => (made.push(new FakeComputer(here.kind!, slot)), made.at(-1));
+    s.o.make = (_id: string, slot: number) => (made.push(Object.assign(new FakeComputer(here.kind!, slot), { fails: Boolean(here.fails) })), made.at(-1));
     s.o.here = () => (here.kind ? { kind: here.kind } : { why: here.why ?? "set-up" });
     s.o.memory = () => here.memory;
     s.now = () => clock.at;

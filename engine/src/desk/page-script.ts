@@ -93,6 +93,13 @@ export const PAGE_SCRIPT = String.raw`(() => {
     if (typeof e?.select === "function") e.select();
     else if (e?.isContentEditable) getSelection()?.selectAllChildren(e);
   };
+  // Whether what is typed now goes into a password field, in a part or a frame of the page too. With "front", only where its
+  // window has the keyboard, as on a desktop another may. A browser with no window never says that it has.
+  const onPassword = (front) => {
+    let e = !front || document.hasFocus() ? document.activeElement : null;
+    while (e?.shadowRoot?.activeElement || e?.contentDocument?.activeElement) e = e.shadowRoot?.activeElement ?? e.contentDocument.activeElement;
+    return Boolean(e && (e.type === "password" || secret.has(e)));
+  };
   // The field a sign-in goes in, given the keyboard: the page's own, never one of a frame in it.
   const signIn = (which) => {
     const ok = (e) => !e.disabled && !e.readOnly && seen(e) && e.getBoundingClientRect().width > 10;
@@ -123,5 +130,5 @@ export const PAGE_SCRIPT = String.raw`(() => {
     else tell("fill", nameOf(t, 80) || (t.type === "password" ? "password" : "a field"));
   }, true);
   addEventListener("keydown", (e) => e.isTrusted && e.key === "Enter" && e.composedPath()[0]?.tagName === "INPUT" && tell("enter", nameOf(e.composedPath()[0], 80)), true);
-  globalThis.liner = { read, place, pick, mark, signIn, shows, watch };
+  globalThis.liner = { read, place, pick, mark, signIn, shows, onPassword, watch };
 })()`;

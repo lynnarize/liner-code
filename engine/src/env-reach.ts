@@ -21,7 +21,7 @@ export type ReachVia = {
   lost(target: string): string | undefined;
   why(target: string, r: { code: number; stderr: string; missing?: boolean; timedOut?: boolean }): SshProblem;
 };
-type Forward = { child?: ChildProcess; port: number; opening?: Promise<number>; used: number };
+type Forward = { child?: ChildProcess; port: number; opening?: Promise<number>; used: number; /** Let go of, maybe before its ssh was there to end. */ over?: true };
 
 /** The most sites of one computer open here at once: the one used longest ago goes for another. */
 const FORWARDS_MAX = 8;
@@ -104,6 +104,7 @@ export class EnvReach {
 
   private async open(target: string, f: Forward, port: number): Promise<number> {
     f.port ||= await freePort();
+    if (f.over || this.stopped) throw new Error("That page was closed before it opened.");
     let err = "";
     let missing = false;
     const child = spawn(this.via.sshBin, sshArgs(target, [], [...this.via.before(target), ...ALIVE, "-N", "-o", "ExitOnForwardFailure=yes", "-L", `127.0.0.1:${f.port}:localhost:${port}`]), { env: this.via.env, stdio: ["ignore", "ignore", "pipe"] });
@@ -130,6 +131,7 @@ export class EnvReach {
   private end(mine: Map<number, Forward>, port: number) {
     const f = mine.get(port);
     mine.delete(port);
+    if (f) f.over = true;
     f?.child?.kill("SIGTERM");
   }
   /** Every site of one computer closed: it was forgotten. */

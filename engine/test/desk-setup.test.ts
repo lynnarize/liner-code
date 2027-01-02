@@ -11,7 +11,7 @@ import { until } from "./bots-stand-in.ts";
 import { tmpdir } from "./temp.ts";
 
 /** An ssh that answers the first look with `who`, and runs nothing of the second but says what `end` says. */
-function helper(who: string, end: string, o: { site?: string; status?: () => Promise<unknown> } = {}) {
+function helper(who: string, end: string, o: { site?: string; status?: () => Promise<unknown>; route?: string[] } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "lc-desk-")));
   const ssh = join(dir, "ssh");
   writeFileSync(ssh, `#!/bin/sh\nin=$(cat)\nprintf '%s\\n' "$*" >> ${dir}/args\ncase "$in" in *'LINER user='*) printf '${who}';; *) printf '%s' "$in" > ${dir}/script; printf '${end}';; esac\n`);
@@ -25,6 +25,7 @@ function helper(who: string, end: string, o: { site?: string; status?: () => Pro
     }) as never,
     vault: () => ({ ready: async () => {}, logins: { kept: [{ id: "log_1", origin: "https://shop.example", user: "me", password: "pw-1" }, { id: "log_2", origin: "https://bank.example", user: "me", password: "pw-2" }] } }) as never,
     env: { PATH: "/usr/bin:/bin" },
+    ...(o.route ? { environments: () => ({ route: () => ({ args: async () => o.route }), before: () => [] }) as never } : {}),
     ssh,
   });
   const goes = async () => {
@@ -72,4 +73,11 @@ test("A window hears only which logins there are for the site in front, and one 
   assert.deepEqual(await x.h.signIn({ ...at, login: "log_1" }), { user: true, password: true });
   assert.equal(x.asked.at(-1)!.params.origin, "https://shop.example");
   assert.deepEqual((await helper("", "").h.logins(at)).logins, []);
+});
+
+test("On an Instabox computer the line asks ssh for the terminal before it names the computer, or it would be run there as a command", async () => {
+  const x = helper("LINER user=ana\\nLINER uid=1000\\nLINER sudo=\\n", "", { route: ["-F", "/keys/box 1.conf", "--", "box1"] });
+  const r = await x.goes();
+  assert.equal(r.step, "terminal");
+  assert.match(r.line!, /^ssh -t -F '\/keys\/box 1\.conf' -- box1 'echo [^']+sudo sh'$/);
 });

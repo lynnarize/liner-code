@@ -127,7 +127,7 @@ export class DeskHelp {
       // Only the person can say yes there, with a password this never sees: one line for their Terminal, with the whole script in it.
       const packed = gzipSync(script, { level: 9 }).toString("base64");
       const remote = `echo ${packed} | base64 -d | gunzip | sudo sh`;
-      const to = own && admin ? [...this.o.own!.way(own.admin, own.host, own.port), "-t", "--", admin] : route ? [...(await route.args(target)).filter((a) => a !== "RequestTTY=no"), "-t"] : ["-t", "--", target];
+      const to = own && admin ? [...this.o.own!.way(own.admin, own.host, own.port), "-t", "--", admin] : route ? ["-t", ...(await route.args(target))] : ["-t", "--", target];
       Object.assign(run, { step: "terminal", line: `ssh ${[...to, remote].map((a) => (/^[A-Za-z0-9._@:/=-]+$/.test(a) ? a : shq(a))).join(" ")}` });
       return;
     }

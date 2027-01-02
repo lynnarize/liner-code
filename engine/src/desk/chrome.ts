@@ -200,6 +200,10 @@ export class Chrome {
   async shows(): Promise<boolean> {
     return this.ours<boolean>("shows").catch(() => true);
   }
+  /** Whether the keyboard is in a password field. */
+  async onPassword(): Promise<boolean> {
+    return this.ours<boolean>("onPassword", !this.guarded).catch(() => false);
+  }
   async place(n: number): Promise<Place | null> {
     return this.ours<Place | null>("place", n);
   }

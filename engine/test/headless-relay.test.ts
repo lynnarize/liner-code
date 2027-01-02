@@ -308,3 +308,8 @@ test("Redaction takes the longest key first, keys as JSON writes them, and leave
   assert.equal(r.text("a sk-live-1234567890-extended b sk-live-1234567890 abc"), "a [key] b [key] abc");
   assert.deepEqual(r.value({ s: 'x quote"in-key-123 y' }), { s: "x [key] y" });
 });
+
+test("A model server on this computer is called with its key by whatever name it was saved, and one elsewhere only over https", () => {
+  for (const url of ["http://0.0.0.0:8000/v1", "http://127.0.0.2:8000", "http://models.localhost:1234/v1", "http://[::1]:8000", "http://localhost:1234"]) assert.equal(upstreamOk(url), true, url);
+  for (const url of ["http://192.168.1.4:8000", "http://localhost.example.com", "ftp://localhost/", "not an address"]) assert.equal(upstreamOk(url), false, url);
+});

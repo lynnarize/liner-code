@@ -268,3 +268,73 @@ test("A site that signs nobody in while a program drives the browser opens undri
     assert.deepEqual(r.last().did.filter((d) => /^plain|^driven/.test(d)), ["plain https://accounts.google.com/signin", "driven"]);
   });
 });
+
+test("A picture is held back for a password in the tab the person left in front, which the bot didn't know of", async () => {
+  await withDesk("desktop", async (r) => {
+    const b = await r.make();
+    await r.tool(b, "computer_open", { url: SHOP.url });
+    await r.takes(b);
+    r.last().inFront = { ...SHOP, url: "https://bank.example/", shows: true };
+    await r.desks.back({ botId: b.id });
+    const x = await r.tool(b, "computer_look", {});
+    assert.ok(x.bad && /shows a password/.test(x.said));
+  });
+});
+
+test("Where the keyboard is in a password field the bot types nothing, on a desktop or in a browser", async () => {
+  for (const kind of ["desktop", "browser"] as const)
+    await withDesk(kind, async (r) => {
+      const b = await r.make();
+      await r.tool(b, "computer_open", { url: SHOP.url });
+      r.last().page = { ...SHOP, onPassword: true };
+      assert.match((await r.tool(b, "computer_type", { text: "hunter2" })).said, /only the person types/);
+      assert.ok(!r.last().did.some((d) => d.includes("hunter2")), kind);
+      r.last().page = SHOP;
+      assert.ok(!(await r.tool(b, "computer_type", { text: "tea" })).bad, kind);
+    });
+});
+
+test("A computer woken while it is still going to sleep starts once the one before has ended", async () => {
+  await withDesk("browser", async (r) => {
+    const b = await r.make();
+    await r.tool(b, "computer_open", { url: SHOP.url });
+    const first = r.last();
+    let ends = () => {};
+    first.slow = new Promise<void>((ok) => (ends = ok));
+    const asleep = r.desks.sleep({ botId: b.id });
+    assert.deepEqual(r.desks.status().list, []);
+    const next = r.tool(b, "computer_open", { url: SHOP.url });
+    await tick(60);
+    assert.equal(r.made.length, 1, "nothing starts beside it");
+    ends();
+    await asleep;
+    assert.ok(!(await next).bad);
+    assert.equal(r.made.length, 2);
+  });
+});
+
+test("A browser that didn't start is ended, so the next one finds its folder free", async () => {
+  await withDesk("browser", async (r) => {
+    const b = await r.make();
+    r.here.fails = true;
+    assert.match((await r.tool(b, "computer_open", { url: SHOP.url })).said, /opened no page/);
+    assert.deepEqual(r.last().did, ["stop"]);
+    r.here.fails = false;
+    assert.ok(!(await r.tool(b, "computer_open", { url: SHOP.url })).bad);
+  });
+});
+
+test("A sign-in in the browser's own window is the person's for as long as they keep it open", async () => {
+  await withDesk("browser", async (r) => {
+    const b = await r.make();
+    await r.tool(b, "computer_open", { url: SHOP.url });
+    r.last().page = { ...SHOP, url: "https://accounts.google.com/signin" };
+    const view = await r.takes(b);
+    r.clock.at += 40 * 60_000;
+    r.look();
+    await tick(30);
+    assert.equal(r.desks.status().list[0].control, view);
+    r.last().ended!();
+    await until(() => !r.desks.status().list[0]?.control, "closing it hands it back");
+  });
+});

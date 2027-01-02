@@ -15,6 +15,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { Readable } from "node:stream";
+import { onThisComputer } from "../offline.ts";
 import { bearerToo } from "../providers/endpoint.ts";
 import { goSession, isGo } from "../providers/opencode-go.ts";
 import { VERSION } from "../version.ts";
@@ -25,7 +26,6 @@ export const GO_API = "https://opencode.ai/zen/go/v1";
 /** The relay's path for Go; endpoints are under /e/<id>. */
 export const GO_PATH = "/go";
 
-const LOCAL = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 /** What of a request goes on, besides its body: nothing that names this computer, the relay or the token. */
 const DROP_IN = new Set(["host", "authorization", "x-api-key", "content-length", "connection", "keep-alive", "transfer-encoding", "upgrade", "proxy-authorization", "cookie", "origin", "referer"]);
 /** What of the answer comes back: fetch has already undone its encoding, and a cookie of the API's is none of the tool's. */
@@ -36,7 +36,7 @@ type Target = { url: string; key: string; token: string };
 /** Whether an upstream may be called with a key: https, or http to this computer itself. */
 export function upstreamOk(url: string) {
   const u = URL.parse(url.trim());
-  return Boolean(u && (u.protocol === "https:" || (u.protocol === "http:" && LOCAL.has(u.hostname))));
+  return Boolean(u && (u.protocol === "https:" || (u.protocol === "http:" && onThisComputer(u.href))));
 }
 
 const same = (a: string, b: string) => {

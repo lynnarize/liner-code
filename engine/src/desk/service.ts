@@ -65,6 +65,7 @@ const STEPS_MOST = 80;
 const NEEDS_BYTES = 800 * 1024 * 1024;
 const BROWSERS_MOST = 4;
 const WORDS = 6000;
+const THEIRS = "That field is for a password, which only the person types: ask them with computer_ask.";
 
 const text = (t: string): McpResult => ({ content: [{ type: "text", text: t }] });
 const fail = (t: string): McpResult => ({ content: [{ type: "text", text: t }], isError: true });
@@ -106,6 +107,8 @@ export class Desks {
   private beat?: NodeJS.Timeout;
   private had = "";
   private stopping = false;
+  /** Computers that are being ended or emptied, by bot: one wakes again only once that is over. */
+  private resting = new Map<string, Promise<void>>();
 
   constructor(o: DesksOptions) {
     this.o = o;
@@ -135,7 +138,7 @@ export class Desks {
     this.stopping = true;
     clearInterval(this.beat);
     for (const v of this.views.values()) this.drop(v);
-    await Promise.allSettled([...this.live.values()].map((l) => l.machine?.stop()));
+    await Promise.allSettled([...[...this.live.values()].map((l) => l.machine?.stop()), ...this.resting.values()]);
   }
 
   /* ---------------------------------------------------------------- what there is */
@@ -170,7 +173,7 @@ export class Desks {
       const b = this.store.bots.find((x) => x.id === l.botId);
       // It lives on another computer now, or is gone.
       if (!b || b.retired || b.lives) void this.sleep({ botId: l.botId }).catch(() => {});
-      else if (l.control && now - l.hand > HANDS_MS) void this.back({ botId: l.botId }).catch(() => {});
+      else if (l.control && now - l.hand > HANDS_MS && !this.elsewhere(l)) void this.back({ botId: l.botId }).catch(() => {});
       else if (l.showing && now - l.showing.since > SHOW_MS) void this.show({ botId: l.botId, on: false }).catch(() => {});
       else if (l.machine && !l.control && now - l.used > SLEEPS_MS && ![...this.views.values()].some((v) => v.botId === l.botId)) void this.sleep({ botId: l.botId }).catch(() => {});
     }
@@ -179,6 +182,10 @@ export class Desks {
     this.had = here;
     this.retold();
     this.tell();
+  }
+  /** They work in the browser's own window, which tells nothing of their hand: it is theirs for as long as the view they took it from is open. */
+  private elsewhere(l: Live) {
+    return l.machine?.kind === "browser" && l.machine.plain && Boolean(l.control && this.views.has(l.control));
   }
   /** What a bot may do changed: its next turn opens with it, as with any change of its settings. */
   private retold(only?: string) {
@@ -231,11 +238,16 @@ export class Desks {
       await had.swaps;
       return { l: had, m };
     }
+    // The one before still holds the account or the folder: a second beside it would end with it, or not start.
+    const rests = this.resting.get(botId);
+    if (rests) {
+      await rests.catch(() => {});
+      return this.wake(botId);
+    }
     const { kind, why } = this.here();
     if (!kind) throw new Error(why === "chrome" ? "There is no Chrome on this computer, so bots have no browser here." : "Bots have no computer on this server yet. The person sets it up on your page, under Computer.");
     await this.room(kind);
-    const again = this.live.get(botId);
-    if (again) return this.wake(botId);
+    if (this.live.has(botId) || this.resting.has(botId)) return this.wake(botId);
     const l: Live = { botId, seen: 0, used: this.now(), hand: 0, up: undefined as never };
     l.up = this.begin(l, kind);
     this.live.set(botId, l);
@@ -253,7 +265,13 @@ export class Desks {
     const n = kind === "desktop" ? await this.slot(l.botId) : 0;
     const m = this.o.make ? this.o.make(l.botId, n) : kind === "desktop" ? new LinuxDesk(n) : new LocalBrowser({ exe: findChrome(this.o.env)!, dir: this.dirOf(l.botId), env: this.o.env });
     m.changed = () => this.moved(l);
-    await m.start();
+    try {
+      await m.start();
+    } catch (e) {
+      // What did start would keep the next one from starting.
+      await m.stop().catch(() => {});
+      throw e;
+    }
     if (this.stopping || this.live.get(l.botId) !== l) {
       await m.stop();
       throw new Error("Its computer went back to sleep.");
@@ -276,7 +294,8 @@ export class Desks {
   private ended(l: Live) {
     if (this.live.get(l.botId) !== l) return;
     if (l.machine?.kind === "browser" && l.machine.plain && l.control) return void this.back({ botId: l.botId }).catch(() => {});
-    this.gone(l);
+    // What is left of it goes too, before another starts.
+    void this.sleep({ botId: l.botId }).catch(() => {});
   }
   private gone(l: Live) {
     this.live.delete(l.botId);
@@ -284,12 +303,25 @@ export class Desks {
     this.tell();
   }
   async sleep(p: P<"desk.sleep">): Promise<null> {
-    const l = this.live.get(String(p?.botId ?? ""));
-    if (!l) return null;
+    const botId = String(p?.botId ?? "");
+    await (this.live.has(botId) ? this.rests(botId, () => this.halt(botId)) : this.resting.get(botId));
+    return null;
+  }
+  private async halt(botId: string) {
+    const l = this.live.get(botId);
+    if (!l) return;
     this.gone(l);
     const m = l.machine ?? (await l.up.catch(() => undefined));
     await m?.stop();
-    return null;
+  }
+  /** Ends or empties a bot's computer, after what was begun of that before; it can't wake meanwhile (wake). */
+  private rests(botId: string, work: () => Promise<void>): Promise<void> {
+    const before = this.resting.get(botId);
+    const job = before ? before.catch(() => {}).then(work) : work();
+    this.resting.set(botId, job);
+    const over = () => void (this.resting.get(botId) === job && this.resting.delete(botId));
+    job.then(over, over);
+    return job;
   }
   /** The tab in front, or its address, changed. */
   private moved(l: Live) {
@@ -444,6 +476,7 @@ export class Desks {
       if ([...this.views.values()].some((v) => v.botId === b.id) && l.machine.kind === "browser") this.films(b.id);
     }
     // Remembered before the bot reads anything: a page may turn its password into plain text later.
+    if (l.machine?.kind === "desktop") await l.machine.open?.look();
     await l.machine?.open?.shows();
     this.tell();
     this.done(b, "They signed in or did what you asked, and handed your computer back.", "done");
@@ -487,8 +520,10 @@ export class Desks {
 
   async wipe(p: P<"desk.wipe">): Promise<null> {
     const b = this.bot(p?.botId);
-    await this.sleep({ botId: b.id });
-    await this.empties(b.id);
+    await this.rests(b.id, async () => {
+      await this.halt(b.id);
+      await this.empties(b.id);
+    });
     this.tells(b.id, "The person cleared your computer: its sign-ins, cookies and files are gone.");
     return null;
   }
@@ -509,8 +544,10 @@ export class Desks {
   /** The bot was deleted: what it had here goes. One that moved away finds its sign-ins here again if it comes back. */
   botGone(botId: string) {
     delete this.kept.tells[botId];
-    void this.sleep({ botId })
-      .then(() => this.empties(botId))
+    void this.rests(botId, async () => {
+      await this.halt(botId);
+      await this.empties(botId);
+    })
       .then(
         () => (delete this.kept.slots[botId], this.save()),
         // Its account stays its own, so nobody else gets what couldn't be taken out.
@@ -746,6 +783,8 @@ export class Desks {
       case "computer_look": {
         const c = m.open ?? (m.kind === "browser" ? await m.browser() : undefined);
         if (!sees) return c ? this.page(c) : fail("Your model takes no pictures, so only web pages can be read here.");
+        // Their hand may have put another tab in front, which is the one in the picture.
+        if (c && m.kind === "desktop") await c.look();
         if (c && (await c.shows())) return fail("The page shows a password as text now, so no picture is taken. Read the page instead, or go on from it.");
         const png = await m.picture();
         l.saw = true;
@@ -778,6 +817,10 @@ export class Desks {
         const said = typeof args.text === "string" ? args.text : args.text === undefined ? "" : String(args.text);
         if (said.length > 20_000) return fail("That is too long to type at once.");
         const n = num(args.number);
+        if (n === undefined) {
+          const open = m.kind === "desktop" ? m.open && (await chrome()) : await m.browser();
+          if (await open?.onPassword()) return fail(THEIRS);
+        }
         if (n === undefined && m.kind === "desktop") {
           await m.hands.type(said);
           if (args.enter === true) await m.hands.press(pressOf("enter")!);
@@ -787,7 +830,7 @@ export class Desks {
         const c = await chrome();
         if (n !== undefined) {
           const p = await placed(c, n);
-          if (p.password) return fail("That field is for a password, which only the person types: ask them with computer_ask.");
+          if (p.password) return fail(THEIRS);
           if (p.list) {
             const there = await c.pick(n, said);
             return there ? fail(`The list has no such words. It has: ${there.map((x) => oneLine(x, 60)).join("; ")}`) : text(`Picked “${oneLine(said, 60)}”.`);

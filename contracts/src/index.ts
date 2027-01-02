@@ -953,6 +953,8 @@ export type AgentRun = {
   waits?: true;
   /** What it sent back. */
   report?: string;
+  /** The tool that can show its whole conversation (thread.agentChat), by its provider's id: Liner Code Cli, from the version that says so. */
+  chat?: string;
   /** What it changed, as Liner Code measured it (a sidekick's brief), not as it said. */
   files?: FileChange[];
   /** The frames of design files it changed on the canvas, measured too (a sidekick's brief): `files` leaves .liner/ out. */
@@ -964,6 +966,16 @@ export type AgentRun = {
   */
   tookBack?: boolean;
 };
+/**
+  One thing in the whole conversation of an agent a model sent off, as its tool keeps it: what it was asked, what it wrote, a line
+  about the conversation itself, a call it made, and what came back from the call `id`. `cut`: the tool sent only part of it.
+*/
+export type AgentChatPart =
+  | { kind: "asked" | "said" | "note"; text: string }
+  | { kind: "call"; id: string; title: string; toolKind: ToolKind; path?: string; command?: string; change?: string; cut?: true }
+  | { kind: "result"; id: string; text: string; failed?: true; cut?: true };
+/** A stretch of it. `next`: where to ask on from, and `more`, that there is more right away. While the agent works, `writing` is its reply so far. */
+export type AgentChat = { parts: AgentChatPart[]; next: number; more: boolean; working?: true; writing?: string };
 /** Whether a session goes on working outside its own turn: agents at work, or a team with more to come. What settles, quits or ends things asks this, not the count that is shown. */
 export const stillGoes = (t: { agentsAtWork?: number; teamGoes?: boolean }) => (t.agentsAtWork ?? 0) > 0 || t.teamGoes === true;
 /** Whether its team's work waits on the person, between turns: it asks them as a question does. */
@@ -2678,6 +2690,11 @@ export type Rpc = {
   "thread.compact": [{ id: string; stop?: true }, null];
   /** Stops one agent a model sent off (`item`: its row), leaving the turn running. False when the tool can't stop it alone. */
   "thread.stopAgent": [{ id: string; item: string }, boolean];
+  /**
+    The whole conversation of one agent a model sent off (`item`: its row), from `from` on: nothing at first, then the `next` of the last
+    answer. Asked only while someone has it open. Null when its tool can't show it, or no longer has it.
+  */
+  "thread.agentChat": [{ id: string; item: string; from?: number }, AgentChat | null];
   /** A word for one agent at work, read at its next step without stopping it. False when it couldn't take it (it had ended). */
   "thread.steerAgent": [{ id: string; item: string; text: string }, boolean];
   /** `scope`, for an add-on's install card: every project, or only the session's. */

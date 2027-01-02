@@ -468,6 +468,7 @@
  "Its scripts count as the project's own. Anything else they reach still asks.": "Skripnya dianggap milik proyek. Hal lain yang dijangkaunya tetap ditanyakan.",
  "Its sign-in ended, and this stopped at {0}.": "Akses masuknya berakhir, dan sesi ini berhenti pukul {0}.",
  "Its tool doesn't say what it did, step by step.": "Alatnya tidak melaporkan apa yang dikerjakan, langkah demi langkah.",
+ "Its whole chat can't be read any more. These are its last steps.": "Seluruh chatnya tidak bisa dibaca lagi. Ini langkah-langkah terakhirnya.",
  "Its {0}": "Berisi {0}",
  "Keep file changes": "Pertahankan perubahan file",
  "Keep working": "Lanjut bekerja",

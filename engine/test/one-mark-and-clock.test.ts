@@ -174,7 +174,7 @@ test("One agent at work is stopped from its own row in a Code session's list, ra
   const list = src("TeamList.tsx");
   assert.match(list, /onStop=\{plain && r\.stops \? \(\) => stopAgents\(thread\.id, \[r\.item!\]\) : undefined\}/);
   assert.match(list, /\{\(close\) => <TeamPart thread=\{thread\}/, "the rail's button no longer opens the rows, so nothing there stops an agent");
-  assert.match(src("TeamRow.tsx"), /aria-label=\{`Stop \$\{row\.who\}`\} onClick=\{onStop\}/);
+  assert.match(src("TeamRow.tsx"), /aria-label=\{`Stop \$\{row\.who \|\| row\.job\}`\} onClick=\{onStop\}/);
 });
 
 test("The person reads Lead, never Coordinator: the engine's name for it is turned or left out wherever it would show", () => {

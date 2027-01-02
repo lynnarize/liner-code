@@ -1,4 +1,4 @@
-import type { AgentStep, ToolKind } from "../../../contracts/src/index.ts";
+import type { AgentChat, AgentChatPart, AgentStep, ToolKind } from "../../../contracts/src/index.ts";
 
 /*
   A bot's chat on Liner Code Cli (OpenOptions.chat), which the person adds as an ACP agent in Settings: `liner-code acp`.
@@ -48,17 +48,42 @@ export function notOnlyBots(answer: unknown, server: string, tools: readonly str
 
 /** Asks it to stop one of its agents, the others and the turn going on: answered `{ stopped }`. */
 export const STOP_AGENT = "_liner-code/stop_agent";
+/** Asks for the whole conversation of one of its agents, which it keeps in the session's own file: also of a session that isn't open. */
+export const AGENT_CHAT = "_liner-code/agent_chat";
+/** How long it has to answer that. */
+export const AGENT_CHAT_MS = 10_000;
 /** Gives its main agent a message while it works, read at its next step: answered `{ steered }`, false for one that came as the turn ended. */
 export const STEER = "_liner-code/steer";
 /** What it says under `_meta["liner-code"]` of an answer or of what it can do. */
 export const saidByCli = (x: unknown) => ((x as { _meta?: Record<string, unknown> } | null | undefined)?._meta?.[LINER_CLI] ?? {}) as Record<string, unknown>;
 /** How many of an agent's steps its row keeps (AgentRun.steps). */
 const STEPS_KEPT = 40;
-export type CliAgent = { id: number; state: "running" | "done" | "failed" | "stopped"; now?: string; tools?: number; tokens?: number; report?: string; /** By its number, which counts from 1. */ steps: ReadonlyMap<number, AgentStep> };
+export type CliAgent = { id: number; /** Its job in a few words, from the version that says it. */ title?: string; state: "running" | "done" | "failed" | "stopped"; now?: string; tools?: number; tokens?: number; report?: string; /** By its number, which counts from 1. */ steps: ReadonlyMap<number, AgentStep> };
 
 const STATES: Record<string, CliAgent["state"]> = { working: "running", done: "done", failed: "failed", stopped: "stopped" };
 const words = (v: unknown, most: number) => (typeof v === "string" && v.trim() ? (v.trim().length > most ? `${v.trim().slice(0, most - 1)}…` : v.trim()) : undefined);
 const count = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : undefined);
+
+/** The session and the number of an agent, as its row's taskId has them. */
+export const agentAt = (taskId: string) => ({ sessionId: taskId.slice(0, Math.max(0, taskId.lastIndexOf("#"))), agent: Number(taskId.slice(taskId.lastIndexOf("#") + 1)) });
+
+/** Its answer to AGENT_CHAT as the app shows it: a part it doesn't know is left out, and undefined is no such answer. */
+export function saidChat(answer: unknown, kindOf: (kind: string) => ToolKind): AgentChat | undefined {
+  const a = answer as { parts?: unknown; next?: unknown; more?: unknown; working?: unknown; writing?: unknown } | null | undefined;
+  if (!Array.isArray(a?.parts) || typeof a.next !== "number") return undefined;
+  const parts = (a.parts as (Record<string, unknown> | null)[]).flatMap((x): AgentChatPart[] => {
+    const str = (k: string) => (typeof x?.[k] === "string" ? (x[k] as string) : undefined);
+    const cut = x?.cut === true ? { cut: true as const } : {};
+    const [asked, said, note, call, result] = ["user", "text", "note", "call", "result"].map(str);
+    if (asked !== undefined) return [{ kind: "asked", text: asked }];
+    if (note !== undefined) return [{ kind: "note", text: note }];
+    if (call !== undefined) return [{ kind: "call", id: call, title: words(x!.title, 200) ?? "Use a tool", toolKind: kindOf(str("kind") ?? ""), ...(str("path") ? { path: str("path") } : {}), ...(str("command") ? { command: str("command") } : {}), ...(str("change") ? { change: str("change") } : {}), ...cut }];
+    // A result has its words under `text` too, so it is looked at first.
+    if (result !== undefined) return [{ kind: "result", id: result, text: said ?? "", ...(x!.failed === true ? { failed: true as const } : {}), ...cut }];
+    return said === undefined ? [] : [{ kind: "said", text: said }];
+  });
+  return { parts, next: a.next, more: a.more === true, ...(a.working === true ? { working: true as const } : {}), ...(typeof a.writing === "string" && a.writing.trim() ? { writing: a.writing } : {}) };
+}
 
 /** An agent as its call's `_meta` now says it is, on what was said before; what was known stays as it is where that says nothing of one. */
 export function heardAgent(before: CliAgent | undefined, meta: unknown, kindOf: (kind: string) => ToolKind): CliAgent | undefined {
@@ -76,6 +101,7 @@ export function heardAgent(before: CliAgent | undefined, meta: unknown, kindOf: 
   }
   return {
     id,
+    title: words(said.title, 80)?.replace(/\s+/g, " ") ?? before?.title,
     state: STATES[String(said.state)] ?? "running",
     now: words(said.now, 200),
     tools: count(said.tools) ?? before?.tools,

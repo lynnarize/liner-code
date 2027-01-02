@@ -26,6 +26,7 @@ import { openSurface } from "./TopBar";
 import { ConfirmRow, Lines, MenuFoot, Num, Pop, Row, Sep, StillRow, SubMenu, Unfold } from "./ui";
 import { PANE_PICK, PANE_ROW, PANE_TOOL, PaneButton, PaneHead, PaneNote, PaneRow, PaneRowIn } from "./Pane";
 import { agentsReach, firstSentence, leadSaid, leadTaken } from "./chat-cards";
+import { AgentChatView, useAgentChat } from "./AgentChat";
 import { crewMessages } from "./crew-messages.ts";
 import { roleJob, roleSaid, WRITER_SAID } from "./agent-rows";
 import { atOnce, canPause, cardShows, changeLetter, filesSaid, folderInTheWay, groupsOf, isLeadRow, jobOf, kindWords, LEAD, listed, memberName, noFiles, onePress, postText, postTo, postWho, restWords, sentSaid, sentTeam, stepWords, teamOf, teamSays, timeSaid, toldOthers, writtenSoFar, type JobRow, type Sent, type Team } from "./team-list.ts";
@@ -1073,9 +1074,16 @@ function AgentView({ thread, crew, it, items, swarm }: { thread: Thread; crew: C
   const end = useRef<HTMLLIElement>(null);
   const follow = useRef(true);
   const last = steps.at(-1);
+  // Its whole chat, where its tool keeps one: it stands in place of the steps, which are only the last of it.
+  const chat = useAgentChat(thread.id, it.id, Boolean(a?.chat), on);
+  const whole = chat.state === "here";
   useEffect(() => {
-    if (follow.current && on) end.current?.scrollIntoView({ block: "nearest" });
-  }, [on, steps.length, last?.status, last?.title]);
+    if (follow.current && on && !whole) end.current?.scrollIntoView({ block: "nearest" });
+  }, [on, whole, steps.length, last?.status, last?.title]);
+  // A chat opens at its end, as a session does.
+  useLayoutEffect(() => {
+    if (follow.current && whole && body.current) body.current.scrollTop = body.current.scrollHeight;
+  }, [whole, chat.rows, chat.writing]);
   // An agent whose tool takes a word mid-run (Codex's) hears it at its next step; another's goes to the model that sent it.
   const direct = Boolean(a?.steerable && a.taskId);
   const [heard, setHeard] = useState<string[]>([]);
@@ -1108,6 +1116,8 @@ function AgentView({ thread, crew, it, items, swarm }: { thread: Thread; crew: C
   const how = unstarted(it) ? "never started" : on ? (row?.kind === "ask" ? kindWords("ask") : it.status !== "running" && !m ? `in the background, ${time} so far` : `${time} so far`) : ended && time ? `${ended} in ${time}` : ended;
   const who = m ? roleSaid(m) || name : `Sent by ${sender}`;
   const back = parent ? `Back to ${whoIs(parent, providers)}` : "Back to the agents";
+  // One that goes by its job has it over the pane already.
+  const job = row?.job ?? (jobOf(agentTask(it)) || name);
   const report = a?.report ?? (on ? undefined : it.output);
   return (
     <>
@@ -1164,11 +1174,13 @@ function AgentView({ thread, crew, it, items, swarm }: { thread: Thread; crew: C
         }}
       >
         <div className="lc-squad-goal">
-          <b>{row?.job ?? (jobOf(agentTask(it)) || name)}</b>
+          {job !== name && <b>{job}</b>}
           <span>{[who, how].filter(Boolean).join(" · ")}</span>
         </div>
-        {earlier > 0 && <p className="lc-squad-none">{plural(earlier, "earlier step")}, no longer kept here</p>}
-        {steps.length ? (
+        {whole && <AgentChatView read={chat} on={on} icons={STEP_ICON} />}
+        {chat.state === "none" && <p className="lc-squad-none">Its whole chat can't be read any more. These are its last steps.</p>}
+        {!whole && earlier > 0 && <p className="lc-squad-none">{plural(earlier, "earlier step")}, no longer kept here</p>}
+        {whole ? null : steps.length ? (
           // role="list": WebKit drops a list's role once its bullets are styled away, and VoiceOver stops saying "list, 4 items".
           <ul className="lc-squad-steps" role="list">
             {steps.map((s, i) => (
@@ -1179,7 +1191,7 @@ function AgentView({ thread, crew, it, items, swarm }: { thread: Thread; crew: C
           <p className="lc-squad-none">{on ? "No steps yet." : unstarted(it) ? "It was stopped while it waited its turn, so nothing was done." : m && row?.kind === "ring" ? "It has not started yet." : lead ? "The lead's own steps are in the chat." : "Its tool doesn't say what it did, step by step."}</p>
         )}
         <div className="lc-squad-more">
-          {(a?.brief || side) && (
+          {(a?.brief || side) && !whole && (
             <>
               <button type="button" className="lc-squad-fold l-focus" aria-expanded={asked} onClick={() => setAsked(!asked)}>
                 <I.chevR size={13} />
@@ -1197,7 +1209,8 @@ function AgentView({ thread, crew, it, items, swarm }: { thread: Thread; crew: C
               <KidRows thread={thread} kids={kids} />
             </>
           )}
-          {report && !unstarted(it) && (
+          {/* The chat ends with its report. */}
+          {report && !unstarted(it) && !(whole && chat.rows.at(-1)?.kind === "said") && (
             <>
               <div className="lc-cr-h" role="heading" aria-level={3}>Report</div>
               <div className="lc-cr-report">{m && swarm ? leadSaid(report, leadTaken(swarm.members.map((x) => x.name))) : report}</div>

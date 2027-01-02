@@ -11,6 +11,7 @@ import type { AlwaysOnPlan, Bot } from "@contracts";
 import { INSTABOX_HOME } from "@contracts";
 import { Checkbox } from "@liner/components/checkbox/checkbox";
 import { toast } from "@liner/components/toast/toast";
+import { Boundary } from "../Boundary";
 import { bridge } from "../bridge";
 import { ColourMark } from "../colour-logos";
 import { getState, readInstabox, readServers, rpcMac, takeAlwaysOn, useEngine } from "../engine";
@@ -61,6 +62,26 @@ export function Ways({ onInstabox, onOwn }: { onInstabox: () => void; onOwn: () 
         <I.chevR size={14} />
       </button>
     </div>
+  );
+}
+
+/** The same pop-up where no switch stands to draw it: as the first bot wakes, with another computer picked for it (MainSetup.tsx), whose page is gone by then. */
+const KEEP_EVENT = "lc:keep-on";
+type KeepFor = Pick<Bot, "id" | "name" | "face">;
+export const askKeepOn = (bot: KeepFor) => void window.dispatchEvent(new CustomEvent(KEEP_EVENT, { detail: bot }));
+export function KeepHost() {
+  const [bot, setBot] = useState<KeepFor | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setBot((e as CustomEvent<KeepFor>).detail);
+    window.addEventListener(KEEP_EVENT, on);
+    return () => window.removeEventListener(KEEP_EVENT, on);
+  }, []);
+  return (
+    bot && (
+      <Boundary label="Always on" quiet place="float" onClose={() => setBot(null)}>
+        <KeepOn key={bot.id} bot={bot} onClose={() => setBot(null)} />
+      </Boundary>
+    )
   );
 }
 

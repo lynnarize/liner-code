@@ -3009,5 +3009,8 @@
  "Free plan: one check at a time, 100 a day.": "Paket gratis: pemeriksaan berjalan satu per satu, 100 per hari.",
  "Instabox’s CI page says why it waits": "Halaman CI Instabox menjelaskan kenapa ini menunggu",
  "No endpoint": "Tanpa endpoint",
- "{0} may use no API endpoint yet": "{0} belum boleh memakai endpoint API apa pun"
+ "{0} may use no API endpoint yet": "{0} belum boleh memakai endpoint API apa pun",
+ "Connection · for bots": "Koneksi · untuk bot",
+ "The work of the bots it is for, and no other session": "Kerja bot pemiliknya saja, bukan sesi lain",
+ "The work of all your bots": "Kerja semua bot kamu"
 }

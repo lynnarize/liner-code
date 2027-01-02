@@ -1303,7 +1303,8 @@ button.lc-pf-row:hover {
   font-size: var(--lc-t-ui);
   color: var(--l-ink-3);
 }
-.lc-ms-lives > button {
+.lc-ms-lives > button,
+.lc-ms-lives .lc-pick {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1315,7 +1316,8 @@ button.lc-pf-row:hover {
   color: var(--l-ink);
   cursor: pointer;
 }
-.lc-ms-lives > button:hover {
+.lc-ms-lives > button:hover,
+.lc-ms-lives .lc-pick:hover {
   background: var(--l-wash);
 }
 .lc-ms-wake {

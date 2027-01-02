@@ -14,7 +14,7 @@
 */
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { AddonAsk, AddonInfo, ConnectionAsk, PanelAsk, PanelIcon, PanelPlace } from "@contracts";
-import { addonKey, summaryOf } from "@contracts";
+import { addonKey, ALL_BOTS, summaryOf } from "@contracts";
 import { ApprovalCard } from "@liner/pro/approval-card/approval-card";
 import { toast } from "@liner/components/toast/toast";
 import { appIcon, dayOf, openApp, openSession } from "./Addon";
@@ -129,7 +129,7 @@ function Win({ look, big }: { look: Look; big?: boolean }) {
 // A tab and a dock panel both open in the panel now, under ··· › Your apps (Switcher.tsx), so they are told the same way.
 const SHOWS: Record<PanelPlace, string> = { page: "Its own page, from the sidebar", tab: "In the panel beside your sessions, under ··· › Your apps", dock: "In the panel beside your sessions, under ··· › Your apps" };
 const KIND: Record<PanelPlace, string> = { page: "App · its own page", tab: "App · beside your sessions", dock: "Panel · beside your sessions" };
-const kindOf = (a: AddonInfo) => (a.panel ? KIND[a.panel.place] : a.bots ? "Connection · came with a bot" : "Connection · every agent tool");
+const kindOf = (a: AddonInfo) => (a.panel ? KIND[a.panel.place] : a.bots ? "Connection · for bots" : "Connection · every agent tool");
 
 /** What it can touch, a row each with its icon: "This project's files", then the internet, which is always said. */
 function touchRows(a: AddonInfo): { icon: ReactNode; words: string; none?: boolean }[] {
@@ -138,7 +138,7 @@ function touchRows(a: AddonInfo): { icon: ReactNode; words: string; none?: boole
   if (p?.dsh?.host || (!p && a.dsh)) return [{ icon: <I.chip size={14} />, words: "Its own program on this Mac: your files and the internet, as its card said" }, ...(p?.access.ai ? [{ icon: <I.sparkle size={14} />, words: "A model you pick" }] : [])];
   if (!p) {
     return [
-      { icon: <I.plug size={14} />, words: a.bots ? "The work of the bot it came with, and no other session" : `Every agent tool: ${ALL_TOOLS}` },
+      { icon: <I.plug size={14} />, words: a.bots ? "The work of the bots it is for, and no other session" : `Every agent tool: ${ALL_TOOLS}` },
       a.secrets.length ? { icon: <I.lock size={14} />, words: `Signs in with your ${andList(a.secrets.map((k) => k.label))}` } : { icon: <I.lock size={14} />, words: "It needs no key", none: true },
     ];
   }
@@ -474,7 +474,7 @@ function Story({ a, back, lead, failed, onRetry, onToggle, onClose }: { a: Addon
       ]
     : [
         ["Works with", ALL_TOOLS],
-        ...(forBots !== undefined ? [["For", forBots ? `${forBots}'s work alone` : "No bot any more"] as [string, ReactNode]] : []),
+        ...(forBots !== undefined ? [["For", a.bots?.includes(ALL_BOTS) ? "The work of all your bots" : forBots ? `${forBots}'s work alone` : "No bot any more"] as [string, ReactNode]] : []),
         ...(a.dsh
           ? ([
               ["Runs", "Its own program on this Mac: your files and the internet, as its card said"],

@@ -23,6 +23,7 @@ import { plainWords, tidyWords } from "./plain-words.ts";
 import { botSkills, checkSkill, saveSkills, skillNamed, skillsToChange, withChange, withSkill, withUndo } from "./bot-skills.ts";
 import type { Bots, BotsRuntime } from "./bots.ts";
 import { run } from "./exec.ts";
+import { say } from "./say.ts";
 import { uid, type Store } from "./store.ts";
 
 type Offer = Extract<Item, { kind: "skilloffer" }>;
@@ -350,6 +351,7 @@ export class BotKit {
     // bring back what the chat was just told to forget.
     this.runtime.closeQuestions(chat.id);
     this.bots.apps.startedFresh(b);
+    this.bots.installs.startedFresh(b);
     this.bots.desks.startedFresh(b);
     // And with its question the fact it asked to keep, which its next turn would be told as not kept.
     if (b.keepAsk !== undefined) {
@@ -379,7 +381,17 @@ export class BotKit {
     const { chip: _c, ...r } = role.routine;
     this.routine(botId, r);
     // Made to answer customers: its chat offers to connect Telegram until the person does or says Not now.
-    if (id === "telegram-support") this.store.putBot({ ...this.store.bot(botId), telegramAsk: true });
+    if (id === "telegram-support") this.store.putBot({ ...this.store.bot(botId), telegramAsk: true, forCustomers: true });
+  }
+  /**
+    Whether it was made to answer customers, kept on its record once that is seen: one made before that was kept, or brought in from a copy
+    of one, still has the role's first skill or its job word for word.
+  */
+  knowsCustomers(botId: string) {
+    const b = this.store.bot(botId);
+    if (b.forCustomers) return;
+    const role = roleOf("telegram-support")!;
+    if (b.job === role.job || b.job === say(role.job, "id") || skillNamed(botSkills(this.store.home, botId), role.skill.name, true)) this.store.putBot({ ...b, forCustomers: true });
   }
 
   async share(p: { id: string; skills: boolean; routines: boolean; files?: string[] }) {
@@ -496,6 +508,7 @@ export class BotKit {
         const added = this.runtime.addons ? wires.map((w) => ({ ...w, id: this.runtime.addons!.giveBot(w.manifest, b.id, { agent: "You", from, at: Date.now() }) })) : [];
         linked ||= added.length > 0;
         this.store.putBot({ ...this.store.bot(b.id), ...(x.talk ? { talk: x.talk } : {}), ...(quick.length ? { quick } : {}), kitAt: Date.now(), memoryAt: Date.now() });
+        this.knowsCustomers(b.id);
         making = undefined;
         const off = x.routines.length;
         // Only what came is looked through: a key only a part left out names is nothing to add.
@@ -591,6 +604,7 @@ export class BotKit {
     }
     if (tool === "bot_suggest") return this.suggest(chat, b, args);
     if (tool === "bot_answer") return this.answer(chat, b, args);
+    if (tool === "bot_telegram") return this.offerTelegram(chat, b);
     return fail(`There's no bot tool called ${tool}.`);
   }
 
@@ -605,6 +619,14 @@ export class BotKit {
     this.store.putItem(chat.id, { kind: "botchange", id: uid("it"), turn: chat.turns, at: Date.now(), what: "answer", q: now.q, a: now.a, answer: id, ...(before ? { before: { q: before.q, a: before.a, at: before.at } } : {}) });
     this.store.putBot({ ...this.store.bot(b.id), kitAt: Date.now() });
     return text("Kept: customers who ask may get it. The person sees it with Undo.");
+  }
+
+  /** bot_telegram: the card that connects it, in its chat until the person connects or says Not now. Only as they ask: any other bot says nothing of Telegram by itself. */
+  private offerTelegram(chat: Thread, b: Bot): McpResult {
+    if (!this.runtime.personSpoke(chat.id)) return fail("Only the person has you connect to Telegram, in their own words in this chat. Nothing was offered.");
+    if (b.telegram && !b.telegram.needs.length) return text("You are connected to Telegram already. The person changes that in your settings, under Telegram.");
+    if (!b.telegram && !b.telegramAsk) this.store.putBot({ ...this.store.bot(b.id), telegramAsk: true, version: this.store.bot(b.id).version + 1 });
+    return text(`The person sees a card at the end of this chat that ${b.telegram ? "goes on connecting" : "connects"} you to Telegram, step by step. Say so in one short sentence, ask for no token here, and end your turn.`);
   }
 
   /** bot_suggest: the card, and nothing saved. Newer words for the same skill take the place of its older open offer. */

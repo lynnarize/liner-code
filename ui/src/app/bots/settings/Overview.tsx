@@ -1,5 +1,5 @@
 /*
-  The two tabs of a bot's settings (BotSettings.tsx). Settings: what it is connected to, Telegram, its computer, its model, its job, its
+  The two tabs of a bot's settings (BotSettings.tsx). Settings: what it is connected to, Telegram for one that answers customers, its computer, its model, its job, its
   routines and its limits, each a grey name over a card. What is one choice is made right here; what is longer opens as a step in, and its
   row says how it stands. Knowledge: its skills, its memory and its files.
   A line is only ever what is so now; one still being read is empty rather than a guess.
@@ -16,7 +16,7 @@ import type { Kit } from "../BotSettings";
 import { ComputerCard } from "../Places";
 import { TelegramMark } from "../telegram/TelegramMark";
 import type { BotPart } from "../telegram/open-part";
-import { telegramRow } from "../telegram/telegram-words";
+import { offersTelegram, telegramRow } from "../telegram/telegram-words";
 import { ThinksWith } from "../ThinksWith";
 import { jobLine } from "../words";
 import { knowledgeLine, plural, skillsLine } from "./kit-words";
@@ -73,7 +73,7 @@ export function SettingsTab({ bot, onOpen }: { bot: Bot; onOpen: Open }) {
         </ul>
       </Group>
       {/* One that lives elsewhere is connected, and answers, there. */}
-      {!bot.lives && (
+      {!bot.lives && offersTelegram(bot) && (
         <Group name="Telegram">
           <div className="lc-bs-card">
             <SettingRow part="telegram" icon={<TelegramMark size={18} />} name={tg.name} line={tg.line} tone={tg.tone} onOpen={() => onOpen("telegram")} dialog={!bot.telegram} />

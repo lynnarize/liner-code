@@ -1,0 +1,40 @@
+/* Tools a bot installs: its card in the chat (ToolOffer.tsx), on the shape of its other asks, and its Tools tab (ToolsTab.tsx). */
+.lc-tl-ob {
+  padding-left: 30px;
+}
+.lc-tl-ob > .lc-app-logo {
+  position: absolute;
+  top: 1px;
+  left: 0;
+}
+.lc-tl-key {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+}
+.lc-tl-key > .lc-tl-in {
+  height: 36px;
+  font-size: var(--lc-t-ui);
+}
+.lc-tl-list {
+  margin-top: 12px;
+}
+.lc-pf-row.lc-tl-row {
+  min-height: 60px;
+}
+/* Each row opens a menu, so it stands in a holder of its own: the hairline goes on all but the first. */
+.lc-tl-list > * + * > .lc-pf-row,
+.lc-tl-list > * + button.lc-pf-row {
+  background: var(--lc-bk-hair) center top / 100% 0.5px no-repeat;
+}
+.lc-tl-who {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  font-size: var(--lc-t-meta);
+  color: var(--l-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

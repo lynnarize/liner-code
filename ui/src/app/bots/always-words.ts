@@ -21,6 +21,9 @@ export const homeOf = (a: AlwaysOn | undefined) => (a?.home && !a.lacks ? a.home
 /** Whether that server is the one bots live on, also while something is still missing: its name isn't said beside each bot's, a cloud is. */
 export const isHome = (a: AlwaysOn | undefined, serverId: string | undefined) => Boolean(serverId && a?.home?.serverId === serverId);
 
+/** Where the first bot is to live as the page that wakes it opens: the computer your bots go to by themselves, else the one picked for new bots (`usual`), else here (""). */
+export const wakesOn = (a: AlwaysOn | undefined, servers: readonly Pick<BotServer, "id">[], usual: string | undefined): string => servers.find((s) => s.id === (homeOf(a)?.serverId ?? usual))?.id ?? "";
+
 /**
   The server whose page is kept loaded while the Bots list is up (server-frames.ts), so a bot there opens like any other: the one bots live on,
   while it answers and a bot is there, or on its way. Never one that sleeps when nothing runs: a page that is open would wake it, or hold it awake.

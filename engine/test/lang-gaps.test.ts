@@ -184,7 +184,9 @@ test("Only what a person reads outside the window, and the job a ready-made role
   const calls = filesIn("engine/src").filter((f) => /import \{[^}]*\bsay(?:In)?\b[^}]*\} from "(?:\.\.?\/)+say\.ts"/.test(readFileSync(f, "utf8"))).map((f) => f.slice(ROOT.length + 1).split("\\").join("/"));
   // The pages a browser shows, and what the owner reads on their phone. In bot-main.ts a role's job and name alone: New bot saves the job in the language too.
   assert.deepEqual([...readFileSync(join(ROOT, "engine/src/bot-main.ts"), "utf8").matchAll(/\bsay\(([\w.]+)/g)].map((m) => m[1]), ["role.job", "r.name"]);
-  assert.deepEqual(calls.filter((f) => !f.startsWith("engine/src/telegram/")), ["engine/src/apps-composio/account.ts", "engine/src/bot-main.ts", "engine/src/instabox/oauth.ts", "engine/src/mcp-oauth.ts", "engine/src/phone/deeds.ts", "engine/src/phone/door.ts", "engine/src/phone/feed.ts", "engine/src/phone/items.ts", "engine/src/proxy.ts"]);
+  // And in bot-kit.ts that job, to know a bot that has it in the language.
+  assert.deepEqual([...readFileSync(join(ROOT, "engine/src/bot-kit.ts"), "utf8").matchAll(/\bsay\(([\w.]+)/g)].map((m) => m[1]), ["role.job"]);
+  assert.deepEqual(calls.filter((f) => !f.startsWith("engine/src/telegram/")), ["engine/src/apps-composio/account.ts", "engine/src/bot-kit.ts", "engine/src/bot-main.ts", "engine/src/instabox/oauth.ts", "engine/src/mcp-oauth.ts", "engine/src/phone/deeds.ts", "engine/src/phone/door.ts", "engine/src/phone/feed.ts", "engine/src/phone/items.ts", "engine/src/proxy.ts"]);
 });
 
 test("A gap of a sentence that two files have can hold what either puts there, and a sentence with an “@” in it is known in its field.", () => {

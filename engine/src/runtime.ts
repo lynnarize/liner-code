@@ -7337,6 +7337,7 @@ export function handoff(items: Item[], why: "switch" | "fork" | "restart" = "swi
     // Its cards about the person's apps, so a chat that opens afresh neither asks for the same again nor takes it for done.
     else if (it.kind === "appask") add(it.turn, `(Asked the person on a card for “${it.title}” with ${it.app.name}: ${APP_CARD[it.state]}.)`);
     else if (it.kind === "appoffer") add(it.turn, `(Asked the person on a card for ${it.app.name}: ${it.state === "added" ? "they let you use it" : it.state === "declined" ? "they said not now" : "not answered yet"}.)`);
+    else if (it.kind === "tooloffer" && it.state !== "replaced") add(it.turn, `(Asked the person on a card to install ${it.draft.name}: ${it.state === "added" ? "it is installed" : it.state === "declined" ? "they said not now" : it.state === "failed" ? "it didn't work" : "not done yet"}.)`);
     else if (it.kind === "deskuse") add(it.turn, `(Used your computer${it.sites.length ? `, on ${it.sites.join(", ")}` : ""}.)`);
     else if (it.kind === "deskask") add(it.turn, `(Asked the person to do this on your computer: “${it.what}”: ${it.state === "done" ? "they did, and handed it back" : it.state === "declined" ? "they said not now" : "not done yet"}.)`);
     // Without its words too: what it still remembers is in its instructions, and a line taken out since must not come back here.

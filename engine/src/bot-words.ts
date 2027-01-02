@@ -11,7 +11,7 @@ import { GROUP_HOPS_MAX, languageOf } from "../../contracts/src/index.ts";
 import { factsWords } from "./bot-done.ts";
 import { ANSWERS_NAME } from "./telegram/knowledge.ts";
 import { nestedWords } from "./plain-words.ts";
-import { givenBlocks, makeLine, recallLine, rememberLine, suggestLine, talkLine, toldBlocks, type KitGiven, type KitTold } from "./bot-kit-words.ts";
+import { givenBlocks, installLine, makeLine, recallLine, rememberLine, suggestLine, talkLine, toldBlocks, type KitGiven, type KitTold } from "./bot-kit-words.ts";
 
 type ResultItem = Extract<Item, { kind: "result" }>;
 
@@ -170,6 +170,7 @@ export function chatSoul(bot: Pick<Bot, "name" | "job" | "limit"> & Partial<Pick
       ...(bot.appsHad?.length ? [appsHadLine(bot.appsHad, Boolean(o.apps))] : []),
       ...(!bot.main && bot.suggests ? [makeLine(n("bot_make"), aboutLine)] : []),
       ...(bot.skillOffers === false ? [] : [suggestLine(n("bot_suggest"))]),
+      installLine(n("bot_install")),
       `- ${n("bot_ask")} asks the person to choose, with a few short answers. The question goes only in ${n("bot_ask")}, not in your message too: the person sees it as a card. ${askWell} After it, call nothing and write nothing more, not even that you are waiting: end your turn, and the answer comes as their next message.`,
       `- ${n("bot_status")} says what work is going, which projects there are and which routines you have.`,
       `- You act when the person writes to you, when your work ends, and when Liner Code wakes you for a routine or a wait. To do something on a rhythm or at a time (each morning, when a build fails), offer a routine with ${n("bot_routine")}: it runs only if the person presses Add on its card, so after it end your turn. When what it does or when it runs isn't clear, ask first with ${n("bot_ask")}, with a few ideas that fit your job as its answers. To change one of your routines, name it in change: alone, ${n("bot_routine")} reads it to you; then ask what should differ, unless they said it, and offer the change. You can't join or hear a meeting; before and after one, you can help with what their apps hold of it. To pick something up when something outside ends (a build the person runs), set a wait with ${n("bot_wait")} and give the person its command. Never promise to check later without one of them.`,

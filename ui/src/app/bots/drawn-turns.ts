@@ -38,7 +38,7 @@ export function waitsFrom(items: readonly Item[], plans: readonly BotPlan[], tas
   const asked = tasks.filter((t) => t.ask && t.state === "line" && !t.helper);
   const newest = new Map(items.flatMap((x) => (x.kind === "customerask" ? [[x.customer, x.id] as const] : [])));
   const waits = (x: Item) =>
-    x.kind === "question" || x.kind === "skilloffer" || x.kind === "botmake" || x.kind === "botproposal" || x.kind === "appask" || x.kind === "appoffer" || x.kind === "deskask" ? x.state === "asking"
+    x.kind === "question" || x.kind === "skilloffer" || x.kind === "tooloffer" || x.kind === "botmake" || x.kind === "botproposal" || x.kind === "appask" || x.kind === "appoffer" || x.kind === "deskask" ? x.state === "asking"
     : x.kind === "customerask" ? newest.get(x.customer) === x.id && anyWaits([x])
     : x.kind === "botplan" ? plans.some((p) => p.id === x.planId && p.state === "asking") || asked.some((t) => t.planIn && t.planId === x.planId)
     : x.kind === "work" && asked.some((t) => t.id === x.taskId);

@@ -94,6 +94,8 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - A bot that sleeps keeps its shape. A ghost no longer looks squeezed, and a circle stays round.
 - New session has a plus, in the sidebar, the search and a split page. An empty list of sessions, designs or scans is a small drawn row
   in the middle of the sidebar, with what is missing under it.
+- In the light look the sidebar is nearly white, and the page beside it is a full white. Settings › Appearance › Canvas calls it Light grey, in the
+  place of Grey tab.
 
 ### Fixed
 

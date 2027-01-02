@@ -21,7 +21,7 @@ export const CANVASES: Record<LookSide, readonly Canvas[]> = {
     { id: "night", name: "Midnight", tab: "#090d18", sheet: "#0e1422", card: "#182033", line: "#38435e" },
   ],
   light: [
-    { id: "grey", name: "Grey tab", tab: "#f3f3f4", sheet: "#fdfdfd", card: "#ffffff", line: "#cacad1" },
+    { id: "grey", name: "Light grey", tab: "#fafafa", sheet: "#ffffff", card: "#ffffff", line: "#cacad1" },
     { id: "tab", name: "White tab", tab: "#ffffff", sheet: "#f5f5f6", card: "#ffffff", line: "#cacad1" },
     { id: "all", name: "All white", tab: "#ffffff", sheet: "#ffffff", card: "#ffffff", line: "#cfcfd6" },
     { id: "warm", name: "Warm", tab: "#f3eee4", sheet: "#fcf9f2", card: "#fffdf8", line: "#d3cbbb" },

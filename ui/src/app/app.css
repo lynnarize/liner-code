@@ -150,17 +150,18 @@ html[data-action="ink"] {
   the ground the sidebar sits on (--l-bg), the sheet (--l-surface), four inks, two strengths of line, two of wash,
   and the state colours. The fourth ink is for words that must still read (4.5:1 on the sidebar's ground); the fifth
   is for marks and rules only, never words.
-  Two planes (the redesign, approved 2026-12-22): a grey ground for the sidebar (#f3f3f4) and a white sheet for the page
-  (#fdfdfd), far enough apart that the tone parts them and not only the sheet's 0.5px ring; cards, menus and the message box
-  are #fff. Zinc inks, softer than the near-black they were.
+  Two planes (the redesign, approved 2026-12-22): a ground for the sidebar and a white sheet for the page. The ground is a
+  near-white (#fafafa) since 2027-01-02 (the owner: a whiter sidebar; it was #f3f3f4), so the sheet is a full #fff to stay a step
+  over it, and its 0.5px ring draws the edge. Cards, menus and the message box are #fff too, parted from the sheet by their own
+  rings. Zinc inks, softer than the near-black they were.
   Softer again (the owner, 2026-12-03: the text burnt the eyes in both looks): the ink is about 12:1 on the sheet, not
   17, and the second ink about 7.5:1, not 10. The greys stay the floor for small words: a shade darker than they were, since
   the ground is.
 */
 :root,
 [data-theme="light"] {
-  --l-bg: #f3f3f4;
-  --l-surface: #fdfdfd;
+  --l-bg: #fafafa;
+  --l-surface: #ffffff;
   --l-ink: #333338;
   --l-ink-2: #55555d;
   --l-ink-3: #6e6e78;
@@ -194,9 +195,9 @@ html[data-action="ink"] {
   --lc-field: var(--lc-well);
   --lc-float: var(--l-raised);
   --lc-g4: color-mix(in oklab, var(--l-ink) 10%, var(--lc-paper));
-  /* How much of the ink the sidebar's open row takes over the ground (app.css .lc-sb): #e3e3e4 in the light look, #272729 in the dark. */
+  /* How much of the ink the sidebar's open row takes over the ground (app.css .lc-sb): #e9e9ea in the light look, #272729 in the dark. */
   --lc-plate-on-ground: 7.5%;
-  /* The same for a pill there, under the pointer and as the place you are in: #eaeaec and #e2e2e3 beside a white one at rest,
+  /* The same for a pill there, under the pointer and as the place you are in: #f1f1f1 and #e8e8e9 beside a white one at rest,
      #2a2a2d and #2f2f32 beside #232326 in the dark. Mixed from the pill's white, the first was the ground's own grey. */
   --lc-pill-hover-on-ground: 4%;
   --lc-pill-current-on-ground: 8%;
@@ -204,7 +205,7 @@ html[data-action="ink"] {
   --lc-plate-on-sheet: 8.5%;
   /* The open row again where a list opens over the page, on a menu's colour. */
   --lc-plate-on-float: var(--lc-plate-on-ground);
-  /* Your message's bubble: a grey of its own (#f0f0f0 in the light look), apart from the white cards. */
+  /* Your message's bubble: a grey of its own (#f1f1f2 in the light look), apart from the white cards. */
   --lc-bubble: color-mix(in oklab, var(--l-ink) 6%, var(--lc-paper));
   /* The agent's answers, at 90% of the ink, so a long answer reads lighter than the chrome round it. */
   --lc-ink-chat: color-mix(in oklab, var(--l-ink) 90%, transparent);
@@ -231,7 +232,7 @@ html[data-action="ink"] {
   /* A pull request's checks while they run (the state mark's Checks; a session at work is in the ink): a progress yellow, a gold on the light
      sheet so three small pixels still show. Yellow, not the amber of Needs you. */
   --lc-progress: oklch(0.7 0.16 82);
-  /* No text lighter than this: the fourth grey is the third's, 4.55:1 on the sidebar's ground and 5:1 on the sheet; any
+  /* No text lighter than this: the fourth grey is the third's, 4.8:1 on the sidebar's ground and 5:1 on the sheet; any
      lighter (#9f9fa9 is 2.4:1) and the small words that use it stop reading. */
   --l-ink-4: #6e6e78;
   /* Needs you as a mark, brighter than the amber words are set in: a row's hand, a plan nearly used. Never for words. */
@@ -8514,7 +8515,7 @@ html[data-bg] .lc-session .lc-body > .lc-panel {
 .lc-list[data-as="pop"] > .lc-sb {
   --lc-plate: color-mix(in oklab, var(--l-ink) var(--lc-plate-on-float), var(--lc-float));
 }
-/* On a lit row, the open one or the one under the pointer, the small grey is 3.9:1 and 4.3:1 in the light look: its second line
+/* On a lit row, the open one or the one under the pointer, the small grey is 4.2:1 and 4.5:1 in the light look: its second line
    steps up to the second ink. Bots' rows too: their measures are in bots/bot-list.css, their inks here. */
 .lc-sb .lc-sb-ln:is([data-current], :hover) :is(.lc-sb-ln-s, .lc-sb-ln-at),
 .lc-sb .lc-sb-bot:is([aria-current], :hover) .lc-sb-bot-s:not([data-tone]) {

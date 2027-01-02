@@ -108,7 +108,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const page = (status: number, title: string, body: string, language: Language | undefined): Page => ({
   status,
   headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'", "x-frame-options": "DENY", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" },
-  html: `<!doctype html><html lang="${languageOf(language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(say(title, language))}</title><style>body{font:15px/1.5 -apple-system,system-ui,sans-serif;max-width:460px;margin:18vh auto;padding:0 20px;color:#333338;background:#f3f3f4}@media(prefers-color-scheme:dark){body{color:#d0d0d4;background:#111113}}h1{font-size:18px;font-weight:600;margin:0 0 8px}p{margin:0;opacity:.75}</style></head><body><h1>${esc(say(title, language))}</h1><p>${esc(say(body, language))}</p></body></html>`,
+  html: `<!doctype html><html lang="${languageOf(language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(say(title, language))}</title><style>body{font:15px/1.5 -apple-system,system-ui,sans-serif;max-width:460px;margin:18vh auto;padding:0 20px;color:#333338;background:#fafafa}@media(prefers-color-scheme:dark){body{color:#d0d0d4;background:#111113}}h1{font-size:18px;font-weight:600;margin:0 0 8px}p{margin:0;opacity:.75}</style></head><body><h1>${esc(say(title, language))}</h1><p>${esc(say(body, language))}</p></body></html>`,
 });
 const same = (a: string, b: string) => {
   const x = Buffer.from(a);

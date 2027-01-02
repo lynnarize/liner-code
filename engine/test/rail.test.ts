@@ -400,7 +400,7 @@ test("A project's name reads at 4.5:1 in its own colour on the lists' ground and
   const hex = (x: string) => [1, 3, 5].map((i) => Number.parseInt(x.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((n, c, i) => n + c * [0.2126, 0.7152, 0.0722][i], 0);
   const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   for (const h of TINT_HUES) {
-    for (const g of ["#f3f3f4", "#ffffff"]) assert.ok(ratio(lum(light, TINT_C, h), hex(g)) >= 4.5, `hue ${h} is ${ratio(lum(light, TINT_C, h), hex(g)).toFixed(2)}:1 on ${g}`);
+    for (const g of ["#fafafa", "#ffffff"]) assert.ok(ratio(lum(light, TINT_C, h), hex(g)) >= 4.5, `hue ${h} is ${ratio(lum(light, TINT_C, h), hex(g)).toFixed(2)}:1 on ${g}`);
     for (const g of ["#111113", "#2b2b30"]) assert.ok(ratio(lum(dl, dc, h), hex(g)) >= 4.5, `hue ${h} is ${ratio(lum(dl, dc, h), hex(g)).toFixed(2)}:1 on ${g}`);
   }
 });

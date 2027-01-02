@@ -74,14 +74,6 @@
 .lc-trail-agents .lc-fan {
   padding: 2px 6px 4px;
 }
-/* Pinned over the message box they open over the line, as its steps do, and scroll in themselves. */
-.lc-ll-agents {
-  max-height: 236px;
-  margin: 0 -6px 2px;
-  padding: 0 6px;
-  overflow: hidden auto;
-  overscroll-behavior: contain;
-}
 /* One that another agent sent hangs from that one's mark, on a clean guide with no elbows. */
 .lc-fan-kids {
   position: relative;

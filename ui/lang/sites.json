@@ -98,11 +98,11 @@
    "9d7275d it.text 1\tItem.text<\"notice\">",
    "a155cbf it.message 1",
    "abefa2a quiet?.text 1\tItem.text<\"notice\">",
-   "b0cb862 quiet!.text 1\tItem.text<\"notice\">",
    "b29ea75 quiet.text 1\tItem.text<\"notice\">",
    "caf2268 it.message 1",
    "caf2268 it.text 1\tItem.text<\"notice\">",
    "db29c19 m.why 2",
+   "df07ef9 quiet!.text 1\tItem.text<\"notice\">",
    "e944fca opusModel?.label 1\tModelInfo.label",
    "f1bd3d8 a.moved 2"
   ],
@@ -534,7 +534,8 @@
    "928d3ff c.description 4"
   ],
   "ui/src/app/Crew.tsx": [
-   "65a2eef t.agent?.now 1\tAgentRun.now"
+   "65a2eef t.agent?.now 1\tAgentRun.now",
+   "a1801b4 t.title 2\tItem.title<\"tool\">"
   ],
   "ui/src/app/Inbox.tsx": [
    "6d77c10 scan.lead 1",
@@ -557,6 +558,8 @@
    "77fc5ba o.description 1\tQuestion.options.description",
    "77fc5ba o.description 2\tQuestion.options.description",
    "811d7fb it.description 1\tItem.description<\"approval\">",
+   "89af6a6 it.reason 1",
+   "89af6a6 it.reason 2",
    "95a2bb1 q.header 1",
    "95a2bb1 q.header 2",
    "979cce2 it.reason 1",
@@ -569,8 +572,6 @@
    "bacf13f it.reason 2",
    "bb78c7b q.question 1\tQuestion.question",
    "ccff65f it.title 1\tItem.title<\"approval\">",
-   "e176270 it.reason 1",
-   "e176270 it.reason 2",
    "e59582d t.title 2\tItem.title<\"tool\">",
    "ecd4195 q.question 1\tQuestion.question",
    "f8e06c2 a.reason 1",

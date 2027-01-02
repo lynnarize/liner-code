@@ -845,12 +845,12 @@
 .lc-session .lc-trail-tags {
   transition: opacity 160ms ease;
 }
-/* A turn's one line, live or done: no rule under it, and what it did in plain grey words at its end instead of chips. */
+/* A turn's one line: no rule under it, and what it did in plain grey words at its end instead of chips. */
 .lc-session .lc-stage .lc-trail {
   padding-bottom: 0;
   box-shadow: none;
 }
-.lc-session .lc-stage .lc-trail:not([data-open], :has(> [data-open], > .lc-ll > [data-open])) {
+.lc-session .lc-stage .lc-trail:not([data-open], :has(> [data-open])) {
   margin-bottom: -6px;
 }
 /* With the fold, so the answer under it doesn't step 6px at either end of it. */
@@ -871,17 +871,6 @@
 }
 .lc-session .lc-stage .lc-badge.lc-trail-tag[data-tone="danger"] {
   color: var(--l-danger-text);
-}
-/* At work: the mark, the step, and its clock at the line's end. What it has done so far opens with a press, so it isn't counted here too. */
-.lc-session .lc-stage .lc-ll-row > .lc-ll-head {
-  flex: 1 1 auto;
-}
-.lc-session .lc-stage .lc-ll-head > .lc-ll-clock:not([data-wait]) {
-  order: 1;
-  margin-left: auto;
-}
-.lc-session .lc-stage .lc-ll-tags:not(:has([data-tone="danger"])) {
-  display: none;
 }
 /* What the turn changed, in one of the chat's cards (crew.css .lc-ccard, beside the Plan card): a head as high as the Plan's that opens them
    all, then a row a file, its tick, what was done to it and its lines. No line in it. A row's plate is 8 in from the card's sides and foot, so
@@ -1082,26 +1071,4 @@ button.lc-did-r {
 }
 html[data-motion="quick"] .lc-runby {
   transition: none;
-}
-/* The step at work is its verb and its file as code; its kind's icon is the open list's. */
-.lc-session .lc-stage .lc-ll-row > .lc-ll-head {
-  max-width: calc(100% + 12px);
-  margin-right: -6px;
-}
-/* The agents' button comes after the clock then, and ends on the column's edge in its place. */
-.lc-session .lc-stage .lc-ll-row[data-sent] > .lc-ll-head {
-  margin-right: 0;
-}
-.lc-session .lc-stage .lc-ll-now .lc-wk-ic {
-  display: none;
-}
-.lc-session .lc-stage .lc-ll-now .lc-wk-target:not([data-plain]) {
-  padding: 1px 6px;
-  border-radius: var(--lc-r-tag);
-  background: var(--l-wash-2);
-  color: var(--l-ink);
-}
-/* Nothing at the line's end takes no room there, so the clock stands on the column's edge. */
-.lc-ll-end:empty {
-  display: none;
 }

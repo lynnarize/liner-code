@@ -99,6 +99,10 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   in the middle of the sidebar, with what is missing under it.
 - In the light look the sidebar is nearly white, and the page beside it is a full white. Settings › Appearance › Canvas calls it Light grey, in the
   place of Grey tab.
+- While a session works, one small pill over the message box says what it is at and for how long, in Code, Liner Design, Liner Security and the side
+  chat. Press it for the steps so far. Once it's done, the chat says "Worked for" with the steps, as before.
+- With a very fast model the pill's words stay long enough to read, instead of flickering by.
+- The list of steps is easier to read: short commands in place of long ones, one line a step, with the whole command a press away.
 
 ### Fixed
 

@@ -12,10 +12,9 @@ const timeline = read("Timeline.tsx");
 const turn = timeline.slice(timeline.indexOf("const Turn = memo("), timeline.indexOf("const whoOf = "));
 
 test("A bot's chat never shows a turn's clock, steps or cost, neither while the bot works nor after", () => {
-  assert.match(turn, /if \(busyPart !== undefined && !chat\) blocks\.splice\([^\n]*<TurnLive /, "the Working line is in a bot's chat");
   assert.match(turn, /if \(part !== busyPart && !chat\) blocks\.splice\([^\n]*trail: all \}\);/, "Worked for and its steps are in a bot's chat");
   assert.match(turn, /if \(!running && marker && !chat && !gathered\.size && \(leadWords \|\| cost > 0\)\)/, "a turn with no step says how long it took");
-  for (const f of ["bots/BotChat.tsx", "bots/GroupChat.tsx"]) assert.doesNotMatch(read(f), /LiveLine/, `${f} pins the live line over the message box`);
+  for (const f of ["bots/BotChat.tsx", "bots/GroupChat.tsx"]) assert.doesNotMatch(read(f), /LiveLine/, `${f} puts the pill over the message box`);
 });
 
 test("While a bot works its face and Thinking are the last row of the chat, after the last thing said, not while it asks you or its words arrive", () => {

@@ -168,8 +168,8 @@ test("The chat's end rises clear of a card that comes up over the box and settle
 
 /* ---------- The folds of a turn ---------- */
 
-test("Steps opened while a turn works stay open as it ends, with the steps opened in them and their scroll", () => {
-  // The live line and the folded line that takes its place each kept this for itself, so the list snapped shut and the answer jumped up.
+test("Steps opened while a turn works stay open in its folded line as it ends, with their scroll", () => {
+  // The pill's card and the folded line read one record of what is open.
   const first = holdSteps("t1");
   const second = holdSteps("t1");
   const live = keptSteps("t1", "part1");
@@ -183,23 +183,20 @@ test("Steps opened while a turn works stay open as it ends, with the steps opene
   first();
   assert.equal(keptSteps("t1", "part1").open, false, "a chat that left the page comes back unfolded");
   const tl = src("Timeline.tsx");
-  assert.match(tl, /const kept = inTurn && part !== undefined \? keptSteps\(threadId, part\) : undefined;/, "the pinned line shares the turn's own open state");
+  assert.match(fn(tl, "LivePill"), /const kept = keptSteps\(threadId, part\);[\s\S]*<StepList rows=\{rows\} asks=\{asks\} live kept=\{kept\} \/>/, "the card keeps its open steps for itself");
   assert.match(fn(tl, "Summary"), /const kept = keptSteps\(threadId, part\);\s*const \[open, setOpen\] = useOpen\(kept\);/);
 });
 
 test("What opens in the chat unrolls on the app's one fold, and every arrow turns with it", () => {
   const tl = src("Timeline.tsx");
   for (const part of ["PlanCard", "StepRow", "Escalation", "TurnFoot"]) assert.match(fn(tl, part), /<Unfold open=/, `${part} pops open`);
-  // The agents a turn sent open under its line (2026-12-28), live and folded.
-  assert.match(fn(tl, "Live"), /<Unfold open=\{agentsOpen && sent\.length > 0\} className="lc-trail-agents">/);
+  // The agents a turn sent open under its folded line (2026-12-28).
   assert.match(fn(tl, "Summary"), /<Unfold open=\{agentsOpen\} className="lc-trail-agents">/);
   assert.match(fn(src("Crew.tsx"), "Fanout"), /<Unfold open=\{peeked\.has\(t\.id\)\}>/);
   const turn = "rotate var(--lc-fold) var(--lc-ease-settle)";
   assert.equal(value(sheet("timeline.css"), ".lc-sum-chev", "transition"), turn);
   assert.equal(value(sheet("crew.css"), ".lc-ccard-chev", "transition"), turn);
   for (const chev of [".lc-trail-chev", ".lc-row-chev", ".lc-foot-chev"]) assert.equal(value(surfaces, chev, "transition"), turn, `${chev} has a pace of its own`);
-  // The line pinned over the box opens at once: folding there would move the chat's end on every frame.
-  assert.match(tl, /\{!inTurn && open && opened\}/);
 });
 
 test("A row pressed to open near the end stays under the pointer when what it opens has room over the message box, and the end is followed when it hasn't", () => {

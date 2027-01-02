@@ -54,29 +54,6 @@ test("A dialog the browser closes by itself (a second Escape) opens again while 
   assert.match(dialog, /ours\.current = false;\s+openSheet\(ref\.current\);/, "a dialog opened again keeps the last close's mark");
 });
 
-test("The live turn's row is watched before the first paint, finds its scroller again, hears every scroll and keeps the box's height", () => {
-  const tl = code("Timeline.tsx");
-  const watch = fn(tl, "function useTurnRowWatch(");
-  assert.match(watch, /^function useTurnRowWatch[^\n]*\n  useLayoutEffect\(\(\) => \{/, "the row is told after the paint, so the pinned line and the row can show together for a frame");
-  assert.match(watch, /if \(scroller\?\.isConnected\) return;\s+const s = scrollerOf\(el\);/, "a scroller that left the page is kept");
-  assert.match(watch, /const check = \(\) => \{\s+frame = 0;\s+find\(\);/, "check doesn't look for the scroller again");
-  assert.match(watch, /document\.addEventListener\("scroll", soon, \{ capture: true, passive: true \}\);/, "scrolls aren't heard on the document as they pass");
-  assert.match(watch, /document\.removeEventListener\("scroll", soon, \{ capture: true \}\);/, "the document's scroll listener is left behind");
-  assert.doesNotMatch(watch, /scroller\?\.addEventListener\("scroll"/, "only the scroller found at mount is heard");
-  // The foot's height comes from a ResizeObserver, never from the style on each scrolled frame.
-  const check = watch.slice(watch.indexOf("const check = () =>"), watch.indexOf("function soon()"));
-  assert.doesNotMatch(check, /getComputedStyle|--lc-dock-h/, "the box's height is read from the style every frame");
-  assert.match(watch, /const measureFoot = \(\) => void \(footEl && footEl\.offsetHeight > 0 && \(foot = footEl\.offsetHeight\)\);/);
-  assert.match(watch, /const ro = new ResizeObserver\(\(\) => \(measureFoot\(\), soon\(\)\)\);/);
-  assert.match(watch, /if \(f\) \(ro\.observe\(f\), measureFoot\(\)\);/, "the foot isn't observed");
-  // Observed once each, when it changes: observing again each check would report its size and check again, every frame.
-  assert.match(watch, /if \(s !== scroller\) \{/);
-  assert.match(watch, /if \(f === footEl\) return;/);
-  // One subscribe for every reader, not a new one each render.
-  assert.match(tl, /\nconst watchRows = \(w: \(\) => void\) => \(rowWatchers\.add\(w\), \(\) => void rowWatchers\.delete\(w\)\);/);
-  assert.match(fn(tl, "function useTurnRowInView("), /useSyncExternalStore\(watchRows, /, "useTurnRowInView subscribes anew on each render");
-});
-
 test("Home has one h1: the page header's title is plain words there", () => {
   const sys = code("system.tsx");
   const head = fn(sys, "export function PageHead(");

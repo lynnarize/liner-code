@@ -87,31 +87,10 @@ test("The plan is one card in its own turn, under the turn's first row and above
   assert.doesNotMatch(card, /foldDone|doneOpen/, "finished steps still fold by themselves when you send again");
 });
 
-test("A working turn's live line is the turn's first row, on the folded line's own frame and key, so nothing under it moves when the turn ends", () => {
-  const tl = src("Timeline.tsx");
-  const turn = fn(tl, "const Turn = memo(function Turn(");
-  // While it works: the live line at the part's first row, keyed as the folded line will be.
-  assert.match(turn, /blocks\.splice\(rowOf\(busyPart\), 0, \{ key: `line-\$\{busyPart\}`, still: true, node: <TurnLive /, "the live line isn't in the turn");
-  // Once over: the folded line at the same row, under the same key, never coming in with a fade.
-  assert.match(turn, /blocks\.splice\(rowOf\(part\), 0, \{ key: `line-\$\{part\}`, id: firstOf\.get\(part\), part, still: true, trail: all \}\)/, "the folded line doesn't take the live line's place");
-  // The live row and the folded line share one frame (.lc-trail): the same height either way.
-  const live = fn(tl, "function TurnLive(");
-  assert.match(live, /<div ref=\{row\} className="lc-trail" data-live>/);
-  assert.match(live, /pin=\{false\} inTurn/);
-  // What it did so far is on the live row as the folded line's tags.
-  assert.match(fn(tl, "function Live("), /const tags = didTags\(tools\);/, "the live row doesn't end with the tags the folded line will");
-});
-
-test("The live line over the message box is that row pinned: it shows only while the turn's own row is out of view", () => {
-  const tl = src("Timeline.tsx");
-  const line = fn(tl, "export function LiveLine(");
-  assert.match(line, /pin = true/, "the line over the box isn't the pinned row by default");
-  assert.match(line, /if \(!work \|\| !read \|\| \(pin && inView\)\) return null;/, "the line over the box shows while its row is in view");
-  const watch = fn(tl, "function useTurnRowWatch(");
-  // A row counts only while it is drawn between the top of what scrolls and the top of the box over its foot.
-  assert.match(watch, /const shows = r\.height > 0 && r\.bottom > box\.top && r\.top < box\.bottom - foot;/);
-  // The box's height is kept from its own size as it changes (polish-b-review-ui.test.ts), not read from the style each frame.
-  assert.match(watch, /querySelector<HTMLElement>\("\.lc-thread-foot"\)/, "the box floating over the chat's foot isn't taken off the view");
+test("A turn at work has no row in the chat, and once it is over its folded line comes in at its first row", () => {
+  const turn = fn(src("Timeline.tsx"), "const Turn = memo(function Turn(");
+  assert.match(turn, /if \(part !== busyPart && !chat\) blocks\.splice\(rowOf\(part\), 0, \{ key: `line-\$\{part\}`, id: firstOf\.get\(part\), part, still: true, trail: all \}\)/, "the folded line isn't the part's first row");
+  assert.doesNotMatch(turn, /<LiveLine|<LivePill/, "the turn at work is said twice: in the chat and over the message box");
   const css = sheet("surfaces.css");
   assert.equal(one(css, ".lc-trail", "box-shadow"), "inset 0 -0.5px 0 var(--lc-hair)");
   assert.equal(one(css, ".lc-trail", "border-bottom"), undefined);
@@ -250,9 +229,7 @@ test("A line's tags that can't all fit end in a \"+2\" tag naming the rest, neve
   assert.match(tags, /setFit\(tagsThatFit\(widths, el\.clientWidth, 4, more\)\);/, "the tags shown aren't the ones that fit");
   assert.match(tags, /title=\{rest\.join\(", "\)\}[^\n]*>\s*\+\{rest\.length\}/, "the +N tag doesn't name the rest on its tooltip");
   assert.match(tags, /<Tag tone=/, "the +N is not the app's one tag");
-  // Both lines that carry tags use it: the folded line and the live line.
   assert.match(fn(tl, "function Summary("), /<DidTags tags=\{tags\} failed=\{failed\} \/>/);
-  assert.match(fn(tl, "function Live("), /<DidTags tags=\{tags\} failed=\{failed\} className="lc-ll-tags" \/>/);
   const css = sheet("surfaces.css");
   assert.equal(one(css, ".lc-trail-tags", "flex"), "1 1 0", "the tags don't take the room the words leave, so there is nothing to measure");
   assert.equal(one(css, ".lc-trail-measure", "visibility"), "hidden");

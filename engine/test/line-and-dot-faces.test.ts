@@ -169,11 +169,13 @@ test("While a design is drawn the box's live line is its quiet row, with no clip
   // no longer a pill. Since "One card" (2026-12-14) both are head rows of the box's card, 38 high, and the rule under them is
   // the card's (app.css), not a border of their own.
   const css = sheet("design/chat.css");
-  const row = blocks(css, ".ld-dock[data-chat] .lc-ll.ldc-live")[0];
+  const row = blocks(css, ".ld-dock[data-chat] .lc-lp.ldc-live")[0];
   assert.equal(value(row, "min-height"), "38px", "the live line is not the quiet row's height");
   assert.equal(value(row, "border-bottom"), undefined, "the live line draws its own rule under the card's");
   assert.equal(value(blocks(css, ".ldc-min")[0], "height"), "38px", "the row at rest and the live line are not one height");
   assert.ok(!value(row, "overflow"), "the row clips the working mark");
+  // In the box's card the pill is that row itself: no pill of its own inside it.
+  assert.equal(value(blocks(css, ".ld-dock[data-chat] .ldc-live .lc-lp-b")[0], "box-shadow"), "none");
 });
 
 test("Design's sidebar rows are the Code sidebar's place rows, the lean is a row with its title, and a loaded skill has a switch", () => {

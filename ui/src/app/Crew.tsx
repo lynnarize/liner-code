@@ -523,13 +523,13 @@ function reviewWord(r: Review) {
 /* ---------- the agents a turn sent, on its line and under it ---------- */
 
 /**
-  The agents a part of a turn sent, on that part's own line after its time (Timeline.tsx Live, Summary): "3 agents, 1 failed ›". They had a
+  The agents a part of a turn sent, on that part's own line after its time (Timeline.tsx Summary): "3 agents, 1 failed ›". They had a
   line of their own under it, pushed in and saying the same count a second time (the owner, 2026-12-28). All of a part's agents are said here
   together, wherever between its steps they were sent. A press opens them under the line; the steps have the button before it, and
   neither opens the other. `first`: nothing stands before it on the line, so no dot does either.
 */
-export function SentButton({ tools, live, open, first, onOpen }: { tools: Tool[]; live?: boolean; open: boolean; first?: boolean; onOpen: () => void }) {
-  const { head, bad, rest } = sentSaid(tools, isSidekick, Boolean(live));
+export function SentButton({ tools, open, first, onOpen }: { tools: Tool[]; open: boolean; first?: boolean; onOpen: () => void }) {
+  const { head, bad, rest } = sentSaid(tools, isSidekick, false);
   const words = [head, ...bad, ...rest].join(", ");
   return (
     <>
@@ -538,7 +538,7 @@ export function SentButton({ tools, live, open, first, onOpen }: { tools: Tool[]
           ·
         </span>
       )}
-      <button type="button" className="lc-sentb l-focus" aria-expanded={open} aria-label={`${words}: ${live ? "what each is doing" : "what each sent back"}`} title={words} onClick={onOpen}>
+      <button type="button" className="lc-sentb l-focus" aria-expanded={open} aria-label={`${words}: what each sent back`} title={words} onClick={onOpen}>
         <span className="lc-sentb-t l-num">
           {head}
           {bad.length > 0 && <>, <b>{bad[0]}</b></>}

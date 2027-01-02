@@ -129,11 +129,11 @@ test("one agent at work is said once, by the live line, not also by the card at 
   const stop = span(crew, "export function LoneStop(", "/* ---------- the Agents surface");
   assert.match(stop, /stopAll\(thread\.id, working\)/);
   assert.match(stop, /stopWord\(working, /);
-  assert.match(app("Timeline.tsx"), /end=\{<TurnStop threadId=\{threadId\} \/>\}/, "the live line has no Stop for its one agent");
+  assert.match(app("Timeline.tsx"), /<TurnStop threadId=\{threadId\} listed=\{listed\} \/>/, "the agents' card has no Stop for its one agent");
   // Its row in the session's list stops it too (2026-12-26), since the page's own live line has no Stop any more.
   assert.match(app("TeamList.tsx"), /onStop=\{plain && r\.stops \? \(\) => stopAgents\(thread\.id, \[r\.item!\]\) : undefined\}/);
   // The live line's newest step says what that agent is doing, in the trail's words.
-  assert.match(app("Timeline.tsx"), /verb=\{`\$\{isSidekick\(agent\) \? "Sidekick" : agentName\(agent\)\} · \$\{agentNow\(agent\)\}`\}/, "the newest step doesn't say what the agent is doing");
+  assert.match(app("Timeline.tsx"), /`\$\{isSidekick\(agent\) \? "Sidekick" : agentName\(agent\)\} ·`, agentNow\(agent\)\)/, "the newest step doesn't say what the agent is doing");
 });
 
 test("a step's mark has the dots only while it runs: finished is a tick, waiting an empty ring, failed a red cross (board Marks, choice B)", () => {

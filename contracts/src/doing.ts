@@ -354,6 +354,52 @@ export function doingCommand(command: string, depth = 0): string {
   return "";
 }
 
+/** Parts that say nothing of what a command is for: left out of it while another part does. */
+const ASIDE = new Set(["pwd", "echo", "true", "sleep", "wait", "head", "tail"]);
+/** Words that open a loop, a condition or a group: a command with one is a small script, and no few words stand for it. */
+const SCRIPT = new Set(["for", "while", "until", "if", "case", "function", "{", "(", "[[", "!"]);
+/**
+  A command as its reader would say it, a few words for each of its parts: the program and the words after it up to its first flag,
+  files by their names, with no folders and no quotes ("node /private/var/…/check-page.mjs --width 1280" is "node check-page.mjs").
+  A shell's -c is opened, and parts that only set up are passed over. Empty when it can't be read as a shell would: the command itself
+  is said then. For the trail on the person's own screen, where the whole command is a press away, never for the doing line (doingCommand).
+*/
+export function plainCommands(command: string, depth = 0): string[] {
+  const { parts, risky, torn } = shellParts(command);
+  if (torn || depth > 3) return [];
+  const out: string[] = [];
+  let seen = 0;
+  for (const part of parts) {
+    const start = seen;
+    seen += part.length;
+    let i = 0;
+    while (i < part.length && assigns(part[i])) i++;
+    if (i >= part.length || (!part[i].quoted && SETUP.has(part[i].text))) continue;
+    // What follows a `$(`, a backtick or a heredoc may be anything: what was read before it stands.
+    if (start + i >= risky) break;
+    const program = programOf(part[i]);
+    if (!program || SCRIPT.has(program)) return [];
+    const rest = part.slice(i + 1);
+    if (/^(?:ba|z|da)?sh$/.test(program)) {
+      const c = rest.findIndex((w) => !w.quoted && /^-[a-z]*c$/.test(w.text));
+      const inner = c >= 0 && rest[c + 1] ? plainCommands(rest[c + 1].text, depth + 1) : [];
+      if (inner.length) {
+        out.push(...inner);
+        continue;
+      }
+    }
+    const words = [program];
+    for (const [j, w] of rest.entries()) {
+      if (start + i + 1 + j >= risky || /\s/.test(w.text) || (!w.quoted && /^(?:-|\d*[<>]|&>)/.test(w.text))) break;
+      if (/^\.{1,2}\/?$/.test(w.text)) continue;
+      words.push(/[\\/]/.test(w.text) && !/:\/\//.test(w.text) ? baseName(w.text.replace(/[\\/]+$/, "")) || w.text : w.text);
+    }
+    out.push(words.join(" "));
+  }
+  const telling = out.filter((x) => !ASIDE.has(x.split(" ")[0]));
+  return [...new Set(telling.length ? telling : out)];
+}
+
 /** A frame's id as a name: brand-board is "Brand board", never the slug. For a frame not in its design file yet, or with nothing to name it. */
 export const readableFrame = (id: string) => {
   if (!/^[a-z0-9][a-z0-9_~-]*$/.test(id)) return id;

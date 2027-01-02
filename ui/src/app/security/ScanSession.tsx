@@ -474,9 +474,8 @@ function ScanChat({ thread, sidebar, onSidebar }: { thread: Thread; sidebar: boo
                   Latest
                 </button>
               )}
-              {/* A working turn's one live line, at the chat's foot over the tray, as in every session. Waiting on you, its
-                  clock (where the work stopped) isn't shown: a number that stands still read as a timer gone stale (scan.css). */}
-              <LiveLine threadId={thread.id} items={mock ? items : undefined} draw={isScan ? drawOwn : drawAsk} className="lsc-ll" />
+              {/* A working turn's one pill, over the tray, as in every session. */}
+              <LiveLine threadId={thread.id} items={mock ? items : undefined} draw={isScan ? drawOwn : drawAsk} />
               {project && (
                 <div className="lc-compose" onKeyDownCapture={takeGuess} onInputCapture={(e) => writing && e.target instanceof HTMLTextAreaElement && !e.target.value.trim() && setWriting(false)}>
                   <Composer

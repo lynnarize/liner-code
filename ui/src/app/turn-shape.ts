@@ -3,7 +3,7 @@
   (engine.ts takeDeltas), and a turn that read it would fold its asks, read its designs, gather its trails and redraw
   every block, earlier answers too, once a frame. The shape keeps the object the item had when anything but its words
   last changed, so the turn's own work runs when what it holds changes; the block that streams reads its own words
-  (Timeline's Answer and Thought, and the live line through liveThoughts).
+  (Timeline's Answer and Thought).
 */
 import type { Item } from "../../../contracts/src/index.ts";
 
@@ -56,24 +56,4 @@ export function liveText(list: readonly Item[] | undefined, it: Words): string {
     if (x.id === it.id) return x.kind === "text" || x.kind === "reasoning" ? x.text : it.text;
   }
   return it.text;
-}
-
-/**
-  The turn's items with each thought still coming as the timeline has it now, for the live line's thinking words. A reply's
-  words aren't the live line's, so while only they stream this gives the same array back (`before`, what it gave for these
-  `items` last time) and the live line reads nothing again.
-*/
-export function liveThoughts(list: readonly Item[] | undefined, items: Item[], before?: Item[]): Item[] {
-  if (!list) return items;
-  let out: Item[] | undefined;
-  for (const [i, it] of items.entries()) {
-    if (it.kind !== "reasoning" || !it.streaming) continue;
-    const text = liveText(list, it);
-    if (text === it.text) continue;
-    const was = before?.[i];
-    out ??= items.slice();
-    out[i] = was && was.id === it.id && was.kind === "reasoning" && was.text === text ? was : { ...it, text };
-  }
-  if (!out) return items;
-  return before && before.length === out.length && out.every((x, i) => x === before[i]) ? before : out;
 }

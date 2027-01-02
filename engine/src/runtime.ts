@@ -16,7 +16,7 @@
 */
 import type { Vault } from "./vault.ts";
 import type { LoginAsk, SecretAsk } from "../../contracts/src/vault.ts";
-import type { Endpoint, Access, TurnProblem, AgentRun, AgentStep, ApprovalGrant, ApprovalWhy, Bot, CompactNote, CompactPick, CompactTool, Effort, FileChange, Finding, Item, ModelHolds, ModelInfo, OnceRun, PlanEntry, PrTestResult, ProviderId, ProviderInfo, Precheck, Question, QueuedMessage, ReplyTo, Risk, Sender, ShownChip, UserShown, Settings, GrantKind, Thread, TurnPart, Usage, UsageRecord } from "../../contracts/src/index.ts";
+import type { Endpoint, Access, TurnProblem, AgentChat, AgentRun, AgentStep, ApprovalGrant, ApprovalWhy, Bot, CompactNote, CompactPick, CompactTool, Effort, FileChange, Finding, Item, ModelHolds, ModelInfo, OnceRun, PlanEntry, PrTestResult, ProviderId, ProviderInfo, Precheck, Question, QueuedMessage, ReplyTo, Risk, Sender, ShownChip, UserShown, Settings, GrantKind, Thread, TurnPart, Usage, UsageRecord } from "../../contracts/src/index.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -4397,6 +4397,24 @@ export class Runtime {
     const sessions = new Set([this.turns.get(threadId)?.session, ...[...this.live].filter(([k]) => k.startsWith(`${threadId}:`)).map(([, l]) => l.session)]);
     for (const s of sessions) if (s?.stopAgent && (await s.stopAgent(it.agent.taskId))) return true;
     return false;
+  }
+
+  /**
+    The whole conversation of an agent a model sent off, as its tool keeps it (AgentRun.chat): asked of the session it works in, or of
+    a process started for it once that has ended. Nothing of it is saved here, and the Vault's values are out of it as out of every row.
+  */
+  async agentChat(threadId: string, itemId: string, from = 0): Promise<AgentChat | null> {
+    const it = this.store.item(threadId, itemId);
+    const a = it.kind === "tool" ? it.agent : undefined;
+    if (!a?.chat || !a.taskId || !Number.isSafeInteger(from) || from < 0) return null;
+    const sessions = new Set([this.turns.get(threadId)?.session, ...[...this.live].filter(([k]) => k.startsWith(`${threadId}:`)).map(([, l]) => l.session)]);
+    let said: AgentChat | undefined;
+    for (const s of sessions) if ((said = await s?.agentChat?.(a.taskId, from))) break;
+    const provider = a.chat as ProviderId;
+    said ??= await providers[provider]?.agentChat?.(this.envFor(provider), this.store.home, a.taskId, from).catch(() => undefined);
+    if (!said) return null;
+    const parts = said.parts.map((p) => (p.kind === "call" ? { ...p, title: this.hide(p.title), ...(p.command ? { command: this.hide(p.command) } : {}), ...(p.change ? { change: this.hide(p.change) } : {}) } : { ...p, text: this.hide(p.text) }));
+    return { ...said, parts, ...(said.writing ? { writing: this.hide(said.writing) } : {}) };
   }
 
   /** A word for one agent at work, from its row, where its tool takes one (AgentRun.steerable). */

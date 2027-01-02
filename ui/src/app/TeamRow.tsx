@@ -70,7 +70,7 @@ export const AgentLine = memo(function AgentLine({ kind, model, job, who, end, t
   return (
     <div className="lc-squad-hold">
       {line}
-      <button type="button" className="lc-squad-act l-focus" aria-label={`Stop ${who}`} onClick={() => onStop(item)}>
+      <button type="button" className="lc-squad-act l-focus" aria-label={`Stop ${who || job}`} onClick={() => onStop(item)}>
         Stop
       </button>
     </div>
@@ -86,8 +86,8 @@ export function JobLine({ row, team, now, big, role, bare, onOpen, onStop }: { r
       <span className="lc-squad-j">{row.job}</span>
       {/* Only the name gives way in a narrow row: how long, and that it asks you, always show. */}
       <span className="lc-squad-w">
-        <span title={who}>{who}</span>
-        {how && <span>{` · ${how}`}</span>}
+        {who && <span title={who}>{who}</span>}
+        {how && <span>{who ? ` · ${how}` : how}</span>}
       </span>
     </>
   );
@@ -104,7 +104,7 @@ export function JobLine({ row, team, now, big, role, bare, onOpen, onStop }: { r
   return (
     <div className="lc-squad-hold">
       {line}
-      <button type="button" className="lc-squad-act l-focus" aria-label={`Stop ${row.who}`} onClick={onStop}>
+      <button type="button" className="lc-squad-act l-focus" aria-label={`Stop ${row.who || row.job}`} onClick={onStop}>
         Stop
       </button>
     </div>

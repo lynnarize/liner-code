@@ -199,7 +199,8 @@ export function sentTeam(sent: readonly Sent[], asking: boolean): Team {
       key: s.id,
       kind: s.state === "running" ? (asking && one ? "ask" : "run") : s.state === "done" ? "tick" : s.state === "failed" ? "fail" : "stop",
       job: job(s),
-      who: s.name,
+      // One that goes by its job (Liner Code Cli's), or has only a name, has nothing more to say beside it.
+      who: job(s) === s.name ? "" : s.name,
       ...(s.state === "running" ? { since: s.at } : { secs: s.seconds }),
       model: s.model,
       item: s.id,

@@ -1,0 +1,85 @@
+/* One agent's whole chat in the Agents pane (AgentChat.tsx): its words as the session's are, and each call a row that opens. */
+.lc-achat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 8px 8px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+/* A long one is laid out only where it is looked at. */
+.lc-achat > * {
+  flex: none;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 32px;
+}
+.lc-achat > .lc-md {
+  font-size: var(--lc-t-ui);
+}
+.lc-achat-asked {
+  padding: 8px 12px;
+  border-radius: var(--lc-r-card);
+  background: var(--l-wash);
+  font-size: var(--lc-t-ui);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--l-ink);
+}
+.lc-achat-call {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lc-r-row);
+  background: none;
+  font: inherit;
+  font-size: var(--lc-t-ui);
+  line-height: 19px;
+  text-align: left;
+  color: var(--l-ink-3);
+}
+button.lc-achat-call {
+  cursor: pointer;
+}
+.lc-achat-call > span:not(.lc-mk) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-achat-call[data-bad] > svg:first-child {
+  color: var(--l-danger-text);
+}
+.lc-achat-call > svg:last-child:not(:first-child) {
+  transition: rotate var(--lc-fold) var(--lc-ease-settle);
+}
+.lc-achat-call[aria-expanded="true"] > svg:last-child {
+  rotate: 90deg;
+}
+@media (hover: hover) {
+  button.lc-achat-call:hover {
+    color: var(--l-ink);
+  }
+}
+.lc-achat-more {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 0 4px 28px;
+}
+.lc-achat-more [data-t="add"] {
+  color: var(--l-ok-text, var(--l-ink));
+}
+.lc-achat-more [data-t="del"] {
+  color: var(--l-danger-text);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-achat-call > svg:last-child {
+    transition: none;
+  }
+}

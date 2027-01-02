@@ -4,7 +4,7 @@
   Claude Code, Codex, Hermes and OpenCode. A provider that can't do something (approvals in
   Codex exec, say) simply never calls that part of the sink.
 */
-import type { Access, AgentRun, ApprovalWhy, CallSize, CommandInfo, CompactNote, ContextUse, Effort, ErrorWhy, LimitWindow, ModelHolds, ModelInfo, SkillInfo, PlanEntry, ProviderInfo, Question, Risk, ToolKind, ToolLimits, Usage } from "../../../contracts/src/index.ts";
+import type { Access, AgentChat, AgentRun, ApprovalWhy, CallSize, CommandInfo, CompactNote, ContextUse, Effort, ErrorWhy, LimitWindow, ModelHolds, ModelInfo, SkillInfo, PlanEntry, ProviderInfo, Question, Risk, ToolKind, ToolLimits, Usage } from "../../../contracts/src/index.ts";
 import { homedir } from "node:os";
 import type { Connection } from "../addons.ts";
 import type { Catalogued } from "./endpoint-levels.ts";
@@ -374,6 +374,8 @@ export interface ProviderSession {
     other agents going on without it, and the model that sent it told. False if it couldn't.
   */
   stopAgent?(taskId: string): boolean | Promise<boolean>;
+  /** The whole conversation of one agent it sent off, from `from` on (thread.agentChat). Undefined for one that isn't this session's, or when it can't say. */
+  agentChat?(taskId: string, from: number): Promise<AgentChat | undefined>;
   /** A word for one agent it sent off, read at that agent's next step. False if it couldn't take it. */
   steerAgent?(taskId: string, text: string): boolean | Promise<boolean>;
   /** Settings changed between turns. Return false to be reopened instead. */
@@ -438,6 +440,8 @@ export interface Provider {
   detect(env: NodeJS.ProcessEnv): Promise<ProviderInfo>;
   /** The tool's slash commands and skills in this folder. */
   commands?(env: NodeJS.ProcessEnv, cwd: string): Promise<{ commands: CommandInfo[]; skills: SkillInfo[] }>;
+  /** The same as a session's agentChat, where no session of it is open any more: read by a process of the tool that is started for it, in `dir`, and ends. */
+  agentChat?(env: NodeJS.ProcessEnv, dir: string, taskId: string, from: number): Promise<AgentChat | undefined>;
   /** Why the tool's own Auto is off in this folder (Claude Code's settings turning auto mode off), for the permission picker; undefined when nothing says so. */
   autoOff?(env: NodeJS.ProcessEnv, cwd: string): Promise<string | undefined>;
   /** The signed-in plan's usage windows, when the tool can say. `readGoKey`: the person agreed to Liner Code reading the tool's saved OpenCode Go key (Settings.readGoKey). */

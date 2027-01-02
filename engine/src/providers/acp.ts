@@ -23,7 +23,7 @@ import { TOOLS } from "../liner-tools.ts";
 import { GROUP_TOOL_NAMES } from "../bot-tools.ts";
 import { signInFiles } from "../sign-ins.ts";
 import { OWN_CHAT_TOOL_NAMES } from "../bot-wake-tools.ts";
-import { acpCommands, acpModelRequest, acpModels, agyModels, opencodeApiIn, thoughtLevels } from "./models.ts";
+import { acpCommands, acpModelRequest, acpModels, acpOnce, agyModels, opencodeApiIn, thoughtLevels } from "./models.ts";
 import { imagePart } from "./attachments.ts";
 import { installOf, notInstalled, type Install } from "./install.ts";
 import { pickedParts } from "./picked.ts";
@@ -32,7 +32,7 @@ import { AGY_BOT_CHECK, AGY_OWN_CHECK, AGY_BOTS_FROM, AGY_NOT_BARE, agyBotsHere,
 import { asksToRead, commandStartsPrograms, inAny, inputStartsPrograms, realOf, startsPrograms } from "./agy-places.ts";
 import { agyUnfit, lookAtAgy, lookAtOwn, lookAtWork } from "./agy-check.ts";
 import { linerServer } from "../mcp-server.ts";
-import { type CliAgent, heardAgent, LINER_CLI, LINER_CLI_ALONE_FROM, LINER_CLI_BOTS_FROM, linerCliVersion, notOnlyBots, STOP_AGENT, TOOLS as ASK_TOOLS } from "./liner-cli.ts";
+import { AGENT_CHAT, AGENT_CHAT_MS, agentAt, type CliAgent, heardAgent, LINER_CLI, LINER_CLI_ALONE_FROM, LINER_CLI_BOTS_FROM, linerCliVersion, notOnlyBots, saidChat, STOP_AGENT, TOOLS as ASK_TOOLS } from "./liner-cli.ts";
 import { chatOnly } from "../bot-words.ts";
 import { commandOf as slashOf, openOpenCodeServer, opencodeCatalogue, opencodeModels, runsByItself, shellLineIn } from "./opencode-server.ts";
 import { askToTrust, heldFor, HERMES_HELD, OPENCODE_HELD, OPENCODE_STILL, ownFiles, projectWordsFor, type OwnTool } from "./project-files.ts";
@@ -1858,6 +1858,8 @@ class AcpSession implements ProviderSession {
   private http = false;
   /** It takes Liner Code's own tools over the pipe it is driven by (Liner Code Cli from 0.7.0), so no process is started beside it for them. */
   private piped = false;
+  /** It shows the whole conversation of an agent it started (Liner Code Cli, liner-cli.ts AGENT_CHAT). */
+  private showsChats = false;
   /** Those tools' server in here, for such an agent. */
   private tools?: ReturnType<typeof linerServer>;
   /** It takes connections at an address though its mcpCapabilities don't say so (AcpSession.takesHttp). */
@@ -2440,6 +2442,7 @@ class AcpSession implements ProviderSession {
       // The version its gate passed, for one that takes connections at an address without saying so (AcpSpec.httpFrom).
       this.httpUnsaid = !this.http && Boolean(this.known.httpUnsaid?.());
       this.piped = ((caps?._meta as Json | undefined)?.[LINER_CLI] as Json | undefined)?.pipe === 1;
+      this.showsChats = ((caps?._meta as Json | undefined)?.[LINER_CLI] as Json | undefined)?.agentChat === 1;
       const own = ((caps?._meta as Json | undefined)?.antigravity as Json | undefined)?.systemPrompt as Json | undefined;
       this.system = Boolean(this.known.systemPrompt && own?.append);
       if (this.o.chat && this.known.chats) {
@@ -3658,9 +3661,10 @@ class AcpSession implements ProviderSession {
     const steps = [...cli.steps.values()].map((x) => ({ ...x, title: hide(x.title), ...(x.path ? { path: this.rel(x.path) } : {}), ...(state !== "running" && x.status === "running" ? { status: "failed" as const } : {}) }));
     const report = state === "running" || !cli.report ? undefined : hide(cli.report);
     const agent: NonNullable<ToolUpdate["agent"]> = {
-      name: roleName(role),
-      task: goal.length > 80 ? `${goal.slice(0, 79)}…` : goal,
+      // Its job is what it goes by, where it says one; an older one has a name and its task's first words.
+      ...(cli.title ? { name: hide(cli.title) } : { name: roleName(role), task: goal.length > 80 ? `${goal.slice(0, 79)}…` : goal }),
       brief: goal,
+      ...(this.showsChats ? { chat: this.pid } : {}),
       // The session is in it as well: two of them in one thread count their agents from 1 each.
       taskId: `${this.session}#${cli.id}`,
       steps,
@@ -3673,14 +3677,21 @@ class AcpSession implements ProviderSession {
       ...(report ? { report } : {}),
     };
     // One you stopped didn't fail: its state says how it ended.
-    sink.tool({ key: `${id}#0`, tool: "delegate_task", toolKind: "task", title: `${agent.name}: ${agent.task}`, input: goal, ...(state === "failed" && report ? { output: report } : {}), status: state === "stopped" ? "done" : state, agent });
+    sink.tool({ key: `${id}#0`, tool: "delegate_task", toolKind: "task", title: agent.task ? `${agent.name}: ${agent.task}` : agent.name, input: goal, ...(state === "failed" && report ? { output: report } : {}), status: state === "stopped" ? "done" : state, agent });
+  }
+
+  /** What one of Liner Code Cli's agents was told and said, with what it writes right now. */
+  async agentChat(taskId: string, from: number) {
+    const { sessionId, agent } = agentAt(taskId);
+    if (!this.showsChats || !this.session || sessionId !== this.session) return undefined;
+    return saidChat(await this.request(AGENT_CHAT, { sessionId, agent, from }, AGENT_CHAT_MS).catch(() => undefined), (k) => KIND[k] ?? "other");
   }
 
   /** Stops one of Liner Code Cli's agents: the main one hears that you did, and the others go on. No other ACP agent can. */
   async stopAgent(taskId: string) {
-    const at = taskId.lastIndexOf("#");
-    if (!this.session || taskId.slice(0, at) !== this.session) return false;
-    const said = await this.request(STOP_AGENT, { sessionId: this.session, agent: Number(taskId.slice(at + 1)) }, STOP_ONE_MS).catch(() => undefined);
+    const { sessionId, agent } = agentAt(taskId);
+    if (!this.session || sessionId !== this.session) return false;
+    const said = await this.request(STOP_AGENT, { sessionId, agent }, STOP_ONE_MS).catch(() => undefined);
     return said?.stopped === true;
   }
 
@@ -4978,6 +4989,7 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
       const got = await ask.got;
       return { commands: here() ?? got, skills: [] };
     },
+    agentChat: async (env, dir, taskId, from) => saidChat(await acpOnce(cmd, envOf(env), dir, AGENT_CHAT, { ...agentAt(taskId), from }, AGENT_CHAT_MS), (k) => KIND[k] ?? "other"),
     open: (o) => {
       if (o.bare && spec.botsFrom) throw new Error(AGY_NOT_BARE);
       const cant = `${label} can't be kept from tools of its own here, so no bot can run on it.`;

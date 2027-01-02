@@ -246,7 +246,7 @@ test("The access menu holds the levels and nothing else, in a session as on Home
   const composer = code("Composer.tsx");
   // The owner, 2026-12-25: no list of what the session was let do, and no line that counts the keys.
   assert.doesNotMatch(composer, /AccessMenu|picks a level while this is open/, "the access menu has rows besides the levels again");
-  assert.match(composer, /\{\(close\) => \(\s*<PermissionRows levels=\{picks\} apart=\{full\}/);
+  assert.match(composer, /const permissionRows = \(close: \(\) => void\) => \(\s*<PermissionRows levels=\{picks\} apart=\{full\}/);
 });
 
 test("Each access level keeps one icon everywhere, Manual's lock and the Reviewer's shield, bare at 14 in the menu and on the ask's line", () => {

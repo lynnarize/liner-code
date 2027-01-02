@@ -186,7 +186,7 @@ test("A message sent from Home at once waits for what its computer can run, a mo
   // Until then the box has the picked model by the name this Mac has for it, which is the one it has after.
   assert.equal(cloud.labelHere([{ id: "opencode.api-fireworks", models: [{ id: FIRST.slice(FIRST.indexOf(":") + 1), label: FW.models[0].label, description: "" }] }], FIRST), cloud.labelThere(main().tools, FIRST));
   const home = ui("Home.tsx");
-  assert.match(home, /envStart\(env\.id, project\.id, m\.text, await envRuns\.runs\(\), m\.files\)/);
+  assert.match(home, /envStart\(env\.id, project\.id, ask\.text, await envRuns\.runs\(\), m\.files\)/);
   assert.match(home, /envRuns\.chip \?\? envRuns\.still/);
 });
 

@@ -61,7 +61,10 @@ test("Home has one h1: the page header's title is plain words there", () => {
   assert.match(head, /\{plain \? <span className="lc-phead-t">\{title\}<\/span> : <h1 className="lc-phead-t">\{title\}<\/h1>\}/, "the page header's title is always a heading");
   const home = code("Home.tsx");
   assert.match(home, /<PageHead plain title=\{kindPick\}/, "Home's header still draws a second h1");
-  assert.equal(home.match(/<h1\b/g)?.length, 1, "Home doesn't have its one h1 of its own");
+  // One at a time: its greeting, or with a bot, where there is none, words for a screen reader.
+  assert.equal(home.match(/<h1\b/g)?.length, 2, "Home doesn't have its one h1 of its own");
+  assert.match(home, /\{botsOn && <h1 className="l-sr-only">[^\n]*\s*\{botsOn && onBot \? \(\s*<StartBots/);
+  assert.equal(home.match(/<Hello \/>/g)?.length, 1);
 });
 
 test("The field a dialog opens on takes the focus: each one with autoFocus in a dialog carries data-autofocus", () => {

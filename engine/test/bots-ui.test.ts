@@ -134,11 +134,10 @@ test("New opens on a code session each time, and offers bots only once you have 
   // The kind is the page's title since 2026-12-23, where a session's own title stands.
   assert.match(h, /<PageHead plain title=\{kindPick\}/);
   // The kinds are one picker over the box since 2026-12-22 (they were a switch beside a headline): With bots is in it, and
-  // Ask your main bot under the box, only once you have a bot.
+  // no quick start under the box is a bot's (the owner took Ask your main bot out, 2027-01-02).
   assert.match(h, /onBots=\{bots\.length > 0 && onBot \? \(\) => toBots\(true\) : undefined\}/);
   assert.match(h, /\{onBots && \(\s*<>[\s\S]{0,60}<Sep \/>\s*<Row title=\{WITH_BOTS\}/);
-  // Your main bot since step 2b, else the first (bots-list.test.ts).
-  assert.match(h, /\{askBot && onBot && \(\s*<button [^\n]*onClick=\{\(\) => toBots\(true, askBot\.id\)\}>/);
+  assert.doesNotMatch(h, /askBot|BotFace|mainBot/);
 });
 
 test("The bot screens move nothing under reduced motion and draw no dotted lines", () => {
@@ -259,7 +258,7 @@ test("New bot and what is about all your bots stand last in ⌘K's Actions, and 
 test("A bot's box: the + is Attach files, a switch keeps the draft, and the pick is kept while the window lives", () => {
   assert.match(ui("Composer.tsx"), /aria-label="Attach files" title="Attach files" onClick=\{\(\) => clip\.current\?\.click\(\)\}/);
   assert.match(ui("Composer.tsx"), /window\.addEventListener\("lc:flush-draft", flushDraft\)/);
-  assert.match(ui("Home.tsx"), /window\.dispatchEvent\(new Event\("lc:flush-draft"\)\), setAsked\(id\), setWithBots\(on\)/);
+  assert.match(ui("Home.tsx"), /window\.dispatchEvent\(new Event\("lc:flush-draft"\)\), setWithBots\(on\)/);
   assert.match(ui("bots/StartBots.tsx"), /let lastPicked: string\[\] = \[\];/);
 });
 

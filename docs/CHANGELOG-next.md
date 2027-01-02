@@ -95,6 +95,11 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - The message box grows by a line smoothly in a long chat.
 - Your first bot starts as a circle. Every other new bot, and one you bring in from another app, gets a shape and a colour none of your bots has. Bots you have keep theirs.
 - A bot that sleeps keeps its shape. A ghost no longer looks squeezed, and a circle stays round.
+- New session greets you by name, with the box in the middle and the project, the branch and the computer in one line under it. Quick starts
+  under that begin your words: Fix a bug, Add a feature, Explain this project. When you send, the box glides down to where the session has it.
+- A Plan button stands beside the + on New session. With it on, the agent asks what it needs to know and writes a plan before it changes
+  anything. Claude Code on Auto can change nothing until you approve the plan. What it may do otherwise is under + › Permissions, and the box
+  says it only when it isn't your usual one, or is Full access. Liner Design's box has the same order.
 - New session has a plus, in the sidebar, the search and a split page. An empty list of sessions, designs or scans is a small drawn row
   in the middle of the sidebar, with what is missing under it.
 - In the light look the sidebar is nearly white, and the page beside it is a full white. Settings › Appearance › Canvas calls it Light grey, in the

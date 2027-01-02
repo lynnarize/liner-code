@@ -27,11 +27,10 @@ import { useStops } from "./stops";
 /** The bots picked last, in their order, for as long as the window lives: New opens on them again. */
 let lastPicked: string[] = [];
 
-export function StartBots({ bots, onBot, group: groupAtFirst = false, first, project: groupProject, picker, onGroup }: { bots: Bot[]; onBot: (id: string) => void; /** Opens on a group (the Bots +'s New group chat): the first two bots, or one and the Helper. */ group?: boolean; /** Opens on this bot alone (Home's Ask chip), whatever was picked last. */ first?: string; /** The project a group would work in, and the row that picks it (Home's own project chip). */ project?: Project; picker?: ReactNode; /** Opens a group chat, once its words were sent. */ onGroup?: (id: string) => void }) {
+export function StartBots({ bots, onBot, group: groupAtFirst = false, project: groupProject, picker, onGroup }: { bots: Bot[]; onBot: (id: string) => void; /** Opens on a group (the Bots +'s New group chat): the first two bots, or one and the Helper. */ group?: boolean; /** The project a group would work in, and the row that picks it (Home's own project chip). */ project?: Project; picker?: ReactNode; /** Opens a group chat, once its words were sent. */ onGroup?: (id: string) => void }) {
   // A group is offered only while group chats are on (contracts GROUPS_ON) and where one can open (Home hands over the project and where to go): without it, a pick replaces the last.
   const canGroup = GROUPS_ON && Boolean(groupProject && onGroup);
   const [picked, setPickedNow] = useState<string[]>(() => {
-    if (first && bots.some((b) => b.id === first)) return [first];
     if (groupAtFirst && canGroup) return bots.slice(0, 2).map((b) => b.id);
     const kept = lastPicked.filter((id) => bots.some((b) => b.id === id));
     return kept.length ? (canGroup ? kept : kept.slice(0, 1)) : bots.slice(0, 1).map((b) => b.id);

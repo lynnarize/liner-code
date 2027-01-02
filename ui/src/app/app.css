@@ -107,10 +107,10 @@
   --lc-ease-even: cubic-bezier(0.4, 0, 0.2, 1);
   --lc-ease-settle: cubic-bezier(0.2, 0, 0, 1);
   --lc-menu-in: 200ms;
-  /* A session arriving from Home (arrive.ts): the headline's exit, then the wait before your words and their fade. */
-  --lc-arrive-head: 160ms;
-  --lc-arrive-wait: 140ms;
-  --lc-arrive-you: 260ms;
+  /* A session arriving from Home (arrive.ts): the greeting's exit, then the wait before your words and their fade. */
+  --lc-arrive-head: 180ms;
+  --lc-arrive-wait: 240ms;
+  --lc-arrive-you: 280ms;
   --lc-menu-out: 140ms;
   --lc-tip-in: 150ms;
   --lc-tip-out: 150ms;
@@ -4656,6 +4656,69 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   background: var(--l-wash-3);
   color: var(--l-ink);
 }
+/*
+  Plan, straight after the + on Home (Composer.tsx PlanSwitch): a quiet word, and while it's on a pill in the amber of what waits for you, as its plan
+  will. The pill's tint comes in and its cross opens beside the word, so the press is seen to turn something on.
+*/
+.lc-plan {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  margin: 0 4px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--lc-r-pill);
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--l-ink-2);
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease;
+}
+.lc-plan > svg {
+  flex: none;
+  color: var(--l-ink-3);
+  transition: color 180ms ease;
+}
+.lc-plan-x {
+  display: grid;
+  place-items: center end;
+  width: 0;
+  margin-left: -7px;
+  overflow: hidden;
+  opacity: 0;
+  transition: width 200ms var(--lc-ease-settle), margin 200ms var(--lc-ease-settle), opacity 160ms ease;
+}
+.lc-plan[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--lc-amber) 13%, transparent);
+  color: color-mix(in oklab, var(--l-warn-text) 55%, var(--l-warn));
+}
+.lc-plan[aria-pressed="true"] > svg {
+  color: inherit;
+}
+.lc-plan[aria-pressed="true"] > .lc-plan-x {
+  width: 12px;
+  margin-left: 0;
+  opacity: 1;
+}
+@media (hover: hover) {
+  .lc-plan:hover {
+    background: var(--l-wash);
+  }
+  .lc-plan[aria-pressed="true"]:hover {
+    background: color-mix(in oklab, var(--lc-amber) 20%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lc-plan,
+  .lc-plan > svg,
+  .lc-plan-x {
+    transition: none;
+  }
+}
 /* A choice after the + that isn't its default (Home's mode, what a design is drawn for): its icon, its name, a cross that puts the default back. */
 .lc-plus-chip {
   display: inline-flex;
@@ -4912,7 +4975,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   width: 30px;
   padding: 0;
 }
-.lc-card-row[data-give~="access"] .lc-access .lc-ctl-label,
+.lc-card-row[data-give~="access"] .lc-access:has(> svg) .lc-ctl-label,
 .lc-card-row[data-give~="effort"] .lc-who-eff,
 .lc-card-row[data-give~="who"] .lc-who .lc-chip-name {
   display: none;
@@ -8216,7 +8279,8 @@ body,
 .lc-session[data-arrive] :is(.lc-top, .lc-stage) {
   animation: lc-chunk-in 200ms ease 120ms backwards;
 }
-.lc-session[data-arrive] .lc-you > p {
+.lc-session[data-arrive] .lc-you > p,
+.lc-session[data-arrive] .lc-you > .lc-you-told {
   animation: lc-arrive-you var(--lc-arrive-you) var(--l-ease-out) var(--lc-arrive-wait) backwards;
 }
 @keyframes lc-arrive-you {
@@ -8225,7 +8289,8 @@ body,
     transform: translateY(8px);
   }
 }
-html[data-motion="quick"] .lc-session[data-arrive] .lc-you > p {
+html[data-motion="quick"] .lc-session[data-arrive] .lc-you > p,
+html[data-motion="quick"] .lc-session[data-arrive] .lc-you > .lc-you-told {
   animation-duration: calc(var(--lc-arrive-you) / 2);
   animation-delay: calc(var(--lc-arrive-wait) / 2);
 }

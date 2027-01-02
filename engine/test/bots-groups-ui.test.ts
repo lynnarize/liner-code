@@ -68,8 +68,7 @@ test("The Helper and the bots are offered only on With bots: the code session's 
   const withBots = home.indexOf("{botsOn && onBot ? (");
   const code = home.indexOf(") : (", withBots);
   assert.ok(withBots > 0 && code > withBots);
-  // Asked for by one bot's own chip (Ask Cove), it opens on that bot alone, never on a group.
-  assert.match(home.slice(withBots, code), /<StartBots\s[\s\S]*first=\{asked\}\s*group=\{Boolean\(startGroup\) && !asked\}[\s\S]*onGroup=\{onGroup\}/);
+  assert.match(home.slice(withBots, code), /<StartBots\s[\s\S]*group=\{Boolean\(startGroup\)\}[\s\S]*onGroup=\{onGroup\}/);
   assert.doesNotMatch(home.slice(code), /Helper|botGroups|StartBots/, "the code session's path knows the helper");
   const start = ui("bots/StartBots.tsx");
   assert.match(start, /rpc\("botGroups\.create", \{ leadId: lead\.id, others: chosen\.slice\(1\)\.map\(\(b\) => b\.id\), helper, projectId: groupProject\.id, text: m\.text, files: m\.files \}\)/);
@@ -111,7 +110,7 @@ test("New bot is the card on top of the Bots list, New group chat is in the menu
   assert.match(ui("rail-rules.ts"), /bots: "New bot"/);
   assert.match(ui("bots-menu.tsx"), /label: "New group chat", icon: <I\.group size=\{16\} \/>[^\n]*onPick: onNewGroup/);
   assert.match(ui("App.tsx"), /const onNewGroup = \(\) => go\(\{ kind: "home", group: Date\.now\(\) \}\);/);
-  assert.match(ui("Home.tsx"), /if \(startGroup\) \(setAsked\(undefined\), setWithBots\(true\)\);/);
+  assert.match(ui("Home.tsx"), /if \(startGroup\) setWithBots\(true\);/);
   // On a group: the first two bots, or one bot and the Helper.
   const start = ui("bots/StartBots.tsx");
   assert.match(start, /if \(groupAtFirst && canGroup\) return bots\.slice\(0, 2\)\.map\(\(b\) => b\.id\);/);

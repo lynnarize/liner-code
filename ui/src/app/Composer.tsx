@@ -71,7 +71,7 @@ import { botsFor, botsNamed, canName, handOut, handWords, keepWords, wordsFor } 
 import { BotFace } from "./bots/Face";
 import { jobLine } from "./bots/words";
 import { ownRuns } from "./once";
-import { ARRIVE_EASE, arrived, arriveMs, arriving, firstOf, freshen, makeStack, partCard, shiftOf } from "./arrive";
+import { ARRIVE_EASE, arrived, arriveMs, arriving, firstOf, freshen, makeStack, partCard, shiftOf, stillGoing } from "./arrive";
 import { EXIT_SLACK, MOTION } from "./motion";
 import { useGlide } from "./glide";
 
@@ -140,6 +140,8 @@ type Props = {
   */
   chips?: ReactNode;
   canvas?: boolean;
+  /** Home: Plan, a switch straight after the +. The one who starts the session does what it asks for (Home.tsx). */
+  plan?: { on: boolean; onChange: (on: boolean) => void };
   /** More rows for the `/` list, first (Liner Design's skills): picking one runs `onPick` and takes the typed `/…` away. */
   slashRows?: SlashRow[];
   /** Home: the mode the session would start in, for the prompt check's split (Precheck.tsx); `checkOff`, no prompt check here (Workshop). */
@@ -227,6 +229,19 @@ export function SendBox({ value, onChange, onSend, placeholder, label = "Message
       {/* Where Enter makes a new line (a paid picture), only ⌘Enter sends: the one key the tip still names, since nothing else says it. */}
       <SendButton ready={ready} disabled={!ready} stop={stop} label="Send" title={enter === "line" ? `Send (${os.mod}Enter)` : "Send"} onSend={onSend} />
     </div>
+  );
+}
+
+/** Plan, as the box has it: a quiet word while it's off; on, a tinted pill with a cross, and a press anywhere on it turns it off again. */
+function PlanSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button type="button" className="lc-plan l-focus" aria-pressed={on} title={on ? "Turn Plan off" : "The agent asks what it needs to know and writes a plan, before it changes anything"} onClick={() => onChange(!on)}>
+      <I.plan size={16} />
+      <span>Plan</span>
+      <span className="lc-plan-x" aria-hidden>
+        <I.close size={12} />
+      </span>
+    </button>
   );
 }
 
@@ -588,7 +603,7 @@ const toBase64 = (f: File) =>
     r.readAsDataURL(f);
   });
 
-export function Composer({ variant, project, thread, draftKey: draftAt, settings: runsNow, onSettings: change, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, dock, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false, remoteWho, remoteFiles, bot, mates }: Props) {
+export function Composer({ variant, project, thread, draftKey: draftAt, settings: runsNow, onSettings: change, onSend, onStop, onNewAgent, busy, placeholder, autoFocus, seed, compare = [], onCompare, choices = [], onText, onDraft, top, dock, chips, canvas, slashRows, ask, mode: sessionMode, checkOff, accessLock, aside = false, remoteWho, remoteFiles, bot, mates, plan }: Props) {
   // A session mirrored from another computer (Thread.remote): it runs on what that computer has, and takes words only where Liner Code there is an older one (`takes`).
   const mirrored = variant === "session" && Boolean(thread?.remote);
   const asksThere = useEngine((s) => Boolean(thread?.remote && thereOf(thread, s.computers)?.asks));
@@ -666,6 +681,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   // What the turn that runs, or ran last, is on: the speed and the context are its, whatever is picked for the next message.
   const modelNow = runsNow.model ?? agentOf(runsNow.agent, agents, providers).model;
   const lev = accessOf(settings.access);
+  const usualAccess = useEngine((s) => s.settings.defaultAccess);
   // Claude Code through another maker's API: its Auto can't run there, so it runs as Edits on its own (engine: claude.ts modeOf).
   const noAuto = model ? providers.find((p) => p.id === splitModel(model).provider)?.supports.auto === false : false;
   // Claude Code's settings turning its auto mode off here (engine: claude.ts autoOffBy): Auto can't be picked, and says why. Asked
@@ -1317,6 +1333,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     session?.setAttribute("data-arrive", "");
     el.setAttribute("data-travel", "");
     tray.setAttribute("data-travel", "");
+    stillGoing(arriveId, session);
     const timing = { duration: arriveMs(document.documentElement.dataset.motion), easing: ARRIVE_EASE };
     const rest = tray.getBoundingClientRect();
     const first = firstOf(from, rest);
@@ -1563,14 +1580,22 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   );
   // Permissions as a short list (Claude Code's own): Auto, Manual and Reviewer decides, each a
   // number away while it's open, and Full access last, a row of its own that you enable.
-  // The who and access menus start on their chip's left edge; on the one line, where the chips stand at the box's right end, they end on its right edge.
-  const hang = line === "one" ? ("end" as const) : ("start" as const);
+  // A Home's box (Code's, Liner Design's): what you ask for stands at the left, who works on it at the right beside Send, and the permissions in the + menu.
+  const homeRow = variant === "home" && !bot;
+  // The who and access menus start on their chip's left edge; where the chips stand at the box's right end (the one line, a Home), they end on its right edge.
+  const hang = line === "one" || homeRow ? ("end" as const) : ("start" as const);
   const LevelIcon = ACCESS_ICONS[settings.access] ?? I.ahead;
   const picks = ACCESS_LEVELS.filter((l) => l.id !== "full");
   const full = ACCESS_LEVELS.find((l) => l.id === "full")!;
   // In a session the permissions stand on the line under the box, after its speed (the owner's ask, 2026-12-23): the box holds what
   // you write, who works and Send. Where there is no such line (Home, a side chat, a bot's chat, the canvas) they stay in the box.
   const accessUnder = variant === "session" && Boolean(thread) && !canvas && !aside && !bot && takes;
+  // On a Home they are a row of the + menu, and the box shows them, as words alone, only where they aren't what new sessions start with (Settings), and Full access always.
+  const accessInPlus = homeRow && !accessLock && !remoteWho;
+  const accessSaid = !accessInPlus || settings.access === "full" || settings.access !== usualAccess;
+  const permissionRows = (close: () => void) => (
+    <PermissionRows levels={picks} apart={full} value={settings.access} noteOf={(l) => (l.id === "auto" && autoOff ? tr(autoOff) : l.id === "auto" && noAuto ? "By Liner Code's own rules here" : l.brief)} tipOf={(l) => (l.id === "auto" && autoOff ? tr(autoOff) : l.id === "auto" && noAuto ? "With this model Liner Code decides what's routine itself, by simple rules: the safety check Auto relies on only runs on Anthropic's own models." : l.note)} off={(l) => l.id === "auto" && Boolean(autoOff)} onPick={(access) => (onSettings({ access }), close())} />
+  );
   const accessPick = accessLock ? (
     // Held where it is (a scan stays at Read only): a chip that says so, with nothing to open.
     <span className={accessUnder ? "lc-under-u lc-access" : "lc-seg-b lc-access"} data-locked="" role="note" title={accessLock} aria-label={`Permissions: ${lev.label}. ${accessLock}`}>
@@ -1589,14 +1614,12 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
       trigger={
         <>
           {/* On the line under the box it is words alone, as the speed beside it is (the owner, 2026-12-28); its list has the icons. */}
-          {!accessUnder && <LevelIcon size={14} />}
+          {!accessUnder && !accessInPlus && <LevelIcon size={14} />}
           <span className="lc-ctl-label">{lev.short}</span>
         </>
       }
     >
-      {(close) => (
-        <PermissionRows levels={picks} apart={full} value={settings.access} noteOf={(l) => (l.id === "auto" && autoOff ? tr(autoOff) : l.id === "auto" && noAuto ? "By Liner Code's own rules here" : l.brief)} tipOf={(l) => (l.id === "auto" && autoOff ? tr(autoOff) : l.id === "auto" && noAuto ? "With this model Liner Code decides what's routine itself, by simple rules: the safety check Auto relies on only runs on Anthropic's own models." : l.note)} off={(l) => l.id === "auto" && Boolean(autoOff)} onPick={(access) => (onSettings({ access }), close())} />
-      )}
+      {permissionRows}
     </Pop>
   );
 
@@ -1727,6 +1750,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     { key: "$", label: "Skills", icon: <I.notes size={16} />, kbd: "$", onPick: () => typeKey("$") },
     { key: "@", label: nameable.length ? "A bot, a folder or a file" : "A folder or a file", icon: <I.file size={16} />, kbd: "@", onPick: () => typeKey("@") },
   ];
+  const startChips = choices.map((c) => c.chip && <Fragment key={c.key}>{c.chip}</Fragment>);
+  const given = accessInPlus ? [...choices, { key: "access", label: "Permissions", icon: <LevelIcon size={16} />, value: lev.short, say: lev.label, body: permissionRows }] : choices;
   const plus = bot || remoteWho ? (
     // A bot's box, and Home's for another computer, add files and nothing else: the + is that, named for it, with no menu of one row.
     <button type="button" className="lc-plus-b l-focus" aria-label="Attach files" title="Attach files" onClick={() => clip.current?.click()}>
@@ -1734,8 +1759,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
     </button>
   ) : (
     // out: the + stands 10 in from the box's edge on both boxes, and the menu starts on the box's edge, where the / and @ lists start.
-    <Pop label={`Add: files, commands, skills${choices.length ? `, ${choices.map((c) => c.label.toLowerCase()).join(", ")}` : ""}`} side={variant === "home" ? "bottom" : "top"} keep={variant === "home"} out={10} triggerClass="lc-plus-b" tip="Add files, commands and skills" menu trigger={<I.plus size={16} />}>
-      {(close) => <PlusMenu rows={plusRows} choices={choices} session={variant === "session" && thread && !canvas && !aside && !mirrored && !thread.lives ? thread : undefined} close={close} />}
+    <Pop label={`Add: files, commands, skills${given.length ? `, ${given.map((c) => c.label.toLowerCase()).join(", ")}` : ""}`} side={variant === "home" ? "bottom" : "top"} keep={variant === "home"} onOpenChange={(open) => open && accessInPlus && askAutoOff()} out={10} triggerClass="lc-plus-b" tip="Add files, commands and skills" menu trigger={<I.plus size={16} />}>
+      {(close) => <PlusMenu rows={plusRows} choices={given} session={variant === "session" && thread && !canvas && !aside && !mirrored && !thread.lives ? thread : undefined} close={close} />}
     </Pop>
   );
 
@@ -2184,6 +2209,8 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               // Home on one of your environments: what runs there is picked from what that computer has, so nothing of this Mac's is offered here.
               <>
                 {remoteFiles && plus}
+                {plan && <PlanSwitch {...plan} />}
+                <span className="lc-grow" />
                 {typeof remoteWho === "string" ? (
                   <span className="lc-mirror-chip lc-remote-who" title="Set on that computer">
                     <I.server size={14} />
@@ -2198,17 +2225,20 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
             ) : (
               <>
                 {plus}
-                {/* Who works and the access level stand straight after the +, as boards Main and Home draw the row; their menus open from their left edge (`hang`). */}
+                {plan && <PlanSwitch {...plan} />}
+                {homeRow && startChips}
+                {homeRow && <span className="lc-grow" />}
+                {/* Who works and the access level stand straight after the +, as board Main draws the row, and on a Home beside Send; their menus open from the edge they stand nearest (`hang`). */}
                 <span className="lc-seg">
                   <Pop label={`Who works on this, and how hard: ${whoNow.full}${effortLabel ? `, ${effortLabel}` : ""}${fastHere ? ", Fast" : ""}. Change it`} side={variant === "home" ? "bottom" : "top"} align={hang} bare keep={variant === "home"} triggerClass="lc-seg-b lc-who" trigger={whoChip}>
                     {(close) => <WhoPanel project={project} settings={settings} onSettings={onSettings} compare={compare} onCompare={onCompare} onNewAgent={onNewAgent} close={close} solo={aside} fast={!aside && !(thread && neverFast(thread))} />}
                   </Pop>
-                  {!accessUnder && accessPick}
+                  {!accessUnder && accessSaid && accessPick}
                 </span>
-                {choices.map((c) => c.chip && <Fragment key={c.key}>{c.chip}</Fragment>)}
+                {!homeRow && startChips}
               </>
             )}
-            <span className="lc-grow" />
+            {!homeRow && <span className="lc-grow" />}
             {editing ? <span className="lc-tray-note" title="Enter saves it, Esc leaves it as it was">Editing a queued message</span> : comparing && <span className="lc-tray-note">Sending to {compare.length + 1} models</span>}
             {talk.on ? (
               talk.controls

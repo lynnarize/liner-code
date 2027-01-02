@@ -1511,6 +1511,8 @@
   ]
  },
  "settled": {
+  "ui/src/app/Home.tsx: Plan this with me before you change anything: ask me what you need to know, write the plan, and stop there.": "It is what Plan asks of the agent after your words, in the language you write in, which any agent follows. Nothing looks for it again.",
+  "ui/src/app/Home.tsx: Plan this with me before you change anything: ask me what you need to know, then show me the plan to approve.": "It is what Plan asks of the agent after your words, in the language you write in, which any agent follows. Nothing looks for it again.",
   "ui/src/app/chat-cards.ts: /(^|[^\\w@./-])@coordinator(?![\\w/-]|\\.\\w)/gi": "It looks for the lead's name among the agents in what one of them wrote, which every translation keeps as it is.",
   "ui/src/app/chat-cards.ts: /\\bworktrees?\\b|\\bbranch(?:es)?\\b|\\bswarm\\//i": "It looks for where the work was done in an agent's own words for its job, and Indonesian has git's words for those too.",
   "ui/src/app/bots/apps/tool-title.ts: i": "It looks at a tool's name as the engine gives it, which is English whatever the window speaks.",

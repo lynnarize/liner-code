@@ -116,6 +116,10 @@ changes, and "done" is said once, when everything your message set off is done.
 opens on who leads, who works beside it and how hard. Settings › Agents and modes › Fusion
 has your pair (the lead and the sidekick) and the Reviewer, and Settings › General what new sessions start with.
 
+**Plan first.** On New session, **Plan** beside the + asks the agent to find out what it needs and write a plan before it changes
+anything. The chat shows your words alone, with the rest under "What the agent was told". Claude Code on Auto runs in its own plan mode then:
+it can change nothing until you approve the plan, and goes on at Auto once you do. What a session may do is under + › **Permissions**.
+
 | | Lead | Sidekick | Reviewer |
 | --- | --- | --- | --- |
 | Does | talks to you, plans, decides, reads the sidekick's work, fixes what the Reviewer sends back | the briefs the lead hands it | reads each change against five fixed criteria |

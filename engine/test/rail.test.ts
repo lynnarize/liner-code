@@ -243,9 +243,8 @@ test("With bots switched off Search and the New session page offer none, and Pau
   assert.match(app, /if \(showBots\) for \(const b of liveBots\(botRows\(\{ bots, servers, serverBots \}\)\)\) items\.push/);
   assert.match(app, /onBot=\{showBots \? \(id\) => go\(\{ kind: "bot", id \}\) : undefined\}/);
   assert.match(read("Search.tsx"), /found\.messages\.filter\(\(m\) => showBots \|\| !m\.botId\)/, "words from bots' chats are still found");
-  // The New session page draws neither the chip nor With a bot without a way to a bot.
+  // The New session page draws no With a bot without a way to a bot.
   const home = read("Home.tsx");
-  assert.match(home, /\{askBot && onBot && \(/);
   assert.match(home, /onBots=\{bots\.length > 0 && onBot \?/);
   const menu = read("bots-menu.tsx");
   assert.ok(menu.indexOf('id: "pause-bots"') < menu.indexOf("...(shown") && menu.indexOf("...(shown") < menu.indexOf('id: "bot-places"'), "Pause all bots went with the rest");

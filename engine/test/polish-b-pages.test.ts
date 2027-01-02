@@ -145,7 +145,7 @@ test("Home's pickers and the list filters are the one 28 chip, with no fill or r
 
 test("Home's row is short and starts with the project: then one picker for the branch or a new worktree, then the computer, and what starts is the title", () => {
   const home = src("Home.tsx");
-  const row = home.slice(home.indexOf('className="lc-home-pick"'), home.indexOf("<Composer", home.indexOf('className="lc-home-pick"')));
+  const row = home.slice(home.indexOf('className="lc-home-pick"'), home.indexOf("<Unfold", home.indexOf('className="lc-home-pick"')));
   // The computer steps aside only where one was picked in the folder's place, which names it already (2026-12-28).
   assert.match(row, /^[^\n]*>\s*<ProjectName [^\n]*\/>\s*<TreeChip [^\n]*\/>\s*(?:\{\/\*[^\n]*\*\/\}\s*)?\{!\(env && isNoProject\(project\)\) && <WhereChip [^\n]*\/>\}\s*<\/div>/, "the row isn't the project, the branch and the computer");
   assert.doesNotMatch(row, /kindPick/, "what starts is still in the row");

@@ -308,13 +308,13 @@ export function updateLook(patch: Partial<Look>) {
   (the state mark's dots, whose change of state is how a person reads it, as their light is; the
   live line's newest step sliding in, which says the work moved on; a badge's pulse), timers,
   which measure time, and the box travelling from Home into the session it started, with your
-  words after it (arrive.ts): that way is the answer to pressing Enter, so it plays, at half its length;
+  words after it (arrive.ts): that way is the answer to pressing Enter, so it plays, a little shorter;
   the panel's column, the terminal and the chat between them, which move only for a press on them (Session.tsx, session-moves.ts);
   and how far in the page and its top row start while the lists hide or show, which goes with the page's edge (list-move.ts);
   and what says it is arriving ([data-arriving]), the first-time setup's own way in.
 */
 const ENTER_MS = 700;
-const HINTS = ".lc-mk > i, .lc-ll-tick > *, .l-badge__dot, [data-timer], [data-travel], [data-arrive] .lc-you > p, [data-arrive] .lc-bc-you > p, [data-arriving], .lc-body, .lc-scroll, .lc-thread-foot, .lc-below, .lc-app[data-lists] :is(.lc-paper, .lc-beside, .lc-top, .ld-bar, .lc-bsp, .lc-bsp-bar, .lc-bsp-scroll, .lc-srvp-f)";
+const HINTS = ".lc-mk > i, .lc-ll-tick > *, .l-badge__dot, [data-timer], [data-travel], [data-arrive] .lc-you > p, [data-arrive] .lc-bc-you > p, [data-arrive] .lc-you-told, [data-arriving], .lc-body, .lc-scroll, .lc-thread-foot, .lc-below, .lc-app[data-lists] :is(.lc-paper, .lc-beside, .lc-top, .ld-bar, .lc-bsp, .lc-bsp-bar, .lc-bsp-scroll, .lc-srvp-f)";
 const windows = new WeakMap<Element, { watch: MutationObserver; timer: number }>();
 
 /** Opens a view's entering window, from now. A callback ref as it is, or call it when the view changes. */

@@ -143,9 +143,11 @@ test("The permission levels move by the arrow keys, Home and End, as every menu'
   // They are menu rows since 2026-12-25, in a pop-up that is a menu both in the message box and in the New agent dialog: its keys walk them, past a level that is off.
   assert.match(rows, /<Row /);
   assert.doesNotMatch(rows, /role="radio"/);
-  for (const file of ["Composer.tsx", "AgentDialog.tsx"]) {
+  // The message box's are one list for its own chip and for a Home's + menu, whose rows open in menus (SubMenu).
+  assert.match(code("Composer.tsx"), /const permissionRows = [^\n]*\s*<PermissionRows /);
+  for (const [file, drawn] of [["Composer.tsx", "{permissionRows}"], ["AgentDialog.tsx", "<PermissionRows"]]) {
     const s = code(file);
-    const at = s.indexOf("<PermissionRows");
+    const at = s.indexOf(drawn);
     assert.match(s.slice(s.lastIndexOf("<Pop", at), at), /\bmenu\b/, `${file}'s levels are in no menu`);
   }
   assert.match(code("ui.tsx"), /querySelectorAll<HTMLElement>\("\[role\^='menuitem'\]:not\(:disabled\)"\)/, "the keys reach a level that is off");

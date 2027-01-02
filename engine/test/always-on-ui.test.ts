@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { AlwaysOn, AlwaysOnPlan, Bot, BotLives, InstaboxBox, InstaboxState, Item, MoveState, ServerFacts } from "../../contracts/src/index.ts";
-import { allBut, aloneWords, asThere, byHand, cardOf, cardWords, COMES_UP_MS, comesUp, couldBeHome, goThere, heldOf, heldWords, hereLine, homeOf, isHome, joinPlans, keepAsk, keepsThere, keepTick, keysWords, leavesWords, movesNow, movingLine, napsRow, needOf, needsLine, onKeys, pageToKeep, saysGo, standsLine, stillThere, switchNow, toldMove, toolsNeeded, wentOn, withArrival } from "../../ui/src/app/bots/always-words.ts";
+import { allBut, aloneWords, asThere, byHand, cardOf, cardWords, COMES_UP_MS, comesUp, couldBeHome, goThere, heldOf, heldWords, hereLine, homeOf, isHome, joinPlans, keepAsk, keepsThere, keepTick, keysWords, leavesWords, movesNow, movingLine, napsRow, needOf, needsLine, onKeys, pageToKeep, saysGo, standsLine, stillThere, switchNow, toldMove, toolsNeeded, wakesOn, wentOn, withArrival } from "../../ui/src/app/bots/always-words.ts";
 import { askMain } from "../../ui/src/app/bots/bot-window.ts";
 import { readToPage, readToWindow } from "../../ui/src/app/bots/server-page.ts";
 import { frozenLine, givesWords, moveLines, phonesLeftWords } from "../../ui/src/app/bots/server-words.ts";
@@ -468,6 +468,22 @@ test("A bot made for this Mac by hand stays here while the others go to live els
   assert.match(made, /const stay = \(b: \{ id: string \}\) => \(stays && goes && !home \? rpcMac\("alwaysOn\.off", \{ botId: b\.id \}\)/);
   assert.match(made, /onChange=\{\(\) => \(setHome\(p\.id\), setStays\(!p\.id\)\)\}/, "only a press says so, never what the form began on");
   assert.match(made, /"bots\.create", \{[^\n]*\}\)\)\.then\(async \(b\) => \(await stay\(b\), b\)\)/);
+});
+
+test("The page that wakes your main bot lets you pick where it lives, and starts on the computer your bots live on already", () => {
+  const servers = [{ id: "harbor" }, { id: "dock" }];
+  const a = (o: Partial<AlwaysOn>): AlwaysOn => ({ bots: [], held: [], home: { serverId: "harbor", name: "harbor", staysOn: true }, ...o });
+  assert.equal(wakesOn(a({}), servers, "dock"), "harbor", "it goes there by itself, so the page doesn't say this computer");
+  assert.equal(wakesOn(a({ lacks: "told" }), servers, undefined), "", "nobody was told of it: this computer, until the person picks it");
+  assert.equal(wakesOn(a({ lacks: "off" }), servers, "dock"), "dock", "the one picked for new bots");
+  assert.equal(wakesOn(a({}), [], "dock"), "", "none that is in the list no more");
+  assert.equal(wakesOn(undefined, [], undefined), "");
+  const page = ui("bots/MainSetup.tsx");
+  assert.match(page, /<HomePick home=\{home\} onPick=\{\(id\) => set\(\{ \.\.\.mine, home: id \}\)\} \/>/);
+  // Made here it goes by the same way as any bot, asked about where that wasn't said yet or something is missing there; here by hand, it stays.
+  assert.match(page, /byHand === "" && always\?\.home && takeAlwaysOn\(await rpcMac\("alwaysOn\.off", \{ botId: b\.id \}\)\)/);
+  assert.match(page, /if \(!homeOf\(getState\(\)\.alwaysOn\) \|\| \(await rpcMac\("alwaysOn\.plan", \{ botId: b\.id \}\)\)\.stay\.length\) askKeepOn\(b\);/);
+  assert.match(ui("App.tsx"), /<Boundary label="Always on" quiet place="float">\s*<Suspense fallback=\{null\}>\s*<KeepHost \/>/, "the pop-up outlives the page, which goes as the bot is made");
 });
 
 test("All my bots are all but those the person switched off, in who is shown, what is said of them and who goes", () => {

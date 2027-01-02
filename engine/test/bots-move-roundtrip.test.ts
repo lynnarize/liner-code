@@ -13,8 +13,10 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "./temp.ts";
 import { join } from "node:path";
 import type { Bot, BotFile, BotMemory, BotRoutine, MoveBundle, MovePlan } from "../../contracts/src/index.ts";
+import { AgentTools } from "../src/agent-tools.ts";
 import { botDir } from "../src/bot-memory.ts";
 import { engineZone } from "../src/bot-wakes.ts";
+import { BOT_ENV } from "../src/liner-tools.ts";
 import { addProject, bootWithGroups as boot, fake, git, makeBot, makeGroup, repo, tick, until, type Engine } from "./bots-stand-in.ts";
 
 const temp = (name: string) => realpathSync(mkdtempSync(join(tmpdir(), `lc-move-${name}-`)));
@@ -563,6 +565,48 @@ test("A bot the person keeps on this Mac stays that way through a move there and
     await srv.call("move.live", { moveId: "mv_stay5", name: "my\u202e box" });
     assert.equal(((x) => x.kind === "botline" && x.text)(srv.store.timeline(tide.threadId).at(-1)!), "Tide lives on my box now.");
     assert.deepEqual(mac.store.timeline(gull.threadId).flatMap((x) => (x.kind === "botline" && x.what === "note" ? [x.text] : [])), ["Gull lives on harbor now.", "Gull is back on this Mac."]);
+  } finally {
+    f.restore();
+  }
+});
+
+test("A Telegram support bot that comes from a computer that didn't say so yet is known as one where it arrives", async () => {
+  const f = fake();
+  try {
+    const mac = boot();
+    const srv = boot();
+    srv.bots.server = { name: "harbor", zone: "UTC" };
+    const rina = await mac.call<Bot>("bots.create", { name: "Rina", face: { shape: "round", tint: "teal" }, agent: "@claude:claude-opus-5-5", job: "Sell cups.", role: "telegram-support", hello: false });
+    const { forCustomers: _f, telegramAsk: _t, ...old } = mac.store.bot(rina.id);
+    mac.store.putBot(old);
+    const there = await move(mac, srv, rina.id, "mv_cust1", { a: MAC, b: HARBOR });
+    assert.equal("forCustomers" in there.bundle.bots[0], false);
+    assert.equal(srv.store.bot(rina.id).forCustomers, true);
+  } finally {
+    f.restore();
+  }
+});
+
+test("Your main bot moves to a server and back as any bot does, and is your main bot there: black and white, with its own tools, and still without a name until you say one", async () => {
+  const f = fake();
+  try {
+    const mac = boot();
+    const srv = boot();
+    srv.bots.server = { name: "harbor", zone: "UTC" };
+    const main = await mac.call<Bot>("bots.create", { main: true, face: { shape: "round", tint: "red" }, agent: "@claude:claude-opus-5-5" });
+    await until(() => !mac.runtime.isRunning(main.threadId) && mac.store.thread(main.threadId).turns === 1, "its hello");
+    const gull = await makeBot(mac, { name: "Gull" });
+    const there = await move(mac, srv, main.id, "mv_main1", { a: MAC, b: HARBOR }, (step) => once(mac, srv, [main.id], step));
+    assert.deepEqual(there.plan.botIds, [main.id], "the others stay where they are");
+    const b = srv.store.bot(main.id);
+    assert.deepEqual([b.main, b.unnamed, b.face.tint, b.lives], [true, true, "ink", undefined]);
+    const tools = new AgentTools(srv.store, {});
+    tools.url = "http://127.0.0.1:1";
+    assert.equal(tools.serverFor(main.threadId)!.env[BOT_ENV], "main");
+    // It is the one you have, wherever it lives: this Mac makes no second one meanwhile.
+    await assert.rejects(async () => mac.call("bots.create", { main: true, face: b.face, agent: gull.agent }), /is your main bot already/);
+    await move(srv, mac, main.id, "mv_main2", { a: HARBOR, b: MAC }, (step) => once(mac, srv, [main.id], step));
+    assert.deepEqual([mac.store.bot(main.id).main, mac.store.bot(main.id).lives], [true, undefined]);
   } finally {
     f.restore();
   }

@@ -8,7 +8,7 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readF
 import { readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { homedir, hostname, userInfo } from "node:os";
-import { ASKS, canFollow, isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, hostedName, IMPORT_NAMES, isPair, isRemote, LINER_CLI_ID, LINER_CLI_PROVIDER, NO_PROJECT, READS_GO_KEY, RESTORED, ROUTINES_ON, sealable, sessionIconOf, splitModel, startIn, startOf, runsFast, throughPair, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
+import { ALL_BOTS, ASKS, canFollow, isOwnProject, keptAnswer, ownRun, castOf, checkBotDefaults, CodedError, endpointKey, familyOf, hostedName, IMPORT_NAMES, isPair, isRemote, LINER_CLI_ID, LINER_CLI_PROVIDER, NO_PROJECT, READS_GO_KEY, RESTORED, ROUTINES_ON, sealable, sessionIconOf, splitModel, startIn, startOf, runsFast, throughPair, VOUCHER, WRITER_CANCELLED } from "../../contracts/src/index.ts";
 import type { Vault } from "./vault.ts";
 import type { AddedAgent, AskMethod, CommandInfo, DayModelUse, Effort, Endpoint, FileChange, Item, FoundRepo, GitCommit, ListedModel, ModelInfo, ModelUser, OnceRun, PairTuning, Project, SkillInfo, ProviderId, ProviderInfo, QueuedMessage, Rpc, RpcMethod, RpcParams, RestoredSettings, RpcResult, ServerBot, ServerFacts, SessionInfo, Snapshot, SystemCheck, Thread, ToolLimits, UsageRecord, UsageSummary } from "../../contracts/src/index.ts";
 import { CLASSES, classWaysIn, pairShare, TUNING } from "./sidekick.ts";
@@ -2309,7 +2309,10 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     },
     "addons.update": ({ id, enabled, version, removed, project, bots }) => {
       if (project) store.project(project);
-      const list = addons().update(id, { enabled, version, removed, project, ...(bots === null ? { bots } : {}) });
+      // Only bots that are there; one deleted meanwhile is left out by the window's next press.
+      const gone = Array.isArray(bots) ? bots.find((b) => b !== ALL_BOTS && !store.bots.some((x) => x.id === b && !x.retired)) : undefined;
+      if (gone !== undefined || (bots !== undefined && bots !== null && !Array.isArray(bots))) throw new Error("There's no such bot.");
+      const list = addons().update(id, { enabled, version, removed, project, ...(bots !== undefined ? { bots } : {}) });
       void runtime.relink();
       return list;
     },
@@ -3267,6 +3270,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
     "bots.foundSkills": (p) => botsOf().kit.foundSkills(p),
     "bots.takeSkill": (p) => botsOf().kit.takeSkill(p),
     "bots.lookUp": (p) => botsOf().kit.lookUp(p),
+    "bots.answerTool": (p) => botsOf().installs.answer(p),
     "bots.answerSkill": (p) => botsOf().kit.answerSkill(p),
     "bots.saveMemory": (p) => botsOf().kit.saveMemory(p),
     "bots.files": (p) => botsOf().kit.files(p),

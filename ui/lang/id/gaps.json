@@ -649,6 +649,21 @@
     ["it doesn't run at a time Liner Code has", "it runs a script there"]
    ]
   },
+  "engine/src/bot-installs.ts": {
+   "It answered {0}, which no MCP server does. Check the address.": [
+    ["#"]
+   ],
+   "It couldn't be reached: {0}": [
+    ["!", "*"]
+   ],
+   "It gave no answer in {0} seconds.": [
+    ["#"]
+   ],
+   "{0} ended with code {1}.": [
+    [],
+    ["#"]
+   ]
+  },
   "engine/src/bot-kit-words.ts": {
    "The file with {0}'s {1} was damaged and is kept aside as {2}.broken.": [
     [],
@@ -1003,6 +1018,10 @@
    ],
    "You didn't open its last {0} posts.": [
     ["#"]
+   ],
+   "{0} asks: Install {1}?": [
+    ["*", "A bot"],
+    []
    ],
    "{0} asks: {1}": [
     ["*", "A bot"],
@@ -1876,6 +1895,13 @@
   "engine/src/own-git.ts": {
    "Liner Code didn't run git here: {0}.": [
     ["this repository has {0}, and you haven't trusted this folder"]
+   ]
+  },
+  "engine/src/package-look.ts": {
+   "{0} answered {1} for {2}.": [
+    [],
+    ["#"],
+    ["package called {0}{1}", "package called {0}{1}~2"]
    ]
   },
   "engine/src/panels.ts": {
@@ -5296,6 +5322,9 @@
   "another developer ({0})": [
    ["!", "*"]
   ],
+  "at {0}": [
+   []
+  ],
   "change {0}": [
    ["*", "files"]
   ],
@@ -5403,6 +5432,14 @@
   ],
   "on {0},": [
    ["*", "the server"]
+  ],
+  "package called {0}{1}": [
+   [],
+   ["", "at {0}"]
+  ],
+  "package called {0}{1}~2": [
+   [],
+   ["", "at {0}"]
   ],
   "pull request #{0}": [
    ["#"]
@@ -6971,7 +7008,7 @@
   "AppAskItem.why<\"appask\">": ["?", "{0} found {1} to fix."],
   "AppOfferItem.why<\"appoffer\">": ["?", "{0} found {1} to fix."],
   "AppUseItem.title<\"appuse\">": ["?", "{0} {1}{2} @engine/src/apps-composio/words.ts"],
-  "AwayView.rows.detail": ["(attached on the Mac: {0})", "?", "Added", "Answered", "Approved", "Asking", "Changed", "Closed", "Connect {0}?", "Connecting", "Declined", "Denied", "Done", "Expired", "Failed", "Gone", "Its turn failed: {0}", "Let it use {0}?", "Missed {0} run{1} {2}.", "Missed {0}.", "Remember this about you? “{0}”", "Running", "Skipped", "Skipped: {0} was at {1}%.", "Skipped: {0} was out.", "Skipped: {0} was reached.", "Stopped", "Unknown", "Waits for {0} to {1}.", "You didn't open its last {0} posts.", "{0} was at {1}%.", "{0} was out.", "{0} was reached.", "{0} with {1}?", "{0} {1}~35 @engine/src/imports/shared.ts", "{0} {1}~35 @engine/src/offers.ts", "{0} {1}~36 @engine/src/trip-copy.ts", "{0}{1}~13 @engine/src/swarm.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~16 @engine/src/store.ts", "{0}{1}~5 @engine/src/vault-hide.ts"],
+  "AwayView.rows.detail": ["(attached on the Mac: {0})", "?", "Added", "Answered", "Approved", "Asking", "Changed", "Closed", "Connect {0}?", "Connecting", "Declined", "Denied", "Done", "Expired", "Failed", "Gone", "Install {0}?", "Its turn failed: {0}", "Let it use {0}?", "Missed {0} run{1} {2}.", "Missed {0}.", "Remember this about you? “{0}”", "Running", "Skipped", "Skipped: {0} was at {1}%.", "Skipped: {0} was out.", "Skipped: {0} was reached.", "Stopped", "Unknown", "Waits for {0} to {1}.", "You didn't open its last {0} posts.", "{0} was at {1}%.", "{0} was out.", "{0} was reached.", "{0} with {1}?", "{0} {1}~35 @engine/src/imports/shared.ts", "{0} {1}~35 @engine/src/offers.ts", "{0} {1}~36 @engine/src/trip-copy.ts", "{0}{1}~13 @engine/src/swarm.ts", "{0}{1}~15 @engine/src/store.ts", "{0}{1}~16 @engine/src/store.ts", "{0}{1}~5 @engine/src/vault-hide.ts"],
   "AwayView.rows.title": ["{0} failed", "{0} paused", "{0} {1}~6 @engine/src/bot-wakes.ts"],
   "BackupChoice.label": ["V{0}", "{0} default", "{0} {1} ({2} {3}) @contracts/src/model-names.ts", "{0} {1} ({2}) @contracts/src/model-names.ts", "{0} {1}~2 @contracts/src/model-names.ts"],
   "BackupChoice.note": ["voucher · {0}", "voucher · {0} · {1}", "{0} · {1}, {2}% used"],

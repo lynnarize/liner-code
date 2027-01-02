@@ -49,6 +49,12 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - Watch a bot's computer from its page, take control with one press, and hand it back. A bot that needs you to sign in or type a code asks with a
   card in its chat, and goes on once you hand it back. You can sign in with a login from Vault, and the bot never sees the password.
 - Show a task: do it once on the bot's computer, and the bot offers it back as a skill. It learns what you pressed and where you wrote, never what.
+- Ask a bot in its chat to install a tool, like "Can you install @playwright/mcp?". It shows a card with the exact command, and nothing runs
+  before you press. An MCP server goes to that bot alone or to all your bots, and a key it needs is typed on the card, where the bot never sees it.
+  An ordinary npm or Python program is installed on your computer.
+- Tools, a new tab beside Library in a bot's panel: every tool its sessions have, with who else has it. Press one to change that or to remove it.
+- Pick where your main bot lives as you wake it: this Mac, your server, or a computer you add right there. It says hello on this Mac and then goes
+  there with its chat. One you have already moves like any bot, with Always on beside its chat.
 - Bots on your own Mac get a browser instead, on the Chrome you have, with sign-ins apart from yours.
 - Talk instead of typing. Press the mic beside Send, in any message box, and your words appear as you speak; nothing is sent until you press Send.
   The first press asks which language you speak and downloads it once (about 35 MB), and after that it works offline. Indonesian, English and
@@ -105,6 +111,8 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - A Plan button stands beside the + on New session. With it on, the agent asks what it needs to know and writes a plan before it changes
   anything. Claude Code on Auto can change nothing until you approve the plan. What it may do otherwise is under + › Permissions, and the box
   says it only when it isn't your usual one, or is Full access. Liner Design's box has the same order.
+- Telegram is only in the settings of a bot made as Telegram support. For any other bot, ask it in its chat to connect Telegram, and it shows the
+  card that does. A bot you connected already keeps Telegram in its settings.
 - New session has a plus, in the sidebar, the search and a split page. An empty list of sessions, designs or scans is a small drawn row
   in the middle of the sidebar, with what is missing under it.
 - In the light look the sidebar is nearly white, and the page beside it is a full white. Settings › Appearance › Canvas calls it Light grey, in the

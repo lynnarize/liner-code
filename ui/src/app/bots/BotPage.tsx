@@ -1,9 +1,9 @@
 /*
-  A bot's profile, beside its chat: its face and name, what it is to you, then Work and Library, and before them Customers while it
+  A bot's profile, beside its chat: its face and name, what it is to you, then Work, Library and Tools, and before them Customers while it
   answers on Telegram (telegram/CustomersTab.tsx). Work: About, its whole job as it is told it, and where it lives right under it, as
   what follows grows with what the bot does (the owner, 2026-12-29: the computer lay buried at the bottom). Then the sessions it runs or ran and every bot's part of a plan it leads (each opening its session), its routines and waits
   (BotRoutines.tsx), what you could ask it for next (ask-bot.ts), and Models, one row that unfolds what it thinks with (ThinksWith.tsx) and what its sessions run on (SessionModels.tsx).
-  Library: what its sessions made that you can open. The gear opens the bot's settings over the chat (BotSettings.tsx).
+  Library: what its sessions made that you can open. Tools: what its work can use, and who else has it (tools/ToolsTab.tsx); one that lives elsewhere has its tools there. The gear opens the bot's settings over the chat (BotSettings.tsx).
 */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Bot, Thread } from "@contracts";
@@ -25,6 +25,7 @@ import { LockedNote } from "./Opening";
 import { SessionModels } from "./SessionModels";
 import { ThinksWith } from "./ThinksWith";
 import { useStops } from "./stops";
+import { ToolsTab } from "./tools/ToolsTab";
 import { CustomersTab } from "./telegram/CustomersTab";
 import { viaWords } from "./telegram/customer-words.ts";
 import { openBotPart } from "./telegram/open-part";
@@ -32,12 +33,12 @@ import { TelegramMark } from "./telegram/TelegramMark";
 
 const open = (id: string) => window.dispatchEvent(new CustomEvent("lc:open-session", { detail: { id } }));
 
-type Tab = "customers" | "work" | "library";
+type Tab = "customers" | "work" | "library" | "tools";
 /** How far the profile is scrolled before its face comes up to the two buttons on top (bot-page.css .lc-pf-bar). */
 const BAR_AT = 6;
-const TAB_NAME: Record<Tab, string> = { customers: "Customers", work: "Work", library: "Library" };
+const TAB_NAME: Record<Tab, string> = { customers: "Customers", work: "Work", library: "Library", tools: "Tools" };
 
-export function BotPage({ bot, chat, onClose, sheet, onSettings, customer, onCustomer, onShow }: { bot: Bot; chat: Thread; onClose: () => void; /** Drawn over the chat (a narrow window): it takes the focus as it opens, and Esc closes it. */ sheet?: boolean; /** Opens the bot's settings over the chat. */ onSettings: () => void; /** The customer whose chat shows on the Customers tab, asked for there or by a card of the chat. */ customer: string | null; onCustomer: (id: string | null) => void; /** Leads to the card a customer waits on, in the chat. */ onShow: (customer: string) => void }) {
+export function BotPage({ bot, chat, onClose, sheet, onSettings, customer, onCustomer, onShow, tools }: { bot: Bot; chat: Thread; onClose: () => void; /** Drawn over the chat (a narrow window): it takes the focus as it opens, and Esc closes it. */ sheet?: boolean; /** Opens the bot's settings over the chat. */ onSettings: () => void; /** The customer whose chat shows on the Customers tab, asked for there or by a card of the chat. */ customer: string | null; onCustomer: (id: string | null) => void; /** Leads to the card a customer waits on, in the chat. */ onShow: (customer: string) => void; /** Counts up as a tool was just put in from the chat: the Tools tab shows it. */ tools: number }) {
   const shut = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (sheet) shut.current?.focus();
@@ -49,14 +50,19 @@ export function BotPage({ bot, chat, onClose, sheet, onSettings, customer, onCus
   const providers = useEngine((s) => s.providers);
   const stops = useStops();
   // Its customers come first while it answers them; without Telegram there is no such tab, whatever was open.
-  const tabs: readonly Tab[] = bot.telegram && !bot.lives ? ["customers", "work", "library"] : ["work", "library"];
-  const [picked, setTab] = useState<Tab | null>(null);
+  const tabs: readonly Tab[] = bot.telegram && !bot.lives ? ["customers", "work", "library", "tools"] : bot.lives ? ["work", "library"] : ["work", "library", "tools"];
+  const [picked, setTab] = useState<Tab | null>(tools ? "tools" : null);
   const tab = picked && tabs.includes(picked) ? picked : tabs[0];
   const [under, setUnder] = useState(false);
   // A card's Open the chat shows it, whichever tab was open.
   useEffect(() => {
     if (customer) setTab("customers");
   }, [customer]);
+  const shown = useRef(tools);
+  useEffect(() => {
+    if (shown.current !== tools) setTab("tools");
+    shown.current = tools;
+  }, [tools]);
   return (
     <aside
       id="lc-botpage"
@@ -93,7 +99,7 @@ export function BotPage({ bot, chat, onClose, sheet, onSettings, customer, onCus
           ))}
         </div>
         <div id="lc-pf-body" role="tabpanel" aria-labelledby={`lc-pf-tab-${tab}`}>
-          {tab === "customers" ? <CustomersTab key={bot.id} bot={bot} customer={customer} onCustomer={onCustomer} onShow={onShow} /> : tab === "work" ? <WorkTab bot={bot} /> : <LibraryTab bot={bot} />}
+          {tab === "customers" ? <CustomersTab key={bot.id} bot={bot} customer={customer} onCustomer={onCustomer} onShow={onShow} /> : tab === "work" ? <WorkTab bot={bot} /> : tab === "tools" ? <ToolsTab bot={bot} /> : <LibraryTab bot={bot} />}
         </div>
       </div>
     </aside>

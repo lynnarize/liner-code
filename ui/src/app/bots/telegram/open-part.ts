@@ -18,6 +18,7 @@ const hear = (heard: Heard, botId: string, go: () => void) => {
 };
 const parts: Heard = new Set();
 const connects: Heard = new Set();
+const tools: Heard = new Set();
 
 export function openBotPart(botId: string, part: BotPart) {
   wanted = { botId, part };
@@ -35,3 +36,6 @@ export function takePart(botId: string): BotPart | undefined {
   wanted = null;
   return part;
 }
+/** Shows this bot's Tools on the profile beside its chat, as one was just put in (../tools/ToolOffer.tsx). */
+export const openTools = (botId: string) => tell(tools, botId);
+export const onTools = (botId: string, go: () => void): (() => void) => hear(tools, botId, go);

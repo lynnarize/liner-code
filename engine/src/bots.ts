@@ -58,6 +58,7 @@ import { arriving, branchOk, defaultBranchOf, midway, NO_HOOKS, originOf, replac
 import { filtersOut, unsureOf } from "./own-git.ts";
 import { BotMove } from "./bot-move.ts";
 import { giveFiles } from "./bot-files.ts";
+import { BotInstalls } from "./bot-installs.ts";
 import { BotKit, REMEMBER_ASKED } from "./bot-kit.ts";
 import type { McpResult } from "./agent-tools.ts";
 import { chatName } from "./runtime.ts";
@@ -69,7 +70,7 @@ type Ended = Exclude<BotTaskState, "line" | "working">;
 /** What the bots need of the runtime (runtime.ts), named here so a test can stand in for it. */
 export type BotsRuntime = {
   /** The person's add-ons, whose names a move says stay here (bot-move.ts). */
-  addons?: Pick<Addons, "list" | "off" | "same" | "giveBot" | "botGone">;
+  addons?: Pick<Addons, "list" | "off" | "same" | "giveBot" | "botGone" | "manifest" | "freeId" | "install" | "update">;
   /** Vault's hiding of known values: a bot's memory and chat are looked through with them out. And the tokens of the person's Telegram bots, and what opens their Composio account. */
   vault?: Pick<Vault, "hider"> & Partial<TokenVault> & Partial<AppsVault>;
   /** A model that is only a model, with nothing it can open or do: what writes a reply to a customer (telegram/draft.ts). */
@@ -250,6 +251,8 @@ export class Bots {
   readonly move: BotMove;
   /** Its skills, files and the rest of its settings, a copy to share, and bringing bots in (bot-kit.ts). */
   readonly kit: BotKit;
+  /** Tools a bot installs when the person asks it to, and who has them (bot-installs.ts). */
+  readonly installs: BotInstalls;
   /** Answering the person's customers on Telegram (telegram/telegram.ts), and what writes the replies. */
   readonly telegram: Telegram;
   readonly writer: TelegramWriter;
@@ -280,6 +283,7 @@ export class Bots {
     this.move = new BotMove(this, store, runtime, env);
     this.main = new BotMain(this, store, runtime);
     this.kit = new BotKit(this, store, runtime, env);
+    this.installs = new BotInstalls(this, store, runtime, env);
     this.pause = new BotPause(this, store, runtime);
     this.stuck = new BotStuck(this, store, runtime);
     this.remind = new BotRemind(store, (id) => this.pause.holds(id));
@@ -295,7 +299,7 @@ export class Bots {
     runtime.botsWatch = (t) => t.seat === undefined && this.pause.botOf(t) !== undefined;
     // Nor does another tool take over from a hello: its chat has nothing to continue, and the hello comes after the reset (owed).
     runtime.botsBackup = (t) => this.backup.covers(t.bot) || this.helloOut(t.id, t.turns);
-    runtime.noteFor = (id) => [this.wakes.noteFor(id), this.main.noteFor(id), this.kit.noteFor(id), this.backup.noteFor(id), this.factsFor(id), this.planNote(id), this.apps.noteFor(id), this.desks.noteFor(id)].filter(Boolean).join("\n") || undefined;
+    runtime.noteFor = (id) => [this.wakes.noteFor(id), this.main.noteFor(id), this.kit.noteFor(id), this.installs.noteFor(id), this.backup.noteFor(id), this.factsFor(id), this.planNote(id), this.apps.noteFor(id), this.desks.noteFor(id)].filter(Boolean).join("\n") || undefined;
     runtime.betweenBots = (id, turn) => (this.store.threads.find((t) => t.id === id)?.status === "limited" ? this.comesAgain(id, turn) : this.asks.turnWas(id, turn) || this.goesWhole(id, turn));
     // Once the person writes there it is a session of theirs, open as long as any.
     runtime.botsDone = (t) => this.store.botTasks.some((x) => x.id === t.work?.taskId && x.threadId === t.id && isEnd(x.state)) && Boolean(this.store.timeline(t.id).findLast((x) => x.kind === "user")?.from);
@@ -1072,7 +1076,7 @@ export class Bots {
       const items = this.store.timeline(chat.id);
       // A hello waits for a reset that was named. An empty balance has none, and trying it by the hour would only fail (owed).
       const hello = b.owesHello && chat.limit?.until !== undefined && !helloSpent(items);
-      if (!hello && !this.asks.waitsFor(b.id) && !this.apps.waits(b.id) && !this.desks.waits(b.id) && !items.some((x) => x.kind === "result" && !x.heard)) continue;
+      if (!hello && !this.asks.waitsFor(b.id) && !this.apps.waits(b.id) && !this.installs.waits(b.id) && !this.desks.waits(b.id) && !items.some((x) => x.kind === "result" && !x.heard)) continue;
       if (!this.runtime.clearLimit?.(chat.id, now)) continue;
       this.deliver(b.id);
     }
@@ -1234,6 +1238,8 @@ export class Bots {
     if (this.deliverIn(b, b.threadId, again)) return true;
     // Then what came of its cards about apps, which the person pressed and may wait to hear of.
     if (this.apps.give(b, again)) return true;
+    // And of what they had it install.
+    if (this.installs.give(b, again)) return true;
     // And what they did on its computer, once they handed it back.
     if (this.desks.give(b, again)) return true;
     // Then a routine's or a wait's run, in its own chat, before group work.
@@ -1367,7 +1373,7 @@ export class Bots {
   }
   /** Whether such a turn was for something that is given again whole as the engine starts, so nothing else carries it on. */
   private goesWhole(chatId: string, turn: number) {
-    return this.wentNowhere(chatId, turn) && (this.unheard(chatId, turn).length > 0 || this.apps.gave(chatId, turn) || this.desks.gave(chatId, turn) || this.wakes.goesWhole(chatId, turn) || this.helloCut(chatId, turn) || this.lookCut(chatId, turn) !== undefined || this.main.saidNothing(chatId, turn));
+    return this.wentNowhere(chatId, turn) && (this.unheard(chatId, turn).length > 0 || this.apps.gave(chatId, turn) || this.installs.gave(chatId, turn) || this.desks.gave(chatId, turn) || this.wakes.goesWhole(chatId, turn) || this.helloCut(chatId, turn) || this.lookCut(chatId, turn) !== undefined || this.main.saidNothing(chatId, turn));
   }
   /** Whether such a turn was the bot's hello, by the turn it was to say it in: a chat nobody ever wrote in may as well have had another bot's message or a card's outcome in it. What the person said into such a turn is told it again with the hello (runtime.ts). */
   private helloCut(chatId: string, turn: number) {
@@ -1416,7 +1422,7 @@ export class Bots {
     if (turn === undefined || this.runtime.personSpoke(chatId)) return false;
     if (this.hearing.has(chatId) || this.asks.turnWas(chatId, turn)) return true;
     const items = this.store.timeline(chatId);
-    return !begun(items, turn) && (this.apps.gave(chatId, turn) || this.desks.gave(chatId, turn) || this.main.saidNothing(chatId, turn) || items.some((x) => x.kind === "result" && x.heard === true && x.heardIn === turn));
+    return !begun(items, turn) && (this.apps.gave(chatId, turn) || this.installs.gave(chatId, turn) || this.desks.gave(chatId, turn) || this.main.saidNothing(chatId, turn) || items.some((x) => x.kind === "result" && x.heard === true && x.heardIn === turn));
   }
 
   /**
@@ -1552,6 +1558,7 @@ export class Bots {
       }
     }
     this.apps.cutAtOnce();
+    this.installs.cutAtOnce();
     this.wakes.cutAtOnce();
     // Group chats as they were: a chat whose group never came to be goes, a group whose lead is gone ends, a started plan has its work.
     this.groups.engineStarted();
@@ -1597,6 +1604,7 @@ export class Bots {
     this.wakes.start();
     // Before any chat is given a turn: which cards wait, and which pick is still to be told of (bot-main.ts).
     this.main.started();
+    for (const b of store.bots) if (!b.retired && !b.lives) this.kit.knowsCustomers(b.id);
     for (const id of again) this.asks.freesQueue(id);
     for (const b of store.bots) {
       if (b.retired || b.lives) continue;
@@ -1980,7 +1988,10 @@ export class Bots {
         case "bot_file":
         case "bot_recall":
         case "bot_answer":
+        case "bot_telegram":
           return this.kit.call(chat, b, tool, args);
+        case "bot_install":
+          return await this.installs.call(chat, b, args);
         case "app_find":
         case "app_use":
         case "app_connect":
@@ -2178,7 +2189,7 @@ export class Bots {
     const projects = this.projects(b).map((p) => p.name);
     const mine = this.store.botRoutines.filter((x) => x.botId === b.id).map((x) => ({ ...x, on: x.on && !x.stopped }));
     const others = this.store.bots.filter((x) => !x.retired && x.id !== b.id).map((x) => `- ${x.name}, ${x.limit === "reads" ? "only reads" : "shows the person first"}: ${x.job.trim() ? clip(x.job.trim().replace(/\s+/g, " "), 300) : "no job yet"}${x.lives ? ` (${livesWords(x)})` : x.paused ? " (paused by the person: its work and messages to it wait)" : ""}`);
-    return [tasks.length ? `Your work:\n${tasks.map((t) => `- ${this.line(t)}`).join("\n")}` : "You have no work yet.", projects.length ? `The person's projects${b.folders ? " you may work in" : ""}: ${projects.join(", ")}.` : b.folders && this.projects().length ? "The person hasn't let you work in any project yet." : "The person has no projects yet.", mine.length ? `Your routines:\n${mine.map(routineLine).join("\n")}` : "", this.plans.status(b.id), this.asks.status(b.id), others.length ? `The person's other bots:\n${others.join("\n")}` : ""].filter(Boolean).join("\n\n");
+    return [tasks.length ? `Your work:\n${tasks.map((t) => `- ${this.line(t)}`).join("\n")}` : "You have no work yet.", projects.length ? `The person's projects${b.folders ? " you may work in" : ""}: ${projects.join(", ")}.` : b.folders && this.projects().length ? "The person hasn't let you work in any project yet." : "The person has no projects yet.", mine.length ? `Your routines:\n${mine.map(routineLine).join("\n")}` : "", this.installs.said(b), this.plans.status(b.id), this.asks.status(b.id), others.length ? `The person's other bots:\n${others.join("\n")}` : ""].filter(Boolean).join("\n\n");
   }
 }
 

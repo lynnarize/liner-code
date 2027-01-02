@@ -5,21 +5,28 @@
   page says which to add; with one that isn't signed in, it offers Sign in (the tool's own, in the Terminal), and nothing is
   spent. Leaving it changes nothing: the setup waits as you left it.
 
+  Where it lives is picked here too: this computer, or one of yours that stays on. It wakes here either way, as its hello is a turn of a
+  tool that is here, and goes there as any bot does (Always on): by itself where you said so already and nothing is missing there, else
+  the pop-up of that switch says what goes along, or asks for what is missing (KeepOn.tsx).
+
   <MainSetup sidebar onSidebar onMade /> is the page; firstRunRow (first-run.ts) is what the Bots list shows meanwhile.
 */
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { BotPick } from "@contracts";
+import type { Bot, BotPick } from "@contracts";
 import { splitModel, startOf } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { bridge } from "../bridge";
-import { rpc, useEngine } from "../engine";
+import { getState, rpc, rpcMac, takeAlwaysOn, useEngine } from "../engine";
 import { ColourMark } from "../colour-logos";
 import { I } from "../icons";
 import { toolMarkOn } from "../model";
 import * as os from "../os";
-import { ShowSidebar } from "../ui";
+import { boxOf, homeNote, takesBots } from "../settings/instabox-words.ts";
+import { Pop, Row, Sep, ShowSidebar } from "../ui";
+import { homeOf, wakesOn } from "./always-words";
 import { BotFace } from "./Face";
 import { firstTool, MAIN_FACE, wakeRows, wakeTools, wakeWords } from "./first-run";
+import { askKeepOn } from "./KeepOn";
 import { useGrow } from "./leaving";
 import { PickChip } from "./PickChip";
 import { openBotPlaces } from "./places-nav";
@@ -28,7 +35,7 @@ import "./bots.css";
 import "./bot-page.css";
 
 /** What was picked, kept while the window lives, so going Home and back finds the setup as it was left. */
-let kept: { tool?: string; picks: Record<string, BotPick> } = { picks: {} };
+let kept: { tool?: string; picks: Record<string, BotPick>; /** The computer it is to live on, by its id; "" is this one. */ home?: string } = { picks: {} };
 
 export function MainSetup({ sidebar, onSidebar, onMade }: { sidebar: boolean; onSidebar: () => void; /** Opens the bot that was made. */ onMade: (id: string) => void }) {
   const providers = useEngine((s) => s.providers);
@@ -50,6 +57,19 @@ export function MainSetup({ sidebar, onSidebar, onMade }: { sidebar: boolean; on
   useGrow(() => card.current, String(all));
   const pickOf = (t: { id: string; model?: string }): BotPick | undefined => mine.picks[t.id] ?? (t.model ? { agent: `@${t.model}` } : undefined);
   const words = wakeWords(tools, at);
+  const always = useEngine((s) => s.alwaysOn);
+  const servers = useEngine((s) => s.servers);
+  // One picked by hand that was taken out of the list since is none.
+  const byHand = mine.home === "" || servers.some((s) => s.id === mine.home) ? mine.home : undefined;
+  const home = byHand ?? wakesOn(always, servers, settings?.newBotsOn);
+  /** Made here, it goes where it is to live, or stays where the others would go by themselves. */
+  const settle = async (b: Bot) => {
+    if (server) return;
+    if (!home) return void (byHand === "" && always?.home && takeAlwaysOn(await rpcMac("alwaysOn.off", { botId: b.id })));
+    if (always?.home?.serverId !== home) takeAlwaysOn(await rpcMac("alwaysOn.set", { serverId: home }));
+    // It goes by itself where you said so already; what is still to be said, or missing there, is asked.
+    if (!homeOf(getState().alwaysOn) || (await rpcMac("alwaysOn.plan", { botId: b.id })).stay.length) askKeepOn(b);
+  };
   const look = () => {
     setLooking(true);
     void rpc("providers.refresh", {})
@@ -72,6 +92,7 @@ export function MainSetup({ sidebar, onSidebar, onMade }: { sidebar: boolean; on
         // It keeps the big face it had asleep on top of the Bots list: pinned from the start, yours to unpin.
         void rpc("thread.update", { id: b.threadId, pinned: true }).catch(() => {});
         onMade(b.id);
+        void settle(b).catch((e: Error) => toast.error(e.message));
       },
       (e: Error) => (setBusy(false), toast.error(e.message)),
     );
@@ -175,12 +196,16 @@ export function MainSetup({ sidebar, onSidebar, onMade }: { sidebar: boolean; on
           {ready.length ? (
             <>
               <div className="lc-ms-lives">
-                {server ? <I.server size={14} /> : <I.laptop size={14} />}
+                {server || home ? <I.server size={14} /> : <I.laptop size={14} />}
                 <span>It lives on</span>
-                <button type="button" className="l-focus" title="Where bots live" onClick={() => openBotPlaces()}>
-                  {server ?? os.Here}
-                  <I.chevD size={11} />
-                </button>
+                {server ? (
+                  <button type="button" className="l-focus" title="Where bots live" onClick={() => openBotPlaces()}>
+                    {server}
+                    <I.chevD size={11} />
+                  </button>
+                ) : (
+                  <HomePick home={home} onPick={(id) => set({ ...mine, home: id })} />
+                )}
                 <span aria-hidden>·</span>
                 <span>You can change both later</span>
               </div>
@@ -208,5 +233,43 @@ export function MainSetup({ sidebar, onSidebar, onMade }: { sidebar: boolean; on
         </i>
       </div>
     </section>
+  );
+}
+
+/** Where your bot is to live: this computer, each of yours that stays on, or one you add now. One that can't be reached is there to see and not to pick. */
+function HomePick({ home, onPick }: { home: string; onPick: (id: string) => void }) {
+  const servers = useEngine((s) => s.servers);
+  const links = useEngine((s) => s.serverLinks);
+  const instabox = useEngine((s) => s.instabox);
+  const at = (id: string) => {
+    const box = boxOf(instabox, id);
+    const up = box ? takesBots(box) : links[id]?.state === "connected";
+    return { up, note: box ? homeNote(box) : up ? "Always awake" : "Can't be reached now" };
+  };
+  const now = servers.find((s) => s.id === home)?.name ?? os.Here;
+  return (
+    <Pop
+      label={`It lives on ${now}. Change it`}
+      menu
+      align="center"
+      trigger={
+        <>
+          {now}
+          <I.chevD size={11} />
+        </>
+      }
+    >
+      {(close) => (
+        <>
+          <Row title={os.Here} note="Stops when it’s off" keepNote icon={<I.laptop size={16} />} on={!home} onPick={() => (close(), onPick(""))} />
+          {servers.map((s) => {
+            const { up, note } = at(s.id);
+            return <Row key={s.id} title={s.name} note={note} keepNote icon={<I.server size={16} />} on={s.id === home} disabled={!up && s.id !== home} onPick={() => (close(), onPick(s.id))} />;
+          })}
+          <Sep />
+          <Row title="Add a computer" icon={<I.plus size={16} />} onPick={() => (close(), openBotPlaces({ add: "ways" }))} />
+        </>
+      )}
+    </Pop>
   );
 }

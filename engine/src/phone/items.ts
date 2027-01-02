@@ -218,6 +218,10 @@ function bodyOf(it: Item, about: About, look: Look): Body | undefined {
       const name = row(it.draft.name, about, 120);
       return it.state === "asking" ? mac(t`Make “${name}” a skill?`) : it.state === "saved" ? line(t`Saved as a skill: ${name}`) : undefined;
     }
+    case "tooloffer": {
+      const name = row(it.draft.name, about, 120);
+      return it.state === "asking" || it.state === "failed" ? mac(t`Install ${name}?`) : it.state === "added" ? line(t`Installed ${name}`) : undefined;
+    }
     case "botstuck":
       return line(t`${row(about.bot.name, about, 60)} was stopped, as nothing came from it any more`, true);
     case "botbackup":

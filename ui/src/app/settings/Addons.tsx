@@ -6,7 +6,7 @@
 */
 import { useMemo, useState } from "react";
 import type { AddonInfo } from "@contracts";
-import { addonKey } from "@contracts";
+import { addonKey, ALL_BOTS } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { appIcon, dayOf } from "../Addon";
 import { bridge, isNative } from "../bridge";
@@ -21,7 +21,7 @@ import { Dialog } from "../system";
 import { NamedSwitch, takeFocus, UnfoldRows } from "../ui";
 import { ActionRow, ChoiceRow, FactRow, HostTile, Mono, OpenRow, Row, Section, SettingChoice, SmallButton, SwitchRow, useInsideName } from "./parts";
 import { fail } from "./shared";
-import { ALL_TOOLS } from "./tools";
+import { ALL_TOOLS, andList } from "./tools";
 
 const update = (id: string, p: { enabled?: boolean; version?: number; removed?: boolean }) => void rpc("addons.update", { id, ...p }).catch(fail);
 /** A key it names that isn't kept here yet, so its server can't be signed in to. */
@@ -42,15 +42,22 @@ const Removed = ({ list }: { list: AddonInfo[] }) => (
   </UnfoldRows>
 );
 
+/** Whose work alone gets one that isn't for every session: bots by name, or all of them (contracts ALL_BOTS). */
+const botsOf = (a: AddonInfo, bots: readonly { id: string; name: string }[]) => {
+  const names = (a.bots ?? []).flatMap((id) => bots.find((b) => b.id === id)?.name ?? []);
+  return a.bots?.includes(ALL_BOTS) ? "For all your bots." : names.length ? `For ${andList(names)}.` : "For no bot any more.";
+};
+
 /** The MCP servers every agent tool gets, a row each, and the way to connect one. */
 export function ServersGroup({ onOpen }: { onOpen: (id: string) => void }) {
   const addons = useEngine((x) => x.addons).filter((a) => !a.panel);
   const off = useEngine((x) => x.addonsOff);
   const keys = useEngine((x) => x.keys);
   const projects = useEngine((x) => x.projects);
+  const bots = useEngine((x) => x.bots);
   const [adding, setAdding] = useState(false);
   const shown = addons.filter((a) => !a.removed);
-  const line = (a: AddonInfo) => (!a.enabled ? "Off." : a.project ? `In ${projects.find((p) => p.id === a.project)?.name ?? "one project"} only.` : a.bots ? "For the bot it came with." : "For every agent.");
+  const line = (a: AddonInfo) => (!a.enabled ? "Off." : a.project ? `In ${projects.find((p) => p.id === a.project)?.name ?? "one project"} only.` : a.bots ? botsOf(a, bots) : "For every agent.");
   return (
     <Section title="MCP servers" anchor="servers">
       {off && <FactRow title="Add-ons are off" note={<span className="lc-st-whole" data-tone="warn">Until Liner Code starts again, none reach any tool.</span>} />}
@@ -111,12 +118,13 @@ const placeOf = (a: AddonInfo) => (a.panel?.place === "page" ? "A page of its ow
 export function AddonPage({ a }: { a: AddonInfo }) {
   useInsideName(a.name);
   const projects = useEngine((x) => x.projects);
+  const bots = useEngine((x) => x.bots);
   const keys = useEngine((x) => x.keys);
   return (
     <>
       <Section>
-        <SwitchRow lead={<AddonMark a={a} />} title={a.panel ? "Show it" : "Use it"} note={a.panel ? placeOf(a) : a.bots ? "Only the bot it came with gets it." : "Every agent tool gets it."} words={a.name} checked={a.enabled} onChange={(enabled) => update(a.id, { enabled })} />
-        <FactRow title="For" note={a.project ? "One project only." : a.bots ? "The bot it came with." : a.panel ? "Every project." : <span className="lc-st-whole">{ALL_TOOLS}, in every project.</span>} fact={a.project ? (projects.find((p) => p.id === a.project)?.name ?? "One project") : undefined} />
+        <SwitchRow lead={<AddonMark a={a} />} title={a.panel ? "Show it" : "Use it"} note={a.panel ? placeOf(a) : a.bots ? "Only the work of its bots gets it." : "Every agent tool gets it."} words={a.name} checked={a.enabled} onChange={(enabled) => update(a.id, { enabled })} />
+        <FactRow title="For" note={a.project ? "One project only." : a.bots ? botsOf(a, bots) : a.panel ? "Every project." : <span className="lc-st-whole">{ALL_TOOLS}, in every project.</span>} fact={a.project ? (projects.find((p) => p.id === a.project)?.name ?? "One project") : undefined} />
         <FactRow title="Reaches" note={<span className="lc-st-whole">{a.panel ? a.reaches : <Mono>{a.reaches}</Mono>}</span>} />
         <FactRow title="Added by" note={`${a.by.agent}${a.by.title ? `, in “${a.by.title}”` : ""}.`} fact={since(a.by.at)} />
         {a.versions.length > 1 ? (

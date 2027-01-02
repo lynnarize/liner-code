@@ -133,7 +133,8 @@ test("A bot isn't offered what its settings switched off, may make new bots only
   // And a computer's tools only for one that has a computer (desk-service.test.ts).
   assert.deepEqual(lessFor({ main: true }, undefined).sort(), [...apps, "bot_answer", ...DESK_TOOL_NAMES.toSorted()]);
   assert.deepEqual(lessFor({ main: true }, undefined, true, true), ["bot_answer"]);
-  assert.deepEqual(lessFor({ main: true, telegramAsk: true }, undefined, true, true), []);
+  // And what offers to connect it is for every other bot, as its settings say nothing of Telegram.
+  assert.deepEqual(lessFor({ main: true, telegramAsk: true }, undefined, true, true), ["bot_telegram"]);
   assert.deepEqual(lessFor({ suggests: true, looksUp: false, skillOffers: false }, { message: "none" }, true, true).sort(), ["bot_answer", "bot_message", "bot_name", "bot_projects", "bot_recall", "bot_suggest"]);
   const f = fake();
   try {

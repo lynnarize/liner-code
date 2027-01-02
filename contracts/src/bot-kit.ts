@@ -7,10 +7,20 @@
   bot can only offer one. A bot file and an import are somebody else's words until the person has read them and pressed the button.
 */
 import type { BotFace, BotLimit, BotMemory, BotMemoryChange } from "./bots.ts";
+import type { AddonSecret, AddonServer } from "./index.ts";
 import type { WakeWhen } from "./wakes.ts";
 
 /** The words of a skill: its name, when it is for (one line, which the bot always knows) and what to do (read when needed). */
 export type SkillDraft = { name: string; when: string; text: string };
+/**
+  What a bot asks to install (bot_install), as its card shows it. `line`: the whole command, or the address, as it is run or reached.
+  `add`: an MCP server, which its sessions get as an add-on with this id and these keys; `has`: it is among your add-ons already, and this only gives it to more bots.
+  `run`: an ordinary program, installed once for this computer.
+*/
+export type ToolDraft = { name: string; does?: string; line: string } & (
+  | { add: { id: string; server: AddonServer; secrets?: AddonSecret[]; has?: true }; run?: undefined }
+  | { run: { from: "npm" | "pypi"; package: string; version: string }; add?: undefined }
+);
 /** Who a skill's words came from: you wrote it, the bot offered it and you saved it, a role brought it, it came with an import, or it is a project's own or one of Liner Code's that you switched on. */
 export type SkillBy = "you" | "bot" | "role" | "import" | "project" | "liner";
 export type BotSkill = SkillDraft & {
@@ -163,6 +173,8 @@ export type BotKitRpc = {
   "bots.giveSkill": [{ id: string; skill: string; to: string }, null];
   /** Your answer on a bot's offer of a skill; `edited`: its words as you changed them first. */
   "bots.answerSkill": [{ threadId: string; item: string; yes: boolean; edited?: SkillDraft }, null];
+  /** Your answer on a tool a bot asks to install: for that bot's work alone, for every bot's, or not now. The keys it takes are saved first (keys.set), never sent along here. */
+  "bots.answerTool": [{ threadId: string; item: string; yes: boolean; who?: "one" | "all" }, null];
   /** The skills it could have from its projects and from Liner Code (FoundSkill). */
   "bots.foundSkills": [{ id: string }, FoundSkills];
   /** You switched one of those on: its words become a skill of the bot's, or take the place of the older copy it has. `print`: of the words you were shown. */

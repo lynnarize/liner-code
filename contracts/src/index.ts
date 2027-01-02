@@ -26,7 +26,7 @@ import type { LibraryContent, LibraryItem, LibraryPicture } from "./library.ts";
 import type { FileHit, MessageHit } from "./search.ts";
 import type { BotPlan, BotTalk, Bot, BotAsk, BotAsks, BotDefaults, BotDraft, BotFace, BotFolder, BotGroup, BotLimit, BotMemory, BotMemoryChange, BotPick, BotTask, Sender } from "./bots.ts";
 import type { BackupChoice, BotHold, BotSafetyItem, BotsPause, CheckTest, PlanShares } from "./bot-safety.ts";
-import type { BotKitFields, BotKitRpc, SkillDraft } from "./bot-kit.ts";
+import type { BotKitFields, BotKitRpc, SkillDraft, ToolDraft } from "./bot-kit.ts";
 import type { Reacted, ReplyTo } from "./reactions.ts";
 import type { AppItem, AppsEvent, AppsRpc, AppsStatus } from "./apps.ts";
 import type { DeskItem, DeskRpc, DesksEvent, DesksStatus } from "./desk.ts";
@@ -1193,8 +1193,10 @@ export type AddonInfo = {
   /** Each kept version's date, by version. */
   dates?: Record<number, number>;
 };
+/** In AddonInfo.bots: every bot of yours, the ones made later too, and still no session you started yourself. */
+export const ALL_BOTS = "*";
 /** Whether a session gets this add-on by whose work it is: one that came with a bot is for that bot's work alone. */
-export const addonFor = (a: Pick<AddonInfo, "bots">, botId?: string) => !a.bots || (botId !== undefined && a.bots.includes(botId));
+export const addonFor = (a: Pick<AddonInfo, "bots">, botId?: string) => !a.bots || (botId !== undefined && (a.bots.includes(botId) || a.bots.includes(ALL_BOTS)));
 /** Where a connection's key is kept: the keychain account (`key:` before it) and the engine's name for it. */
 export const addonKey = (id: string, secret: string) => `addon.${id}.${secret}`;
 /**
@@ -1371,6 +1373,11 @@ export type Item =
     `was`: the skill it would change, as its words were then, so the card shows what changes. `replaced`: it offered newer words since.
   */
   | (Base & { kind: "skilloffer"; draft: SkillDraft; was?: SkillDraft & { id: string; v: number; /** It is switched off now: saving turns it on. */ off?: true }; /** You changed its words before you saved it. */ edited?: true; state: "asking" | "saved" | "declined" | "replaced"; heard?: true })
+  /**
+    In a bot's chat: a tool it asks to install because you asked it to (bot_install), with the exact command. Nothing runs before your press.
+    `who`: whose work got it. `tools`: how many it gives, where it was started to see. `heardIn`: the turn that told the bot what came of it.
+  */
+  | (Base & { kind: "tooloffer"; draft: ToolDraft; state: "asking" | "adding" | "added" | "failed" | "declined" | "replaced"; who?: "one" | "all"; tools?: number; error?: string; heard?: true; heardIn?: number })
   /** In a bot's chat: a wait it set (bot_wait), as a row with the command that ends it. The wait itself is live in the bots' state. */
   | (Base & { kind: "botwait"; waitId: string })
   /** In a bot's chat, put by Liner: a stuck turn it stopped, a move to the backup model and back, what it saw beside a "done" (bot-safety.ts). */
@@ -2707,7 +2714,7 @@ export type Rpc = {
   /** Takes one grant back (`kind: "turn"` clears the turn's). */
   "approval.forget": [{ threadId: string; kind: GrantKind | "turn"; label: string }, null];
   /** Switches an add-on on or off, moves it to a kept version, removes it (it stays on disk) or restores it. `bots: null`: one that came with a bot is for every session from now on. */
-  "addons.update": [{ id: string; enabled?: boolean; version?: number; removed?: boolean; project?: string | null; bots?: null }, AddonInfo[]];
+  "addons.update": [{ id: string; enabled?: boolean; version?: number; removed?: boolean; project?: string | null; /** Whose work alone gets it: bots' ids, or ALL_BOTS. Null: every session. */ bots?: string[] | null }, AddonInfo[]];
   /** A connection you add by hand: its manifest, checked as an agent's would be. Its keys go to the keychain first, as on the card. */
   "addons.add": [{ manifest: string; project?: string }, AddonInfo[]];
   /** A panel's files to draw: one in use (or a kept `version`), or the draft on a card that's up (`threadId`, `itemId`), for its preview. */

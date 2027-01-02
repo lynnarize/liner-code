@@ -136,6 +136,8 @@ export function troubleIn(t: Pick<BotTelegram, "trouble" | "username" | "way"> |
 /** Who customers write to, under that name in the settings, and that it is private chats alone: the engine takes nothing from a group or a channel (telegram.ts from). */
 export const wayWords = (t: Pick<BotTelegram, "way" | "username">) => (t.way === "account" ? "Your account · private chats only" : `@${t.username} · private chats only`);
 const TROUBLE_SHORT = { token: "Needs a new token", key: "Needs its token again", taken: "Another program reads its messages", net: "Can’t reach Telegram now", disk: "Can’t save messages" } as const;
+/** Whether a bot's settings have Telegram at all: it was made to answer customers, it is connected, or its chat offers to connect it as you asked it to. Any other bot is asked for it in its chat (bot_telegram). */
+export const offersTelegram = (b: Pick<Bot, "forCustomers" | "telegram" | "telegramAsk">): boolean => Boolean(b.forCustomers || b.telegram || b.telegramAsk);
 /** Telegram's row on the page of a bot's settings, under Telegram's own name: who customers write to, and only what is so now. */
 export function telegramRow(t: BotTelegram | undefined): { name: string; line: string; tone?: "warn" } {
   if (!t) return { name: "Not connected", line: "Connect it, and your customers can write to it there" };

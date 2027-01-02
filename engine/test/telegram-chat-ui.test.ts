@@ -586,7 +586,7 @@ test("While connecting isn't finished the Customers tab says what is left, with 
 });
 
 test("The Customers tab is there only for a bot with Telegram, and first then", () => {
-  assert.match(src("bots/BotPage.tsx"), /const tabs: readonly Tab\[\] = bot\.telegram && !bot\.lives \? \["customers", "work", "library"\] : \["work", "library"\];/);
+  assert.match(src("bots/BotPage.tsx"), /const tabs: readonly Tab\[\] = bot\.telegram && !bot\.lives \? \["customers", "work", "library", "tools"\] : bot\.lives \? \["work", "library"\] : \["work", "library", "tools"\];/);
   assert.match(src("bots/BotPage.tsx"), /const tab = picked && tabs\.includes\(picked\) \? picked : tabs\[0\];/);
 });
 

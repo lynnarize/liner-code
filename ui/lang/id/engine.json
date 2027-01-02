@@ -1922,6 +1922,7 @@
  "That package can't be named safely.": "Nama paket itu tidak aman untuk dipakai.",
  "That page is over 2 MB, too big to show.": "Halaman itu lebih dari 2 MB, terlalu besar untuk ditampilkan.",
  "That page isn't in its session any more.": "Halaman itu sudah tidak ada di sesinya.",
+ "That page was closed before it opened.": "Halaman itu ditutup sebelum sempat terbuka.",
  "That pairing can't be sent safely.": "Kode penautan itu tidak bisa dikirim dengan aman.",
  "That panel is off, removed, or not for this project.": "Panel itu mati, sudah dikeluarkan, atau bukan untuk proyek ini.",
  "That panel isn't waiting on a card any more.": "Kartu untuk panel itu sudah tidak menunggu jawaban.",

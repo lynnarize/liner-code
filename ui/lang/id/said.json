@@ -2526,6 +2526,7 @@
  "That package can't be named safely.",
  "That page is over 2 MB, too big to show.",
  "That page isn't in its session any more.",
+ "That page was closed before it opened.",
  "That pairing can't be sent safely.",
  "That panel is off, removed, or not for this project.",
  "That panel isn't waiting on a card any more.",

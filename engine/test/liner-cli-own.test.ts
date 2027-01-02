@@ -88,9 +88,12 @@ test("Every system that has a build has its SHA-256 pinned, and any other is tol
 test("Install fetches Liner Code Cli once, checks it and puts it among the tools with no terminal; Remove takes it off again", here, async (t) => {
   const r = await releases(t);
   const home = temp("home");
-  const env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", HOME: home, ...r.env };
+  // A newer one is out, which Install goes on to by itself where updates are on: that has tests of its own below.
+  const gh = await published(t);
+  gh.put(NEXT);
+  const env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", HOME: home, ...r.env, LINER_UPDATE_API: gh.env.LINER_UPDATE_API };
   const store = new Store(home);
-  store.setSettings({ endpoints: [FW] });
+  store.setSettings({ endpoints: [FW], updateApp: "off" });
   const runtime = new Runtime(store, env);
   t.after(() => (runsOwnCli(undefined), void runtime.shutdown()));
   // A tool that is looked at here would be this computer's own.
@@ -119,6 +122,7 @@ test("Install fetches Liner Code Cli once, checks it and puts it among the tools
   assert.equal(await found(), "failed");
   assert.equal((await fireworks()).available, false);
   assert.deepEqual(readdirSync(join(home, "runners")), []);
+  assert.deepEqual(gh.out.asked, [], "with updates on Never, GitHub isn't asked for a newer one");
 });
 
 test("An archive that isn't the published one, or a program that doesn't run on this computer, is refused in words and leaves nothing in use", here, async (t) => {

@@ -141,3 +141,11 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   the Mac wakes.
 - A command rule set to Always asks or Never now meets the command however it is spaced: `git push*` also holds back `git  push`,
   `git --no-pager push`, `git -C app push`, and the push in `cd app && git push`. A rule set to Goes ahead lets nothing more by than it did.
+- A rule also meets a command that another one starts: `sudo git push`, `env CI=1 git push`, `timeout 60 git push`, and a push inside `$(…)` or
+  backticks in quotes.
+- While a password field is open on a bot's computer, the bot gets no picture of it and can't type into it, also where the page put the password
+  back in sight.
+- A bot's computer that is put to sleep, emptied or taken away while it is still waking stays that way, and one that failed to start is stopped
+  instead of left running.
+- A bot's browser you are watching is no longer handed back after 15 minutes as if you had left.
+- Liner Code Cli you remove while it is being installed or updated stays removed.

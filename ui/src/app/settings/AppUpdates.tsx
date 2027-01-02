@@ -125,7 +125,7 @@ export function UpdatesSection({ onVersions }: { onVersions: () => void }) {
   const row = toolsRow(tools);
   return (
     <Section title="Updates" anchor="updates">
-      <SettingChoice<UpdateMode> title="Liner Code" note="New versions of the app." words="update upgrade version release automatic just tell me off" keys="updateApp" read={(s) => updateModes(s).app} options={modesOf("app")} />
+      <SettingChoice<UpdateMode> title="Liner Code" note="The app, and its own Liner Code Cli." words="update upgrade version release automatic just tell me off cli" keys="updateApp" read={(s) => updateModes(s).app} options={modesOf("app")} />
       <SettingChoice<UpdateMode> title="Agent tools" note="Never while a session uses one." words="update upgrade version claude codex opencode hermes grok automatic just tell me off" keys="updateTools" read={(s) => updateModes(s).tools} options={modesOf("tools")} />
       <OpenRow title="Tool versions" note={row.title.endsWith(".") ? row.title : `${row.title}.`} to={VERSIONS_PAGE} value={row.due.length || undefined} onOpen={onVersions} />
     </Section>
@@ -138,7 +138,7 @@ export function ToolVersions() {
   const u = useEngine((x) => x.updates);
   const tools = toolsRow(u.tools);
   return (
-    <Section title="Agent tools" note="Each uses its own updater, while no session works on it." end={<LookButton />}>
+    <Section title="Agent tools" note="Each updates while no session works on it." end={<LookButton />}>
       {tools.due.length > 1 && (
         <ActionRow title={`${tools.due.length} updates ready`} note="A working session updates when it ends." action="Update all" main onAct={() => updates.tool()} />
       )}
@@ -161,7 +161,7 @@ function ToolRow({ t }: { t: ToolUpdate }) {
     ) : t.state === "waiting" ? (
       `Waits for the ${plural(t.busy ?? 1, "session")} working on it.`
     ) : t.state === "updating" ? (
-      t.step ? <span className="lc-mono lc-up-step">{t.step}</span> : <>Running {cmd}</>
+      t.step ? <span className="lc-mono lc-up-step">{t.step}</span> : cmd ? <>Running {cmd}</> : "Downloading it, then checking it."
     ) : t.state === "updated" ? (
       `Updated from ${t.from}${t.at ? ` ${since(t.at)}` : ""}. Sessions pick it up next turn.`
     ) : t.state === "failed" ? (

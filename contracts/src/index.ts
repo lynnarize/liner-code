@@ -1924,13 +1924,13 @@ export type AppUpdate = {
   refused?: boolean;
 };
 
-/** One agent tool: what's here, what's out, and how its update is going. */
+/** One agent tool, or Liner Code's own Liner Code Cli: what's here, what's out, and how its update is going. */
 export type ToolUpdate = {
-  id: BuiltinProvider;
+  id: BuiltinProvider | typeof LINER_CLI_PROVIDER;
   label: string;
   current?: string;
   latest?: string;
-  /** The tool's own updater, as Liner Code runs it ("claude update"). */
+  /** The tool's own updater, as Liner Code runs it ("claude update"). Empty for one it can't update, and for Liner Code Cli, which it fetches itself. */
   command: string;
   /** waiting: asked for, until the sessions working on it finish (`busy` of them). */
   state: "current" | "available" | "waiting" | "updating" | "updated" | "failed";
@@ -3091,10 +3091,10 @@ export type Rpc = {
   /** The shell refused the update waiting, right before the swap, and dropped it: the engine reads why (updates/refused.json) and says so. */
   "updates.refused": [Record<string, never>, Updates];
   /** Runs a tool's own updater (all the tools with one waiting, without `id`), once no session is working on it. */
-  "updates.tool": [{ id?: BuiltinProvider }, Updates];
+  "updates.tool": [{ id?: ToolUpdate["id"] }, Updates];
   /** Cancels a queued tool update (all queued tools without `id`) before it starts running. */
   /** Puts an update's notice away until a newer version comes out. */
-  "updates.dismiss": [{ key: "app" | BuiltinProvider }, Updates];
+  "updates.dismiss": [{ key: "app" | ToolUpdate["id"] }, Updates];
   /**
     A release's notes: of `version`, else of the Liner Code that is out, else of this one. `step: "older"` answers with the release before
     `version`. Kept ones are read from disk; else the release feed is asked, and never while updates are off.

@@ -407,7 +407,7 @@ test("On one of your servers What's new asks nothing, as nothing there looks for
   assert.deepEqual(await up.notes(), { missing: "off" });
   assert.deepEqual(await up.notes({ version: "0.4.0", step: "older" }), { missing: "off" });
   assert.deepEqual(gh.asked, []);
-  assert.match(readFileSync(new URL("../src/api.ts", import.meta.url), "utf8"), /new Updater\([^\n]*\{ away: Boolean\(x\.server\) \}\)/);
+  assert.match(readFileSync(new URL("../src/api.ts", import.meta.url), "utf8"), /new Updater\([^\n]*\{ away: Boolean\(x\.server\),/);
 });
 
 test("Older releases are asked for only when you go back, one page of the list once, without drafts and pre-releases", async (t) => {

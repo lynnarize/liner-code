@@ -5,7 +5,7 @@
   Settings › About and Maintenance have the rest.
 */
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import type { BuiltinProvider, Updates } from "@contracts";
+import type { ToolUpdate, Updates } from "@contracts";
 import { updateModes } from "@contracts";
 import { toast } from "@liner/components/toast/toast";
 import { BendMark } from "./Bend";
@@ -25,7 +25,7 @@ const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : String
 export const updates = {
   restart: () => bridge.installUpdate().catch(fail),
   download: () => void rpc("updates.download", {}).catch(fail),
-  tool: (id?: BuiltinProvider) => void rpc("updates.tool", { id }).catch(fail),
+  tool: (id?: ToolUpdate["id"]) => void rpc("updates.tool", { id }).catch(fail),
   check: () => rpc("updates.check", {}).catch(fail),
   dismiss: (key: UpdateId) => void rpc("updates.dismiss", { key }).catch(() => {}),
 };

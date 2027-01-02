@@ -16,6 +16,7 @@ import { endpointLimit, hostedNames, LINER_CLI_PROVIDER, type Endpoint, type Mod
 import { onThisComputer } from "../offline.ts";
 import { acpProvider } from "./acp.ts";
 import { baseOf, bearerToo, callsAt, endpointWaits, keySaid, refusedWords } from "./endpoint.ts";
+import { isGo } from "./opencode-go.ts";
 import { KEY_VAR, type Provider } from "./types.ts";
 
 export const LINER_CLI_LABEL = "Liner Code Cli";
@@ -48,10 +49,10 @@ export function cliSettings(endpoints: readonly Endpoint[], keyed: (e: Endpoint)
         e.id,
         {
           format: FORMAT[e.protocol],
-          // It adds /v1 itself in Anthropic's protocol.
+          // It adds /v1 itself in Anthropic's protocol. Where it asks for caching it doesn't say which conversation it is, which Go needs (relay.ts).
           url: e.protocol === "anthropic" ? url.replace(/\/v1$/i, "") : url,
           ...(keyed(e) ? { key_name: keyVar(e) } : {}),
-          ...(e.protocol === "anthropic" ? { key_header: bearerToo(at(e)) ? "authorization" : "x-api-key", caching: !bearerToo(e.url) || e.models.some((m) => /claude/i.test(m)) } : {}),
+          ...(e.protocol === "anthropic" ? { key_header: bearerToo(at(e)) ? "authorization" : "x-api-key", caching: !bearerToo(e.url) || (!isGo(e.url) && e.models.some((m) => /claude/i.test(m))) } : {}),
           models: e.models,
           // The roomiest of them: a smaller one has its conversations shortened sooner (compactFor).
           context: Math.max(...e.models.map((m) => endpointLimit(e, m).context)),

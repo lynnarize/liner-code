@@ -477,6 +477,8 @@
  "A small model like {0} does best with exact steps and a full check.": "Model kecil seperti {0} cocok dengan langkah pasti dan pemeriksaan penuh.",
  "A strong model like {0} does best with the goal and why, and finds its own way.": "Model kuat seperti {0} cocok dengan tujuan dan alasan, lalu mencari caranya sendiri.",
  "A tool updates once no session is working on it.": "Alat diperbarui begitu tidak ada sesi yang memakainya.",
+ "It goes in once no session is working on it.": "Dipasang begitu tidak ada sesi yang memakainya.",
+ "Downloading it, then checking it.": "Mengunduhnya, lalu memeriksanya.",
  "A whale swims here": "Seekor paus berenang di sini",
  "A worktree each": "Worktree masing-masing",
  "A worktree of its own on the branch, in a new session": "Worktree tersendiri di branch itu, dalam sesi baru",

@@ -1,13 +1,15 @@
 /*
   The Liner Code Cli of Liner Code's own, on the person's computer, or on another of theirs: fetched by a press in Settings (headless/runners.ts, checked
   against the SHA-256 this version names), kept in Liner Code's folder, and gone again when it is removed there. That it is
-  there is what turns it on: nothing else is kept of it. What runs on it is providers/liner-cli-own.ts.
+  there is what turns it on: nothing else is kept of it. What runs on it is providers/liner-cli-own.ts. Between two releases of
+  Liner Code a newer one takes its place by itself (updates.ts).
 */
 import { accessSync, constants, readdirSync, rmSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { newerVersion } from "../../contracts/src/index.ts";
 import { binVar } from "./exec.ts";
 import { KeyRelay } from "./headless/relay.ts";
-import { binIn, linerCliSystem, Runners } from "./headless/runners.ts";
+import { binIn, cliVersionAt, LINER_CLI_VERSION, linerCliSystem, Runners } from "./headless/runners.ts";
 
 const runs = (p: string) => {
   try {
@@ -64,9 +66,19 @@ export class OwnCli {
     return this.relay.set(id, url, key);
   }
 
+  /** Its version, where it is one Liner Code fetched: one set by hand is the person's to update. */
+  get version() {
+    return this.byHand ? undefined : cliVersionAt(this.env[binVar("liner-cli")]);
+  }
+  /** Puts a newer one in use, or throws and leaves the one here (Runners.updateCli). */
+  update(version: string, sha256: string) {
+    return this.runners.updateCli(version, sha256);
+  }
+
+  /** Every version there is, the newest first. */
   private folders(): string[] {
     try {
-      return readdirSync(this.runners.dir).filter((n) => n.startsWith("liner-cli-")).map((n) => join(this.runners.dir, n));
+      return readdirSync(this.runners.dir).filter((n) => n.startsWith("liner-cli-")).sort((a, b) => Number(newerVersion(b, a)) - Number(newerVersion(a, b))).map((n) => join(this.runners.dir, n));
     } catch {
       return [];
     }
@@ -74,18 +86,21 @@ export class OwnCli {
 
   /**
     One fetched before is used from the start. After an update of Liner Code that names a newer one, the older goes on being
-    used until the newer is here, and then goes: a launch with no internet still has it.
+    used until the newer is here, and then goes: a launch with no internet still has it. One that is newer than this Liner Code
+    names came by itself since, and stays.
   */
   start() {
     if (this.here) void this.listen();
     if (this.byHand || !this.possible) return;
     const now = binIn(this.runners.dir, "liner-cli");
-    const old = this.folders().map((d) => join(d, basename(now))).filter(runs);
-    const use = runs(now) ? now : old[0];
+    const use = this.folders().map((d) => join(d, basename(now))).find(runs);
     if (!use) return;
     this.env[binVar("liner-cli")] = use;
     void this.listen();
-    if (use !== now) void this.install().catch((e) => console.error("[liner-cli]", e instanceof Error ? e.message : e));
+    const older = newerVersion(LINER_CLI_VERSION, cliVersionAt(use));
+    // Nothing runs yet, so what an update left behind (Runners.updateCli) can go.
+    if (!older) for (const d of this.folders()) if (d !== dirname(use)) rmSync(d, { recursive: true, force: true });
+    if (older) void this.install().catch((e) => console.error("[liner-cli]", e instanceof Error ? e.message : e));
   }
 
   /** Fetches it, or throws a sentence that says why it couldn't be. */

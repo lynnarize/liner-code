@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { Endpoint, ProviderInfo } from "../../contracts/src/index.ts";
 import { endpointKey, endpointLimit, OUTPUT_MOST, VOUCHER } from "../../contracts/src/index.ts";
-import { endpointModels, endpointOptions, endpointProvider, hostOf, KEY_VAR } from "../src/providers/endpoint.ts";
+import { endpointModels, endpointOptions, endpointProvider, hostOf, KEY_VAR, withFacts } from "../src/providers/endpoint.ts";
 import type { OpenOptions, Provider, ProviderSession, TurnSink, WakeTurn } from "../src/providers/types.ts";
 import { askEndpoint } from "../src/providers/plain.ts";
 import { kindOf } from "../src/problems.ts";
@@ -228,6 +228,22 @@ test("endpoints: a redeemed voucher is a tool Settings doesn't list, its one mod
 
   syncProviders(defaultSettings, keys);
   assert.equal(providers[`opencode.${VOUCHER.id}`], undefined, "off without it");
+});
+
+test("endpoints: OpenCode Go's models are read from its own list, with their sizes, without the ones that don't chat", async () => {
+  const asked: string[] = [];
+  const real = globalThis.fetch;
+  const data = [{ id: "glm-5.4", type: "chat", limit: { context: 1_000_000, output: 131_072 } }, { id: "gemini-embedding-2", type: "embedding" }, { id: "kimi-k3" }];
+  globalThis.fetch = (async (u: string) => (asked.push(u), Response.json({ object: "list", data }))) as unknown as typeof fetch;
+  const url = "https://opencode.ai/inference/go/openai/v1";
+  try {
+    assert.deepEqual(await endpointModels(url, "chat", "k"), ["glm-5.4", "kimi-k3"]);
+    await endpointModels("https://opencode.ai/zen/go/v1", "chat", "k");
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.deepEqual(asked, ["https://opencode.ai/inference/go/v1/models", "https://opencode.ai/zen/go/v1/models"]);
+  assert.deepEqual(withFacts({ id: "api-go", label: "Go", url, protocol: "chat", models: ["glm-5.4"] }).limits, { "glm-5.4": { context: 1_000_000, output: 131_072 } });
 });
 
 test("endpoints: OpenCode Go refuses a chat with no session header, which OpenCode sends by itself and an app's own ask is given", async () => {

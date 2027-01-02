@@ -265,6 +265,11 @@ Automatic. The tools are yours, so they start on Ask me.
   Automatically), they're updated with their own updaters (`claude update`, `codex update`,
   `opencode upgrade`, `hermes update --yes`), one at a time and only while no session is working
   on that tool. Its idle sessions restart after, and resume where they were.
+- **Liner Code Cli**, where Liner Code installed it, is a part of Liner Code and goes by its setting, so it updates by itself
+  unless you chose otherwise. Its releases on GitHub are looked at with Liner Code's own. A newer one is downloaded, checked against
+  the release's SHA-256, started once to see that it runs and that this Liner Code can drive it, and used once no session works on
+  the older, which stays if any of that fails. A release that needs a newer Liner Code waits for it, and a new feature of Liner Code
+  Cli that this Liner Code doesn't know stays off in the app. A server or another computer of yours keeps the version its Liner Code came with.
 
 ## Agents and models
 
@@ -283,7 +288,7 @@ Automatic. The tools are yours, so they start on Ask me.
 ### Liner Code Cli
 
 Press Install beside Liner Code Cli in Settings › Agent tools. It is about 4 MB and needs no terminal. It runs the models of your API endpoints
-(next section), which stay in the model picker under their own names. An update of Liner Code brings its newer version by itself.
+(next section), which stay in the model picker under their own names. It [updates by itself](#updates).
 
 On a server or another computer, open its page in Settings › Computers and devices and press Install under Tools on it. That computer fetches it
 itself and runs it on the endpoints you let it use. Sessions there can use it, and so can the bots that live there.
@@ -328,7 +333,7 @@ are moved once, and a session goes on with the conversation so far.
 Add one in Settings › Agent tools › Add more › A model from an API key. Pick its service and the address and protocol fill
 in (`ui/src/app/services.ts`, each address checked against the service): Anthropic, DeepSeek,
 Kimi, GLM (Z.ai and Zhipu), MiniMax, Fireworks and Experiential Labs (its unrestricted models filled in), OpenAI, xAI,
-OpenRouter, Gemini, Qwen, Groq, Mistral, Together, SiliconFlow, NVIDIA NIM and Ollama
+OpenCode Go, OpenRouter, Gemini, Qwen, Groq, Mistral, Together, SiliconFlow, NVIDIA NIM and Ollama
 Cloud; LM Studio, Ollama, LiteLLM or vLLM on this Mac. Or give any other
 service's address and protocol. Then its key and its models (**Scan** asks its
 `/models`, and leaves out what the service says can't chat). It shows in the model picker as a tool
@@ -336,4 +341,5 @@ of its own. Fireworks' long ids read as the models people know ("accounts/firewo
 under a variable of its own that the commands an agent runs don't get (local MCP servers in your own OpenCode settings do); Liner Code Cli is given a token in its place that works only on this Mac while Liner Code runs (behind a proxy set by `HTTPS_PROXY` or `ALL_PROXY` it gets the key itself); and it goes from the engine to the endpoint itself (never on a redirect) for
 a scan, a tool's checks (Is it working?) and an add-on app's asks of its model, and nowhere else; your own Anthropic and OpenAI keys never go to another maker's endpoint,
 and neither does Claude Code's or Codex's sign-in. A key a service refuses is said as that service's, with the way to its page in Settings. One on this Mac needs no key.
-OpenCode sends the service an id it made for each chat (`x-opencode-session`), which OpenCode Go asks for and which says nothing of you.
+OpenCode sends the service an id it made for each chat (`x-opencode-session`), which OpenCode Go asks for and which says nothing of you. For a
+chat on Liner Code Cli Liner Code adds one to what goes to OpenCode Go, with its own name and version, which Go asks of every program.

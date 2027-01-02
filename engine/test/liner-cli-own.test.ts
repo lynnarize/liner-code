@@ -27,6 +27,8 @@ import { providers, Runtime, runsOwnCli, syncProviders } from "../src/runtime.ts
 import { ServerApis } from "../src/server-models.ts";
 import { failedThere, needOf } from "../src/servers.ts";
 import { Store } from "../src/store.ts";
+import { Updater } from "../src/updates.ts";
+import { updateRows } from "../../ui/src/app/update-notices.ts";
 import { recorder } from "./acp-fake-agent.ts";
 import { boot, fake, makeBot } from "./bots-stand-in.ts";
 import { errorOf, factsOf, sent, tool, world } from "./cloud-models-rig.ts";
@@ -408,4 +410,171 @@ test("A bot on Liner Code Cli may move to a server and takes its endpoint's key 
   assert.equal(there({ may: { ...may, linerCli: true } }), undefined);
   assert.equal(there({ models: [{ id: LINER_CLI_PROVIDER, kind: "cli", label: "", models: [], why: "failed", detail: "No build." }] })?.stops, true);
   assert.equal(modelThere("acp.liner-cli:api-lm/qwen", "harbor", [], { models: [], labels: [FW, LM], may })?.stops, true);
+});
+
+test("Behind the relay OpenCode Go hears which conversation a chat is of, the same one each turn, and no other service does", async () => {
+  const relay = await new KeyRelay().start();
+  const real = globalThis.fetch;
+  const sent: Headers[] = [];
+  globalThis.fetch = (async (u: string | URL, o: RequestInit = {}) => {
+    if (new URL(u).hostname === "127.0.0.1") return real(u, o);
+    sent.push(new Headers(o.headers));
+    return new Response("{}", { status: 200 });
+  }) as typeof fetch;
+  const ask = async (url: string, headers: Record<string, string>) => {
+    const at = relay.set("api-x", url, "k");
+    await (await fetch(`${at.url}/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${at.token}`, ...headers }, body: "{}" })).text();
+    return sent.at(-1)!;
+  };
+  try {
+    const go = "https://opencode.ai/inference/go/openai/v1";
+    const [one, same, other] = [await ask(go, { "x-session-affinity": "talk-1" }), await ask(go, { "x-session-affinity": "talk-1" }), await ask(go, { "x-session-affinity": "talk-2" })].map((h) => h.get("x-opencode-session"));
+    assert.match(one ?? "", /^liner-[0-9a-f]{32}$/);
+    assert.deepEqual([same === one, other === one], [true, false]);
+    assert.match(sent[0].get("user-agent") ?? "", /^Liner-Code\//);
+    assert.equal((await ask(go, { "x-opencode-session": "ses_1", "user-agent": "opencode/2" })).get("x-opencode-session"), "ses_1", "OpenCode's own is taken away");
+    assert.equal(sent.at(-1)!.get("user-agent"), "opencode/2");
+    assert.equal((await ask("https://api.example.invalid/v1", { "x-session-affinity": "talk-1" })).get("x-opencode-session"), null);
+  } finally {
+    globalThis.fetch = real;
+    relay.close();
+  }
+  const go: Endpoint = { id: "api-go", label: "Go", url: "https://opencode.ai/inference/go/anthropic", protocol: "anthropic", models: ["claude-haiku-5-5"] };
+  assert.equal(JSON.parse(cliSettings([go], () => true)).providers["api-go"].caching, false, "it says no conversation where it asks for caching");
+});
+
+/** GitHub's word of the newest release, and the archives of each. `out` is what is out now: its version, and what the program in it says and answers. */
+async function published(t: TestContext) {
+  const root = temp("published");
+  const out = { version: "0.0.0", sha: "", bytes: Buffer.alloc(0), asked: [] as string[] };
+  const put = (version: string, o: { says?: string; pipe?: number; sha?: string } = {}) => {
+    const name = `liner-code-cli-${version}-${linerCliSystem()}`;
+    mkdirSync(join(root, name), { recursive: true });
+    writeFileSync(join(root, name, "liner-code"), program(o.says ?? `Liner Code Cli ${version}`).replace("agentCapabilities: {", `agentCapabilities: { _meta: { "liner-code": { pipe: ${o.pipe ?? 1} } },`).replace(/^fs\.appendFileSync.*$/m, ""), { mode: 0o755 });
+    execFileSync("tar", ["-czf", join(root, "a.tar.gz"), "-C", root, name]);
+    const bytes = readFileSync(join(root, "a.tar.gz"));
+    Object.assign(out, { version, bytes, sha: o.sha ?? createHash("sha256").update(bytes).digest("hex") });
+  };
+  const server = createServer((req, res) => {
+    out.asked.push(req.url ?? "");
+    if (req.url !== "/repos/lynnarize/Liner-Code-CLI/releases/latest") return void (req.url?.startsWith("/repos/") ? res.writeHead(404).end("{}") : res.writeHead(200).end(out.bytes));
+    const name = `liner-code-cli-${out.version}-${linerCliSystem()}.tar.gz`;
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ tag_name: `v${out.version}`, html_url: "", assets: [{ id: 1, name, size: out.bytes.length, url: "", digest: `sha256:${out.sha}` }] }));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => (server.closeAllConnections(), server.close()));
+  const at = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  return { out, put, env: { LINER_CLI_RELEASES: at, LINER_UPDATE_API: at, LINER_UPDATE_REPO: "o/n", LINER_APP_VERSION: "1.0.0" } };
+}
+/** A home with the version this Liner Code names already in it, in use, and an updater over it. */
+async function withCli(t: TestContext, o: { version?: string } = {}) {
+  const gh = await published(t);
+  const home = temp("up");
+  const at = (v: string) => join(home, "runners", `liner-cli-${v}`, "liner-code");
+  const version = o.version ?? LINER_CLI_VERSION;
+  mkdirSync(dirname(at(version)), { recursive: true });
+  writeFileSync(at(version), program(`Liner Code Cli ${version}`), { mode: 0o755 });
+  const env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", HOME: home, ...gh.env };
+  const own = new OwnCli(home, env);
+  own.start();
+  const store = new Store(home);
+  const work = { busy: 0, restarted: [] as string[] };
+  const make = (app = "1.0.0") => new Updater(store, { ...env, LINER_APP_VERSION: app }, { working: (f) => (f === LINER_CLI_PROVIDER ? work.busy : 0), restartIdle: (f) => void work.restarted.push(f) }, () => {}, { cli: own });
+  const row = (up: Updater) => up.state.tools.find((x) => x.id === LINER_CLI_PROVIDER);
+  const fetched = () => gh.out.asked.filter((u) => u.endsWith(".tar.gz")).length;
+  return { ...gh, home, at, env, own, store, work, make, row, fetched };
+}
+const NEXT = "99.0.0";
+
+test("A newer Liner Code Cli goes in by itself once no session works on it, and the next start uses it and clears away the older", here, async (t) => {
+  const w = await withCli(t);
+  w.put(NEXT);
+  w.work.busy = 2;
+  const up = w.make();
+  await up.auto();
+  assert.deepEqual([w.row(up)?.state, w.row(up)?.busy, w.fetched()], ["waiting", 2, 0], "the tools' own setting is Ask me, and this one doesn't go by it");
+  assert.deepEqual(updateRows(up.state, { app: "auto", tools: "notify" }, { native: true }), [], "it is in the background, and says nothing beside your circle");
+  w.work.busy = 0;
+  await (up as unknown as { next(): Promise<void> }).next();
+  assert.deepEqual([w.row(up)?.state, w.row(up)?.from, w.row(up)?.current], ["updated", LINER_CLI_VERSION, NEXT]);
+  assert.deepEqual([w.env[VAR], w.own.version, w.work.restarted], [w.at(NEXT), NEXT, [LINER_CLI_PROVIDER]]);
+  assert.ok(existsSync(w.at(LINER_CLI_VERSION)), "a session may still be at work in the older one");
+  await w.own.install();
+  assert.equal(w.own.version, NEXT, "a press of Install takes the newer one away");
+  const again: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin" };
+  new OwnCli(w.home, again).start();
+  assert.equal(again[VAR], w.at(NEXT));
+  assert.deepEqual(readdirSync(join(w.home, "runners")), [`liner-cli-${NEXT}`]);
+});
+
+test("A Liner Code Cli that this Liner Code can't drive is left alone, fetched once, until a newer Liner Code is here", here, async (t) => {
+  const w = await withCli(t);
+  w.put(NEXT, { pipe: 2 });
+  const up = w.make();
+  await up.auto();
+  await until(() => w.row(up)?.state === "current");
+  assert.match(w.row(up)?.error ?? "", /needs a newer Liner Code/);
+  assert.equal(w.own.version, LINER_CLI_VERSION);
+  assert.equal(existsSync(w.at(NEXT)), false);
+  await up.auto();
+  await w.make().auto();
+  assert.equal(w.fetched(), 1, "it is fetched again at every look, or after a restart");
+  const newer = w.make("2.0.0");
+  await newer.auto();
+  await until(() => w.fetched() === 2);
+});
+
+test("A newer Liner Code Cli that isn't the published file, doesn't start or is another version than it says leaves the one here in use", here, async (t) => {
+  for (const [o, says] of [[{ sha: "0".repeat(64) }, /isn't the file Liner Code Cli published/], [{ says: "GLIBC_2.99 not found" }, /doesn't run on this computer/], [{ says: "Liner Code Cli 98.0.0" }, /says it is 98\.0\.0/]] as const) {
+    const w = await withCli(t);
+    w.put(NEXT, o);
+    const up = w.make();
+    await up.auto();
+    await until(() => w.row(up)?.state === "failed");
+    assert.match(w.row(up)?.error ?? "", says);
+    assert.deepEqual([w.own.version, readdirSync(join(w.home, "runners")), w.work.restarted], [LINER_CLI_VERSION, [`liner-cli-${LINER_CLI_VERSION}`], []]);
+  }
+});
+
+test("Liner Code Cli goes by Liner Code's own update setting: with Never nothing is asked, with Ask me it waits for a press", here, async (t) => {
+  const w = await withCli(t);
+  w.put(NEXT);
+  w.store.setSettings({ updateApp: "off", updateTools: "auto" });
+  const up = w.make();
+  await up.auto();
+  assert.equal(w.out.asked.some((u) => u.includes("Liner-Code-CLI")), false);
+  w.store.setSettings({ updateApp: "notify" });
+  await up.auto();
+  assert.equal(w.row(up)?.state, "available");
+  assert.deepEqual(updateRows(up.state, { app: "notify", tools: "off" }, { native: true }).filter((r) => r.id === LINER_CLI_PROVIDER).map((r) => [r.state, r.act]), [["out", "update"]]);
+  up.updateTool(LINER_CLI_PROVIDER);
+  await until(() => w.own.version === NEXT);
+});
+
+test("A Liner Code Cli removed while its update is on its way stays removed, and one the person set by hand is never updated", here, async (t) => {
+  const w = await withCli(t);
+  w.put(NEXT);
+  const going = w.own.update(NEXT, w.out.sha);
+  w.own.remove();
+  await going;
+  assert.deepEqual([w.own.here, readdirSync(join(w.home, "runners"))], [false, []]);
+  const up = new Updater(w.store, w.env, { working: () => 0, restartIdle: () => {} }, () => {}, { cli: new OwnCli(w.home, { [VAR]: "/opt/mine/liner-code" }) });
+  await up.check();
+  assert.equal(w.row(up), undefined);
+});
+
+test("An endpoint's session counts as one on Liner Code Cli where that runs it, so an update waits for it", here, async (t) => {
+  const home = temp("isOn");
+  const runtime = new Runtime(new Store(home), { PATH: "/usr/bin:/bin", HOME: home });
+  const was = { ...providers };
+  t.after(() => (void runtime.shutdown(), void Object.assign(providers, was), void delete providers["opencode.api-fw"]));
+  let on: string = LINER_CLI_PROVIDER;
+  providers["opencode.api-fw"] = { id: "opencode.api-fw", under: () => on } as never;
+  const r = runtime as unknown as { live: Map<string, unknown>; atWork: () => boolean };
+  r.live.set("t1:a", { provider: "opencode.api-fw" });
+  r.atWork = () => true;
+  assert.equal(runtime.working(LINER_CLI_PROVIDER), 1);
+  on = "opencode";
+  assert.equal(runtime.working(LINER_CLI_PROVIDER), 0);
+  r.live.clear();
 });

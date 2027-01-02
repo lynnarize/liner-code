@@ -1,7 +1,7 @@
 /*
   API services you can add as an endpoint in one pick: where each answers, and the protocol it
-  speaks there. OpenCode runs them all. Each address was checked against the service (its API answers
-  there, asking for a key) when it went in. An Anthropic-compatible address is the one the service prints
+  speaks there. Liner Code Cli runs them, or OpenCode. Each address was checked against the service (its API answers
+  there, asking for a key) when it went in, but OpenCode Go's, which is as its docs give it. An Anthropic-compatible address is the one the service prints
   for Claude Code, without the /v1 that is added when it is called. Models aren't listed: they change
   too often, and Find its models asks the service. The one exception is a service whose point is a model you'd otherwise have to know to look for
   (Experiential Labs' unrestricted ones, lost among the many it lists): those fill in when it's
@@ -30,6 +30,8 @@ export const SERVICES: Service[] = [
   { id: "openai", label: "OpenAI API", protocol: "responses", url: "https://api.openai.com/v1", keys: "https://platform.openai.com/api-keys" },
   { id: "xai", label: "xAI (Grok)", protocol: "responses", url: "https://api.x.ai/v1", keys: "https://console.x.ai/" },
   // Chat Completions.
+  // A plan, which answers each of its models in every protocol. Its key is the workspace's, and isn't OpenCode's own sign-in.
+  { id: "opencode-go", label: "OpenCode Go", protocol: "chat", url: "https://opencode.ai/inference/go/openai/v1", keys: "https://opencode.ai/console" },
   { id: "openrouter", label: "OpenRouter", protocol: "chat", url: "https://openrouter.ai/api/v1", keys: "https://openrouter.ai/settings/keys" },
   { id: "gemini", label: "Google Gemini", protocol: "chat", url: "https://generativelanguage.googleapis.com/v1beta/openai", keys: "https://aistudio.google.com/apikey" },
   { id: "qwen", label: "Qwen (Alibaba Cloud)", protocol: "chat", url: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", keys: "https://modelstudio.console.alibabacloud.com/" },

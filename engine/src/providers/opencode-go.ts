@@ -13,6 +13,8 @@ import { join, resolve } from "node:path";
 import type { LimitWindow } from "../../../contracts/src/index.ts";
 
 export const GO_USAGE = "https://opencode.ai/zen/go/v1/usage";
+/** Go's list of its models, which its docs give at this one address, beside the one for each protocol (/inference/go/openai/v1). */
+export const GO_MODELS = "https://opencode.ai/inference/go/v1/models";
 
 /** An endpoint that is OpenCode Go ("https://opencode.ai/zen/go/v1", "…/inference/go/openai/v1"). */
 export const isGo = (url: string) => {

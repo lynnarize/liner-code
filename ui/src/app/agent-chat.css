@@ -7,10 +7,11 @@
   -webkit-user-select: text;
   user-select: text;
 }
-/* A long one is laid out only where it is looked at. */
+/* A long one is laid out only where it is looked at. That cuts what is painted at the box, so the edge stands past a row's focus ring. */
 .lc-achat > * {
   flex: none;
   content-visibility: auto;
+  overflow-clip-margin: 6px;
   contain-intrinsic-size: auto 32px;
 }
 .lc-achat > .lc-md {

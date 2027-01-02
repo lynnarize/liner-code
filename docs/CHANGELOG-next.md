@@ -63,6 +63,11 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 - Press one of Liner Code Cli's subagents to read its whole chat: what it was told, what it said, and each step, which opens to what it ran or
   changed and what came back. You can read along while it works, and go back to it after a restart. Each goes by its job, such as
   "Fix login tests", instead of a number. It needs a Liner Code Cli newer than 0.9.1; an older one shows the steps as before.
+- A session on Liner Code Cli whose program ended in the middle of a job goes on with it at your next message, its agents included.
+- Liner Code Cli splits large jobs among agents by itself, and an agent that needs another's work says what it waits for. In a Teamwork or Swarm
+  session it leaves that to Liner Code's team.
+- On DeepSeek's fast models Liner Code Cli checks what it changed before it finishes. It takes about twice as long. Turn off Second look on its page in
+  Settings › Agent tools if you'd rather have it fast.
 - Steer a session on Liner Code Cli while it works: your message reaches it at its next step, where it used to wait for the turn to end.
 - A session on Liner Code Cli says what it costs, its subagents included, so Usage counts it and your session limit stops it. That holds for
   models whose price it knows. Both need Liner Code Cli 0.9.0.

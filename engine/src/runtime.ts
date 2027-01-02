@@ -632,6 +632,7 @@ export class Runtime {
           resume,
           sidekick: true,
           swarm: true,
+          ...this.looksOnce(provider),
           turnFor: takesTurns(this.countedAs(provider)) ? turnFor : undefined,
           guard: this.guardOf(t),
           env: workerEnv,
@@ -1666,7 +1667,7 @@ export class Runtime {
     // the session again, resuming, by its next turn, unless its tool took them as it ran (giveSecrets).
     const secrets = this.vault?.varsFor(t, r.provider);
     // A bot is told the app's language as it opens (bot-words.ts languageLine), so another one opens it again too.
-    const kit = `${secrets?.print ? `secrets:${secrets.print}|` : ""}${sidekick ? `sidekick${ways ? `:${ways.explore}` : ""}` : pair ? `pair:${t.sidekick}${how}` : ""}${subagent ? `|subagent:${light ? "own" : this.subagentMax(t.id)}` : ""}${swarmOn ? `|swarm:${swarmMode}:${t.swarm?.preset ?? "squad"}:${swarmCap}` : ""}${picturesOf(r.provider, r.model, this.store.settings) ? "" : "|text"}${size ? `|holds:${size.context}/${size.output}` : ""}${levels ? `|levels:${levels}` : ""}${(bot || t.work?.helper) && !sidekick && this.store.settings.language === "id" ? "|lang:id" : ""}`;
+    const kit = `${secrets?.print ? `secrets:${secrets.print}|` : ""}${sidekick ? `sidekick${ways ? `:${ways.explore}` : ""}` : pair ? `pair:${t.sidekick}${how}` : ""}${this.looksOnce(r.provider).secondLook === false ? "|once" : ""}${subagent ? `|subagent:${light ? "own" : this.subagentMax(t.id)}` : ""}${swarmOn ? `|swarm:${swarmMode}:${t.swarm?.preset ?? "squad"}:${swarmCap}` : ""}${picturesOf(r.provider, r.model, this.store.settings) ? "" : "|text"}${size ? `|holds:${size.context}/${size.output}` : ""}${levels ? `|levels:${levels}` : ""}${(bot || t.work?.helper) && !sidekick && this.store.settings.language === "id" ? "|lang:id" : ""}`;
     const forking = !sidekick && this.realFork(t) && agentId === t.agent;
     // A provider session id is kept as "<provider>:<id>" per part (the lead, the sidekick), so it only resumes into the one that made it.
     const saved = (sidekick ? t.sessions?.[agentId] : savedSession(t, agentId)) ?? "";
@@ -1720,6 +1721,7 @@ export class Runtime {
       ...(t.work && !chat ? { botWork: true, ...(bot ? { botId: bot.id } : {}) } : {}),
       ...(sidekick ? { sidekick: true } : {}),
       ...(swarmOn ? { swarm: true } : {}),
+      ...this.looksOnce(r.provider),
       ...(sealed ? { sealed: true } : {}),
       ...(scan ? { scan: true } : {}),
       ...(this.store.projects.find((p) => p.id === t.projectId)?.kind === "design" && !t.worktree ? { designOnItsOwn: true } : {}),
@@ -4457,6 +4459,11 @@ export class Runtime {
   /** What a tool is counted as for its memory (contracts swarmFamily). */
   private countedAs(provider: ProviderId) {
     return swarmFamily(provider, this.providerInfo.find((p) => p.id === provider));
+  }
+
+  /** That a tool which looks again at its changes by itself (Liner Code Cli) is told not to, where the person turned it off. */
+  private looksOnce(provider: ProviderId): { secondLook?: false } {
+    return this.store.settings.cliSecondLook === false && takesTurns(this.countedAs(provider)) ? { secondLook: false } : {};
   }
 
   /** Whether this thread's provider gets Liner Code's `subagent` MCP tool: only where the provider lacks working native subagents. */

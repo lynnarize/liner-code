@@ -201,7 +201,8 @@ Everything Liner Code sends out, and every file it keeps. How it looks for its o
   (github.com/lynnarize/Liner-Code-CLI), on the computer it is for, and is used only when its SHA-256 is the one Liner Code pins. Nothing of yours
   goes with the request. Once it is there, your API endpoints run on it: your messages and what it reads for them go to the endpoint you picked.
   On this Mac its calls pass through Liner Code on 127.0.0.1, which adds the key, so the program never holds it, unless
-  `HTTPS_PROXY` or `ALL_PROXY` is set: then it calls out itself and has the key of the endpoint it runs on. Its own web search is off. Remove deletes it.
+  `HTTPS_PROXY` or `ALL_PROXY` is set: then it calls out itself and has the key of the endpoint it runs on. From 0.10.0 it also asks that endpoint
+  for the list of its models as a session opens, once after each start of Liner Code and then at most once a day, with the same key and nothing of yours. Its own web search is off. Remove deletes it.
 - **OpenCode runs as a local server.** Liner Code starts `opencode serve` on 127.0.0.1 and talks
   to it over HTTP; the sessions in Liner Code share that one process, which stops a minute after the
   last one closes. Its model traffic goes to its providers as before.

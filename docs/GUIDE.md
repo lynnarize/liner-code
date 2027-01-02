@@ -288,6 +288,13 @@ Press Install beside Liner Code Cli in Settings › Agent tools. It is about 4 M
 On a server or another computer, open its page in Settings › Computers and devices and press Install under Tools on it. That computer fetches it
 itself and runs it on the endpoints you let it use. Sessions there can use it, and so can the bots that live there.
 
+It splits a large job among agents of its own by itself. A Teamwork or Swarm session has Liner Code's team for that, so there it splits nothing
+again. If it ends in the middle of a job, your next message goes on with that job and its agents.
+
+On DeepSeek's fast models it takes a second look: it goes over what it changed and tries it before it ends, which takes about twice as long and
+twice the requests. Turn off Second look on its page in Settings › Agent tools to have it end at its first answer. The switch is for sessions on
+this Mac.
+
 It runs on a Mac with Apple Silicon and macOS 15 or later, and on Linux with an Intel or AMD processor (Ubuntu 22.04, Debian 12 or later). It isn't
 there for Intel Macs, Windows or ARM servers yet. The one you use in your own terminal is separate: it keeps its own settings and keys.
 

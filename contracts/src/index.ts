@@ -1741,6 +1741,8 @@ export type Settings = {
   swarmWorkspace?: SwarmWorkspace;
   /** Run Liner Code's deterministic engine stall monitor during swarms (0 MB RAM, 0 tokens; default true). */
   swarmStallMonitor?: boolean;
+  /** Liner Code Cli looks again at what a fast model changed before it ends a turn, which takes about twice the time and requests (default true). */
+  cliSecondLook?: boolean;
   /** Auto-post a worker's final reply to @coordinator when it finishes a turn without calling swarm_post (default true). */
   swarmAutoPost?: boolean;
   /** Last-match-wins glob permission rules, read before Auto's allowlists for each step an agent asks to take (`deny` refuses it; steps nobody is asked about never meet them). */

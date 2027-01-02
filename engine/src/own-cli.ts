@@ -8,6 +8,7 @@ import { basename, join } from "node:path";
 import { binVar } from "./exec.ts";
 import { KeyRelay } from "./headless/relay.ts";
 import { binIn, linerCliSystem, Runners } from "./headless/runners.ts";
+import { cliHome } from "./providers/liner-cli-own.ts";
 
 const runs = (p: string) => {
   try {
@@ -19,6 +20,7 @@ const runs = (p: string) => {
 };
 
 export class OwnCli {
+  private home: string;
   private runners: Runners;
   private env: NodeJS.ProcessEnv;
   /** Set where the person started Liner Code with a program of their own choice for it: nothing is fetched or removed then. */
@@ -31,6 +33,7 @@ export class OwnCli {
   private relaying?: Promise<void>;
 
   constructor(home: string, env: NodeJS.ProcessEnv, runners = new Runners(home, env)) {
+    this.home = home;
     this.env = env;
     this.runners = runners;
     this.byHand = Boolean(env[binVar("liner-cli")]);
@@ -49,7 +52,11 @@ export class OwnCli {
   /** The relay's listening, before the first session asks for it. */
   private listen() {
     this.relaying ??= new KeyRelay().start().then(
-      (r) => void (this.relay = r.unref()),
+      (r) => {
+        this.relay = r.unref();
+        // It keeps each service's model list under the service's address, which is the relay's here and another at every start: those of before would only pile up.
+        rmSync(join(cliHome(this.home), "models.json"), { force: true });
+      },
       (e) => ((this.relaying = undefined), console.error("[liner-cli] relay:", e instanceof Error ? e.message : e)),
     );
     return this.relaying;

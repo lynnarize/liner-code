@@ -1119,7 +1119,9 @@ picks are saved under) and `Provider.under` says which of the two runs a session
 not `familyOf`, where it matters what the tool itself can do. Its own provider is `acp.liner-cli` (`providers/liner-cli-own.ts`), which lists no models there; on a server or a
 paired computer its models are the endpoints' (`<endpoint>/<model>`), and an agent the person added
 under that id comes before it. On a paired computer or a server it is the `linerCli` switch of `computers.update` and `servers.mayUse`.
-When the CLI has a new release, raise the version and every SHA-256 together.
+When the CLI has a new release, raise the version and every SHA-256 together. A session can start it with words of its own (`liner-cli.ts` `sessionWords`):
+`--team off` in Liner Code's own team, for a sidekick, a side chat and a scan, and `--review off` where `Settings.cliSecondLook` is off. An older
+version ends at a word it doesn't know, so they go only to one from `LINER_CLI_TEAMS_FROM` on, read from its `--version` at each start.
 
 A tool that runs things from a project by itself (servers, plugins, hooks) is started without them below Full access until the
 person trusts the folder: `project-files.ts` for Codex, OpenCode and Hermes, `claude-trust.ts` for Claude Code, which keeps the

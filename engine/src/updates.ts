@@ -14,6 +14,9 @@
   and its own updater (claude update, codex update, opencode upgrade, hermes update), run only
   while no session is working on that tool. Its idle sessions close after, so the next turn
   starts the new version and resumes where it was.
+
+  Liner Code Cli, where Liner Code installed it (own-cli.ts), is a part of Liner Code and goes by its setting, not the tools'. It
+  waits for its sessions as they do, and is fetched from its own releases: one that needs a newer Liner Code is left until that is here.
 */
 import { createHash } from "node:crypto";
 import { accessSync, constants, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -23,10 +26,13 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebStream } from "node:stream/web";
 import type { AppUpdate, BuiltinProvider, NotesView, Settings, ToolUpdate, Updates } from "../../contracts/src/index.ts";
-import { APP_BUNDLE_ID as BUNDLE_ID, APP_BUNDLE_NAME as APP_NAME, newerVersion, repoName, teamIn, updateModes } from "../../contracts/src/index.ts";
+import { APP_BUNDLE_ID as BUNDLE_ID, APP_BUNDLE_NAME as APP_NAME, LINER_CLI_PROVIDER, newerVersion, repoName, teamIn, updateModes } from "../../contracts/src/index.ts";
 import { run, which } from "./exec.ts";
+import { LINER_CLI_REPO, linerCliArchive, NeedsNewerApp } from "./headless/runners.ts";
 import { backgroundPaused } from "./maintenance.ts";
+import type { OwnCli } from "./own-cli.ts";
 import { enginePath } from "./paths.ts";
+import { LINER_CLI_LABEL } from "./providers/liner-cli-own.ts";
 import { NotesShelf } from "./release-notes.ts";
 import type { Store } from "./store.ts";
 
@@ -102,6 +108,11 @@ type Release = { tag_name: string; name?: string; body?: string; html_url: strin
 
 /** What the engine asks of the runtime: how many turns run on a tool, and closing its idle sessions. */
 export type Busy = { working(family: string): number; restartIdle(family: string): void };
+
+type ToolId = ToolUpdate["id"];
+/** Liner Code's own Liner Code Cli, by what an update of it takes. */
+export type CliToUpdate = Pick<OwnCli, "version" | "update">;
+const TOO_NEW = (version: string) => `${version} needs a newer Liner Code. This one stays until then.`;
 
 type ToolSpec = {
   id: BuiltinProvider;
@@ -195,9 +206,14 @@ export class Updater {
   /** The notes of the release just found being read, for a test to wait on. */
   noting?: Promise<void>;
   /** Tools you (or auto) asked to update, waiting for their sessions to finish. */
-  private wanted = new Set<BuiltinProvider>();
-  private running: BuiltinProvider | null = null;
+  private wanted = new Set<ToolId>();
+  private running: ToolId | null = null;
   private release?: Release;
+  private readonly cli?: CliToUpdate;
+  /** The newest Liner Code Cli a look found, with the SHA-256 its release gives: what an update fetches. */
+  private cliOut?: { version: string; sha256: string };
+  /** One that this Liner Code can't drive, so it isn't fetched again at every look, until another of either is here. */
+  private held?: { version: string; app: string };
   /**
     A version that downloaded but couldn't take this copy's place. The shell's swap script leaves
     why in swap-failed.txt; that version isn't downloaded and tried again by itself, since it
@@ -227,8 +243,9 @@ export class Updater {
   private readonly away: boolean;
 
   /** `away`: the engine of one of your servers, whose own looks are off: What's new asks nothing from there either. */
-  constructor(store: Store, env: NodeJS.ProcessEnv, busy: Busy, onTools: () => void, o: { away?: boolean } = {}) {
+  constructor(store: Store, env: NodeJS.ProcessEnv, busy: Busy, onTools: () => void, o: { away?: boolean; cli?: CliToUpdate } = {}) {
     this.away = o.away === true;
+    this.cli = o.cli;
     this.store = store;
     this.env = env;
     this.busy = busy;
@@ -251,7 +268,8 @@ export class Updater {
     this.shelf = new NotesShelf(store.home, this.app.repo, { json: (path) => this.github(path), file: (asset, max) => this.fetchSmall(asset, max) });
     let ran: string | undefined;
     try {
-      const s = JSON.parse(readFileSync(join(this.dir, "state.json"), "utf8")) as { dismissed?: Record<string, string>; checkedAt?: number; stuck?: Updater["stuck"]; found?: Found; seen?: string; ran?: string; arrived?: string; noRelease?: string };
+      const s = JSON.parse(readFileSync(join(this.dir, "state.json"), "utf8")) as { dismissed?: Record<string, string>; checkedAt?: number; stuck?: Updater["stuck"]; found?: Found; seen?: string; ran?: string; arrived?: string; noRelease?: string; held?: Updater["held"] };
+      this.held = s.held;
       // Files from before it was kept: an app that is there now took the place of an older one. A copy of the source says nothing of the kind.
       ran = s.ran ?? (this.app.can === "source" ? this.app.current : "0.0.0");
       this.seen = s.seen;
@@ -354,6 +372,10 @@ export class Updater {
     return updateModes(this.settings).tools;
   }
 
+  private modeOf(id: ToolId) {
+    return id === LINER_CLI_PROVIDER ? this.modeApp : this.modeTools;
+  }
+
   get state(): Updates {
     return { checkedAt: this.checkedAt, checking: Boolean(this.checking), app: { ...this.app }, tools: this.tools.map((t) => ({ ...t })), dismissed: { ...this.dismissed }, ...this.unread() };
   }
@@ -412,13 +434,13 @@ export class Updater {
     mkdirSync(this.dir, { recursive: true });
     const a = this.app;
     const found: Found = { ...(a.latest && (a.state === "available" || a.state === "current") ? { app: { latest: a.latest, notes: a.notes, url: a.url, publishedAt: a.publishedAt, size: a.size } } : {}), tools: this.tools.filter((t) => t.state !== "updating").map((t) => ({ id: t.id, label: t.label, current: t.current, latest: t.latest, command: t.command, ...(t.error ? { error: t.error } : {}) })) };
-    writeFileSync(join(this.dir, "state.json"), JSON.stringify({ dismissed: this.dismissed, checkedAt: this.checkedAt, stuck: this.stuck, seen: this.seen, ran: this.app.current, arrived: this.arrived, noRelease: this.noRelease, found }, null, 2));
+    writeFileSync(join(this.dir, "state.json"), JSON.stringify({ dismissed: this.dismissed, checkedAt: this.checkedAt, stuck: this.stuck, seen: this.seen, ran: this.app.current, arrived: this.arrived, noRelease: this.noRelease, held: this.held, found }, null, 2));
   }
 
   /** What the last look found, kept from before this launch: newer or not by this copy's version. */
   private restore(f: Found) {
     if (f.app?.latest && this.app.state === "idle") this.app = { ...this.app, ...f.app, state: newer(f.app.latest, this.app.current) ? "available" : "current" };
-    if (Array.isArray(f.tools)) this.tools = f.tools.filter((t) => t && TOOLS.some((x) => x.id === t.id)).map((t) => ({ ...t, state: newer(t.latest, t.current) ? "available" : "current" }));
+    if (Array.isArray(f.tools)) this.tools = f.tools.filter((t) => t && (t.id === LINER_CLI_PROVIDER ? this.cli?.version : TOOLS.some((x) => x.id === t.id))).map((t) => (t.id === LINER_CLI_PROVIDER ? { ...t, current: this.cli!.version } : t)).map((t) => ({ ...t, state: newer(t.latest, t.current) ? "available" : "current" }));
   }
 
   /**
@@ -501,9 +523,9 @@ export class Updater {
     // One found before this launch has only its version here: it is looked for as a look does it, which leaves it offered when nothing answers.
     if (offered() && !this.release) (await this.checkApp(), this.emit());
     if (offered() && this.release) void this.download().catch(() => {});
-    if (look && this.modeTools === "auto") {
+    if (look) {
       // A failed one gets another go after an hour (the network, a lock), not at every look.
-      for (const t of this.tools) if (t.state === "available" || (t.state === "failed" && Date.now() - (t.at ?? 0) > 3600_000 && newer(t.latest, t.current))) this.wanted.add(t.id);
+      for (const t of this.tools) if (this.modeOf(t.id) === "auto" && (t.state === "available" || (t.state === "failed" && Date.now() - (t.at ?? 0) > 3600_000 && newer(t.latest, t.current)))) this.wanted.add(t.id);
       void this.next();
     }
   }
@@ -518,7 +540,7 @@ export class Updater {
 
   private async look(parts: { app: boolean; tools: boolean }) {
     try {
-      const heard = (await Promise.all([parts.app ? this.checkApp() : undefined, parts.tools ? this.checkTools() : undefined])).filter((h) => h !== undefined);
+      const heard = (await Promise.all([parts.app ? this.checkApp() : undefined, this.checkTools(parts)])).filter((h) => h !== undefined);
       // A look that nothing answered (no network) found nothing out, so it doesn't count: "Looked" keeps its time, and the next comes soon.
       this.unheard = heard.length > 0 && !heard.includes(true);
       if (!this.unheard) this.checkedAt = Date.now();
@@ -798,11 +820,30 @@ export class Updater {
   // ---------- The agent tools ----------
 
   /** Whether anything answered for any tool; nothing was asked where none is installed. */
-  private async checkTools(): Promise<boolean | undefined> {
+  private async checkTools(parts: { app: boolean; tools: boolean }): Promise<boolean | undefined> {
     const since = Date.now();
     let [asked, heard] = [0, 0];
-    const found = await Promise.all(
-      TOOLS.map(async (spec): Promise<ToolUpdate | null> => {
+    const cli = async (): Promise<ToolUpdate | null> => {
+      const current = this.cli?.version;
+      const had = this.tools.find((t) => t.id === LINER_CLI_PROVIDER);
+      if (!current || had?.state === "updating") return (current && had) || null;
+      const base: ToolUpdate = { id: LINER_CLI_PROVIDER, label: LINER_CLI_LABEL, current, command: "", state: "current" };
+      asked++;
+      try {
+        this.cliOut = await this.newestCli();
+        heard++;
+      } catch (e) {
+        if ((e as { status?: number }).status !== undefined) heard++;
+        return { ...base, latest: had?.latest, state: had && newer(had.latest, current) && !this.isHeld(had.latest) ? "available" : "current", error: `Couldn't see what's new: ${(e as Error).message}` };
+      }
+      const latest = this.cliOut?.version ?? current;
+      const fresh = newer(latest, current);
+      if (fresh && this.isHeld(latest)) return { ...base, latest, error: TOO_NEW(latest) };
+      if ((had?.state === "updated" && !fresh) || (had?.state === "failed" && fresh && had.latest === latest)) return { ...had, current, latest };
+      return { ...base, latest, state: fresh ? (this.wanted.has(base.id) ? "waiting" : "available") : "current" };
+    };
+    const found = await Promise.all([
+      ...(parts.tools ? TOOLS : []).map(async (spec): Promise<ToolUpdate | null> => {
         const path = which(spec.bin, this.env);
         if (!path) return null;
         let real = path;
@@ -833,17 +874,68 @@ export class Updater {
         if ((had?.state === "updated" && !fresh) || (had?.state === "failed" && fresh)) return { ...had, current, latest };
         return { ...base, latest, state: fresh ? (this.wanted.has(spec.id) ? "waiting" : "available") : "current" };
       }),
-    );
+      ...(parts.app ? [cli()] : []),
+    ]);
+    // What this didn't look at stays as it was, Liner Code Cli last.
+    const kept = (own: boolean) => this.tools.filter((t) => (t.id === LINER_CLI_PROVIDER) === own);
+    const seen = found.filter((t): t is ToolUpdate => Boolean(t));
+    const all = [...(parts.tools ? seen.filter((t) => t.id !== LINER_CLI_PROVIDER) : kept(false)), ...(parts.app ? seen.filter((t) => t.id === LINER_CLI_PROVIDER) : kept(true))];
     // An update that began (or ran) while this looked keeps its own entry: runUpdate is still writing to it.
-    this.tools = found.filter((t): t is ToolUpdate => Boolean(t)).map((f) => {
+    this.tools = all.map((f) => {
       const live = this.tools.find((t) => t.id === f.id);
       return live && (live.state === "updating" || (live.at ?? 0) >= since) ? live : f;
     });
     return asked ? heard > 0 : undefined;
   }
 
+  private isHeld(version?: string) {
+    return this.held !== undefined && this.held.version === version && this.held.app === this.app.current;
+  }
+
+  /** The newest Liner Code Cli that has a build for this system; none where its latest release has none, or not yet. */
+  private async newestCli(): Promise<Updater["cliOut"]> {
+    const r = await this.github<Release>(`/repos/${LINER_CLI_REPO}/releases/latest`);
+    const version = versionOf(r.tag_name);
+    const name = version && linerCliArchive(version, this.env)?.asset;
+    const asset = r.assets.find((a) => a.name === name);
+    if (!version || !asset) return undefined;
+    const sha256 = asset.digest?.startsWith("sha256:") ? asset.digest.slice(7).toLowerCase() : await this.sidecarSum(r, asset);
+    return { version, sha256: sha256 ?? "" };
+  }
+
+  /** Liner Code Cli was installed or removed in Settings: it is looked at now, as the version Liner Code starts with may not be the newest. */
+  async cliChanged() {
+    if (!this.cli?.version) {
+      this.wanted.delete(LINER_CLI_PROVIDER);
+      this.tools = this.tools.filter((t) => t.id !== LINER_CLI_PROVIDER);
+    } else if (this.modeApp !== "off") {
+      await this.checkTools({ app: true, tools: false });
+      if (this.modeApp === "auto" && this.tools.some((t) => t.id === LINER_CLI_PROVIDER && t.state === "available")) this.wanted.add(LINER_CLI_PROVIDER);
+    }
+    this.save();
+    this.emit();
+    void this.next();
+  }
+
+  private async updateCli(t: ToolUpdate) {
+    const before = this.cli?.version;
+    try {
+      // One found before this launch has only its version here.
+      this.cliOut ??= await this.newestCli();
+      if (!before || !this.cliOut || !newer(this.cliOut.version, before)) return void Object.assign(t, { state: "current", at: Date.now() });
+      t.latest = this.cliOut.version;
+      await this.cli!.update(this.cliOut.version, this.cliOut.sha256);
+    } catch (e) {
+      if (!(e instanceof NeedsNewerApp)) return void Object.assign(t, { state: "failed", error: `${t.latest} didn't go in: ${(e as Error).message}.`, at: Date.now() });
+      this.held = { version: t.latest!, app: this.app.current };
+      return void Object.assign(t, { state: "current", error: TOO_NEW(t.latest!), at: Date.now() });
+    }
+    Object.assign(t, { state: "updated", from: before, current: t.latest, at: Date.now() });
+    this.busy.restartIdle(t.id);
+  }
+
   /** Asks for a tool's update (every tool with one, without an id); it runs once nothing works on it. */
-  updateTool(id?: BuiltinProvider) {
+  updateTool(id?: ToolId) {
     const asked = this.tools.filter((t) => (!id || t.id === id) && (t.state === "available" || t.state === "failed") && newer(t.latest, t.current));
     if (id && !asked.length) throw new Error("There's nothing newer to update to.");
     for (const t of asked) this.wanted.add(t.id);
@@ -875,12 +967,15 @@ export class Updater {
     } finally {
       this.running = null;
     }
+    // Removed in Settings while its update ran.
+    if (ready.id === LINER_CLI_PROVIDER) (!this.cli?.version && (this.tools = this.tools.filter((t) => t !== ready)), this.save());
     this.emit();
     this.onTools();
     return this.next();
   }
 
   private async runUpdate(t: ToolUpdate) {
+    if (t.id === LINER_CLI_PROVIDER) return this.updateCli(t);
     const spec = TOOLS.find((s) => s.id === t.id);
     const path = spec && which(spec.bin, this.env);
     if (!spec || !path) return void Object.assign(t, { state: "failed", error: `${t.label} isn't on this Mac any more.`, at: Date.now() });

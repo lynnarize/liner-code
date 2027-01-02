@@ -680,7 +680,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
   // Liner Code's releases and the tools' own updaters; a tool that was updated is found again.
   // Before a turn in Fast, where a sign-in may have changed: after the look that may be under way, which may have asked before it did.
   runtime.lookAgain = () => (detecting ?? Promise.resolve([])).then(() => detect(), () => detect());
-  const updates = new Updater(store, env, runtime, () => void detect(), { away: Boolean(x.server) });
+  const updates = new Updater(store, env, runtime, () => void detect(), { away: Boolean(x.server), cli: x.ownCli });
   const keyList = () => [...runtime.keys.keys()];
   // Settings › Source control & issues, and the Pull requests and Issues lists (one Worklists, shared with Liner's MCP server).
   const scm = new SourceControl({ env, keys: runtime.keys });
@@ -1377,12 +1377,14 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       await x.ownCli.install();
       await detect(true);
       await cliChanged();
+      void updates.cliChanged().catch(() => {});
       return shown();
     },
     "linerCli.remove": async () => {
       x.ownCli?.remove();
       await detect(true);
       await cliChanged();
+      void updates.cliChanged().catch(() => {});
       return shown();
     },
     "agent.commands": async ({ projectId, agent, threadId, team: hint }) => {

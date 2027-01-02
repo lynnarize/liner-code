@@ -5810,12 +5810,19 @@ export class Runtime {
     return Promise.all([...ids].map((id) => this.retool(id))).then(() => undefined);
   }
 
+  /** Whether a live session is one of a tool being updated. Liner Code Cli also runs the endpoints' sessions, which go by the endpoint's name (runsOn). */
+  private isOn(family: string, key: string, provider: ProviderId) {
+    if (family !== LINER_CLI_PROVIDER) return familyOf(provider) === family;
+    const at = key.indexOf(":");
+    const t = this.store.threads.find((x) => x.id === key.slice(0, at));
+    return this.runsOn(provider, t, t && savedSession(t, key.slice(at + 1))) === LINER_CLI_PROVIDER;
+  }
   /** How many running turns are on a tool ("claude", "codex"…), its other accounts included. */
   working(family: string) {
     const threads = new Set<string>();
     for (const [key, l] of this.live) {
       const threadId = key.slice(0, key.indexOf(":"));
-      if (familyOf(l.provider) === family && this.atWork(threadId)) threads.add(threadId);
+      if (this.isOn(family, key, l.provider) && this.atWork(threadId)) threads.add(threadId);
     }
     return threads.size;
   }
@@ -5823,11 +5830,11 @@ export class Runtime {
   /** Closes a tool's sessions that aren't in a turn, so the next turn starts the updated tool; they resume where they were. */
   restartIdle(family: string) {
     for (const [key, l] of this.live) {
-      if (familyOf(l.provider) !== family || this.atWork(key.slice(0, key.indexOf(":")))) continue;
+      if (!this.isOn(family, key, l.provider) || this.atWork(key.slice(0, key.indexOf(":")))) continue;
       this.live.delete(key);
       void this.ending(key.slice(0, key.indexOf(":")), [unwarmed(l)]);
     }
-    for (const [id, a] of [...this.ahead]) if (familyOf(a.live.provider) === family) void this.dropAhead(id);
+    for (const [id, a] of [...this.ahead]) if (this.isOn(family, `${id}:${a.agentId}`, a.live.provider)) void this.dropAhead(id);
   }
 
   /**

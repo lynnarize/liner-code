@@ -15,17 +15,19 @@
 
   Liner Code Cli is fetched the same way from its own releases, only where the person asked for it: on a computer of theirs, and on
   the Mac (liner-cli-own.ts). None on PATH stands in for it, as nothing says which version that is or whose settings it has.
+  The pinned version is the least this Liner Code runs. On the Mac a newer one takes its place between two releases of Liner Code
+  (updateCli, asked for by updates.ts), once it has answered as this one needs it to.
 */
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { accessSync, chmodSync, constants, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebStream } from "node:stream/web";
-import { ENDPOINT_TOOL, linerCliFits, type EndpointProtocol } from "../../../contracts/src/index.ts";
+import { ENDPOINT_TOOL, linerCliFits, newerVersion, type EndpointProtocol } from "../../../contracts/src/index.ts";
 import { binVar, run, which } from "../exec.ts";
-import { linerCliVersion } from "../providers/liner-cli.ts";
+import { linerCliVersion, saidByCli } from "../providers/liner-cli.ts";
 
 export type RunnerId = "opencode" | "claude" | "liner-cli";
 /** The OpenCode fetched when none of 2 or later is there. */
@@ -46,7 +48,8 @@ export const OPENCODE_SHA256: Record<string, string> = {
 };
 /** The Liner Code Cli this Liner Code runs, from its own releases. LINER_CLI_RELEASES may name a mirror holding the same files. */
 export const LINER_CLI_VERSION = "0.8.0";
-export const LINER_CLI_RELEASES = "https://github.com/lynnarize/Liner-Code-CLI/releases/download";
+export const LINER_CLI_REPO = "lynnarize/Liner-Code-CLI";
+export const LINER_CLI_RELEASES = `https://github.com/${LINER_CLI_REPO}/releases/download`;
 /** The SHA-256 of its archive for each system it has a build for (contracts LINER_CLI_SYSTEMS), by the release's own name for that system. */
 export const LINER_CLI_SHA256: Record<string, string> = {
   "linux-x64": "a05f88c96b21e656d5945628895064d6565659f3f45d282a459434b77698accd",
@@ -93,10 +96,20 @@ export function opencodeAsset(platform: string = process.platform, arch: string 
 /** The npm package that holds Claude Code's binary, pinned. */
 export const claudePackage = (platform: string = process.platform, arch: string = process.arch, onMusl = musl()) => `@anthropic-ai/claude-agent-sdk-${platform}-${arch}${onMusl ? "-musl" : ""}@${SDK_VERSION}`;
 
+/** Where a version of Liner Code Cli is once fetched, and which version a path of those is. */
+export const cliBin = (dir: string, version: string, platform: string = process.platform) => join(dir, `liner-cli-${version}`, platform === "win32" ? "liner-code.exe" : "liner-code");
+export const cliVersionAt = (path: string | undefined) => /^liner-cli-(\d+\.\d+\.\d+)$/.exec(basename(dirname(path ?? "")))?.[1];
+/** A version's archive for this system in its releases: undefined where there is no build for it. */
+export function linerCliArchive(version: string, env: NodeJS.ProcessEnv) {
+  const system = linerCliSystem();
+  const name = `liner-code-cli-${version}-${system}`;
+  return system ? { system, asset: `${name}.tar.gz`, url: `${(env.LINER_CLI_RELEASES || LINER_CLI_RELEASES).replace(/\/+$/, "")}/v${version}/${name}.tar.gz`, inside: `${name}/liner-code` } : undefined;
+}
+
 /** Where a runner's program is once fetched into `dir` (<home>/runners). */
 export function binIn(dir: string, id: RunnerId, platform: string = process.platform, arch: string = process.arch, onMusl = musl()) {
   if (id === "opencode") return join(dir, `opencode-${OPENCODE_VERSION}`, "opencode");
-  if (id === "liner-cli") return join(dir, `liner-cli-${LINER_CLI_VERSION}`, platform === "win32" ? "liner-code.exe" : "liner-code");
+  if (id === "liner-cli") return cliBin(dir, LINER_CLI_VERSION, platform);
   return join(dir, "node_modules", "@anthropic-ai", `claude-agent-sdk-${platform}-${arch}${onMusl ? "-musl" : ""}`, platform === "win32" ? "claude.exe" : "claude");
 }
 
@@ -137,13 +150,15 @@ export async function decide(id: RunnerId, dir: string, env: NodeJS.ProcessEnv, 
     if (id === "opencode" && ((await major(set, env)) ?? 0) < 2) return { refuse: `${set}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode ${OPENCODE_VERSION} fetched.` };
     return { use: set, from: "env" };
   }
+  // A newer one that took the pinned one's place by itself (updateCli) is what there is to use, not an older one to replace.
+  if (id === "liner-cli" && set && runs(set) && newerVersion(cliVersionAt(set), LINER_CLI_VERSION)) return { use: set, from: "runners" };
   const mine = binIn(dir, id);
   if (runs(mine)) return { use: mine, from: "runners" };
   if (id === "liner-cli") {
-    const system = linerCliSystem();
-    if (!system) return { refuse: `Liner Code Cli has no build for ${process.platform} ${process.arch}. ${LINER_CLI_NEEDS}.` };
-    const name = `liner-code-cli-${LINER_CLI_VERSION}-${system}`;
-    return { fetch: { asset: `${name}.tar.gz`, url: `${(env.LINER_CLI_RELEASES || LINER_CLI_RELEASES).replace(/\/+$/, "")}/v${LINER_CLI_VERSION}/${name}.tar.gz`, sha256: env.LINER_CLI_SHA256 || LINER_CLI_SHA256[system], inside: `${name}/liner-code` } };
+    const archive = linerCliArchive(LINER_CLI_VERSION, env);
+    if (!archive) return { refuse: `Liner Code Cli has no build for ${process.platform} ${process.arch}. ${LINER_CLI_NEEDS}.` };
+    const { system, ...from } = archive;
+    return { fetch: { ...from, sha256: env.LINER_CLI_SHA256 || LINER_CLI_SHA256[system] } };
   }
   // Only the name on PATH: LINER_BIN_<TOOL> was looked at above. An OpenCode below 2 there is passed over, and one fetched.
   const onPath = which(id, { ...env, [binVar(id)]: undefined });
@@ -182,9 +197,8 @@ const unpack = (archive: string, into: string) =>
 
 /** What each fetched program is called to the person. */
 const NAMES: Record<RunnerId, string> = { opencode: "OpenCode", claude: "Claude Code", "liner-cli": "Liner Code Cli" };
-/** Gets a program's release archive, checks its SHA-256, and puts the program where binIn says. Throws a sentence. */
-export async function fetchProgram(id: RunnerId, dir: string, f: Fetched) {
-  const target = binIn(dir, id);
+/** Gets a program's release archive, checks its SHA-256, and puts the program where binIn says, or at `target` once `fits` let it. Throws a sentence. */
+export async function fetchProgram(id: RunnerId, dir: string, f: Fetched, target = binIn(dir, id), fits?: (program: string, work: string) => Promise<void>) {
   const inside = f.inside ?? id;
   const work = join(dir, `.fetch-${process.pid}`);
   rmSync(work, { recursive: true, force: true });
@@ -199,12 +213,40 @@ export async function fetchProgram(id: RunnerId, dir: string, f: Fetched) {
     mkdirSync(out, { mode: 0o700 });
     await unpack(archive, out);
     if (!existsSync(join(out, inside))) throw new Error(`${f.asset} has no ${inside} program in it`);
-    mkdirSync(join(target, ".."), { recursive: true, mode: 0o700 });
     chmodSync(join(out, inside), 0o755);
+    await fits?.(join(out, inside), work);
+    mkdirSync(join(target, ".."), { recursive: true, mode: 0o700 });
     renameSync(join(out, inside), target);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+}
+
+/** A release of Liner Code Cli that this Liner Code can't drive: it waits for the next Liner Code. */
+export class NeedsNewerApp extends Error {}
+const HELLO = `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "liner-code", title: "Liner Code", version: "0" } } })}\n`;
+/**
+  Whether a newer Liner Code Cli may take the place of the one here: it starts, is the version its release says, and answers as this Liner
+  Code drives it. `pipe` is the number of that agreement (acp.ts): a release that would break an older Liner Code raises it, and is
+  left alone here until a Liner Code that knows the new one is out. What a release only adds it says beside it, and is never used unknown.
+*/
+async function cliFits(program: string, version: string, env: NodeJS.ProcessEnv, work: string) {
+  const said = linerCliVersion((await run(program, ["--version"], { env, timeout: 15_000 })).stdout);
+  if (!said) throw new Error(`it doesn't run on this computer. ${LINER_CLI_NEEDS}`);
+  if (said !== version) throw new Error(`the program in it says it is ${said}`);
+  // A home of its own, so a look at it changes nothing of the one in use.
+  const r = await run(program, ["acp"], { env: { ...env, LINER_CODE_CLI_HOME: work }, timeout: 15_000, input: HELLO });
+  let hello: { protocolVersion?: number; agentCapabilities?: Record<string, unknown> } | undefined;
+  for (const line of r.stdout.split("\n")) {
+    try {
+      const m = JSON.parse(line) as { id?: number; result?: typeof hello };
+      if (m.id === 1) hello = m.result;
+    } catch {
+      // not one of its messages
+    }
+  }
+  if (!hello) throw new Error("it didn't answer when it was started");
+  if (hello.protocolVersion !== 1 || saidByCli(hello.agentCapabilities as never).pipe !== 1) throw new NeedsNewerApp();
 }
 
 export class Runners {
@@ -235,6 +277,26 @@ export class Runners {
   /** Makes each runner ready, fetching the ones that are missing; resolves once all have been tried. */
   async ensure(ids: RunnerId[]) {
     await Promise.all([...new Set(ids)].map((id) => this.one(id)));
+  }
+
+  /**
+    Puts a newer Liner Code Cli in use, or throws and leaves the one here as it is. The one from before stays on the disk until the
+    next start (own-cli.ts), as a session may still be at work in it.
+  */
+  async updateCli(version: string, sha256: string) {
+    const archive = linerCliArchive(version, this.env);
+    if (!archive) throw new Error(`Liner Code Cli has no build for ${process.platform} ${process.arch}`);
+    const { system: _, ...from } = archive;
+    const path = cliBin(this.dir, version);
+    const job = this.queue.then(async () => {
+      await fetchProgram("liner-cli", this.dir, { ...from, sha256 }, path, (program, work) => cliFits(program, version, this.env, work));
+      // Removed in Settings while it was on its way: it stays removed.
+      if (!this.env[binVar("liner-cli")]) return rmSync(dirname(path), { recursive: true, force: true });
+      this.env[binVar("liner-cli")] = path;
+      this.states.set("liner-cli", { state: "ready", path, from: "runners" });
+    });
+    this.queue = job.catch(() => {});
+    return job;
   }
 
   private async one(id: RunnerId): Promise<void> {

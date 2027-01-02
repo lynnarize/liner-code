@@ -1119,7 +1119,12 @@ picks are saved under) and `Provider.under` says which of the two runs a session
 not `familyOf`, where it matters what the tool itself can do. Its own provider is `acp.liner-cli` (`providers/liner-cli-own.ts`), which lists no models there; on a server or a
 paired computer its models are the endpoints' (`<endpoint>/<model>`), and an agent the person added
 under that id comes before it. On a paired computer or a server it is the `linerCli` switch of `computers.update` and `servers.mayUse`.
-When the CLI has a new release, raise the version and every SHA-256 together.
+The pinned version is the one a first Install fetches and the least that runs. On the person's own computer a newer release goes in by itself:
+`updates.ts` looks for it with Liner Code's own (`updateApp`), `Runners.updateCli` checks it against the digest of its release and starts it once, and
+`OwnCli.start` uses the newest there is. Two things keep a release from reaching an app that isn't ready for it. One that an older Liner Code can't drive raises
+`pipe` in what the CLI answers to `initialize`, and is left alone (`cliFits`) until a Liner Code that knows the new number is out. Something it only adds is said there under a name of
+its own, as `steer` is, and the CLI leaves it off unless the app asks for it.
+When a Liner Code needs something of a newer release, raise the version and every SHA-256 together.
 
 A tool that runs things from a project by itself (servers, plugins, hooks) is started without them below Full access until the
 person trusts the folder: `project-files.ts` for Codex, OpenCode and Hermes, `claude-trust.ts` for Claude Code, which keeps the

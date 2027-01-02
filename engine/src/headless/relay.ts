@@ -16,6 +16,8 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import { bearerToo } from "../providers/endpoint.ts";
+import { goSession, isGo } from "../providers/opencode-go.ts";
+import { VERSION } from "../version.ts";
 import type { ReadableStream as WebStream } from "node:stream/web";
 
 /** Where OpenCode Go's API is, for OpenCode's own `opencode-go` provider. */
@@ -194,6 +196,9 @@ export class KeyRelay {
       delete headers.authorization;
       headers["x-api-key"] = t.key;
     }
+    // OpenCode Go refuses a chat that doesn't say which conversation it is, and asks a program for its own name. OpenCode says both by
+    // itself. Liner Code Cli can't tell that this address is Go's, and has its conversation's id under another name.
+    if (isGo(t.url) && !headers["x-opencode-session"]) Object.assign(headers, goSession(t.url, headers["x-session-affinity"]), { "user-agent": `Liner-Code/${VERSION}` });
     const gone = new AbortController();
     res.on("close", () => res.writableEnded || gone.abort());
     const hasBody = req.method !== "GET" && req.method !== "HEAD";

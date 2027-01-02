@@ -62,10 +62,11 @@ test("Where nothing can be kept the choice lasts as long as the window, and a wo
   assert.equal(enterMode(), "queue");
 });
 
-test("The message box, Settings and its Restore defaults all go by the one choice", () => {
+test("The message box, Settings and its Restore defaults all go by the one choice, and only Settings changes it", () => {
   const box = app("Composer.tsx");
   assert.match(box, /const mode = useEnterMode\(\);/);
-  for (const m of ["queue", "steer"]) assert.match(box, new RegExp(`onClick=\\{\\(\\) => setEnterMode\\("${m}"\\)\\}`));
+  // The choice beside the box went (the owner, 2027-01-02): it is made after Enter, on the message's own row.
+  assert.doesNotMatch(box, /setEnterMode|lc-seg-b[^"]*" aria-pressed/, "the box still shows Queue and Steer before you send");
   const general = app("settings/General.tsx");
   assert.match(general, /const enter = useEnterMode\(\);/);
   assert.match(general, /value=\{enter\} options=[^\n]*onPick=\{setEnterMode\}/);

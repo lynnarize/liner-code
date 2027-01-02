@@ -1,6 +1,6 @@
 /*
   What Enter does while an agent works: queue the message for after the turn, or steer the turn now. One choice for the app, kept as
-  lc:enter, changed in Settings and by the two buttons beside a message box. Settings lies over a session that stays open, and
+  lc:enter and changed in Settings; a queued message can still be steered from its own row (Composer.tsx). Settings lies over a session that stays open, and
   another window has boxes of its own, so everything that shows the choice reads it here and hears when it changes.
 */
 import { useSyncExternalStore } from "react";

@@ -115,7 +115,7 @@ test("A row's button is 24 with a 14px icon everywhere, the floating picked bar'
 
 test("A segmented control's picked part is flat on the second wash, with no raised pill and no drop shadow", () => {
   // The mode guide's tabs are the one chip now (system.css, board 5), picked on the same second wash.
-  for (const [file, sel] of [["app.css", '.lc-seg > .lc-seg-b[aria-pressed="true"]'], ["system.css", '.lc-chip:is([data-on], [data-open], [aria-selected="true"], [aria-expanded="true"])'], ["dock.css", '.lc-view-b[aria-selected="true"]']]) {
+  for (const [file, sel] of [["system.css", '.lc-chip:is([data-on], [data-open], [aria-selected="true"], [aria-expanded="true"])'], ["dock.css", '.lc-view-b[aria-selected="true"]']]) {
     const css = sheet(file);
     assert.equal(one(css, sel, "background"), "var(--l-wash-2)", `${sel} is a raised pill`);
     assert.ok([undefined, "none"].includes(one(css, sel, "box-shadow")), `${sel} still casts a shadow`);

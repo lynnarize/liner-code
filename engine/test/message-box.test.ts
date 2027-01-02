@@ -88,15 +88,15 @@ test("The box's chips are 28 high and its + and Send round and 32, no chip of th
     for (const line of code(file).split("\n")) if (line.includes('triggerClass="lc-seg-b')) assert.doesNotMatch(line, /I\.chevD/, `a chip of the box in ${file} draws a chevron`);
   }
   assert.doesNotMatch(composer, /\bmic\b|[Dd]ictat/, "a microphone was added though the app has no dictation");
-  // Queue and Steer, the + and Send all stay; the usage ring went to the sidebar's foot (board Foot, 2026-12-11).
-  for (const part of ['aria-label="Mid-turn delivery"', 'triggerClass="lc-plus-b"', "const sendButton = <SendButton"]) assert.ok(composer.includes(part), `the box lost ${part}`);
+  // The + and Send stay, and Queue or Steer is no part of the row (2027-01-02: it is chosen after Enter); the usage ring went to the sidebar's foot (board Foot, 2026-12-11).
+  for (const part of ['triggerClass="lc-plus-b"', "const sendButton = <SendButton"]) assert.ok(composer.includes(part), `the box lost ${part}`);
   assert.doesNotMatch(composer, /UsageRing/, "the box still draws the usage ring the sidebar's foot has");
 });
 
-test("The box's row runs as drawn: the +, the who chip, the access chip where no line stands under the box, then the gap, then what Enter does, the mic and Send", () => {
+test("The box's row runs as drawn: the +, the who chip, the access chip where no line stands under the box, then the gap, then the mic and Send", () => {
   const composer = code("Composer.tsx");
   const row = composer.slice(composer.indexOf('<div className="lc-card-row" ref={tray}>'), composer.indexOf("<input ref={clip}"));
-  const order = ["{plus}", 'triggerClass="lc-seg-b lc-who"', "{!accessUnder && accessPick}", '<span className="lc-grow" />', "{steerNote}", "{talk.controls}", "{sendButton}"];
+  const order = ["{plus}", 'triggerClass="lc-seg-b lc-who"', "{!accessUnder && accessPick}", '<span className="lc-grow" />', "{talk.controls}", "{sendButton}"];
   let at = -1;
   for (const o of order) {
     const i = row.indexOf(o);

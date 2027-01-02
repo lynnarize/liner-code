@@ -4804,27 +4804,6 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   background: var(--l-wash-2);
   color: var(--l-ink);
 }
-/* Queue or Steer while a turn runs: the two sit in a recessed track and the one in force is on the second wash, flat as every
-   picked thing of the sheet (pane.css .lc-pane-seg), so which way a message goes reads at a glance. The track keeps the row's
-   28; the pills are 24 inside its 2px. */
-.lc-seg:has(> .lc-seg-b[aria-pressed]) {
-  box-sizing: border-box;
-  padding: 2px;
-  border-radius: var(--lc-r-row);
-  background: var(--lc-recess);
-}
-.lc-seg > .lc-seg-b[aria-pressed] {
-  height: 24px;
-  border-radius: var(--lc-r-tag);
-  color: var(--l-ink-3);
-}
-.lc-seg > .lc-seg-b[aria-pressed="true"],
-.lc-seg > .lc-seg-b[aria-pressed="true"]:hover {
-  background: var(--l-wash-2);
-  box-shadow: none;
-  font-weight: 500;
-  color: var(--l-ink);
-}
 @media (hover: hover) {
   .lc-seg-b:hover,
   .lc-plus-b:hover {
@@ -4890,7 +4869,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
 .lc-sbox > :is(input, textarea)::placeholder {
   color: var(--l-ink-4);
 }
-/* What Enter does while a turn runs, and what's waiting: a quiet note in the tray. */
+/* What the box is doing (editing a queued message, sending to several models): a quiet note in the tray. */
 .lc-tray-note {
   display: inline-flex;
   flex-shrink: 1;
@@ -4932,10 +4911,6 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   justify-content: center;
   width: 30px;
   padding: 0;
-}
-/* Queue and Steer close in with the note: their pills keep their words and give up a little room round them. */
-.lc-card-row[data-give~="note"] .lc-seg > .lc-seg-b[aria-pressed] {
-  padding: 0 6px;
 }
 .lc-card-row[data-give~="access"] .lc-access .lc-ctl-label,
 .lc-card-row[data-give~="effort"] .lc-who-eff,
@@ -5252,7 +5227,7 @@ html[data-composer="clear"] .lc-thread-foot .lc-tray::before {
   min-width: 0;
 }
 /* A queued message is a head row of the box's card (board One card): its handle, "Queued" in ink, the message in grey, then
-   Send now and its buttons, 24 as every button in a card is, their icons 14; 38 high, the words 14 in. */
+   Steer (Send now once no turn runs) and its buttons, 24 as every button in a card is, their icons 14; 38 high, the words 14 in. */
 .lc-queued-row {
   position: relative;
   display: flex;

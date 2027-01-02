@@ -36,10 +36,11 @@ test("A chat's turn that stopped or failed still says so, in its own words", () 
   assert.match(turn, /if \(chat && \(ended === "stopped" \|\| ended === "error"\) && !items\.some\(\(x\) => x\.kind === "notice" \|\| x\.kind === "error" \|\| x\.kind === "limit"\)\)/, "one stopped with no notice ends without a word");
 });
 
-test("A bot's message box has no Queue and Steer switch: what you send while it works waits for it, whatever a session was last set to", () => {
+test("A bot's message box has no choice of Queue or Steer: what you send while it works waits for it, whatever a session was last set to", () => {
   const box = read("Composer.tsx");
-  assert.match(box, /const steerNote = !bot && !editing/, "the switch shows in a bot's chat");
+  assert.match(box, /busy && !bot \? \(\s*<button type="button" className="lc-ib l-focus" aria-label="Steer"/, "the Steer icon shows in a bot's chat");
   assert.match(box, /const enterMode = canSteer && !bot \? mode : "queue";/, "Enter steers a bot when a session was last set to Steer");
   assert.match(box, /const send = async \(how: Outgoing\["mode"\] = bot \? "queue" : mode,/);
-  assert.match(box, /void send\(busy && \(e\.metaKey \|\| e\.ctrlKey\) \? "steer" : busy \? enterMode : "queue"\);/, "⌘Enter no longer goes into the turn");
+  assert.match(box, /const otherMode = enterMode === "steer" \? "queue" : "steer";/);
+  assert.match(box, /void send\(!busy \? "queue" : e\.metaKey \|\| e\.ctrlKey \? otherMode : enterMode\);/, "⌘Enter no longer goes into the turn");
 });

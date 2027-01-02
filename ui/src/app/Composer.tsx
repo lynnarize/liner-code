@@ -16,9 +16,9 @@
   - Access is Auto, Manual or Reviewer decides, with Full access last.
   - @ finds your bots, a folder or a file in the project; a message that names a bot goes to that bot's chat instead, and a
     line over the box says so (at-bots.ts). Files come from the + menu, a paste or a drop.
-  - While an agent works, Enter queues the message for when the turn ends; ⌘Enter steers the
-    running turn instead. Your pick becomes what Enter does. A queued message can be sent now
-    (⌘⇧Enter for the first), or edited where it waits.
+  - While an agent works, Enter queues the message for when the turn ends, and the choice comes after it: the message's own row
+    has a small icon that steers the running turn with it instead (⌘⇧Enter for the first). ⌘Enter steers straight away. Settings
+    can have Enter steer; then ⌘Enter queues. A queued message can be edited where it waits.
   - A paste of 32 KiB or more comes as a text file. Drafts outlast a restart.
 */
 import { Fragment, isValidElement, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode, type RefObject } from "react";
@@ -60,7 +60,7 @@ import { typedKnown } from "./key-gate";
 import { useKeyCatch } from "./VaultCatch";
 import { draftRead, draftSaves } from "./kept";
 import { cameBack, wentOut, type DraftPlace } from "./draft-back.ts";
-import { setEnterMode, useEnterMode } from "./enter-mode.ts";
+import { useEnterMode } from "./enter-mode.ts";
 import { BOX_WORDS, boxTall, boxTurn, coldCompact, coldHere, commandIconOf, commandsAsk, enterRow, mentionAt, pasteAttaches, skillsFor, stashKeyOf, steersHere, stepRow, suggestionShown, tabRow, takesSuggestion } from "./composer-rules";
 import { Speed } from "./Speed";
 import { ContextPill, contextPct } from "./ContextPop";
@@ -72,8 +72,8 @@ import { BotFace } from "./bots/Face";
 import { jobLine } from "./bots/words";
 import { ownRuns } from "./once";
 import { ARRIVE_EASE, arrived, arriveMs, arriving, firstOf, freshen, makeStack, partCard, shiftOf } from "./arrive";
-import { EXIT_SLACK, MOTION, SETTLE } from "./motion";
-import { CAME, useGlide } from "./glide";
+import { EXIT_SLACK, MOTION } from "./motion";
+import { useGlide } from "./glide";
 
 /**
   Who works on a session and how. `agent` is the lead (a model, "@<provider>:<model>", or one of
@@ -262,7 +262,7 @@ function PlusMenu({ rows, choices, session, close }: { rows: PlusRow[]; choices:
 }
 
 /*
-  What gives way, in order, when the tray's controls don't fit on one line: the queue-or-steer
+  What gives way, in order, when the tray's controls don't fit on one line: the
   note shortens, then keeps only its key; access keeps only its icon, who drops its effort and then
   its name; last, the row wraps. Each is tried until nothing spills, so a long name or a narrow window costs words,
   never an overlap. It refits when the
@@ -344,8 +344,6 @@ const commandsFor = (projectId: string, agent: string, threadId: string | undefi
   return commandCache.get(key)!;
 };
 
-/** The name the who chip's slide goes by, as Queue and Steer come and go. */
-const PILLS = "lc-pills";
 /** How long Stop reads as heard while the turn goes on. */
 const HALT_MS = 4000;
 const LINE = 22;
@@ -1701,57 +1699,12 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
   // A bot's chat has no such choice (the owner, 2026-12-23): you write as to anyone and it reads it next, whatever a session was last
   // set to. Send now on a message that waits, ⌘Enter and /steer still go into the turn.
   const enterMode = canSteer && !bot ? mode : "queue";
+  // ⌘Enter does what Enter doesn't, as Settings says: with Enter set to steer, it is the way to have one message wait.
+  const otherMode = enterMode === "steer" ? "queue" : "steer";
   const comparing = !editing && !turning && compare.length > 0;
   const sendSay = handed.length ? `Send to ${handed.map((b) => b.name).join(", ")}` : editing ? "Save it in its place" : comparing ? `Send to ${compare.length + 1} models` : "Send";
   const sendTitle = compaction.going && !handed.length && !editing && !comparing ? "Send: it goes once the conversation is compacted (Enter)" : handed.length || editing || comparing || !turning ? `${sendSay} (Enter)` : bot ? `Send: ${bot.name} reads it next (Enter)` : enterMode === "queue" ? "Send: it waits for this turn to end (Enter)" : "Send: read at the turn's next step (Enter)";
   const sendButton = <SendButton ready={ready && !bot?.paused && !handed.some((b) => b.paused) && !caught.holds} disabled={(Boolean(editing) && !ready) || Boolean(bot?.paused) || (ready && handed.some((b) => b.paused)) || (caught.holds && !(turning && !editing))} className={halting && turning ? "lc-halting" : undefined} stop={turning && !editing ? { title: halting ? "Stopping" : "Stop (Esc)", from: turnFrom, onStop: () => (halt(), field.current?.focus()) } : undefined} label={sendSay} title={sendTitle} onSend={() => void send(enterMode)} />;
-  const pills = useRef<HTMLSpanElement>(null);
-  // Primary Queue vs Steer segmented toggle while a turn is active, replacing a hidden-only menu.
-  const steerNote = !bot && !editing && !handed.length && canSteer && (
-    <span ref={pills} className="lc-seg" role="group" aria-label="Mid-turn delivery">
-      <button
-        type="button"
-        className="lc-seg-b l-focus"
-        aria-pressed={mode === "queue"}
-        title="Queue for next turn"
-        onClick={() => setEnterMode("queue")}
-      >
-        Queue
-      </button>
-      <button
-        type="button"
-        className="lc-seg-b l-focus"
-        aria-pressed={mode === "steer"}
-        title="Steer active turn mid-flight (or type /steer <message>)"
-        onClick={() => setEnterMode("steer")}
-      >
-        Steer
-      </button>
-    </span>
-  );
-  /*
-    On the one line who works stands straight before the two pills, so as they come or go it slides over by their width instead of
-    jumping; the pills fade in once it is out of their place. By a microtask, once the row has given way to them (useTrayFit) and
-    before anything is drawn; a chip that lost or got back a word then is simply where it is.
-  */
-  const steerOn = Boolean(steerNote);
-  const pillsWas = useRef({ on: steerOn, wide: 0 });
-  useLayoutEffect(() => {
-    const was = pillsWas.current;
-    const flipped = was.on !== steerOn;
-    was.on = steerOn;
-    const chip = tray.current?.querySelector<HTMLElement>(":scope > .lc-seg:has(.lc-who)");
-    const wide = chip?.offsetWidth;
-    const held = chip && flipped ? parseFloat(getComputedStyle(chip).translate) || 0 : 0;
-    if (flipped && !prefersReducedMotion()) pills.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: CAME.ms, delay: CAME.wait, easing: "ease-out", fill: "backwards" });
-    queueMicrotask(() => {
-      if (pills.current) was.wide = pills.current.offsetWidth;
-      if (!flipped || !chip || chip.offsetWidth !== wide || line !== "one" || prefersReducedMotion()) return;
-      for (const a of chip.getAnimations()) if (a.id === PILLS) a.cancel();
-      // 10 is the one line's gap between two parts (app.css).
-      chip.animate([{ translate: `${held + (steerOn ? 1 : -1) * (was.wide + 10)}px 0` }, { translate: "0px 0" }], { duration: MOTION.fold, easing: SETTLE, id: PILLS });
-    });
-  }, [steerOn, line]);
   /**
     What the + menu's `/`, `$` and `@` rows do: the key typed into the box as if pressed there, its
     list opening. A command only starts a message, so `/` waits for an empty box; `$` and `@` go at
@@ -1862,11 +1815,18 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               a reply
             </span>
           )}
-          {/* One for another model can't go into this turn either. */}
+          {/* One for another model can't go into this turn either. In a session the choice between waiting and steering is here, after
+              Enter, as an icon like the row's others (the owner, 2027-01-02); a bot's chat has no such choice, so there it says Send now. */}
           {!(busy && q.once) && (!busy || thread?.steers) && !q.offline && !thread?.lives && !thread?.compacting && (
-            <button type="button" className="lc-btn l-focus" data-size="sm" title={busy ? "Steer it into this turn now" : "Send it now"} onClick={() => sendNow(q)}>
-              Send now
-            </button>
+            busy && !bot ? (
+              <button type="button" className="lc-ib l-focus" aria-label="Steer" title="Steer it into this turn now" onClick={() => (sendNow(q), field.current?.focus({ preventScroll: true }))}>
+                <I.carry size={14} />
+              </button>
+            ) : (
+              <button type="button" className="lc-btn l-focus" data-size="sm" title={busy ? "Steer it into this turn now" : "Send it now"} onClick={() => sendNow(q)}>
+                Send now
+              </button>
+            )
           )}
           {i > 0 && (
             <button type="button" className="lc-ib l-focus" aria-label="Move up" onClick={() => setQueue([...queue.slice(0, i - 1), q, queue[i - 1], ...queue.slice(i + 1)])}>
@@ -2154,7 +2114,7 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               }
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
-                void send(busy && (e.metaKey || e.ctrlKey) ? "steer" : busy ? enterMode : "queue");
+                void send(!busy ? "queue" : e.metaKey || e.ctrlKey ? otherMode : enterMode);
               } else if (e.key === "Escape" && !text && bot?.onLetGo) {
                 // Before it stops anything: the message it would answer is what is in the box.
                 e.preventDefault();
@@ -2254,7 +2214,6 @@ export function Composer({ variant, project, thread, draftKey: draftAt, settings
               talk.controls
             ) : (
               <>
-                {steerNote}
                 {talk.controls}
                 {sendButton}
               </>

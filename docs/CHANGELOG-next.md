@@ -84,6 +84,9 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
 
 - When an agent asks to run a command, the answers stand in one row: Allow, Allow for this session, Don't allow. The button for the session
   no longer says a long command over again. It still names what it covers when that is more than this one command, such as npm install.
+- Queue or Steer is chosen after you press Enter. The two buttons beside the message box are gone: a message you send while an agent works
+  waits in the box as before, and the small arrow on it steers the running turn with it. ⌘Enter still steers straight away.
+  Settings › General › Writing can still make Enter steer, and ⌘Enter then queues, as it said there.
 - Bringing your bots in from other apps, the first time you open Bots, is a pop-up in the middle of the window and no longer fills it.
 - A reply's words come in evenly, one or two at a time on every frame, and no longer in small clumps.
 - Opening or closing the side panel, a bot's profile or what a scan found moves the chat smoothly: its lines take their new width once,

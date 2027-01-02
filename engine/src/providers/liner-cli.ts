@@ -48,6 +48,10 @@ export function notOnlyBots(answer: unknown, server: string, tools: readonly str
 
 /** Asks it to stop one of its agents, the others and the turn going on: answered `{ stopped }`. */
 export const STOP_AGENT = "_liner-code/stop_agent";
+/** Gives its main agent a message while it works, read at its next step: answered `{ steered }`, false for one that came as the turn ended. */
+export const STEER = "_liner-code/steer";
+/** What it says under `_meta["liner-code"]` of an answer or of what it can do. */
+export const saidByCli = (x: unknown) => ((x as { _meta?: Record<string, unknown> } | null | undefined)?._meta?.[LINER_CLI] ?? {}) as Record<string, unknown>;
 /** How many of an agent's steps its row keeps (AgentRun.steps). */
 const STEPS_KEPT = 40;
 export type CliAgent = { id: number; state: "running" | "done" | "failed" | "stopped"; now?: string; tools?: number; tokens?: number; report?: string; /** By its number, which counts from 1. */ steps: ReadonlyMap<number, AgentStep> };

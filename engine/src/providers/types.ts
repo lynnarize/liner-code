@@ -152,6 +152,8 @@ export type TurnSink = {
   notice(text: string, key?: string, o?: { stop?: boolean; once?: boolean; /** The notice tells a compaction (contracts CompactNote). */ compact?: CompactNote }): void;
   /** The thinking level the tool really runs the model at, when it isn't the one set; undefined when it is (Thread.effortNow). */
   effortNow?(level: string | undefined): void;
+  /** The tool takes a message mid-turn (ProviderSession.steer), said as its turn starts by one that only knows once it is up. */
+  steersNow?(): void;
   /** `why`: the provider refused the request, or is overloaded or down (ErrorWhy), so another tool may get round it. `status`: what its API answered with, where the tool says. */
   error(message: string, o?: { why?: ErrorWhy; status?: number }): void;
   /** The turn ends on a step the tool itself blocked, with nobody asked, and nothing it did after got past it: said in words, and the session asks for the person (Thread.blocked). */

@@ -32,7 +32,7 @@ import { AGY_BOT_CHECK, AGY_OWN_CHECK, AGY_BOTS_FROM, AGY_NOT_BARE, agyBotsHere,
 import { asksToRead, commandStartsPrograms, inAny, inputStartsPrograms, realOf, startsPrograms } from "./agy-places.ts";
 import { agyUnfit, lookAtAgy, lookAtOwn, lookAtWork } from "./agy-check.ts";
 import { linerServer } from "../mcp-server.ts";
-import { type CliAgent, heardAgent, LINER_CLI, LINER_CLI_ALONE_FROM, LINER_CLI_BOTS_FROM, linerCliVersion, notOnlyBots, STOP_AGENT, TOOLS as ASK_TOOLS } from "./liner-cli.ts";
+import { type CliAgent, heardAgent, LINER_CLI, LINER_CLI_ALONE_FROM, LINER_CLI_BOTS_FROM, linerCliVersion, notOnlyBots, saidByCli, STEER, STOP_AGENT, TOOLS as ASK_TOOLS } from "./liner-cli.ts";
 import { chatOnly } from "../bot-words.ts";
 import { commandOf as slashOf, openOpenCodeServer, opencodeCatalogue, opencodeModels, runsByItself, shellLineIn } from "./opencode-server.ts";
 import { askToTrust, heldFor, HERMES_HELD, OPENCODE_HELD, OPENCODE_STILL, ownFiles, projectWordsFor, type OwnTool } from "./project-files.ts";
@@ -1858,6 +1858,10 @@ class AcpSession implements ProviderSession {
   private http = false;
   /** It takes Liner Code's own tools over the pipe it is driven by (Liner Code Cli from 0.7.0), so no process is started beside it for them. */
   private piped = false;
+  /** A message for the running turn, where the agent takes one (Liner Code Cli from the version that says so); known once it is up. */
+  steer?: (text: string, files?: string[]) => Promise<boolean>;
+  /** The messages it took while this turn's prompt is out, in order; undefined with none out, when it is given none. */
+  private steered: string[] | undefined;
   /** Those tools' server in here, for such an agent. */
   private tools?: ReturnType<typeof linerServer>;
   /** It takes connections at an address though its mcpCapabilities don't say so (AcpSession.takesHttp). */
@@ -2439,11 +2443,12 @@ class AcpSession implements ProviderSession {
       this.http = Boolean((caps?.mcpCapabilities as Json | undefined)?.http);
       // The version its gate passed, for one that takes connections at an address without saying so (AcpSpec.httpFrom).
       this.httpUnsaid = !this.http && Boolean(this.known.httpUnsaid?.());
-      this.piped = ((caps?._meta as Json | undefined)?.[LINER_CLI] as Json | undefined)?.pipe === 1;
+      this.piped = saidByCli(caps).pipe === 1;
+      this.steer = saidByCli(caps).steer === 1 ? (text, files) => this.steerCli(text, files) : undefined;
       const own = ((caps?._meta as Json | undefined)?.antigravity as Json | undefined)?.systemPrompt as Json | undefined;
       this.system = Boolean(this.known.systemPrompt && own?.append);
       if (this.o.chat && this.known.chats) {
-        this.system = ((caps?._meta as Json | undefined)?.[LINER_CLI] as Json | undefined)?.chat === 1;
+        this.system = saidByCli(caps).chat === 1;
         if (!this.system) throw new Error(`${this.called} didn't start as a chat that only talks, so nothing was sent.`);
       }
       let s: Json | null = null;
@@ -3684,6 +3689,28 @@ class AcpSession implements ProviderSession {
     return said?.stopped === true;
   }
 
+  /** Gives Liner Code Cli's main agent a message at its next step. One it doesn't take goes as the next message (Runtime.send). */
+  private async steerCli(text: string, files: string[] = []) {
+    const took = this.steered;
+    if (!took || !this.session || this.signal?.aborted) return false;
+    const said = this.o.chat ? inertSlashes(this.chatNames(text), false) : text;
+    // Counted from here on: the turn's end may be read before this goes on.
+    took.push(text);
+    const r = await this.request(STEER, { sessionId: this.session, prompt: [{ type: "text", text: said }, ...this.pictures(files)] }, STOP_ONE_MS).catch(() => undefined);
+    if (r?.steered === true) return true;
+    took.splice(took.indexOf(text), 1);
+    return false;
+  }
+
+  /** Your images as they are, where the agent takes them; every file is named in the text either way. */
+  private pictures(files: string[]) {
+    if (!this.images) return [];
+    return files.flatMap((f) => {
+      const image = imagePart(f, 20 * 1024 * 1024);
+      return image ? [{ type: "image", mimeType: image.mimeType, data: image.bytes.toString("base64") }] : [];
+    });
+  }
+
   /** A delegation's tasks as agent rows: running while the call runs, then each as Hermes says it went. */
   private delegated(call: ToolCall, out: string, status: "running" | "done" | "failed", sink: TurnSink) {
     const id = call.toolCallId;
@@ -4022,22 +4049,24 @@ class AcpSession implements ProviderSession {
       const mine = this.o.chat ? inertSlashes(this.chatNames(text), false) : text;
       const said = compacting ? text.trim() : [...notes, mine].filter(Boolean).join("\n\n");
       if (!compacting) this.soulSent = this.worded = true;
-      // Your images go as they are when the agent takes them; every file is named in the text either way.
-      const images = this.images ? files.flatMap((f) => {
-        const image = imagePart(f, 20 * 1024 * 1024);
-        return image ? [{ type: "image", mimeType: image.mimeType, data: image.bytes.toString("base64") }] : [];
-      }) : [];
+      const images = this.pictures(files);
       const session = this.session;
       const since = Date.now();
       if (session && this.opencode) PROMPTED.set(session, since);
       // What of its own is already running (its MCP servers, its language server): anything else marked at the end is the turn's.
       if (this.known.endsWork) this.resident = await markedPids(this.mark);
       let r: Json | null = null;
+      const steered: string[] = [];
       try {
         // Stopped while the look above ran (or cut): the prompt isn't sent at all. Sent after its session/cancel, the agent
         // would take it as a new turn and work it through, with nobody running it (seen: Stop then waited out the prompt).
         if (signal.aborted || cut) throw new Stopped();
         went();
+        // Not into a /compact: it does no work that a message could be about.
+        if (this.steer && !compacting) {
+          this.steered = steered;
+          sink.steersNow?.();
+        }
         r = await Promise.race([this.request("session/prompt", { sessionId: this.session, prompt: [{ type: "text", text: said }, ...images] }), gaveUp]).catch((e) => {
           if (cut) return null;
           throw e;
@@ -4050,6 +4079,10 @@ class AcpSession implements ProviderSession {
         // the next turn had to start it again, with a session it might not load.
         answered = true;
         clearTimeout(late);
+        this.steered = undefined;
+        // Messages it took that Stop kept its model from reading: the chat shows them, so they go in front of your next one.
+        const unread = Number(saidByCli(r).unread) || 0;
+        for (const text of unread > 0 ? steered.slice(-unread) : []) this.unsent = moreUnsent(this.unsent, text);
         // However the prompt ended (done, stopped, failed), its use is said once: before the turn is handed back, or after it for one you stopped.
         // OpenCode's result carries only its last step's tokens, and a stopped one's none: the turn's come from its own store.
         const result = () => {

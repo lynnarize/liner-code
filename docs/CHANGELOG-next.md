@@ -62,7 +62,7 @@ Notes for the next release are collected here, then moved into `CHANGELOG.md` wh
   Agents briefed in the same first words go by their names in the list, so you can tell which one you stop.
 - Press one of Liner Code Cli's subagents to read its whole chat: what it was told, what it said, and each step, which opens to what it ran or
   changed and what came back. You can read along while it works, and go back to it after a restart. Each goes by its job, such as
-  "Fix login tests", instead of a number. It needs a Liner Code Cli newer than 0.9.0; an older one shows the steps as before.
+  "Fix login tests", instead of a number. It needs a Liner Code Cli newer than 0.9.1; an older one shows the steps as before.
 
 ### Faster
 

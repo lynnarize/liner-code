@@ -2900,6 +2900,7 @@
  "The screen closed.",
  "The screen didn't answer in time.",
  "The screen refused.",
+ "The second look is on or off.",
  "The server can't fence the bots' computers off from its own network, so nothing was switched on.",
  "The server didn't answer{0}",
  "The server didn't take the rule that lets Liner Code start them.",

@@ -17,7 +17,7 @@ import * as os from "../os";
 import { Select } from "../Select";
 import { SERVICES } from "../services";
 import { LookAgain, NamedSwitch, takeFocus, Unfold, UnfoldRows, useConfirm } from "../ui";
-import { ActionRow, FactRow, HostTile, Mono, OpenRow, Row, SearchIn, Section, SettingChoice, SmallButton, Tag } from "./parts";
+import { ActionRow, FactRow, HostTile, Mono, OpenRow, Row, SearchIn, Section, SettingChoice, SettingSwitch, SmallButton, Tag } from "./parts";
 import { endpointSaver } from "./endpoint-saves.ts";
 import { FindField } from "./FindField";
 import { checkedSince, sinceKey } from "./key-checks.ts";
@@ -463,6 +463,11 @@ function ToolPage({ id, checks, heading, onBack }: { id: string; checks: Checks;
         <Section title="Google’s terms" end={<SmallButton onClick={() => bridge.openExternal(ANTIGRAVITY_TERMS)}>Read them</SmallButton>}>
           <FactRow title="Other apps are restricted" note={<span className="lc-st-whole">Liner Code runs Google’s own agy, and its terms restrict third-party tools.</span>} />
           <FactRow title="Your connections" note={<span className="lc-st-whole">They reach it only at Full access, never in a side chat: it runs their tools without asking. Only ones that run as a command on {os.here} reach it, never one at an address.</span>} />
+        </Section>
+      )}
+      {own && p?.available && (
+        <Section>
+          <SettingSwitch title="Second look" note={<span className="lc-st-whole">DeepSeek’s fast models check what they changed before they finish. It takes about twice as long.</span>} words="review check again faster" keys="cliSecondLook" read={(s) => s.cliSecondLook !== false} />
         </Section>
       )}
       {endpoint ? <EndpointModels e={endpoint} p={p} scan={found} onScan={() => look(endpoint)} /> : p && !(own && !p.models.length) && <ToolModels p={p} />}

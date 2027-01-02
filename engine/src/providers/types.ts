@@ -295,6 +295,8 @@ export type OpenOptions = {
     worker whose tool asks about every command (contracts swarm-room.ts, takesTurns). An abort ends the wait.
   */
   turnFor?: (command: string, signal: AbortSignal) => Promise<() => void>;
+  /** Off where the person wants no second look (Settings.cliSecondLook): Liner Code Cli then ends without going over what a fast model changed. */
+  secondLook?: false;
   /** A pair's sidekick: it works the lead's briefs, and sends no agents of its own. */
   sidekick?: boolean;
   /** Liner-native Swarm / Teamwork session or worker: suppresses the provider's own subagent tools so all delegation flows through Liner's Teamwork tree. */

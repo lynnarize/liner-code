@@ -32,7 +32,7 @@ import { AGY_BOT_CHECK, AGY_OWN_CHECK, AGY_BOTS_FROM, AGY_NOT_BARE, agyBotsHere,
 import { asksToRead, commandStartsPrograms, inAny, inputStartsPrograms, realOf, startsPrograms } from "./agy-places.ts";
 import { agyUnfit, lookAtAgy, lookAtOwn, lookAtWork } from "./agy-check.ts";
 import { linerServer } from "../mcp-server.ts";
-import { AGENT_CHAT, AGENT_CHAT_MS, agentAt, type CliAgent, heardAgent, LINER_CLI, LINER_CLI_ALONE_FROM, LINER_CLI_BOTS_FROM, linerCliVersion, notOnlyBots, saidByCli, saidChat, STEER, STOP_AGENT, TOOLS as ASK_TOOLS } from "./liner-cli.ts";
+import { AGENT_CHAT, AGENT_CHAT_MS, agentAt, type CliAgent, heardAgent, LINER_CLI, LINER_CLI_ALONE_FROM, LINER_CLI_BOTS_FROM, LINER_CLI_TEAMS_FROM, linerCliVersion, notOnlyBots, saidByCli, saidChat, sessionWords, STEER, STOP_AGENT, TOOLS as ASK_TOOLS } from "./liner-cli.ts";
 import { chatOnly } from "../bot-words.ts";
 import { commandOf as slashOf, openOpenCodeServer, opencodeCatalogue, opencodeModels, runsByItself, shellLineIn } from "./opencode-server.ts";
 import { askToTrust, heldFor, HERMES_HELD, OPENCODE_HELD, OPENCODE_STILL, ownFiles, projectWordsFor, type OwnTool } from "./project-files.ts";
@@ -2284,7 +2284,7 @@ class AcpSession implements ProviderSession {
     // A bot's chat only talks (OpenOptions.chat): agy runs on folders of Liner Code's, which leave its own tools and all of the person's out.
     // A bot's work runs on one as well, so its limit holds whatever the person lets agy do in a terminal.
     this.laid = !this.known.bots ? undefined : this.o.chat ? layChat(this.o) : this.o.botWork ? layWork(this.o) : this.ownHere() ? layOwn(this.o) : undefined;
-    const args = [...own, ...(this.laid?.args ?? []), ...(this.o.chat && this.known.chats ? ["--chat"] : [])];
+    const args = [...own, ...(this.laid?.args ?? []), ...(this.o.chat && this.known.chats ? ["--chat"] : []), ...(this.known.words?.() ?? [])];
     const cwd = this.laid?.cwd ?? this.o.cwd;
     // A name of its own for Liner Code's server in each process (AcpSpec.tagged): handed over in session/new, load or resume
     // (mcpServers), and told to the model at the process's first turn (turn).
@@ -4674,6 +4674,8 @@ type Known = {
   unasked?: boolean;
   /** Its program, checked before every start (AcpSpec.min): the path to run, or why not, thrown. */
   gate?: (env: NodeJS.ProcessEnv) => Promise<string>;
+  /** What this session starts it with beside its command, known once the gate has read its version (liner-cli.ts sessionWords). */
+  words?: () => string[];
   systemPrompt?: boolean;
   endsWork?: boolean;
   /** Its prompt answers only once its background work is done (AcpSpec.waitsFrom). */
@@ -5032,6 +5034,7 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
       // The program that runs is the one the gate passed, found again and checked again before each start.
       // The version the gate passed last, for what a version brings without saying so (AcpSpec.httpFrom).
       let ran: string | undefined;
+      let words: string[] = [];
       const gate = spec.min
         ? async (e: NodeJS.ProcessEnv) => {
             const path = which(cmd[0], e);
@@ -5056,7 +5059,14 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
               if (!versionAtLeast(version, LINER_CLI_BOTS_FROM)) throw new Error(`A bot needs ${label} ${LINER_CLI_BOTS_FROM} or later. Update it, or give the bot another model.`);
               return path;
             }
-          : undefined;
+          : spec.chats && sessionWords(o).length
+            ? async (e: NodeJS.ProcessEnv) => {
+                const path = which(cmd[0], e);
+                if (!path) throw new Error(`${label} isn't installed.`);
+                words = versionAtLeast(linerCliVersion(await versionOf(path, e)), LINER_CLI_TEAMS_FROM) ? sessionWords(o) : [];
+                return path;
+              }
+            : undefined;
       const httpUnsaid = spec.httpFrom ? () => versionAtLeast(ran, spec.httpFrom!) : undefined;
       const held: Known["own"] = spec.ownFrom
         ? {
@@ -5067,7 +5077,7 @@ export function acpProvider(id: ProviderId, spec: AcpSpec): Provider {
             },
           }
         : undefined;
-      const known: Known = { label, own: held, bots: Boolean(spec.botsFrom), chats: spec.chats, httpUnsaid, levels: o.chat && spec.botsFrom ? CHAT_MODES : spec.modes, unasked: spec.unasked, gate, systemPrompt: spec.systemPrompt, endsWork: spec.endsWork, waits: spec.waitsFrom ? () => versionAtLeast(ran, spec.waitsFrom!) : undefined, quietMs: spec.quietMs && (DEV_WAITS.quietMs ?? spec.quietMs), hintMs: spec.hintMs && (DEV_WAITS.hintMs ?? spec.hintMs), killAfterMs: spec.killAfterMs, tagged: spec.tagged, noWrites: spec.noWrites, compacts: spec.compacts, refusal: spec.refusal, failedWords: spec.failedWords, failed: spec.failed, serviceSaid: spec.serviceSaid, noModel: spec.noModel, detaches: spec.detaches };
+      const known: Known = { label, own: held, bots: Boolean(spec.botsFrom), chats: spec.chats, httpUnsaid, levels: o.chat && spec.botsFrom ? CHAT_MODES : spec.modes, unasked: spec.unasked, gate, words: () => words, systemPrompt: spec.systemPrompt, endsWork: spec.endsWork, waits: spec.waitsFrom ? () => versionAtLeast(ran, spec.waitsFrom!) : undefined, quietMs: spec.quietMs && (DEV_WAITS.quietMs ?? spec.quietMs), hintMs: spec.hintMs && (DEV_WAITS.hintMs ?? spec.hintMs), killAfterMs: spec.killAfterMs, tagged: spec.tagged, noWrites: spec.noWrites, compacts: spec.compacts, refusal: spec.refusal, failedWords: spec.failedWords, failed: spec.failed, serviceSaid: spec.serviceSaid, noModel: spec.noModel, detaches: spec.detaches };
       return new AcpSession({ ...o, env: isOpenCode ? { ...env, ...opencodeEnv(o.cwd, env, Boolean(o.mcp), o.scan ? OPENCODE_SCAN_DENIED : []) } : env, dirs: isOpenCode ? [...(o.dirs ?? []), opencodeOutputs(o.env)] : o.dirs }, cmd, spec.login, isOpenCode, id, known);
     },
   };

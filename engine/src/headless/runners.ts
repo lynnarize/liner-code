@@ -47,13 +47,13 @@ export const OPENCODE_SHA256: Record<string, string> = {
   "opencode-darwin-x64-baseline.zip": "ca22a1deb848ed90fd2bed5536f9ad0257c7273313132f7e3a40bb4461fec098",
 };
 /** The Liner Code Cli this Liner Code runs, from its own releases. LINER_CLI_RELEASES may name a mirror holding the same files. */
-export const LINER_CLI_VERSION = "0.8.0";
+export const LINER_CLI_VERSION = "0.10.0";
 export const LINER_CLI_REPO = "lynnarize/Liner-Code-CLI";
 export const LINER_CLI_RELEASES = `https://github.com/${LINER_CLI_REPO}/releases/download`;
 /** The SHA-256 of its archive for each system it has a build for (contracts LINER_CLI_SYSTEMS), by the release's own name for that system. */
 export const LINER_CLI_SHA256: Record<string, string> = {
-  "linux-x64": "a05f88c96b21e656d5945628895064d6565659f3f45d282a459434b77698accd",
-  "macos-arm64": "7a08a82dbfb39aece442b941b619caf856384aa40128e8c569e3ea2d13163efa",
+  "linux-x64": "07ea60f7e41ab65f50b522b767a6fa5bc31ef7ca7dbd84c91aa5a44227b9d7a4",
+  "macos-arm64": "d421663447797596e49295b50bd5bb06962b09e566dbbe8e9ff98f166c2c643b",
 };
 /** What Liner Code Cli calls this system in its releases; undefined for one it has no build for. Alpine's C library runs none of them. */
 export function linerCliSystem(platform: string = process.platform, arch: string = process.arch, onMusl = musl()): string | undefined {

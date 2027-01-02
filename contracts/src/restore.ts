@@ -15,7 +15,7 @@ export const RESTORES = {
   general: ["openIn", "start", "worktrees", "notify", "badge", "menuBar", "onLimit", "resumeAtReset", "compactAhead", "readGoKey", "precheck", "precheckModel", "shareEdits", "settleOnMerge", "settleOnRoutine", "settleDays"],
   // The rest of Appearance lives in the window, not the engine (ui/src/app/look.ts LOOK_DEFAULT).
   appearance: ["carryOn"],
-  tools: ["claudeBilling"],
+  tools: ["claudeBilling", "cliSecondLook"],
   agents: ["picks", "review", "reviewRounds", "reviewSmall", "handOver", "pairEffort", "classWays", "defaultMode", "maxActiveSubagents", "swarmMaxActive", "swarmWorkerModel", "swarmReaderModel", "swarmReaderEffort", "swarmHibernateSec", "swarmWorkspace", "swarmStallMonitor", "swarmAutoPost"],
   permissions: ["defaultAccess", "guardDestructive"],
   vault: [],

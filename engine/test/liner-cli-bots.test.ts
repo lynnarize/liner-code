@@ -266,3 +266,18 @@ test("A command of a team's worker is let go only once its turn to run has come,
   }
   assert.ok(!f.read().some((m) => m.id === 900 && m.result?.outcome?.optionId === "yes"), "no yes went out");
 });
+
+test("A team of Liner Code's own, a sidekick, a side chat and a scan start Liner Code Cli so that it splits nothing again, and a second look that was turned off is off; an older one is told neither", async () => {
+  const words = async (x: Partial<OpenOptions>, version = "Liner Code Cli 0.10.0") => {
+    const f = fakeCli({ version });
+    assert.equal((await once(f, { chat: undefined, ...x })).failed, "");
+    return f.read()[0].argv!.slice(1).join(" ");
+  };
+  const lone = "--team off";
+  assert.deepEqual(await Promise.all([{}, { swarm: true }, { sidekick: true }, { side: true }, { scan: true }].map((x) => words(x))), ["", lone, lone, lone, lone]);
+  assert.deepEqual(await Promise.all([words({ secondLook: false }), words({ swarm: true, secondLook: false })]), ["--review off", "--team off --review off"]);
+  assert.equal(await words({ swarm: true, secondLook: false }, "Liner Code Cli 0.9.1"), "", "it ends at a word it doesn't know");
+  const bot = fakeCli({ version: "Liner Code Cli 0.10.0" });
+  await once(bot, { chat: true, secondLook: false });
+  assert.deepEqual(bot.read()[0].argv, ["acp", "--chat"]);
+});

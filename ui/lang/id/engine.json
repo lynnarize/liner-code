@@ -2046,6 +2046,7 @@
  "The Reviewer didn't answer in {0}, so this change wasn't read.": "Peninjau tidak menjawab dalam {0}, jadi perubahan ini tidak dibaca.",
  "The Reviewer didn't give a verdict.": "Peninjau tidak memberi putusan.",
  "The Reviewer needs you": "Peninjau butuh kamu",
+ "The second look is on or off.": "Pemeriksaan kedua hanya bisa nyala atau mati.",
  "The SSH private key {0} is in the project's folder": "Kunci privat SSH {0} ada di folder proyek",
  "The SSH private key {0} is tracked in git": "Kunci privat SSH {0} dilacak git",
  "The Sample project isn't one Security reads.": "Proyek contoh bukan proyek yang dibaca Keamanan.",

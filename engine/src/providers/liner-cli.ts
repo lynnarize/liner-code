@@ -1,4 +1,5 @@
 import type { AgentChat, AgentChatPart, AgentStep, ToolKind } from "../../../contracts/src/index.ts";
+import type { OpenOptions } from "./types.ts";
 
 /*
   A bot's chat on Liner Code Cli (OpenOptions.chat), which the person adds as an ACP agent in Settings: `liner-code acp`.
@@ -21,6 +22,16 @@ import type { AgentChat, AgentChatPart, AgentStep, ToolKind } from "../../../con
 export const LINER_CLI_BOTS_FROM = "0.4.0";
 /** The first version that takes Liner Code's own tools over the pipe it is driven by, with no helper process for them (acp.ts, piped). */
 export const LINER_CLI_ALONE_FROM = "0.7.0";
+/** The first version whose lead splits a large job among agents by itself, and that looks again at what a fast model changed, each with a word that says otherwise. */
+export const LINER_CLI_TEAMS_FROM = "0.10.0";
+/**
+  What a session starts it with beside `acp`. A session of Liner Code's own team (its lead and its workers), a pair's sidekick, a side chat
+  and a scan are told to split nothing by themselves: the team would be split twice, and the others bring no agents. And none looks again
+  where the person turned that off. An older one does neither, and ends at a word it doesn't know, so it is given none (acp.ts).
+*/
+export function sessionWords(o: Pick<OpenOptions, "chat" | "swarm" | "sidekick" | "side" | "scan" | "secondLook">): string[] {
+  return o.chat ? [] : [...(o.swarm || o.sidekick || o.side || o.scan ? ["--team", "off"] : []), ...(o.secondLook === false ? ["--review", "off"] : [])];
+}
 /** What it says it is under `_meta`, and takes there. */
 export const LINER_CLI = "liner-code";
 /** Asks which tools its model is given, once its servers have listed theirs. */

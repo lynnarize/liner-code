@@ -280,6 +280,17 @@ test("On this computer a session's program holds a token in place of the key, wh
   assert.equal(own.lend("api-fw", e.url, "k"), undefined, "only the program itself knows the way out through a proxy");
 });
 
+test("The model lists Liner Code Cli kept go as Liner Code starts, since each is under an address that is gone by then", here, async (t) => {
+  const r = await releases(t);
+  const home = temp("lists");
+  const list = join(cliHome(home), "models.json");
+  mkdirSync(dirname(list), { recursive: true });
+  writeFileSync(list, "{}");
+  const env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", ...r.env, [VAR]: "/bin/true" };
+  new OwnCli(home, env).start();
+  await until(() => !existsSync(list), 5_000, "the old lists to go");
+});
+
 test("Behind the relay Anthropic is sent its key as a key when the tool showed a bearer alone, and any other service the bearer it was shown", async () => {
   const relay = await new KeyRelay().start();
   const real = globalThis.fetch;

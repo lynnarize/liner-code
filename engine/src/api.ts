@@ -2751,6 +2751,7 @@ export function createApi(store: Store, runtime: Runtime, env: NodeJS.ProcessEnv
       if (patch.compactAhead !== undefined && typeof patch.compactAhead !== "boolean") throw new Error("Compact before the cache expires is on or off.");
       // Bots are shown unless it is false, so only a yes or a no is kept.
       if (patch.showBots !== undefined && typeof patch.showBots !== "boolean") throw new Error("Bots are shown in the sidebar or not.");
+      if (patch.cliSecondLook !== undefined && typeof patch.cliSecondLook !== "boolean") throw new Error("The second look is on or off.");
       if (patch.maxActiveSubagents !== undefined && (!Number.isInteger(patch.maxActiveSubagents) || patch.maxActiveSubagents < 1 || patch.maxActiveSubagents > 8)) throw new Error("Parallel subagents must be a whole number from 1 to 8.");
       if (patch.swarmMaxActive !== undefined && patch.swarmMaxActive !== "auto" && (!Number.isInteger(patch.swarmMaxActive) || patch.swarmMaxActive < 1 || patch.swarmMaxActive > 4)) throw new Error('Workers at once must be "auto" or a whole number from 1 to 4.');
       if (patch.swarmHibernateSec !== undefined && (!Number.isInteger(patch.swarmHibernateSec) || patch.swarmHibernateSec < 0 || patch.swarmHibernateSec > 300)) throw new Error("Swarm hibernation delay must be a whole number of seconds from 0 to 300.");

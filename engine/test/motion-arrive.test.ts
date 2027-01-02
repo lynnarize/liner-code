@@ -121,6 +121,22 @@ test("The times in the sheet are the ones arrive.ts holds", () => {
   assert.match(home_, /\.lc-home-chips \{\s*transition: opacity var\(--lc-arrive-head\) /);
 });
 
+test("The pill of the turn that starts comes in only once the box is down past its place, at Quick too", () => {
+  const tokens = blocks(app, ":root").find((b) => value(b, "--lc-arrive-head")) ?? "";
+  assert.equal(value(tokens, "--lc-arrive-pill"), `${ARRIVE.pillWait}ms`);
+  assert.equal(one(app, ".lc-session[data-arrive] .lc-lp", "animation"), "lc-chunk-in 180ms ease var(--lc-arrive-pill) backwards", "the box comes down over the pill");
+  assert.equal(one(app, 'html[data-motion="quick"] .lc-session[data-arrive] .lc-lp', "animation-delay"), "calc(var(--lc-arrive-pill) * 0.7)");
+  assert.match(src("look.ts"), /const HINTS = "[^"]*\[data-arrive\] \.lc-lp[,"]/, "Quick ends the wait as the session opens");
+  // The pill stands 12 over the box, and the box has under 12 of its way left by then, from as high as a tall window has Home's.
+  const [x1, y1, x2, y2] = ARRIVE_EASE.match(/[\d.]+/g)!.map(Number);
+  const on = (a: number, b: number, t: number) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
+  for (const [wait, way] of [[ARRIVE.pillWait, ARRIVE.move], [ARRIVE.pillWait * 0.7, ARRIVE.moveQuick]]) {
+    let t = 0;
+    while (on(x1, x2, t) < wait / way) t += 0.001;
+    assert.ok((1 - on(y1, y2, t)) * 500 < 12, `${Math.round((1 - on(y1, y2, t)) * 500)} of 500 left`);
+  }
+});
+
 test("What was still going as Home handed over goes on behind the box in the session, once, and the row whose place the session's own line has does not", () => {
   const home = src("Home.tsx");
   assert.match(home, /const round = \(\) => box\.current\?\.querySelectorAll<HTMLElement>\("\.lc-hello, \.lc-home-chips"\) \?\? \[\];/);

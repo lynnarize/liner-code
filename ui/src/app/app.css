@@ -111,6 +111,8 @@
   --lc-arrive-head: 180ms;
   --lc-arrive-wait: 240ms;
   --lc-arrive-you: 280ms;
+  /* And the wait before a working turn's pill, whose place the box comes down through. */
+  --lc-arrive-pill: 540ms;
   --lc-menu-out: 140ms;
   --lc-tip-in: 150ms;
   --lc-tip-out: 150ms;
@@ -8293,6 +8295,13 @@ html[data-motion="quick"] .lc-session[data-arrive] .lc-you > p,
 html[data-motion="quick"] .lc-session[data-arrive] .lc-you > .lc-you-told {
   animation-duration: calc(var(--lc-arrive-you) / 2);
   animation-delay: calc(var(--lc-arrive-wait) / 2);
+}
+/* The working turn's pill stands over the box's place, on its way down: it comes in once the box is past it. */
+.lc-session[data-arrive] .lc-lp {
+  animation: lc-chunk-in 180ms ease var(--lc-arrive-pill) backwards;
+}
+html[data-motion="quick"] .lc-session[data-arrive] .lc-lp {
+  animation-delay: calc(var(--lc-arrive-pill) * 0.7);
 }
 /* The same in a bot's chat, written to from New: your newest bubble only, as the chat holds all the ones before it. */
 .lc-session[data-arrive] .lc-turn:last-of-type > .lc-blk:nth-last-child(1 of :has(> .lc-bc-you)) > .lc-bc-you > p {

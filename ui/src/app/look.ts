@@ -314,7 +314,7 @@ export function updateLook(patch: Partial<Look>) {
   and what says it is arriving ([data-arriving]), the first-time setup's own way in.
 */
 const ENTER_MS = 700;
-const HINTS = ".lc-mk > i, .lc-ll-tick > *, .l-badge__dot, [data-timer], [data-travel], [data-arrive] .lc-you > p, [data-arrive] .lc-bc-you > p, [data-arrive] .lc-you-told, [data-arriving], .lc-body, .lc-scroll, .lc-thread-foot, .lc-below, .lc-app[data-lists] :is(.lc-paper, .lc-beside, .lc-top, .ld-bar, .lc-bsp, .lc-bsp-bar, .lc-bsp-scroll, .lc-srvp-f)";
+const HINTS = ".lc-mk > i, .lc-ll-tick > *, .l-badge__dot, [data-timer], [data-travel], [data-arrive] .lc-you > p, [data-arrive] .lc-bc-you > p, [data-arrive] .lc-you-told, [data-arrive] .lc-lp, [data-arriving], .lc-body, .lc-scroll, .lc-thread-foot, .lc-below, .lc-app[data-lists] :is(.lc-paper, .lc-beside, .lc-top, .ld-bar, .lc-bsp, .lc-bsp-bar, .lc-bsp-scroll, .lc-srvp-f)";
 const windows = new WeakMap<Element, { watch: MutationObserver; timer: number }>();
 
 /** Opens a view's entering window, from now. A callback ref as it is, or call it when the view changes. */

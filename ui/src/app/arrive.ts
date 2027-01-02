@@ -24,6 +24,8 @@ export const ARRIVE = {
   /** Your words: the wait before the bubble, then its fade. */
   youWait: 240,
   youIn: 280,
+  /** A working turn's pill over the box: the wait until the box, on its way down, is past the pill's place. Quick waits 0.7 of it. */
+  pillWait: 540,
   /** How long Home's note stands: a session opened later than this has nothing to do with the box. */
   fresh: 1500,
 } as const;

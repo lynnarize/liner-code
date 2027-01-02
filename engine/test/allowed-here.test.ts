@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { allowedWords, TURN_WORDS } from "../../ui/src/app/ask-text.ts";
+import { allowedWords, grantName, TURN_WORDS } from "../../ui/src/app/ask-text.ts";
 
 const src = (file: string) => readFileSync(new URL(`../../ui/src/app/${file}`, import.meta.url), "utf8");
 const part = (s: string, from: string, to = "\n}\n") => {
@@ -53,4 +53,34 @@ test("Each yes says what it is for and how far it goes: a command as code, a too
     assert.ok(w.tip.startsWith(`${label}\n`), "the whole folder isn't said");
   }
   assert.match(TURN_WORDS.tip, /Auto/);
+});
+
+test("An ask's button for the session doesn't say a long command over again, and names what it covers when that is more than the command on the card", () => {
+  const long = 'node "/private/var/folders/zq/b_4w8hpn6sn04yrzx3pv85ww0000gn/T/opencode/cdp.mjs" race';
+  const name = (label: string, command?: string) => grantName({ kind: "rule", label }, command);
+  // The card shows it whole right over the button, so the button is "Allow for this session".
+  assert.equal(name(long, long), undefined);
+  assert.equal(name(long, `cd "/a b/c" && ${long.replace(" race", "  race")}`), undefined, "the folder it goes to first and a second space aren't part of the rule");
+  // A wider rule is never hidden behind those words.
+  assert.equal(name("npm install", "npm install left-pad"), "npm install");
+  assert.equal(name("curl", "curl https://example.com"), "curl");
+  assert.equal(name(long, `${long} twice`), long);
+  // A program by its file's name when its path is long, with its subcommand, and never as the plain program of that name.
+  assert.equal(name("/Users/someone/projects/app/node_modules/.bin/eslint", "/Users/someone/projects/app/node_modules/.bin/eslint src"), "…/eslint");
+  assert.equal(name('"/Applications/Some Long App.app/Contents/git" push', '"/Applications/Some Long App.app/Contents/git" push origin'), "…/git push");
+  assert.equal(name("./git", "./git status"), "./git");
+  // A tool's rule has no command.
+  assert.equal(name("Edit"), "edits");
+  assert.equal(name("WebFetch"), "WebFetch");
+});
+
+test("The ask's answers stay in one row: only the name in the button for the session is cut, never the words that set it apart from a yes for once", () => {
+  const ask = part(src("Ask.tsx"), "function CommandAsk(");
+  assert.match(ask, /\{YES_WORD\} <span className="lc-dask-also-n">\{also\.short\}<\/span> for this session/);
+  assert.match(ask, /also\.short === undefined \? \(\s*<>\{YES_WORD\} for this session<\/>/);
+  // What it covers is whole in its tooltip.
+  assert.match(ask, /title=\{\[also\.whole, also\.stays\]/);
+  const name = part(src("surfaces.css"), "\n.lc-dask-also-n {");
+  assert.match(name, /max-width: 16ch;[\s\S]*text-overflow: ellipsis;/);
+  assert.doesNotMatch(src("surfaces.css") + src("session-page.css"), /\.lc-dask-also \{/, "the whole button can be cut, or is hidden, again");
 });

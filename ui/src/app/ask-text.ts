@@ -268,5 +268,19 @@ export function allowedWords(g: ApprovalGrant): AllowedWords {
   if (!/[\s,]/.test(g.label) && /^[A-Z]/.test(g.label)) return { title: TOOL_SAID[g.label] ?? g.label, tip: "Other tools still ask." };
   return { title: g.label, code: true, tip: "Only this command goes ahead. Anything else still asks." };
 }
+/** What runs, without the folder it is sent to first: a rule leaves that out too (risk.ts ruleOne). */
+const ranAs = (command: string) => command.trim().replace(/^(?:cd\s+(?:"[^"]*"|'[^']*'|\S+)\s*&&\s*)+/, "").replace(/\s+/g, " ");
+/**
+  How an ask's button names what a yes for the session is for. None when that is the very command the card shows, whole, right over
+  the button: saying it again there only made the button as long as the command. A rule that covers more than that command ("npm
+  install", any curl) is always named, a program by its file's name when its path is long.
+*/
+export function grantName(g: ApprovalGrant, command?: string): string | undefined {
+  if (command !== undefined && ranAs(command) === ranAs(g.label)) return undefined;
+  if (g.label === "Edit") return "edits";
+  const [, program = "", rest = ""] = /^("[^"]*"|'[^']*'|\S+)([\s\S]*)$/.exec(g.label) ?? [];
+  const file = program.replace(/["']/g, "").split(/[\\/]/).pop();
+  return program.length > 24 && file && file.length < program.length - 2 ? `…/${file}${rest}` : g.label;
+}
 /** The yes that is for the rest of the turn. */
 export const TURN_WORDS: AllowedWords = { title: "The rest of this turn", tip: "It runs as Auto. What Auto asks about still comes to you." };

@@ -16,9 +16,6 @@
  "1 task": "1 tugas",
  "3 passed": "3 lulus",
  "; {0} changed since": "; {0} berubah sejak itu",
- "@ui/src/app/Ask.tsx": {
-  "edits": "perubahan file"
- },
  "@ui/src/app/Crew.tsx": {
   "Lead": "Pemimpin",
   "Message {0}": "Pesan {0}",
@@ -106,6 +103,9 @@
   "tokens in one turn, {0} of {1} days": "token satu giliran, {0} dari {1} hari",
   "tokens in {0}": "token dalam {0}",
   "{0} tokens in {1}": "{0} token dalam {1}"
+ },
+ "@ui/src/app/ask-text.ts": {
+  "edits": "perubahan file"
  },
  "@ui/src/app/bots/Moving.tsx": {
   "Sent": "Terkirim"
@@ -1141,6 +1141,7 @@
  "the worktree": "worktree",
  "these lines": "baris-baris ini",
  "this branch": "branch ini",
+ "this command": "perintah ini",
  "this line": "baris ini",
  "this project": "proyek ini",
  "this session": "sesi ini",
@@ -1200,6 +1201,7 @@
  "{0} files": "{0} file",
  "{0} files changed": "{0} file berubah",
  "{0} fixes failed checks and answers teammates": "{0} memperbaiki pemeriksaan yang gagal dan menjawab rekan tim",
+ "{0} for this session": "{0} selama sesi ini",
  "{0} had finished, so it didn't hear that.": "{0} sudah selesai, jadi pesan itu tidak sampai.",
  "{0} has already stopped.": "{0} sudah berhenti.",
  "{0} hidden": "{0} disembunyikan",

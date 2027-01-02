@@ -3811,30 +3811,43 @@ html[data-motion="full"] .lc-blk[data-spot] {
   white-space: nowrap;
   cursor: pointer;
 }
-/* The one grant, beside Run it while there's room for it: it gives way before Run it and Not this do. */
-.lc-btn.lc-dask-also {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-.lc-dask-also-t {
-  min-width: 0;
-  overflow: hidden;
+/* The name of what the one grant is for ("npm install"): cut when it is long, so the answers stay in one row. */
+.lc-dask-also-n {
+  display: inline-block;
+  max-width: 16ch;
+  /* Clip, not hidden: a hidden one stands on its bottom edge, a pixel off the words beside it. */
+  overflow: clip;
+  line-height: 16px;
   text-overflow: ellipsis;
 }
-@container lc-dask (max-width: 520px) {
-  .lc-dask-also,
-  .lc-dask-hint {
-    display: none;
-  }
-}
+/* The hint is there when it fits whole at the end of the answers' row, and gone when it doesn't: it takes only what room they leave,
+   and words too wide for that fall to a second line, which is clipped. The box under it says the same. */
 .lc-dask-hint {
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-width: 0;
+  height: 16px;
   overflow: hidden;
   color: var(--l-ink-3);
   font-size: 12px;
-  text-overflow: ellipsis;
+  line-height: 16px;
+  text-align: end;
+}
+.lc-dask-hint::before {
+  content: "";
+  display: inline-block;
+}
+.lc-dask-hint > span {
+  display: inline-block;
   white-space: nowrap;
+}
+/* In a narrow window the answers draw in a little, so the three still share a row. */
+@container lc-dask (max-width: 400px) {
+  .lc-dask-acts {
+    column-gap: 6px;
+  }
+  .lc-dask-acts > .lc-btn {
+    padding: 0 9px;
+  }
 }
 /* Run it and its arrow (shown only when there is a way to say yes for longer) are one white button of two halves: the
    outer ends round as a pill's, the halves meet square, a hairline of gap between. */

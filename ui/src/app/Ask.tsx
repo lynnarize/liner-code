@@ -24,7 +24,7 @@ import { accessOf, agentOf } from "./model";
 import { ACCESS_ICONS } from "./access-icons";
 import { Pop, Row } from "./ui";
 import { lettersOn } from "./letter-keys";
-import { askKey, bitsOf, pressTooSoon, LETTERS, letterPick, rowsOf } from "./ask-text";
+import { askKey, bitsOf, grantName, pressTooSoon, LETTERS, letterPick, rowsOf } from "./ask-text";
 import { notYet } from "./fresh-press";
 import { ARRIVE_EASE, freshen } from "./arrive";
 import { boxTurn } from "./composer-rules";
@@ -251,15 +251,16 @@ export function useDockAsk(thread: Thread, fallbackWho: string): BoxAsk | null {
 }
 
 /**
-  A grant as the menu says it, from its label and kind: `what` it stops asking about (after "don't
-  ask again for"), `short` for its own button ("Allow npm install for this session"), and what still asks. A skill's says its folder too.
+  A grant as the ask says it, from its label and kind: `what` it is for (after "Allow", in the menu), `short` for its own button ("Allow
+  npm install for this session"; none when it is for the very command on the card, ask-text.ts grantName), and what still asks. A skill's
+  says its folder too, and a command's tooltip the whole of it.
 */
-function grantWords(g: ApprovalGrant): { what: ReactNode; short: ReactNode; stays: string; folder?: string } {
-  if (g.kind === "skill") return { what: "this skill's scripts", short: "this skill's scripts", folder: g.label, stays: "This session. Its scripts count as the project's own; anything else they reach still asks." };
+function grantWords(g: ApprovalGrant, command?: string): { what: ReactNode; short?: string; stays: string; whole?: string } {
+  if (g.kind === "skill") return { what: "this skill's scripts", short: "this skill's scripts", whole: g.label, stays: "This session. Its scripts count as the project's own; anything else they reach still asks." };
   // A tool's rule is its name ("Edit"); a command's is that one command's rule.
   const tool = !/[\s,]/.test(g.label) && /^[A-Z]/.test(g.label);
-  const label = g.label === "Edit" ? "edits" : g.label;
-  return { what: <code className="lc-code">{label}</code>, short: label, stays: tool ? "This session. Other tools still ask." : "This session. Only this command goes ahead; anything else still asks." };
+  const short = grantName(g, command);
+  return { what: short === undefined ? "this command" : <code className="lc-code">{g.label === "Edit" ? short : g.label}</code>, short, whole: tool ? undefined : g.label, stays: tool ? "This session. Other tools still ask." : "This session. Only this command goes ahead; anything else still asks." };
 }
 
 /** A why, as the facts line says it: the level's own sentence, "Can't be undone: …", or "<Level> asks because …". */
@@ -313,7 +314,7 @@ function Ways({ dock, close }: { dock: DockAsk; close: () => void }) {
     <>
       <Row title={`${YES_WORD} once`} onPick={() => pick()} />
       {(it.grants ?? []).map((g) => {
-        const w = grantWords(g);
+        const w = grantWords(g, commandOf(it));
         return (
           <Row
             key={`${g.kind}:${g.label}`}
@@ -323,9 +324,9 @@ function Ways({ dock, close }: { dock: DockAsk; close: () => void }) {
               </>
             }
             note={
-              w.folder ? (
+              g.kind === "skill" ? (
                 <>
-                  <code className="lc-code">{w.folder}</code>
+                  <code className="lc-code">{g.label}</code>
                   <br />
                   Until this session ends
                 </>
@@ -399,6 +400,7 @@ function CommandAsk({ dock, by }: { dock: DockAsk; by?: Bot }) {
     onClick: (e: MouseEvent<HTMLButtonElement>) => void (pressTooSoon(e.detail, Date.now(), dock.shownAt) ? notYet(e.currentTarget) : go()),
   });
   const one = !high && it.grants?.length === 1 ? it.grants[0] : undefined;
+  const also = one && grantWords(one, command);
   const yes = high && !shell && /push/i.test(it.title) ? "Push" : YES_WORD;
   // Its answers in the order they stand, which is also the order of their letters; what can't be undone has none, and takes a press. No is a plain press; words in the box go with it.
   const answers: (() => void)[] = [() => dock.run(), ...(one ? [() => dock.run(one.kind)] : []), dock.sendBack];
@@ -522,8 +524,9 @@ function CommandAsk({ dock, by }: { dock: DockAsk; by?: Bot }) {
           <button type="button" className="lc-btn l-focus" data-kind="plain" onClick={() => dock.setMode("choose")}>
             Back
           </button>
-          <span className="lc-grow" />
-          <span className="lc-dask-hint">Say what to do instead in the box</span>
+          <span className="lc-dask-hint">
+            <span>Say what to do instead in the box</span>
+          </span>
         </div>
       ) : (
         <div className="lc-dask-acts">
@@ -545,11 +548,18 @@ function CommandAsk({ dock, by }: { dock: DockAsk; by?: Bot }) {
               {yes}
             </button>
           )}
-          {one && (
-            <button type="button" className="lc-btn lc-dask-also l-focus" data-kind="plain" title={[grantWords(one).folder, grantWords(one).stays].filter(Boolean).join(": ")} {...press(answers[1])}>
+          {also && (
+            <button type="button" className="lc-btn lc-dask-also l-focus" data-kind="plain" title={[also.whole, also.stays].filter(Boolean).join("\n")} {...press(answers[1])}>
               {letter(1)}
-              <span className="lc-dask-also-t">
-                {YES_WORD} {grantWords(one).short} for this session
+              {/* Only the name gives way when it is long: "for this session" is what sets this yes apart from the one before it, so it is never cut. */}
+              <span>
+                {also.short === undefined ? (
+                  <>{YES_WORD} for this session</>
+                ) : (
+                  <>
+                    {YES_WORD} <span className="lc-dask-also-n">{also.short}</span> for this session
+                  </>
+                )}
               </span>
             </button>
           )}
@@ -557,8 +567,9 @@ function CommandAsk({ dock, by }: { dock: DockAsk; by?: Bot }) {
             {letter(no)}
             {NO_WORD}
           </button>
-          <span className="lc-grow" />
-          <span className="lc-dask-hint">or say why in the box</span>
+          <span className="lc-dask-hint">
+            <span>or say why in the box</span>
+          </span>
         </div>
       )}
     </section>

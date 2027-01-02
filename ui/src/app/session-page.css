@@ -551,14 +551,6 @@
 .lc-dask[data-keyed]:focus-within .lc-dask-ltr {
   display: inline;
 }
-.lc-dask-also {
-  max-width: 100%;
-}
-@container lc-dask (max-width: 520px) {
-  .lc-dask-also {
-    display: inline-flex;
-  }
-}
 
 /* ---------- A question's lettered answers ---------- */
 .lc-ltr {

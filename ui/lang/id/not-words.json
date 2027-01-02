@@ -1610,6 +1610,7 @@
   "ui/src/app/Ask.tsx: Environment": "The engine's own word, in English, read before anything is looked up.",
   "ui/src/app/Ask.tsx: Instructions": "The engine's own word, in English, read before anything is looked up.",
   "ui/src/app/Ask.tsx: Edit": "The engine's own word, in English, read before anything is looked up.",
+  "ui/src/app/ask-text.ts: Edit": "The engine's own word, in English, read before anything is looked up.",
   "ui/src/app/Timeline.tsx: Edit": "The engine's own word, in English, read before anything is looked up.",
   "ui/src/app/Timeline.tsx: Environment": "The engine's own word, in English, read before anything is looked up.",
   "ui/src/app/inbox-list.ts: Command": "The engine's own word, in English, read before anything is looked up.",

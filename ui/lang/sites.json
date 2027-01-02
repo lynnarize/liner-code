@@ -896,9 +896,6 @@
   "ui/src/app/AppAsk.tsx": [
    "7693ade now 1"
   ],
-  "ui/src/app/Ask.tsx": [
-   "b7cd7d9 edits 1"
-  ],
   "ui/src/app/Browser.tsx": [
    "1b500c4 read 1",
    "3e92080 read 1",
@@ -1042,6 +1039,9 @@
   ],
   "ui/src/app/Usage.tsx": [
    "e3eee5a b 1"
+  ],
+  "ui/src/app/ask-text.ts": [
+   "f838ae6 edits 1"
   ],
   "ui/src/app/bots/BotList.tsx": [
    "cdf369f paused 1",

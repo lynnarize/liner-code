@@ -647,7 +647,7 @@ export class BotMove {
       this.store.putBot({ ...rest, folders, ...(was?.staysHere ? { staysHere: true as const } : {}), ...(telegram ? { telegram } : {}), ...(connectedAs ? { telegramHad: connectedAs } : {}), ...(had ? { appsHad: had } : {}), ...(hidden ? { hidden } : {}), lives: { on: from.id, name: from.name, state: "arriving", moveId, at: now }, version: (bot.version ?? 1) + 1, epoch: (bot.epoch ?? 0) + 1, updatedAt: now } as Bot);
     }
     // One main bot here: the one that comes is main only while there is none. What was kept here of its cards about apps is over.
-    for (const id of botIds) (this.bots.main.arrived(id), this.bots.apps.forget(id));
+    for (const id of botIds) (this.bots.main.arrived(id), this.bots.apps.forget(id), this.bots.kit.knowsCustomers(id));
     this.store.putMove({ id: moveId, side: "in", botIds, groupIds, other: from, at: now, ...(Object.keys(was).length ? { was } : {}), ...(backup ? { backup } : {}) });
     return { adopted: botIds };
   }

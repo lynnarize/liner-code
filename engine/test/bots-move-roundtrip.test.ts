@@ -567,3 +567,20 @@ test("A bot the person keeps on this Mac stays that way through a move there and
     f.restore();
   }
 });
+
+test("A Telegram support bot that comes from a computer that didn't say so yet is known as one where it arrives", async () => {
+  const f = fake();
+  try {
+    const mac = boot();
+    const srv = boot();
+    srv.bots.server = { name: "harbor", zone: "UTC" };
+    const rina = await mac.call<Bot>("bots.create", { name: "Rina", face: { shape: "round", tint: "teal" }, agent: "@claude:claude-opus-5-5", job: "Sell cups.", role: "telegram-support", hello: false });
+    const { forCustomers: _f, telegramAsk: _t, ...old } = mac.store.bot(rina.id);
+    mac.store.putBot(old);
+    const there = await move(mac, srv, rina.id, "mv_cust1", { a: MAC, b: HARBOR });
+    assert.equal("forCustomers" in there.bundle.bots[0], false);
+    assert.equal(srv.store.bot(rina.id).forCustomers, true);
+  } finally {
+    f.restore();
+  }
+});

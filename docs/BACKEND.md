@@ -543,6 +543,9 @@ Electron shell ──spawns──▶ <the app's own binary, ELECTRON_RUN_AS_NODE
   `claude-trust.ts` `trusted` holds now, and Liner 2.0), `bots.takeSkill` copies one if its `print` is still the one shown (`BotSkill.src`).
   When a file was last read is `<home>/bots/<id>/files-read.json` (`BotFile.read`).
   `Settings.botDefaults.message` and `pauseAfter` say who may write to whom and when bots stop (`mayMessage`, `betweenMax`). `bots.create` with `role` adds that role's skills (`roleSkills`: one, or a few with `more`), on, and its routine, off.
+  `telegram-support` also sets `Bot.forCustomers`, which its settings show Telegram by for good (`offersTelegram`); `BotKit.knowsCustomers` finds it by its
+  skill or job on a bot from before, as the engine starts, and on one imported or moved in. Any other bot shows Telegram only while it is connected or its
+  chat offers to, which `bot_telegram` starts (`Bot.telegramAsk`), only in a turn the person's words began; `lessFor` leaves it out once either is so.
 - **Sharing and importing bots** (`bot-share.ts`, `bot-import.ts`, `bot-imports/`, `bot-zip.ts`). The bot file is JSON (`BotFileDoc`, `liner:
   "bots"`, `v: 1`), alone or as `liner-bots.json` in a .zip with `files/<n>/`, which is what `bots.share` gives (`data`) with `files` ticked. `bots.importFound` counts, `bots.importRead` reads
   a source into an `ImportReview` kept in memory (three, for an hour), `bots.importFile` gives the text of one of its files,

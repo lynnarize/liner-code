@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Bot, BotAnswer, BotKnowledge, Item } from "../../contracts/src/index.ts";
-import { BOT_ANSWERS_MAX, KNOWS_MAX } from "../../contracts/src/index.ts";
+import { BOT_ANSWERS_MAX, BOT_ROLES, KNOWS_MAX } from "../../contracts/src/index.ts";
 import type { McpResult } from "../src/agent-tools.ts";
 import { KIT_TOOLS } from "../src/bot-kit-tools.ts";
 import { addBotFile, botFilesDir } from "../src/bot-files.ts";
@@ -20,6 +20,7 @@ import { sessionJson, sessionMarkdown } from "../src/export.ts";
 import { readout } from "../src/outside-tools.ts";
 import { handoff } from "../src/runtime.ts";
 import { botAnswers, htmlWords, isManner, knowledgeOf, knownOf, putAnswer, setForCustomers, textOf } from "../src/telegram/knowledge.ts";
+import { offersConnect, offersTelegram } from "../../ui/src/app/bots/telegram/telegram-words.ts";
 import { boot, fake, makeBot, until, type Engine } from "./bots-stand-in.ts";
 import { noLeaks } from "./leaks.ts";
 
@@ -250,6 +251,10 @@ test("A bot made as Telegram support offers to connect", async () => {
     const make = (role: string, name: string) => e.call<Bot>("bots.create", { name, face: { shape: "round", tint: "teal" }, agent: "@claude:claude-opus-5-5", job: "x", role });
     assert.equal(e.store.bot((await make("telegram-support", "Rina")).id).telegramAsk, true);
     assert.equal(e.store.bot((await make("docs-writer", "Quill")).id).telegramAsk, undefined);
+    assert.deepEqual(e.store.bots.map((b) => offersTelegram(b)), [true, false], "only its settings have Telegram");
+    // Not now takes the card away, and its settings still have it.
+    await e.call("telegram.later", { botId: e.store.bots[0].id });
+    assert.deepEqual([e.store.bots[0].telegramAsk, offersTelegram(e.store.bots[0])], [undefined, true]);
   } finally {
     f.restore();
   }
@@ -336,6 +341,56 @@ test("No customer's words are in an outside app's readout, a copy of the chat as
     assert.match(json, /Hello there/);
     // They are only left out of copies: the chat itself keeps them for the person.
     assert.match(readFileSync(join(e.home, "threads", `${t.id}.jsonl`), "utf8"), /STRANGERWORDS/);
+  } finally {
+    f.restore();
+  }
+});
+
+test("A bot made as Telegram support before its record said so, or brought in from a copy of one, still has Telegram in its settings", async () => {
+  const f = fake();
+  try {
+    const e = boot();
+    const role = BOT_ROLES.find((r) => r.id === "telegram-support")!;
+    const make = async (name: string, o: { job: string; role?: string }) => {
+      const b = await e.call<Bot>("bots.create", { name, face: { shape: "round", tint: "teal" }, agent: "@claude:claude-opus-5-5", ...o });
+      const { forCustomers: _f, telegramAsk: _t, ...old } = e.store.bot(b.id);
+      e.store.putBot(old);
+      return b.id;
+    };
+    const bySkill = await make("Rina", { job: "Sell cups.", role: role.id });
+    const byJob = await make("Sari", { job: role.job });
+    const other = await make("Quill", { job: "Write docs.", role: "docs-writer" });
+    const all = [bySkill, byJob, other];
+    assert.deepEqual(all.map((id) => offersTelegram(e.store.bot(id))), [false, false, false]);
+    e.bots.start();
+    assert.deepEqual(all.map((id) => e.store.bot(id).forCustomers), [true, true, undefined]);
+  } finally {
+    f.restore();
+  }
+});
+
+test("Any bot offers to connect Telegram once you ask it to in its chat, and never by itself", async () => {
+  const f = fake();
+  try {
+    const e = boot();
+    const b = await answersOnes(e, {});
+    const now = () => e.store.bot(b.id);
+    const cold = await e.bots.call(b.threadId, "bot_telegram", {});
+    assert.ok(cold.isError);
+    assert.match(said(cold), /Nothing was offered/);
+    assert.deepEqual([now().telegramAsk, offersTelegram(now())], [undefined, false]);
+    const version = now().version;
+    assert.match(said(await inTurn(f, e, b, "bot_telegram", {}, "Connect my Telegram")), /card at the end of this chat that connects you.*ask for no token here/);
+    assert.deepEqual([now().telegramAsk, now().version, offersTelegram(now()), offersConnect(now())], [true, version + 1, true, true]);
+    // Asked again, the card that is there stays.
+    await inTurn(f, e, b, "bot_telegram", {}, "Connect it");
+    assert.equal(now().version, version + 1);
+    await e.call("telegram.later", { botId: b.id });
+    assert.deepEqual([now().telegramAsk, offersTelegram(now())], [undefined, false], "Not now takes it out of its settings as well");
+    e.store.putBot({ ...now(), telegram: { way: "bot", username: "cups_bot", name: "Cups", needs: [], answers: true, mode: "show", phone: false, always: { refunds: true, complaints: true, discounts: true }, more: [], since: 1 } });
+    assert.ok(offersTelegram(now()), "one that is connected can always be seen and disconnected");
+    assert.match(said(await inTurn(f, e, b, "bot_telegram", {})), /connected to Telegram already/);
+    assert.ok(Buffer.byteLength(JSON.stringify(KIT_TOOLS.find((t) => t.name === "bot_telegram"))) < 500, "it is read on every turn");
   } finally {
     f.restore();
   }

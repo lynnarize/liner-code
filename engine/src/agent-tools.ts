@@ -168,6 +168,8 @@ export function linerTitle(tool: string, input: unknown): string {
       return `Offer a skill: ${s(raw.name) || "a skill"}`;
     case "bot_file":
       return `Read ${s(raw.name) || "a file you gave it"}`;
+    case "bot_telegram":
+      return "Offer to connect Telegram";
     case "wake_quiet":
       return "Nothing new";
     case "wake_failed":

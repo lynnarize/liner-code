@@ -191,6 +191,8 @@ export type Bot = {
   /** The customers it answers on Telegram (contracts/src/telegram.ts), once a token was given; and its chat offers to connect, until the person does or says Not now. */
   telegram?: BotTelegram;
   telegramAsk?: true;
+  /** It was made to answer customers (the Telegram support role): its settings offer Telegram for as long as it lives, after Not now and Disconnect too. Any other bot's do only while it is connected, or while its chat offers to (Bot.telegramAsk). */
+  forCustomers?: true;
   /**
     How it was connected, on a bot that came back from its backup (engine/src/bot-backups.ts), whose token is in none: connecting it again takes
     all of it but the mode, which is `show` until the person finishes. It stays beside `telegram` until they do (telegram.update with a `mode`), to be offered.

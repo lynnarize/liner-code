@@ -6,8 +6,8 @@
   edge, its name with Edit, and whose it is and where it lives. Under that two tabs (settings/Overview.tsx): Settings, whose choices are
   made right there, and Knowledge. What is longer opens as a step in, in the same column, with a back arrow and its name in the top
   row, and the band makes way for it: About, Skills, Memory, Files, Telegram, and Tools and keys. For a bot that answers customers on
-  Telegram, Files is Knowledge (Knowledge.tsx), and Telegram is a part of its own; for any other that row opens the pop-up that connects
-  it. A bot that moved to another computer shows them here to read only.
+  Telegram, Files is Knowledge (Knowledge.tsx), and Telegram is a part of its own; for one made to, and not connected, that row opens the
+  pop-up that connects it. Any other bot has no such row, and is asked for it in its chat (offersTelegram). A bot that moved to another computer shows them here to read only.
   Escape goes back one step, and from the page itself closes it, as the × does from anywhere, also with the keyboard on a row of the
   list; the focus goes back to what opened it (BotChat.tsx).
 */
@@ -125,7 +125,8 @@ export function BotSettings({ bot, closing, onClose }: { bot: Bot; /** On its wa
     ofSkill.current = false;
     if (part) (opened ?? back.current)?.focus({ preventScroll: !opened });
     if (!opened) scroller.current?.scrollTo(0, part ? 0 : kept.current);
-    if (!part) root.current?.querySelector<HTMLElement>(`[data-part="${from.current}"]`)?.focus();
+    // Its row may be gone: a bot that isn't for customers has none for Telegram once it is disconnected.
+    if (!part) (root.current?.querySelector<HTMLElement>(`[data-part="${from.current}"]`) ?? root.current)?.focus();
     look();
   }, [part]);
   const open = (p: Part) => {

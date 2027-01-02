@@ -1089,7 +1089,7 @@ holds more than the tool works to. All of this was seen on the installed version
 | OpenCode 2.6.7, and API endpoints through it | `compaction.buffer` (and `auto`) in the settings its server starts with. They are the server's, so sessions with a pick share one server for each amount kept free (below) | The window less 15 %, or less 16,000 where that is more: 850,000 of 1M. Endpoints with a window under 64,000: 15 % | Goes to such a server as its next turn begins, with its conversation; not while a command or a subagent of it runs in the background, and the pop-up says so | `compaction.background`, on by itself and left alone. It starts up to 60,000 tokens early |
 | Antigravity 1.6.4 | `AGY_CLI_AUTO_COMPACT_OVERRIDE`, which its ACP hears from 1.5.32. Seen with an API key; not with a Google account | Its service's say, and it doesn't say it over ACP: at about 256,000 of 1M with an API key. At most 65,536 short of the window | Opens again for its next turn, resuming | No: the turn waits. It doesn't say over ACP that it compacted |
 | Hermes | Not offered. `compression` in its config.yaml, which Liner Code never writes, and nothing for one run alone | Half the window, three quarters under 512,000 | | |
-| API endpoints on Liner Code Cli 0.8.0 | The size it compacts at, `--compact-at` as it starts (`compactFor`, `liner-cli-own.ts`), in OpenCode's steps, so a pick means the same on either | As OpenCode's | Opens again for its next turn, resuming | No: the turn waits |
+| API endpoints on Liner Code Cli 0.10.0 | The size it compacts at, `--compact-at` as it starts (`compactFor`, `liner-cli-own.ts`), in OpenCode's steps, so a pick means the same on either | As OpenCode's | Opens again for its next turn, resuming | No: the turn waits |
 | Cursor, Grok Build, added ACP agents, OpenCode 1 | Not offered: none was here to look at, and ACP has no word for it | Theirs to know | | |
 
 **OpenCode's servers.** What to keep free is one setting for all a server runs, with no way to say it for a session or a model, so each different amount is a server of its own beside the one
@@ -1119,7 +1119,13 @@ picks are saved under) and `Provider.under` says which of the two runs a session
 not `familyOf`, where it matters what the tool itself can do. Its own provider is `acp.liner-cli` (`providers/liner-cli-own.ts`), which lists no models there; on a server or a
 paired computer its models are the endpoints' (`<endpoint>/<model>`), and an agent the person added
 under that id comes before it. On a paired computer or a server it is the `linerCli` switch of `computers.update` and `servers.mayUse`.
-When the CLI has a new release, raise the version and every SHA-256 together. A session can start it with words of its own (`liner-cli.ts` `sessionWords`):
+The pinned version is the one a first Install fetches and the least that runs. On the person's own computer a newer release goes in by itself:
+`updates.ts` looks for it with Liner Code's own (`updateApp`), `Runners.updateCli` checks it against the digest of its release and starts it once, and
+`OwnCli.start` uses the newest there is. Two things keep a release from reaching an app that isn't ready for it. One that an older Liner Code can't drive raises
+`pipe` in what the CLI answers to `initialize`, and is left alone (`cliFits`) until a Liner Code that knows the new number is out. Something it only adds is said there under a name of
+its own, as `steer` is, and the CLI leaves it off unless the app asks for it.
+When a Liner Code needs something of a newer release, raise the version and every SHA-256 together.
+A session can start it with words of its own (`liner-cli.ts` `sessionWords`):
 `--team off` in Liner Code's own team, for a sidekick, a side chat and a scan, and `--review off` where `Settings.cliSecondLook` is off. An older
 version ends at a word it doesn't know, so they go only to one from `LINER_CLI_TEAMS_FROM` on, read from its `--version` at each start.
 

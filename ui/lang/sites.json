@@ -719,7 +719,7 @@
    "701c560 t.asking?.text 1\tThread.asking.text"
   ],
   "ui/src/app/settings/AppUpdates.tsx": [
-   "d694009 t.step 2"
+   "4ce2f2e t.step 2"
   ],
   "ui/src/app/settings/archive-list.ts": [
    "c7d6f8f t.asking?.text 1\tThread.asking.text"
@@ -730,7 +730,7 @@
    "fb829d3 m.now 1\tSwarmMember.now"
   ],
   "ui/src/app/update-notices.ts": [
-   "4c401eb t.step 1"
+   "90094d1 t.step 1"
   ],
   "ui/src/app/worklists-parts.tsx": [
    "e72593b f.explain?.lead 1\tFindingExplain.lead",

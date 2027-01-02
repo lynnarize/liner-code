@@ -548,6 +548,8 @@
  "Couldn't read {0}.": "Tidak bisa membaca {0}.",
  "Couldn't remove: {0}": "Tidak bisa dihapus: {0}",
  "Couldn't see what's new: {0}": "Tidak bisa melihat apa yang baru: {0}",
+ "{0} needs a newer Liner Code. This one stays until then.": "{0} butuh Liner Code yang lebih baru. Yang ini tetap dipakai sampai saat itu.",
+ "{0} didn't go in: {1}.": "{0} tidak terpasang: {1}.",
  "Couldn't snapshot this turn, so its changes can't be shown or undone": "Snapshot giliran ini tidak bisa dibuat, jadi perubahannya tidak bisa ditampilkan atau diurungkan",
  "Couldn't snapshot this turn, so its changes can't be shown or undone.": "Snapshot giliran ini tidak bisa dibuat, jadi perubahannya tidak bisa ditampilkan atau diurungkan.",
  "Couldn't take a snapshot of the files after.": "Tidak bisa membuat snapshot file setelahnya.",

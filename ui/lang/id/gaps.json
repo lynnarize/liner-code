@@ -1641,7 +1641,7 @@
    ],
    "{0} {1} couldn't be fetched: {2}": [
     ["*", "Liner Code Cli"],
-    ["0.8.0", "2.4.3"],
+    ["0.10.0", "2.4.3"],
     ["!", "*"]
    ],
    "{0}, set by LINER_BIN_OPENCODE, isn't OpenCode 2 or later, and Liner headless runs only OpenCode 2. Unset it to have OpenCode {1} fetched.": [
@@ -4166,6 +4166,10 @@
    "{0} It was removed: download it again for a fresh copy.": [
     ["!", "*", "It couldn't be checked: {0}", "The download is signed by {0}, not by {1}, who signed this copy.", "The download says it's {0}, not {1}.", "The download's signature is broken: {0}", "{0}."]
    ],
+   "{0} didn't go in: {1}.": [
+    ["#", "*"],
+    ["!", "*"]
+   ],
    "{0} for {1}": [
     ["#"],
     []
@@ -4173,6 +4177,12 @@
    "{0} from {1}": [
     ["#"],
     []
+   ],
+   "{0} isn't on this Mac any more.": [
+    ["*", "Liner Code Cli"]
+   ],
+   "{0} needs a newer Liner Code. This one stays until then.": [
+    ["#", "*"]
    ],
    "{0} stopped ({1}).": [
     [],
@@ -6082,7 +6092,7 @@
   ],
   "{0} {1} couldn't be fetched: {2}": [
    ["*", "Liner Code Cli"],
-   ["0.8.0", "2.4.3"],
+   ["0.10.0", "2.4.3"],
    ["!", "*"]
   ],
   "{0} {1} has no ACP for Liner Code to talk over: it needs {2} or later. Update it, then look again.": [

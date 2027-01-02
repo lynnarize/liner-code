@@ -16,7 +16,7 @@
 import type { Endpoint, EndpointProtocol, ModelInfo, ModelLimit, ProviderId, ProviderInfo } from "../../../contracts/src/index.ts";
 import { compactsFrom, ENDPOINT_TOOL, endpointLimit, hostedNames, listedLimit, opencodeAt, SMALL_WINDOW, takesPictures, VOUCHER } from "../../../contracts/src/index.ts";
 import { KEY_VAR, type OpenOptions, type Provider, type ProviderSession, type TurnSink, type WakeTurn } from "./types.ts";
-import { goUsage, isGo } from "./opencode-go.ts";
+import { GO_MODELS, goUsage, isGo } from "./opencode-go.ts";
 import { levelsSaid, levelWords } from "./endpoint-levels.ts";
 import { effortOf } from "./models.ts";
 import { keyRefused } from "../problems.ts";
@@ -132,7 +132,8 @@ const MOST_MODELS = 2000;
 export async function endpointModels(url: string, protocol: EndpointProtocol, key?: string): Promise<string[]> {
   const base = url.trim().replace(/\/+$/, "");
   if (!/^https?:\/\/[^/]/i.test(base)) throw new Error("Give its address, starting https:// (or http:// for one on this Mac).");
-  const at = `${baseOf(url, protocol)}/models`;
+  const go = isGo(base) && /\/inference\//.test(base);
+  const at = go ? GO_MODELS : `${baseOf(url, protocol)}/models`;
   const auth = keyHeaders(base, protocol, key);
   let r: Response;
   try {
@@ -142,7 +143,7 @@ export async function endpointModels(url: string, protocol: EndpointProtocol, ke
   }
   if (!r.ok) throw new Error(`${hostOf(base)} answered ${r.status}${r.status === 401 || r.status === 403 ? ": check the key" : r.status === 404 ? ": it doesn't list its models, so type them" : ""}.`);
   const b = (await r.json().catch(() => ({}))) as { data?: Listed[]; models?: Listed[] };
-  const list = [...(Array.isArray(b.data) ? b.data : []), ...(Array.isArray(b.models) ? b.models : [])].filter((m) => m && m.supports_chat !== false);
+  const list = [...(Array.isArray(b.data) ? b.data : []), ...(Array.isArray(b.models) ? b.models : [])].filter((m) => m && m.supports_chat !== false && !(go && m.type !== undefined && m.type !== "chat"));
   const said = new Map<string, ModelLimit>();
   for (const m of list.slice(0, MOST_MODELS)) {
     const limit = listedLimit(m);

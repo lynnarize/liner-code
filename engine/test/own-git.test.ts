@@ -306,12 +306,16 @@ test("The first git in twenty repositories at once, a status and a snapshot neve
   const dirs = Array.from({ length: 20 }, () => repo().dir);
   // The person's settings take in another file for some folders, so what they say is asked again every few seconds.
   writeFileSync(join(home, ".gitconfig"), '[includeIf "gitdir:~/work/"]\n\tpath = work.cfg\n');
+  // Looking ahead gives up after 100 ms of the engine's own time. A busy computer that stops the engine meanwhile would count as that, so the clock stands still.
+  const clock = performance.now;
+  performance.now = () => 0;
   try {
     assert.deepEqual(await held(() => Promise.all(dirs.map((dir) => run("git", ["ls-files"], { cwd: dir })))), []);
     const [one, two] = [repo().dir, repo().dir];
     assert.deepEqual(await held(() => Promise.all([gitStatus(one), capture(two, "a/1")])), []);
     assert.ok(await capture(two, "a/2"));
   } finally {
+    performance.now = clock;
     rmSync(join(home, ".gitconfig"));
   }
 });

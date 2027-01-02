@@ -7,8 +7,8 @@
   that away too (updates.ts, dismiss), so it doesn't come back. A tool with no version known isn't one you put away. One that went in is
   said only where it was seen going: in the list that is open, or while others of the same run still go (Settings keeps the rest).
 */
-import type { AppUpdate, BuiltinProvider, Thread, ToolUpdate, Updates } from "../../../contracts/src/index.ts";
-import { newerVersion, stillGoes } from "../../../contracts/src/index.ts";
+import type { AppUpdate, Thread, ToolUpdate, Updates } from "../../../contracts/src/index.ts";
+import { LINER_CLI_PROVIDER, newerVersion, stillGoes } from "../../../contracts/src/index.ts";
 import { point } from "./lang.ts";
 import { andList } from "./list-words.ts";
 import { reviewHeld } from "./session-state.ts";
@@ -22,7 +22,7 @@ export const sizeOf = (bytes = 0) => (bytes >= 1e9 ? `${point((bytes / 1e9).toFi
 /** The new Liner Code is newer than this one, so there's something to say about it. */
 export const appHasNews = (a: AppUpdate) => newerVersion(a.latest, a.current) && (a.state === "available" || a.state === "downloading" || a.state === "ready" || (a.state === "failed" && Boolean(a.error)));
 
-export type UpdateId = "app" | BuiltinProvider;
+export type UpdateId = "app" | ToolUpdate["id"];
 /**
   How a row stands: out (yours to start), hand (out, but this copy can't put it in itself), next (behind the one that goes now), waits (for the
   sessions working on it), going, ready (Liner Code, downloaded), failed, done.
@@ -68,13 +68,13 @@ function toolRow(t: ToolUpdate): UpdateRow | null {
   const row = { id: t.id, name: t.label };
   switch (t.state) {
     case "available":
-      return { ...row, state: "out", say: t.current ? `${t.current} to ${t.latest}` : `${t.latest} is out`, tip: `Liner Code runs ${t.command} once no session is working on it.`, act: "update" };
+      return { ...row, state: "out", say: t.current ? `${t.current} to ${t.latest}` : `${t.latest} is out`, tip: t.command ? `Liner Code runs ${t.command} once no session is working on it.` : "It goes in once no session is working on it.", act: "update" };
     case "waiting":
       return t.busy
         ? { ...row, state: "waits", say: t.busy === 1 ? "Waits for the session working on it" : `Waits for the ${t.busy} sessions working on it`, tip: `${t.latest} goes in as soon as no session is working on it.` }
         : { ...row, state: "next", say: "Waits its turn", tip: `${t.latest} goes in after the update that's running now.` };
     case "updating":
-      return { ...row, state: "going", say: t.progress !== undefined ? `Updating, ${percent(t.progress)}%` : `Updating to ${t.latest}`, tip: t.step ?? `Running ${t.command}, which takes a moment.` };
+      return { ...row, state: "going", say: t.progress !== undefined ? `Updating, ${percent(t.progress)}%` : `Updating to ${t.latest}`, tip: t.step ?? (t.command ? `Running ${t.command}, which takes a moment.` : "Downloading it, then checking it.") };
     case "failed":
       return { ...row, state: "failed", say: `${t.latest ? `${t.latest} didn't` : "It didn't"} go in`, note: t.error, act: "again" };
     case "updated":
@@ -87,11 +87,13 @@ function toolRow(t: ToolUpdate): UpdateRow | null {
 
 /**
   The rows, Liner Code first and then the tools as the engine lists them, so none changes places as it goes. Minus what you put away, and
-  what is switched off in Settings. `kept`: those that were seen going, which stay with a tick once they are in.
+  what is switched off in Settings. Liner Code Cli goes by Liner Code's own setting, and where that is Automatic nothing is said of it
+  here: it goes in by itself, in the background. `kept`: those that were seen going, which stay with a tick once they are in.
 */
 export function updateRows(u: Pick<Updates, "app" | "tools" | "dismissed">, modes: { app: string; tools: string }, o: { native: boolean; kept?: ReadonlySet<UpdateId> }): UpdateRow[] {
   const app = modes.app !== "off" && u.dismissed.app !== u.app.latest ? appRow(u.app, o.native) : null;
-  const tools = modes.tools === "off" ? [] : u.tools.filter((t) => toolShown(t, u.dismissed) && ((t.state !== "updated" && t.state !== "current") || o.kept?.has(t.id))).map(toolRow);
+  const speaks = (t: ToolUpdate) => (t.id === LINER_CLI_PROVIDER ? modes.app === "notify" : modes.tools !== "off");
+  const tools = u.tools.filter((t) => toolShown(t, u.dismissed) && speaks(t) && ((t.state !== "updated" && t.state !== "current") || o.kept?.has(t.id))).map(toolRow);
   return [app, ...tools].filter((r) => r !== null);
 }
 

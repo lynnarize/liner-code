@@ -74,9 +74,10 @@ const size = (o: unknown, names: string[]) => names.map((n) => Number((o as Said
 /** The limit in one model's entry of a service's list, or undefined where it says none. */
 export function listedLimit(entry: unknown): ModelLimit | undefined {
   const o = (entry ?? {}) as Said;
-  const context = size(o.top_provider, CONTEXT) ?? size(o, CONTEXT);
+  // OpenCode's lists have them in an object of their own.
+  const context = size(o.top_provider, CONTEXT) ?? size(o, CONTEXT) ?? size(o.limit, ["context"]);
   if (!context) return undefined;
-  const output = size(o.top_provider, OUTPUT) ?? size(o, OUTPUT);
+  const output = size(o.top_provider, OUTPUT) ?? size(o, OUTPUT) ?? size(o.limit, ["output"]);
   return { context: Math.floor(context), ...(output ? { output: Math.floor(output) } : {}) };
 }
 
